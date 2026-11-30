@@ -1030,7 +1030,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
       Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _subLabel('桌面端右上角 / 手机端顶部居中弹出 · 点击任意卡片可实时触发顶部弹出预览'),
+          _subLabel('桌面端右上角 / 手机端顶部居中弹出 · 支持多条堆叠与左右/上滑划掉 · 点击任意卡片可实时触发预览'),
           GridView.builder(
             shrinkWrap: true,
             physics: const NeverScrollableScrollPhysics(),
