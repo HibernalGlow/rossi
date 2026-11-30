@@ -416,6 +416,18 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '设置'
 	String get globalTitle => '设置';
 
+	/// zh-CN: '显示与阅读'
+	String get sectionDisplayAndReading => '显示与阅读';
+
+	/// zh-CN: '常规与网络'
+	String get sectionGeneralAndNetwork => '常规与网络';
+
+	/// zh-CN: '数据与存储'
+	String get sectionDataAndStorage => '数据与存储';
+
+	/// zh-CN: '高级选项'
+	String get sectionAdvanced => '高级选项';
+
 	/// zh-CN: '外观与显示'
 	String get appearance => '外观与显示';
 
@@ -845,8 +857,8 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '书架设置'
 	String get bookshelf => '书架设置';
 
-	/// zh-CN: '书架首页、记忆排序'
-	String get bookshelfSubtitle => '书架首页、记忆排序';
+	/// zh-CN: '书架首页 · 记忆排序'
+	String get bookshelfSubtitle => '书架首页 · 记忆排序';
 
 	/// zh-CN: '书架首页'
 	String get bookshelfHomePage => '书架首页';
@@ -4605,6 +4617,10 @@ extension on Translations {
 			'navigation.goLogin' => '去登录',
 			'settings.title' => '设置',
 			'settings.globalTitle' => '设置',
+			'settings.sectionDisplayAndReading' => '显示与阅读',
+			'settings.sectionGeneralAndNetwork' => '常规与网络',
+			'settings.sectionDataAndStorage' => '数据与存储',
+			'settings.sectionAdvanced' => '高级选项',
 			'settings.appearance' => '外观与显示',
 			'settings.theme' => '主题模式',
 			'settings.themeSubtitle' => '选择策略，切换明暗主题',
@@ -4748,7 +4764,7 @@ extension on Translations {
 			'settings.backPressExit' => '返回键退出',
 			'settings.backPressExitSubtitle' => '开启后在首页按返回键将退出应用，关闭则仅返回首页',
 			'settings.bookshelf' => '书架设置',
-			'settings.bookshelfSubtitle' => '书架首页、记忆排序',
+			'settings.bookshelfSubtitle' => '书架首页 · 记忆排序',
 			'settings.bookshelfHomePage' => '书架首页',
 			'settings.bookshelfHomePageSubtitle' => '选择书架默认展示的标签',
 			'settings.bookshelfRememberFavoriteSort' => '收藏记忆排序',
@@ -5016,12 +5032,12 @@ extension on Translations {
 			'comicEdit.clearSelection' => '取消选择',
 			'comicEdit.reorderHint' => '长按拖动排序',
 			'comicEdit.saveSuccess' => '已保存',
+			_ => null,
+		} ?? switch (path) {
 			'comicEdit.coverUpdated' => '封面已更新',
 			'comicEdit.chapterAdded' => '章节已新增',
 			'comicEdit.chapterRenamed' => '章节已重命名',
 			'comicEdit.importChapters' => '导入章节',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.importImages' => '导入图片',
 			'comicEdit.chaptersImported' => '章节已导入',
 			'comicEdit.imagesImported' => ({required Object count}) => '已导入 ${count} 张图片',
@@ -5530,12 +5546,12 @@ extension on Translations {
 			'realSr.noiseConservative' => '保守',
 			'realSr.noise0' => '无降噪',
 			'realSr.noise1' => '降噪 1',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.noise2' => '降噪 2',
 			'realSr.noise3' => '降噪 3',
 			'realSr.variantWaifu2xAnime' => 'waifu2x upconv 动漫',
 			'realSr.variantRealCuganDenoise' => ({required Object noise}) => 'Real-CUGAN 降噪 ${noise}',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.coremlSpeed' => '速度优先 (waifu2x)',
 			'realSr.coremlQuality' => '质量优先 (Real-CUGAN)',
 			'realSr.coremlNoise0' => '降噪 0',
