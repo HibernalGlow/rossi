@@ -186,6 +186,11 @@ class CalmNavRail extends StatelessWidget {
     final c = context.calm;
     final radius =
         borderRadius ?? (fullHeight ? null : BorderRadius.circular(16));
+    // 铺满模式下侧栏贴合屏幕边缘，需避开状态栏、底栏与左侧刘海/挖孔安全区，
+    // 同时保留底色与分割线延伸到边缘。
+    final safePadding = fullHeight
+        ? MediaQuery.paddingOf(context)
+        : EdgeInsets.zero;
     final cells = <Widget>[
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) const SizedBox(height: 6),
@@ -196,9 +201,29 @@ class CalmNavRail extends StatelessWidget {
         ),
       ],
     ];
+    final content = Column(
+      mainAxisSize: fullHeight ? MainAxisSize.max : MainAxisSize.min,
+      children: [
+        // 铺满模式：窗口很矮时导航项自身可滚动，底部的 footer 始终可见。
+        if (fullHeight)
+          Expanded(
+            child: SingleChildScrollView(
+              child: Column(mainAxisSize: MainAxisSize.min, children: cells),
+            ),
+          )
+        else
+          ...cells,
+        if (footer != null) ...[const SizedBox(height: 6), footer!],
+      ],
+    );
     return Container(
-      width: 64,
-      padding: const EdgeInsets.symmetric(vertical: 8, horizontal: 6),
+      width: 64 + safePadding.left,
+      padding: EdgeInsets.fromLTRB(
+        6 + safePadding.left,
+        8 + safePadding.top,
+        6,
+        8 + safePadding.bottom,
+      ),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: radius,
@@ -206,21 +231,15 @@ class CalmNavRail extends StatelessWidget {
             ? Border(right: BorderSide(color: c.border))
             : Border.all(color: c.border),
       ),
-      child: Column(
-        mainAxisSize: fullHeight ? MainAxisSize.max : MainAxisSize.min,
-        children: [
-          // 铺满模式：窗口很矮时导航项自身可滚动，底部的 footer 始终可见。
-          if (fullHeight)
-            Expanded(
-              child: SingleChildScrollView(
-                child: Column(mainAxisSize: MainAxisSize.min, children: cells),
-              ),
+      child: fullHeight
+          ? MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              removeTop: true,
+              removeBottom: true,
+              child: content,
             )
-          else
-            ...cells,
-          if (footer != null) ...[const SizedBox(height: 6), footer!],
-        ],
-      ),
+          : content,
     );
   }
 }
