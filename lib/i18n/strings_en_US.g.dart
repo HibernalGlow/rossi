@@ -218,6 +218,10 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	// Translations
 	@override String get title => 'Settings';
 	@override String get globalTitle => 'Settings';
+	@override String get sectionDisplayAndReading => 'Display & Reading';
+	@override String get sectionGeneralAndNetwork => 'General & Network';
+	@override String get sectionDataAndStorage => 'Data & Storage';
+	@override String get sectionAdvanced => 'Advanced';
 	@override String get appearance => 'Appearance';
 	@override String get theme => 'Theme mode';
 	@override String get themeSubtitle => 'Choose strategy to switch light/dark theme';
@@ -361,7 +365,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get backPressExit => 'Exit on back';
 	@override String get backPressExitSubtitle => 'When enabled, pressing back on the home page exits the app; when disabled, it only returns to the home page';
 	@override String get bookshelf => 'Bookshelf';
-	@override String get bookshelfSubtitle => 'Home tab & remember sort';
+	@override String get bookshelfSubtitle => 'Home tab · Remember sort';
 	@override String get bookshelfHomePage => 'Bookshelf home';
 	@override String get bookshelfHomePageSubtitle => 'Choose the default tab';
 	@override String get bookshelfRememberFavoriteSort => 'Remember favorite sort';
@@ -1877,6 +1881,10 @@ extension on TranslationsEnUs {
 			'navigation.goLogin' => 'Log in',
 			'settings.title' => 'Settings',
 			'settings.globalTitle' => 'Settings',
+			'settings.sectionDisplayAndReading' => 'Display & Reading',
+			'settings.sectionGeneralAndNetwork' => 'General & Network',
+			'settings.sectionDataAndStorage' => 'Data & Storage',
+			'settings.sectionAdvanced' => 'Advanced',
 			'settings.appearance' => 'Appearance',
 			'settings.theme' => 'Theme mode',
 			'settings.themeSubtitle' => 'Choose strategy to switch light/dark theme',
@@ -2020,7 +2028,7 @@ extension on TranslationsEnUs {
 			'settings.backPressExit' => 'Exit on back',
 			'settings.backPressExitSubtitle' => 'When enabled, pressing back on the home page exits the app; when disabled, it only returns to the home page',
 			'settings.bookshelf' => 'Bookshelf',
-			'settings.bookshelfSubtitle' => 'Home tab & remember sort',
+			'settings.bookshelfSubtitle' => 'Home tab · Remember sort',
 			'settings.bookshelfHomePage' => 'Bookshelf home',
 			'settings.bookshelfHomePageSubtitle' => 'Choose the default tab',
 			'settings.bookshelfRememberFavoriteSort' => 'Remember favorite sort',
@@ -2288,12 +2296,12 @@ extension on TranslationsEnUs {
 			'comicEdit.clearSelection' => 'Clear selection',
 			'comicEdit.reorderHint' => 'Long-press and drag to reorder',
 			'comicEdit.saveSuccess' => 'Saved',
+			_ => null,
+		} ?? switch (path) {
 			'comicEdit.coverUpdated' => 'Cover updated',
 			'comicEdit.chapterAdded' => 'Chapter added',
 			'comicEdit.chapterRenamed' => 'Chapter renamed',
 			'comicEdit.importChapters' => 'Import chapters',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.importImages' => 'Import pages',
 			'comicEdit.chaptersImported' => 'Chapters imported',
 			'comicEdit.imagesImported' => ({required Object count}) => 'Imported ${count} pages',
@@ -2802,12 +2810,12 @@ extension on TranslationsEnUs {
 			'realSr.noise0' => 'No denoise',
 			'realSr.noise1' => 'Denoise 1',
 			'realSr.noise2' => 'Denoise 2',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.noise3' => 'Denoise 3',
 			'realSr.variantWaifu2xAnime' => 'waifu2x upconv anime',
 			'realSr.variantRealCuganDenoise' => ({required Object noise}) => 'Real-CUGAN denoise ${noise}',
 			'realSr.coremlSpeed' => 'Speed priority (waifu2x)',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.coremlQuality' => 'Quality priority (Real-CUGAN)',
 			'realSr.coremlNoise0' => 'Denoise 0',
 			'realSr.coremlNoDenoise' => 'No denoise',
