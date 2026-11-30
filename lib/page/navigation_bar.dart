@@ -272,7 +272,11 @@ class _NavigationBarState extends State<NavigationBar> {
             ),
           ),
           Expanded(
-            child: IndexedStack(index: selectedIndex, children: pageList),
+            child: MediaQuery.removePadding(
+              context: context,
+              removeLeft: true,
+              child: IndexedStack(index: selectedIndex, children: pageList),
+            ),
           ),
         ],
       ),
