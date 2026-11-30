@@ -115,6 +115,57 @@ void main() {
     );
   });
 
+  test('平铺模式删除选中漫画：移除所有文件夹里的链接', () async {
+    await _seedFavorite('c1');
+    final folder = await ComicFolderService.createFolder(
+      '',
+      'A',
+      ComicFolderType.favorite,
+    );
+    await ComicLinkService.addComic(
+      'test:c1',
+      '/${folder.name}',
+      ComicFolderType.favorite,
+    );
+
+    final bloc = FolderShelfBloc(mode: ShelfPageMode.favorite);
+    addTearDown(bloc.close);
+    bloc.add(const FolderShelfLoadRequested(hideFolders: true));
+    await _waitFor(
+      () =>
+          bloc.state.hideFolders &&
+          !bloc.state.isLoading &&
+          bloc.state.comics.length == 1,
+      'flat comic loaded',
+    );
+    expect(bloc.state.folders, isEmpty);
+    expect(bloc.state.isRoot, isTrue);
+
+    bloc.add(const FolderShelfToggleComicSelection('test:c1'));
+    await _waitFor(
+      () => bloc.state.selectedComicKeys.contains('test:c1'),
+      'comic selected',
+    );
+
+    bloc.add(const FolderShelfDeleteSelected());
+    await _waitDb(
+      () async => (await database.favorites.getByKey('test:c1'))!.deleted,
+      'favorite soft deleted',
+    );
+    await _waitFor(
+      () =>
+          !bloc.state.selectionMode &&
+          !bloc.state.isLoading &&
+          bloc.state.comics.isEmpty,
+      'selection cleared and shelf reloaded',
+    );
+    expect(bloc.state.error, isNull);
+    expect(
+      await database.links.listActiveByType(ComicFolderType.favorite.name),
+      isEmpty,
+    );
+  });
+
   test('删除选中历史：软删历史本体并从列表消失', () async {
     final history = createTestHistory('test:h1')..comicId = 'h1';
     await database.histories.put(history);

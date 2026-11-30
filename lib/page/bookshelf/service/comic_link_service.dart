@@ -222,6 +222,36 @@ class ComicLinkService {
     }
   }
 
+  /// 把漫画从所有路径移动到 [toPath]（书架平铺模式使用）。
+  /// 目标位置已有的链接保留，其余链接移除，语义等同“移动”而不是“复制”。
+  static Future<void> moveComicFromAll(
+    String comicUniqueKey,
+    String? toPath,
+    ComicFolderType type,
+  ) async {
+    final targetSyncId = await _folderSyncIdByPath(toPath, type);
+    final links = await linksOfComic(comicUniqueKey, type);
+    // 先添加目标链接，再移除原链接，避免中间态被判定为“最后一个链接”。
+    await addComic(comicUniqueKey, toPath, type);
+    for (final link in links) {
+      // 根目录的 folderSyncId 可能存成 null 或空串，按同一位置处理。
+      if ((link.folderSyncId ?? '') == (targetSyncId ?? '')) continue;
+      await _removeComicBySyncId(comicUniqueKey, link.folderSyncId, type);
+    }
+  }
+
+  /// 批量把漫画从所有路径移动到 [targetPath]。
+  static Future<void> batchMoveComicsFromAll(
+    Set<String> comicUniqueKeys,
+    String targetPath,
+    ComicFolderType type,
+  ) async {
+    final toPath = targetPath.isEmpty ? null : targetPath;
+    for (final key in comicUniqueKeys) {
+      await moveComicFromAll(key, toPath, type);
+    }
+  }
+
   /// 批量复制漫画到目标路径。目标位置已存在则跳过。
   static Future<void> batchCopyComics(
     Set<String> comicUniqueKeys,

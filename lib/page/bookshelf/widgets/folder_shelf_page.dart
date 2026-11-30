@@ -52,28 +52,45 @@ class FolderShelfPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final search = context.read<BookshelfSearchCubit>().state.stateOf(mode);
+    // 只订阅本 tab 的「隐藏文件夹」：其它设置变化不应重建整个书架页。
+    final hideFolders = context.select<GlobalSettingCubit, bool>(
+      (cubit) => _hideFoldersOf(mode, cubit.state.bookshelfSetting),
+    );
     return BlocProvider(
-      create: (_) =>
-          FolderShelfBloc(mode: mode)
-            ..add(FolderShelfLoadRequested(search: search)),
+      create: (_) => FolderShelfBloc(mode: mode)
+        ..add(
+          FolderShelfLoadRequested(search: search, hideFolders: hideFolders),
+        ),
       child: _FolderShelfPageContent(
         refreshSignal: refreshSignal,
         search: search,
+        hideFolders: hideFolders,
         isActive: isActive,
       ),
     );
   }
 }
 
+/// 「隐藏文件夹」按 tab 生效；历史没有文件夹体系，恒为 false。
+bool _hideFoldersOf(ShelfPageMode mode, BookshelfSettingState setting) {
+  return switch (mode) {
+    ShelfPageMode.favorite => setting.hideFavoriteFolders,
+    ShelfPageMode.download => setting.hideDownloadFolders,
+    ShelfPageMode.history => false,
+  };
+}
+
 class _FolderShelfPageContent extends StatefulWidget {
   const _FolderShelfPageContent({
     required this.refreshSignal,
     required this.search,
+    required this.hideFolders,
     required this.isActive,
   });
 
   final int refreshSignal;
   final SearchStatusState search;
+  final bool hideFolders;
   final bool isActive;
 
   @override
@@ -222,9 +239,15 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   @override
   void didUpdateWidget(covariant _FolderShelfPageContent oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.refreshSignal != widget.refreshSignal) {
+    // 隐藏文件夹是查询层行为：切换后必须重载，否则平铺列表拿不到
+    // 文件夹内的漫画（单纯重过滤只能把文件夹卡片藏起来）。
+    if (oldWidget.refreshSignal != widget.refreshSignal ||
+        oldWidget.hideFolders != widget.hideFolders) {
       context.read<FolderShelfBloc>().add(
-        FolderShelfLoadRequested(search: widget.search),
+        FolderShelfLoadRequested(
+          search: widget.search,
+          hideFolders: widget.hideFolders,
+        ),
       );
     }
     if (oldWidget.isActive != widget.isActive && mounted) {
@@ -632,11 +655,13 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             const FolderShelfEnterSelectionMode(),
           ),
         ),
-        (
-          label: t.bookshelf.newFolder,
-          icon: Icons.create_new_folder_outlined,
-          onTap: () => _showCreateFolderDialog(context),
-        ),
+        // 平铺模式下没有文件夹概念，不提供新建入口。
+        if (!state.hideFolders)
+          (
+            label: t.bookshelf.newFolder,
+            icon: Icons.create_new_folder_outlined,
+            onTap: () => _showCreateFolderDialog(context),
+          ),
         if (state.mode == ShelfPageMode.download) ...[
           (
             label: t.bookshelf.importExternalComic,
@@ -700,6 +725,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
               prev.error != curr.error ||
               prev.sortAscending != curr.sortAscending ||
               prev.selectionMode != curr.selectionMode ||
+              prev.hideFolders != curr.hideFolders ||
               prev.currentPath != curr.currentPath,
           builder: (context, state) {
             final bookshelfSetting = context
@@ -707,11 +733,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                 .state
                 .bookshelfSetting;
             final detailed = bookshelfSetting.detailLayout;
-            final hideFolders = switch (state.mode) {
-              ShelfPageMode.favorite => bookshelfSetting.hideFavoriteFolders,
-              ShelfPageMode.download => bookshelfSetting.hideDownloadFolders,
-              ShelfPageMode.history => false,
-            };
+            final hideFolders = state.hideFolders;
             final keyword = _normalizeSearchText(
               searchState.stateOf(state.mode).keyword,
             );
@@ -1273,11 +1295,17 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
         ShelfPageMode.download => ComicFolderType.download,
         ShelfPageMode.history => ComicFolderType.history,
       };
-      await ComicLinkService.removeComic(
-        uniqueKey,
-        state.currentPath.isEmpty ? null : state.currentPath,
-        folderType,
-      );
+      if (state.hideFolders) {
+        // 平铺列表不显示目录归属：从所有文件夹移除，否则子文件夹里的链接
+        // 仍在，刷新后漫画会立刻回来。
+        await ComicLinkService.removeComicFromAll(uniqueKey, folderType);
+      } else {
+        await ComicLinkService.removeComic(
+          uniqueKey,
+          state.currentPath.isEmpty ? null : state.currentPath,
+          folderType,
+        );
+      }
       if (!context.mounted) return;
       context.read<FolderShelfBloc>().add(const FolderShelfLoadRequested());
     }
@@ -1318,14 +1346,16 @@ Future<void> _showTargetFolderDialog(
       ? null
       : allFolders.firstWhereOrNull((f) => pathMap[f.syncId] == currentPath);
 
-  // 根目录下移动/复制时禁用根目录目标（留在原地无意义）。
+  // 根目录下移动/复制时禁用根目录目标（留在原地无意义）；
+  // 平铺模式下选中的漫画可能来自子文件夹，移动到根目录是有效操作。
+  final flat = state.hideFolders;
   final picked = await showFolderTargetPicker(
     context,
     type: type,
     allowCreateFolder: false,
     disabledSyncIds: forbiddenSyncIds,
-    rootEnabled: currentPath.isNotEmpty,
-    currentSyncId: currentFolder?.syncId,
+    rootEnabled: flat || currentPath.isNotEmpty,
+    currentSyncId: flat ? null : currentFolder?.syncId,
   );
   if (picked == null || picked.isEmpty) return;
   onConfirmed(picked);

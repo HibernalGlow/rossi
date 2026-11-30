@@ -54,14 +54,25 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     FolderShelfLoadRequested event,
     Emitter<FolderShelfState> emit,
   ) async {
-    emit(state.copyWith(isLoading: true, error: null));
+    // 平铺模式下没有目录层级：进入加载前强制回根，避免面包屑/返回栈残留。
+    final hideFolders = event.hideFolders ?? state.hideFolders;
+    final currentPath = hideFolders ? kFolderShelfRootPath : state.currentPath;
+    emit(
+      state.copyWith(
+        isLoading: true,
+        error: null,
+        hideFolders: hideFolders,
+        currentPath: currentPath,
+      ),
+    );
     try {
       final search = event.search ?? state.search;
       // 任务对象必须在 UI isolate 构造：worker 里没有全局 database。
       final task = ShelfLoadTask(
         handle: database.db.handle,
         mode: state.mode.name,
-        currentPath: state.currentPath,
+        currentPath: currentPath,
+        hideFolders: hideFolders,
         keyword: search?.keyword ?? '',
         sort: search?.sort ?? 'dd',
         sources: search?.sources ?? const <String>[],
@@ -106,6 +117,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     final offset = state.nextOffset;
     final mode = state.mode;
     final currentPath = state.currentPath;
+    final hideFolders = state.hideFolders;
     final search = state.search;
     emit(state.copyWith(isLoadingMore: true, error: null));
     try {
@@ -114,6 +126,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         handle: database.db.handle,
         mode: mode.name,
         currentPath: currentPath,
+        hideFolders: hideFolders,
         keyword: search?.keyword ?? '',
         sort: search?.sort ?? 'dd',
         sources: search?.sources ?? const <String>[],
@@ -122,10 +135,11 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
       );
       final result = await runInIsolate(loadShelfInIsolate, task);
       if (isClosed) return;
-      // 加载期间发生了刷新/切目录/换排序：丢弃这一页。
+      // 加载期间发生了刷新/切目录/换排序/切平铺：丢弃这一页。
       if (state.nextOffset != offset ||
           state.mode != mode ||
           state.currentPath != currentPath ||
+          state.hideFolders != hideFolders ||
           state.search != search) {
         return;
       }
@@ -164,7 +178,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     FolderShelfEnterFolder event,
     Emitter<FolderShelfState> emit,
   ) async {
-    if (_isHistoryMode) return;
+    // 平铺模式没有文件夹层级，忽略进入事件。
+    if (_isHistoryMode || state.hideFolders) return;
     // 先置 loading 再换路径：否则从 path 变更到 load 事件之间会有一帧
     // isLoading=false + 旧文件夹 items 的中间态，UI 会误把它当成新列表。
     emit(state.copyWith(currentPath: event.path, isLoading: true, error: null));
@@ -325,8 +340,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     final allComics = state.comics
         .map((c) => '${c.from.trim()}:${c.id}')
         .toSet();
-    // 历史无文件夹，全选只选中漫画。
-    final allFolders = _isHistoryMode
+    // 历史无文件夹；平铺模式不选文件夹，全选只选中漫画。
+    final allFolders = _isHistoryMode || state.hideFolders
         ? <String>{}
         : await _folderPathsOfType(_folderType);
     emit(
@@ -367,12 +382,22 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
             _folderType,
           );
         }
-        await ComicLinkService.batchMoveComics(
-          state.selectedComicKeys,
-          state.currentPath.isEmpty ? null : state.currentPath,
-          targetPath,
-          _folderType,
-        );
+        // 平铺模式下选中的漫画可能来自任意文件夹，必须逐条从原位置移走，
+        // 否则只会新增目标链接而旧链接原地残留。
+        if (state.hideFolders) {
+          await ComicLinkService.batchMoveComicsFromAll(
+            state.selectedComicKeys,
+            targetPath,
+            _folderType,
+          );
+        } else {
+          await ComicLinkService.batchMoveComics(
+            state.selectedComicKeys,
+            state.currentPath.isEmpty ? null : state.currentPath,
+            targetPath,
+            _folderType,
+          );
+        }
       }
       _exitSelectionAndRefresh();
     } catch (e) {
@@ -424,11 +449,22 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
       for (final folderPath in state.selectedFolderPaths) {
         await ComicLinkService.removeLinksInFolderTree(folderPath, _folderType);
       }
-      await ComicLinkService.batchRemoveComics(
-        state.selectedComicKeys,
-        state.currentPath.isEmpty ? null : state.currentPath,
-        _folderType,
-      );
+      // 平铺模式下列表项没有目录归属：从所有文件夹移除，否则子文件夹里的
+      // 链接不会被删掉，刷新后仍会出现。
+      if (state.hideFolders) {
+        for (final comicUniqueKey in state.selectedComicKeys) {
+          await ComicLinkService.removeComicFromAll(
+            comicUniqueKey,
+            _folderType,
+          );
+        }
+      } else {
+        await ComicLinkService.batchRemoveComics(
+          state.selectedComicKeys,
+          state.currentPath.isEmpty ? null : state.currentPath,
+          _folderType,
+        );
+      }
       _exitSelectionAndRefresh();
     } catch (e) {
       logger.e(e);

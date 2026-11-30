@@ -102,8 +102,9 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
-  testWidgets('筛选的隐藏文件夹开关立即生效', (tester) async {
+  testWidgets('筛选的隐藏文件夹开关立即生效并平铺文件夹内漫画', (tester) async {
     late UnifiedComicFavorite rootComic;
+    late UnifiedComicFavorite folderComic;
     await tester.runAsync(() async {
       await ComicFolderService.createFolder(
         '',
@@ -111,10 +112,16 @@ void main() {
         ComicFolderType.favorite,
       );
       rootComic = createTestFavorite('test:root-comic');
-      await database.favorites.put(rootComic);
+      folderComic = createTestFavorite('test:folder-comic');
+      await database.favorites.putMany([rootComic, folderComic]);
       await ComicLinkService.addComic(
         rootComic.uniqueKey,
         null,
+        ComicFolderType.favorite,
+      );
+      await ComicLinkService.addComic(
+        folderComic.uniqueKey,
+        '/HideMe',
         ComicFolderType.favorite,
       );
     });
@@ -126,6 +133,8 @@ void main() {
       description: '文件夹出现',
     );
     expect(find.text(rootComic.title), findsOneWidget);
+    // 文件夹内漫画只在进入文件夹后才出现。
+    expect(find.text(folderComic.title), findsNothing);
 
     global.updateBookshelfSetting(
       (setting) => setting.copyWith(hideFavoriteFolders: true),
@@ -136,6 +145,8 @@ void main() {
       description: '文件夹隐藏',
     );
     expect(find.text(rootComic.title), findsOneWidget);
+    // 平铺模式：文件夹内的漫画直接混排到根列表。
+    expect(find.text(folderComic.title), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 

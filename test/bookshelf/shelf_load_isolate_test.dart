@@ -12,6 +12,7 @@ Future<ShelfLoadResult> _load(
   int offset = 0,
   int limit = 2000,
   List<String> sources = const <String>[],
+  bool hideFolders = false,
 }) {
   return loadShelfInIsolate(
     ShelfLoadTask(
@@ -21,6 +22,7 @@ Future<ShelfLoadResult> _load(
       keyword: '',
       sort: 'dd',
       sources: sources,
+      hideFolders: hideFolders,
       offset: offset,
       limit: limit,
     ),
@@ -263,6 +265,40 @@ void main() {
     expect(inside.folders.map((f) => f.name), contains('B'));
     expect(inside.comics, hasLength(1));
     expect(inside.comics.single.id, favorite.comicId);
+  });
+
+  test('隐藏文件夹时平铺加载所有文件夹里的漫画', () async {
+    await _putFolder(syncId: 'sync-a', name: 'A');
+    await _putFolder(syncId: 'sync-b', name: 'B', parentSyncId: 'sync-a');
+    await _addComicsToFolder('flat:root', 1, null);
+    await _addComicsToFolder('flat:a', 2, 'sync-a');
+    await _addComicsToFolder('flat:b', 3, 'sync-b');
+
+    final folded = await _load('favorite');
+    expect(folded.folders.map((f) => f.name), ['A']);
+    expect(folded.comics, hasLength(1));
+
+    final seen = <String>{};
+    var offset = 0;
+    var hasMore = true;
+    var pages = 0;
+    while (hasMore) {
+      final page = await _load(
+        'favorite',
+        hideFolders: true,
+        offset: offset,
+        limit: 2,
+      );
+      expect(page.folders, isEmpty);
+      expect(page.folderComicCounts, isEmpty);
+      expect(page.folderCovers, isEmpty);
+      seen.addAll(page.comics.map((c) => c.id));
+      offset = page.nextOffset;
+      hasMore = page.hasMore;
+      // 6 本、每页 2 本：正常 3 页，留足余量防死循环。
+      expect(++pages, lessThan(10));
+    }
+    expect(seen, hasLength(6));
   });
 
   test('文件夹漫画数跟随来源筛选并跳过已软删漫画', () async {
