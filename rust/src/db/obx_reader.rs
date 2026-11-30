@@ -19,7 +19,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::path::Path;
 
 use anyhow::{Context, Result, bail};
-use lmdb::{Cursor, Database, Environment, RoTransaction, Transaction};
+use breeze_lmdb::{Env, Txn};
 use serde_json::{Map, Value};
 
 const KIND_OBJECT_PREFIX: u32 = 0x1800_0000;
@@ -114,12 +114,11 @@ fn parse_meta_entity_id(key: &[u8]) -> Option<u32> {
 ///
 /// 不用 `saturating_mul(2)`：32 位虚拟地址空间本来就紧张，翻倍只会白白浪费
 /// 甚至直接映射失败；文件本身已经够大时，按文件大小映射就足够。
-fn map_size_for_file(file_len: u64) -> Result<usize> {
-    usize::try_from(file_len.max(MIN_MAP_SIZE))
-        .context("ObjectBox data file is too large to map on this platform")
+fn map_size_for_file(file_len: u64) -> u64 {
+    file_len.max(MIN_MAP_SIZE)
 }
 
-fn open_env(db_dir: &Path) -> Result<Environment> {
+fn open_env(db_dir: &Path) -> Result<Env> {
     let data_path = db_dir.join("data.mdb");
     if !data_path.exists() {
         bail!(
@@ -130,14 +129,9 @@ fn open_env(db_dir: &Path) -> Result<Environment> {
     let file_len = std::fs::metadata(&data_path)
         .with_context(|| format!("stat {}", data_path.to_string_lossy()))?
         .len();
-    let map_size = map_size_for_file(file_len)?;
+    let map_size = map_size_for_file(file_len);
 
-    let mut builder = Environment::new();
-    builder
-        .set_flags(lmdb::EnvironmentFlags::READ_ONLY | lmdb::EnvironmentFlags::NO_LOCK)
-        .set_map_size(map_size);
-    builder
-        .open(db_dir)
+    Env::open_ro(db_dir, map_size)
         .with_context(|| format!("open LMDB env {}", db_dir.to_string_lossy()))
 }
 
@@ -355,33 +349,33 @@ fn parse_entity(buf: &[u8], expected_id: u32) -> Result<ObxEntity> {
 }
 
 /// schema 表 + meta 区间之后的第一条真实 key（对象扫描的 seek 起点）。
-type SchemaScan<'txn> = (HashMap<u32, ObxEntity>, Option<&'txn [u8]>);
+type SchemaScan = (HashMap<u32, ObxEntity>, Option<Vec<u8>>);
 
 /// 读取 schema。Meta key 全部以 `[0, 0, 0, 0]` 开头，越过 `[0, 0, 0, 1]` 就结束。
 ///
 /// 同时返回 meta 区间之后的第一条真实 key：对象扫描用它做 `SET_RANGE`
 /// 定位，既跳过索引键，又不会在空区间上 seek。
-fn load_schema<'txn>(txn: &'txn RoTransaction<'_>, db: Database) -> Result<SchemaScan<'txn>> {
-    let mut cursor = txn.open_ro_cursor(db)?;
+fn load_schema(txn: &Txn<'_>, db: u32) -> Result<SchemaScan> {
+    let mut cursor = txn.cursor(db)?;
     let mut entities = HashMap::new();
     let mut next_key = None;
-    for (key, value) in cursor.iter() {
-        if key >= META_SCAN_END.as_slice() {
-            next_key = Some(key);
+    let mut current = cursor.first()?;
+    while let Some(entry) = current {
+        if entry.key.as_slice() >= META_SCAN_END.as_slice() {
+            next_key = Some(entry.key);
             break;
         }
-        let Some(entity_id) = parse_meta_entity_id(key) else {
-            continue;
-        };
-        // key 0 是 platform model 行，没有 entity schema。
-        if entity_id == 0 {
-            continue;
+        if let Some(entity_id) = parse_meta_entity_id(&entry.key) {
+            // key 0 是 platform model 行，没有 entity schema。
+            if entity_id != 0 {
+                let entity = parse_entity(&entry.value, entity_id)
+                    .with_context(|| format!("parse schema meta for entity id {entity_id}"))?;
+                if entities.insert(entity.id, entity).is_some() {
+                    bail!("native schema: duplicate entity ID {entity_id}");
+                }
+            }
         }
-        let entity = parse_entity(value, entity_id)
-            .with_context(|| format!("parse schema meta for entity id {entity_id}"))?;
-        if entities.insert(entity.id, entity).is_some() {
-            bail!("native schema: duplicate entity ID {entity_id}");
-        }
+        current = cursor.next()?;
     }
     if entities.is_empty() {
         bail!("no entity schemas found in ObjectBox meta rows");
@@ -541,9 +535,9 @@ fn decode_object(entity: &ObxEntity, buf: &[u8], object_id: u64) -> Result<Map<S
 
 pub fn read_objectbox_database(db_dir: &Path) -> Result<ObxSnapshot> {
     let env = open_env(db_dir)?;
-    // `open_db` 自己开一个短事务；schema 与对象扫描共用下面这一个只读事务。
-    let db = env.open_db(None)?;
-    let txn = env.begin_ro_txn()?;
+    // schema 与对象扫描共用同一个只读事务。
+    let txn = env.begin_ro()?;
+    let db = txn.main_db()?;
     let (entities, first_after_meta) = load_schema(&txn, db)?;
 
     // 按 entity id 分桶：避免每行都 clone entity.name、查一次 BTreeMap。
@@ -554,17 +548,19 @@ pub fn read_objectbox_database(db_dir: &Path) -> Result<ObxSnapshot> {
     // 只扫描对象区间 `0x1800_0000 .. 0x1C00_0000`：索引键从 `0x2000_0000`
     // 起，落在终点之后，所以一个都不会被遍历（旧实现要扫全部索引行）。
     //
-    // 定位用 `iter_from`，起点取「meta 区间之后的第一条真实 key」：
-    // - 这条 key 一定存在，不会踩到 lmdb 0.8 的坑（`iter_from` 内部对
-    //   MDB_SET_RANGE 的结果 `unwrap()`，起点越界会 panic）；
-    // - 起点已经越过全部 schema 行；若它已到索引区间就直接跳过扫描。
+    // 定位用 `SET_RANGE`，起点取「meta 区间之后的第一条真实 key」：
+    // - 起点已经越过全部 schema 行；若它已到索引区间就直接跳过扫描；
+    // - `SET_RANGE` 返回 NOTFOUND 时迭代直接结束，不会 panic。
     if let Some(start) = first_after_meta
-        && start < OBJECT_SCAN_END.as_slice()
+        && start.as_slice() < OBJECT_SCAN_END.as_slice()
     {
-        let mut cursor = txn.open_ro_cursor(db)?;
-        for (key, value) in cursor.iter_from(start) {
+        let mut cursor = txn.cursor(db)?;
+        let mut current = cursor.set_range(&start)?;
+        while let Some(entry) = current {
+            let key = entry.key.as_slice();
             // 少数其它 key 种类可能落在 meta 与对象区间之间。
             if key < OBJECT_SCAN_START.as_slice() {
+                current = cursor.next()?;
                 continue;
             }
             if key >= OBJECT_SCAN_END.as_slice() {
@@ -573,22 +569,25 @@ pub fn read_objectbox_database(db_dir: &Path) -> Result<ObxSnapshot> {
             // 只解析一次 key：结果同时给出 entity id / object id。
             let Some((entity_id, object_id)) = parse_object_key(key) else {
                 skipped_rows += 1;
+                current = cursor.next()?;
                 continue;
             };
             let Some(entity) = entities.get(&entity_id) else {
                 skipped_rows += 1;
+                current = cursor.next()?;
                 continue;
             };
-            let record = decode_object(entity, value, object_id).with_context(|| {
+            let record = decode_object(entity, &entry.value, object_id).with_context(|| {
                 format!(
                     "decode {} id={} ({} bytes)",
                     entity.name,
                     object_id,
-                    value.len()
+                    entry.value.len()
                 )
             })?;
             buckets.entry(entity_id).or_default().push(record);
             object_rows += 1;
+            current = cursor.next()?;
         }
     }
 
@@ -703,16 +702,11 @@ mod tests {
 
     #[test]
     fn map_size_never_shrinks_below_the_floor() {
-        assert_eq!(map_size_for_file(0).unwrap(), MIN_MAP_SIZE as usize);
-        assert_eq!(map_size_for_file(1024).unwrap(), MIN_MAP_SIZE as usize);
-        assert_eq!(
-            map_size_for_file(96 * 1024 * 1024).unwrap(),
-            96 * 1024 * 1024
-        );
-        #[cfg(target_pointer_width = "32")]
-        assert!(map_size_for_file(1 << 40).is_err());
-        #[cfg(target_pointer_width = "64")]
-        assert_eq!(map_size_for_file(1 << 40).unwrap(), 1usize << 40);
+        // 32 位 target 现在通过 MDB_VL32 使用 64 位 map size，不再受 4GB 限制。
+        assert_eq!(map_size_for_file(0), MIN_MAP_SIZE);
+        assert_eq!(map_size_for_file(1024), MIN_MAP_SIZE);
+        assert_eq!(map_size_for_file(96 * 1024 * 1024), 96 * 1024 * 1024);
+        assert_eq!(map_size_for_file(1 << 40), 1u64 << 40);
     }
 
     #[test]
@@ -887,17 +881,13 @@ mod tests {
     }
 
     fn seed_env(dir: &Path, entries: Vec<([u8; 8], Vec<u8>)>) {
-        let mut builder = Environment::new();
-        builder.set_map_size(8 * 1024 * 1024).set_max_readers(16);
-        let env = builder.open(dir).unwrap();
-        let db = env.open_db(None).unwrap();
-        {
-            let mut txn = env.begin_rw_txn().unwrap();
-            for (key, value) in &entries {
-                txn.put(db, key, value, lmdb::WriteFlags::empty()).unwrap();
-            }
-            txn.commit().unwrap();
+        let env = Env::open_rw(dir, 8 * 1024 * 1024).unwrap();
+        let mut txn = env.begin_rw().unwrap();
+        let db = txn.main_db().unwrap();
+        for (key, value) in &entries {
+            txn.put(db, key, value).unwrap();
         }
+        txn.commit().unwrap();
     }
 
     fn temp_dir(tag: &str) -> std::path::PathBuf {
