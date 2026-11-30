@@ -9,7 +9,7 @@ part of 'global_setting.dart';
 _GlobalSettingState _$GlobalSettingStateFromJson(
   Map<String, dynamic> json,
 ) => _GlobalSettingState(
-  dynamicColor: json['dynamicColor'] as bool? ?? true,
+  dynamicColor: json['dynamicColor'] as bool? ?? false,
   themeMode:
       $enumDecodeNullable(_$ThemeModeEnumMap, json['themeMode']) ??
       ThemeMode.system,
