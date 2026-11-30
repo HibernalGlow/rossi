@@ -165,10 +165,10 @@ return deleteSelected(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SearchStatusState? search)?  loadRequested,TResult Function()?  loadMoreRequested,TResult Function( String path)?  enterFolder,TResult Function()?  goBack,TResult Function()?  goHome,TResult Function()?  toggleSort,TResult Function( String name)?  createFolder,TResult Function( String path)?  deleteFolder,TResult Function( String path,  String newName)?  renameFolder,TResult Function()?  enterSelectionMode,TResult Function()?  exitSelectionMode,TResult Function( String path)?  toggleFolderSelection,TResult Function( String comicUniqueKey)?  toggleComicSelection,TResult Function()?  selectAll,TResult Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)?  moveSelected,TResult Function( Set<String> targetPaths)?  copySelected,TResult Function()?  deleteSelected,required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>({TResult Function( SearchStatusState? search,  bool? hideFolders)?  loadRequested,TResult Function()?  loadMoreRequested,TResult Function( String path)?  enterFolder,TResult Function()?  goBack,TResult Function()?  goHome,TResult Function()?  toggleSort,TResult Function( String name)?  createFolder,TResult Function( String path)?  deleteFolder,TResult Function( String path,  String newName)?  renameFolder,TResult Function()?  enterSelectionMode,TResult Function()?  exitSelectionMode,TResult Function( String path)?  toggleFolderSelection,TResult Function( String comicUniqueKey)?  toggleComicSelection,TResult Function()?  selectAll,TResult Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)?  moveSelected,TResult Function( Set<String> targetPaths)?  copySelected,TResult Function()?  deleteSelected,required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case FolderShelfLoadRequested() when loadRequested != null:
-return loadRequested(_that.search);case FolderShelfLoadMoreRequested() when loadMoreRequested != null:
+return loadRequested(_that.search,_that.hideFolders);case FolderShelfLoadMoreRequested() when loadMoreRequested != null:
 return loadMoreRequested();case FolderShelfEnterFolder() when enterFolder != null:
 return enterFolder(_that.path);case FolderShelfGoBack() when goBack != null:
 return goBack();case FolderShelfGoHome() when goHome != null:
@@ -202,10 +202,10 @@ return deleteSelected();case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SearchStatusState? search)  loadRequested,required TResult Function()  loadMoreRequested,required TResult Function( String path)  enterFolder,required TResult Function()  goBack,required TResult Function()  goHome,required TResult Function()  toggleSort,required TResult Function( String name)  createFolder,required TResult Function( String path)  deleteFolder,required TResult Function( String path,  String newName)  renameFolder,required TResult Function()  enterSelectionMode,required TResult Function()  exitSelectionMode,required TResult Function( String path)  toggleFolderSelection,required TResult Function( String comicUniqueKey)  toggleComicSelection,required TResult Function()  selectAll,required TResult Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)  moveSelected,required TResult Function( Set<String> targetPaths)  copySelected,required TResult Function()  deleteSelected,}) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>({required TResult Function( SearchStatusState? search,  bool? hideFolders)  loadRequested,required TResult Function()  loadMoreRequested,required TResult Function( String path)  enterFolder,required TResult Function()  goBack,required TResult Function()  goHome,required TResult Function()  toggleSort,required TResult Function( String name)  createFolder,required TResult Function( String path)  deleteFolder,required TResult Function( String path,  String newName)  renameFolder,required TResult Function()  enterSelectionMode,required TResult Function()  exitSelectionMode,required TResult Function( String path)  toggleFolderSelection,required TResult Function( String comicUniqueKey)  toggleComicSelection,required TResult Function()  selectAll,required TResult Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)  moveSelected,required TResult Function( Set<String> targetPaths)  copySelected,required TResult Function()  deleteSelected,}) {final _that = this;
 switch (_that) {
 case FolderShelfLoadRequested():
-return loadRequested(_that.search);case FolderShelfLoadMoreRequested():
+return loadRequested(_that.search,_that.hideFolders);case FolderShelfLoadMoreRequested():
 return loadMoreRequested();case FolderShelfEnterFolder():
 return enterFolder(_that.path);case FolderShelfGoBack():
 return goBack();case FolderShelfGoHome():
@@ -235,10 +235,10 @@ return deleteSelected();}
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SearchStatusState? search)?  loadRequested,TResult? Function()?  loadMoreRequested,TResult? Function( String path)?  enterFolder,TResult? Function()?  goBack,TResult? Function()?  goHome,TResult? Function()?  toggleSort,TResult? Function( String name)?  createFolder,TResult? Function( String path)?  deleteFolder,TResult? Function( String path,  String newName)?  renameFolder,TResult? Function()?  enterSelectionMode,TResult? Function()?  exitSelectionMode,TResult? Function( String path)?  toggleFolderSelection,TResult? Function( String comicUniqueKey)?  toggleComicSelection,TResult? Function()?  selectAll,TResult? Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)?  moveSelected,TResult? Function( Set<String> targetPaths)?  copySelected,TResult? Function()?  deleteSelected,}) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>({TResult? Function( SearchStatusState? search,  bool? hideFolders)?  loadRequested,TResult? Function()?  loadMoreRequested,TResult? Function( String path)?  enterFolder,TResult? Function()?  goBack,TResult? Function()?  goHome,TResult? Function()?  toggleSort,TResult? Function( String name)?  createFolder,TResult? Function( String path)?  deleteFolder,TResult? Function( String path,  String newName)?  renameFolder,TResult? Function()?  enterSelectionMode,TResult? Function()?  exitSelectionMode,TResult? Function( String path)?  toggleFolderSelection,TResult? Function( String comicUniqueKey)?  toggleComicSelection,TResult? Function()?  selectAll,TResult? Function( Set<String> targetPaths,  Set<String>? sourceFolderPaths)?  moveSelected,TResult? Function( Set<String> targetPaths)?  copySelected,TResult? Function()?  deleteSelected,}) {final _that = this;
 switch (_that) {
 case FolderShelfLoadRequested() when loadRequested != null:
-return loadRequested(_that.search);case FolderShelfLoadMoreRequested() when loadMoreRequested != null:
+return loadRequested(_that.search,_that.hideFolders);case FolderShelfLoadMoreRequested() when loadMoreRequested != null:
 return loadMoreRequested();case FolderShelfEnterFolder() when enterFolder != null:
 return enterFolder(_that.path);case FolderShelfGoBack() when goBack != null:
 return goBack();case FolderShelfGoHome() when goHome != null:
@@ -266,10 +266,11 @@ return deleteSelected();case _:
 
 
 class FolderShelfLoadRequested implements FolderShelfEvent {
-  const FolderShelfLoadRequested({this.search});
+  const FolderShelfLoadRequested({this.search, this.hideFolders});
   
 
  final  SearchStatusState? search;
+ final  bool? hideFolders;
 
 /// Create a copy of FolderShelfEvent
 /// with the given fields replaced by the non-null parameter values.
@@ -281,18 +282,18 @@ $FolderShelfLoadRequestedCopyWith<FolderShelfLoadRequested> get copyWith => _$Fo
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is FolderShelfLoadRequested&&(identical(other.search, search) || other.search == search));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is FolderShelfLoadRequested&&(identical(other.search, search) || other.search == search)&&(identical(other.hideFolders, hideFolders) || other.hideFolders == hideFolders));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,search);
+    return Object.hash(runtimeType,search,hideFolders);
 }
 
 @override
 String toString() {
-    return 'FolderShelfEvent.loadRequested(search: $search)';
+    return 'FolderShelfEvent.loadRequested(search: $search, hideFolders: $hideFolders)';
 }
 
 
@@ -303,7 +304,7 @@ abstract mixin class $FolderShelfLoadRequestedCopyWith<$Res> implements $FolderS
   factory $FolderShelfLoadRequestedCopyWith(FolderShelfLoadRequested value, $Res Function(FolderShelfLoadRequested) _then) = _$FolderShelfLoadRequestedCopyWithImpl;
 @useResult
 $Res call({
- SearchStatusState? search
+ SearchStatusState? search, bool? hideFolders
 });
 
 
@@ -320,10 +321,11 @@ class _$FolderShelfLoadRequestedCopyWithImpl<$Res>
 
 /// Create a copy of FolderShelfEvent
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') $Res call({Object? search = freezed,}) {
+@pragma('vm:prefer-inline') $Res call({Object? search = freezed,Object? hideFolders = freezed,}) {
   return _then(FolderShelfLoadRequested(
 search: freezed == search ? _self.search : search // ignore: cast_nullable_to_non_nullable
-as SearchStatusState?,
+as SearchStatusState?,hideFolders: freezed == hideFolders ? _self.hideFolders : hideFolders // ignore: cast_nullable_to_non_nullable
+as bool?,
   ));
 }
 

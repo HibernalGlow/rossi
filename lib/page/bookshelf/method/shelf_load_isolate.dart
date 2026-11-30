@@ -24,6 +24,7 @@ class ShelfLoadTask {
     required this.keyword,
     required this.sort,
     required this.sources,
+    this.hideFolders = false,
     this.offset = 0,
     this.limit = 2000,
   });
@@ -34,6 +35,9 @@ class ShelfLoadTask {
   final String keyword;
   final String sort;
   final List<String> sources;
+
+  /// 平铺模式：不列文件夹，漫画跨文件夹混排（等价于“关闭文件夹功能”）。
+  final bool hideFolders;
 
   /// 主列表（链接/历史）的起始行偏移。
   final int offset;
@@ -100,9 +104,11 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
     );
   }
 
-  // 文件夹与计数只在第一页计算；搜索时不展示文件夹。
+  // 文件夹与计数只在第一页计算；搜索或平铺模式下不展示文件夹，
+  // 漫画查询也不按目录过滤，直接跨所有文件夹混排。
+  final flat = isSearching || task.hideFolders;
   final isFirstPage = task.offset == 0;
-  final folders = isFirstPage && !isSearching
+  final folders = isFirstPage && !flat
       ? await ComicFolderService.listChildFolders(
           task.currentPath,
           folderType,
@@ -177,7 +183,7 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
 
   // ComicLink.folderSyncId 存的是文件夹 syncId，而 currentPath 是显示路径，
   // 进入子文件夹时必须先解析，否则一条链接都匹配不到。
-  final folderSyncId = !isSearching && task.currentPath.isNotEmpty
+  final folderSyncId = !flat && task.currentPath.isNotEmpty
       ? await ComicFolderService.folderSyncIdByPath(
           task.currentPath,
           folderType,
@@ -194,7 +200,7 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
     final rows = await db.links.listShelfLinks(
       typeData: folderType.name,
       folderSyncId: folderSyncId,
-      allFolders: isSearching,
+      allFolders: flat,
       sort: sort,
       offset: cursor,
       limit: task.limit + 1,

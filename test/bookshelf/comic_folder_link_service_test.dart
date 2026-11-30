@@ -494,6 +494,53 @@ void main() {
       expect((await database.favorites.getById(favorite.id))!.deleted, isFalse);
     });
 
+    test('moveComicFromAll moves every folder link to target', () async {
+      final favorite = createTestFavorite('test:comic1');
+      await database.favorites.put(favorite);
+      final f1 = await ComicFolderService.createFolder(
+        '',
+        'f1',
+        ComicFolderType.favorite,
+      );
+      final f2 = await ComicFolderService.createFolder(
+        '',
+        'f2',
+        ComicFolderType.favorite,
+      );
+      final f3 = await ComicFolderService.createFolder(
+        '',
+        'f3',
+        ComicFolderType.favorite,
+      );
+      final f1Path = await _path(f1);
+      final f2Path = await _path(f2);
+      final f3Path = await _path(f3);
+      await ComicLinkService.addComic(
+        'test:comic1',
+        f1Path,
+        ComicFolderType.favorite,
+      );
+      await ComicLinkService.addComic(
+        'test:comic1',
+        f2Path,
+        ComicFolderType.favorite,
+      );
+
+      await ComicLinkService.moveComicFromAll(
+        'test:comic1',
+        f3Path,
+        ComicFolderType.favorite,
+      );
+
+      final links = await ComicLinkService.linksOfComic(
+        'test:comic1',
+        ComicFolderType.favorite,
+      );
+      expect(links, hasLength(1));
+      expect(links.single.folderSyncId, f3.syncId);
+      expect((await database.favorites.getById(favorite.id))!.deleted, isFalse);
+    });
+
     test('removeComicFromAll removes all links', () async {
       final f1 = await ComicFolderService.createFolder(
         '',

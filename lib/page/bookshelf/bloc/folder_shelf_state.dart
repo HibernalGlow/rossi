@@ -14,6 +14,9 @@ abstract class FolderShelfState with _$FolderShelfState {
   const factory FolderShelfState({
     required ShelfPageMode mode,
     @Default(kFolderShelfRootPath) String currentPath,
+
+    /// 隐藏文件夹（平铺模式）：不展示文件夹层级，漫画跨文件夹混排。
+    @Default(false) bool hideFolders,
     @Default(<ComicFolder>[]) List<ComicFolder> folders,
     @Default(<String, int>{}) Map<String, int> folderComicCounts,
     @Default(<String, ComicSimplifyEntryInfo>{})
