@@ -23,6 +23,7 @@ import 'package:worker_manager/worker_manager.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/theme_shape.dart';
+import 'package:zephyr/util/theme/expressive_theme.dart';
 import 'package:zephyr/util/theme/tweakcn_theme.dart';
 import 'package:zephyr/config/router/router.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -833,24 +834,24 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               if (globalSettingState.dynamicColor == true) {
                 lightColorScheme =
                     lightDynamic ??
-                    ColorScheme.fromSeed(
+                    expressiveColorSchemeFromSeed(
                       seedColor: globalSettingState.seedColor,
                       brightness: Brightness.light,
                     );
                 darkColorScheme =
                     darkDynamic ??
-                    ColorScheme.fromSeed(
+                    expressiveColorSchemeFromSeed(
                       seedColor: globalSettingState.seedColor,
                       brightness: Brightness.dark,
                     );
               } else {
                 final primary = globalSettingState.seedColor;
 
-                lightColorScheme = ColorScheme.fromSeed(
+                lightColorScheme = expressiveColorSchemeFromSeed(
                   seedColor: primary,
                   brightness: Brightness.light,
                 );
-                darkColorScheme = ColorScheme.fromSeed(
+                darkColorScheme = expressiveColorSchemeFromSeed(
                   seedColor: primary,
                   brightness: Brightness.dark,
                 );
@@ -976,43 +977,22 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                 themeMode: globalSettingState.themeMode,
                 supportedLocales: AppLocaleUtils.supportedLocales,
                 localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                theme: ThemeData.light().copyWith(
-                  // 墨水屏：水波纹是一圈纯装饰动画，在 EPD 上只会糊成残影。
-                  // 传 null 走 copyWith 的保留语义，非墨水屏时不改默认 SplashFactory。
-                  splashFactory: globalSettingState.eInkSetting.enabled
-                      ? NoSplash.splashFactory
-                      : null,
-                  primaryColor: lightColorScheme.primary,
+                theme: buildExpressiveThemeData(
                   colorScheme: lightColorScheme,
-                  scaffoldBackgroundColor: lightColorScheme.surface,
-                  cardColor: lightColorScheme.surfaceContainer,
-                  chipTheme: ChipThemeData(
-                    backgroundColor: lightColorScheme.surface,
-                  ),
-                  canvasColor: lightColorScheme.surfaceContainer,
-                  dialogTheme: DialogThemeData(
-                    backgroundColor: lightColorScheme.surfaceContainer,
-                  ),
                   textTheme: withConfiguredFonts(ThemeData.light().textTheme),
                   primaryTextTheme: withConfiguredFonts(
                     ThemeData.light().primaryTextTheme,
                   ),
+                  eInkEnabled: globalSettingState.eInkSetting.enabled,
                 ),
-                darkTheme: ThemeData.dark().copyWith(
-                  splashFactory: globalSettingState.eInkSetting.enabled
-                      ? NoSplash.splashFactory
-                      : null,
-                  scaffoldBackgroundColor: globalSettingState.isAMOLED
-                      ? Colors.black
-                      : darkColorScheme.surface,
-                  tabBarTheme: const TabBarThemeData(
-                    dividerColor: Colors.transparent,
-                  ),
+                darkTheme: buildExpressiveThemeData(
                   colorScheme: darkColorScheme,
                   textTheme: withConfiguredFonts(ThemeData.dark().textTheme),
                   primaryTextTheme: withConfiguredFonts(
                     ThemeData.dark().primaryTextTheme,
                   ),
+                  eInkEnabled: globalSettingState.eInkSetting.enabled,
+                  isAMOLED: globalSettingState.isAMOLED,
                 ),
               );
             },

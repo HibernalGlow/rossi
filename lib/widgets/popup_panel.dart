@@ -185,18 +185,20 @@ class PopupPanel extends StatelessWidget {
       ),
       child: CommonPopupSurface(
         // 表面是 `CommonPopupSurface` 管的（底色 / 圆角 / 阴影与托盘同源），
-        // 这里只定**内容**与卡片边之间的那圈留白。
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 12),
+        // 这里定内容与卡片边之间的 MD3E 呼吸留白。
+        padding: const EdgeInsets.fromLTRB(24, 22, 24, 16),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             if (title != null) ...[
               DefaultTextStyle.merge(
-                style: theme.textTheme.titleMedium,
+                style: (theme.textTheme.headlineSmall ??
+                        theme.textTheme.titleLarge)
+                    ?.copyWith(fontWeight: FontWeight.w700),
                 child: title!,
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 14),
             ],
             if (content != null)
               Flexible(
@@ -205,7 +207,7 @@ class PopupPanel extends StatelessWidget {
                     : content,
               ),
             if (actions != null) ...[
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
               _actions(context),
             ],
           ],

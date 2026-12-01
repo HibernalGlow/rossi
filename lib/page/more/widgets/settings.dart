@@ -10,9 +10,21 @@ import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/service/update/json/github_release_json.dart';
+import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 class SettingsWidget extends StatelessWidget {
   const SettingsWidget({super.key});
+
+  Widget _badge(Glyph icon, int seed, ExpressiveTone tone) {
+    return ExpressiveShapeBadge(
+      icon: icon,
+      seed: seed,
+      role: ExpressiveShapeRole.iconBadge,
+      size: 38,
+      tone: tone,
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -26,13 +38,13 @@ class SettingsWidget extends StatelessWidget {
             icon: AppGlyphs.apps,
             children: [
               ListTile(
-                leading: const GlyphIcon(AppGlyphs.download),
+                leading: _badge(AppGlyphs.download, 11, ExpressiveTone.primary),
                 title: Text(t.more.downloadTasks),
                 trailing: const GlyphIcon(AppGlyphs.chevronForward),
                 onTap: () => context.pushRoute(DownloadTaskRoute()),
               ),
               ListTile(
-                leading: const GlyphIcon(AppGlyphs.sync),
+                leading: _badge(AppGlyphs.sync, 23, ExpressiveTone.secondary),
                 title: Text(t.more.sync),
                 trailing: const GlyphIcon(AppGlyphs.chevronForward),
                 onTap: () => context.pushRoute(SyncSettingRoute()),
@@ -41,7 +53,11 @@ class SettingsWidget extends StatelessWidget {
                 selector: (state) => state.updateCount,
                 builder: (context, updateCount) {
                   return ListTile(
-                    leading: const GlyphIcon(AppGlyphs.bell),
+                    leading: _badge(
+                      AppGlyphs.bell,
+                      37,
+                      ExpressiveTone.tertiary,
+                    ),
                     title: Text(t.more.comicFollow),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -61,7 +77,11 @@ class SettingsWidget extends StatelessWidget {
                     return const SizedBox.shrink();
                   }
                   return ListTile(
-                    leading: const GlyphIcon(AppGlyphs.bookmark),
+                    leading: _badge(
+                      AppGlyphs.bookmark,
+                      53,
+                      ExpressiveTone.primary,
+                    ),
                     title: Text(t.searchBookmark.title),
                     trailing: const GlyphIcon(AppGlyphs.chevronForward),
                     onTap: () => context.pushRoute(const SearchBookmarkRoute()),
@@ -69,7 +89,11 @@ class SettingsWidget extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: const GlyphIcon(AppGlyphs.settings),
+                leading: _badge(
+                  AppGlyphs.settings,
+                  71,
+                  ExpressiveTone.secondary,
+                ),
                 title: Text(t.settings.globalTitle),
                 trailing: const GlyphIcon(AppGlyphs.chevronForward),
                 onTap: () => context.pushRoute(GlobalSettingRoute()),
@@ -85,7 +109,11 @@ class SettingsWidget extends StatelessWidget {
                 valueListenable: pendingAppUpdate,
                 builder: (context, pendingUpdate, _) {
                   return ListTile(
-                    leading: const GlyphIcon(AppGlyphs.history),
+                    leading: _badge(
+                      AppGlyphs.history,
+                      89,
+                      ExpressiveTone.tertiary,
+                    ),
                     title: Text(t.more.changelog),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
@@ -99,7 +127,7 @@ class SettingsWidget extends StatelessWidget {
                 },
               ),
               ListTile(
-                leading: const GlyphIcon(AppGlyphs.info),
+                leading: _badge(AppGlyphs.info, 101, ExpressiveTone.primary),
                 title: Text(t.about.title),
                 trailing: const GlyphIcon(AppGlyphs.chevronForward),
                 onTap: () => context.pushRoute(AboutRoute()),
@@ -123,10 +151,10 @@ class _NewBadge extends StatelessWidget {
     final theme = Theme.of(context);
     return Container(
       margin: const EdgeInsets.only(right: 8),
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
+      decoration: ShapeDecoration(
         color: theme.colorScheme.error,
-        borderRadius: BorderRadius.circular(999),
+        shape: const StadiumBorder(),
       ),
       child: Text(
         (count ?? 0) >= 99 ? '99+' : t.more.newBadge,

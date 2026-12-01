@@ -16,7 +16,10 @@ import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart'
 import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
+import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
@@ -174,13 +177,19 @@ class AppearanceSettingPage extends StatelessWidget {
     final einkOverrides = state.eInkSetting.shouldRemoveRouteTransition;
     final effective = einkOverrides ? MotionLevel.off : state.motionLevel;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const GlyphIcon(AppGlyphs.motion, size: 20),
+              const ExpressiveShapeBadge(
+                icon: AppGlyphs.motion,
+                seed: 17,
+                role: ExpressiveShapeRole.iconBadge,
+                size: 36,
+                tone: ExpressiveTone.primary,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -189,7 +198,7 @@ class AppearanceSettingPage extends StatelessWidget {
                     Text(
                       '动效等级',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -206,27 +215,18 @@ class AppearanceSettingPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final level in MotionLevel.values)
-                ChoiceChip(
-                  label: Text(level.label),
-                  selected: effective == level,
-                  showCheckmark: false,
-                  shape: const StadiumBorder(),
-                  onSelected: einkOverrides
-                      ? null
-                      : (selected) {
-                          if (!selected || state.motionLevel == level) return;
-                          cubit.updateState(
-                            (current) => current.copyWith(motionLevel: level),
-                          );
-                        },
-                ),
-            ],
+          const SizedBox(height: 12),
+          _ExpressiveSegmentedOptionBar<MotionLevel>(
+            values: MotionLevel.values,
+            selected: effective,
+            labelOf: (level) => level.label,
+            disabled: einkOverrides,
+            onSelected: (level) {
+              if (state.motionLevel == level) return;
+              cubit.updateState(
+                (current) => current.copyWith(motionLevel: level),
+              );
+            },
           ),
         ],
       ),
@@ -241,13 +241,19 @@ class AppearanceSettingPage extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              const GlyphIcon(AppGlyphs.sparkle, size: 20),
+              const ExpressiveShapeBadge(
+                icon: AppGlyphs.sparkle,
+                seed: 31,
+                role: ExpressiveShapeRole.iconBadge,
+                size: 36,
+                tone: ExpressiveTone.tertiary,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(
@@ -256,7 +262,7 @@ class AppearanceSettingPage extends StatelessWidget {
                     Text(
                       'Expressive 形状风格',
                       style: theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: FontWeight.w600,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     const SizedBox(height: 2),
@@ -271,28 +277,17 @@ class AppearanceSettingPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 10),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final style in ExpressiveShapeStyle.values)
-                ChoiceChip(
-                  label: Text(style.label),
-                  selected: state.expressiveShapeStyle == style,
-                  showCheckmark: false,
-                  shape: const StadiumBorder(),
-                  onSelected: (selected) {
-                    if (!selected || state.expressiveShapeStyle == style) {
-                      return;
-                    }
-                    cubit.updateState(
-                      (current) =>
-                          current.copyWith(expressiveShapeStyle: style),
-                    );
-                  },
-                ),
-            ],
+          const SizedBox(height: 12),
+          _ExpressiveSegmentedOptionBar<ExpressiveShapeStyle>(
+            values: ExpressiveShapeStyle.values,
+            selected: state.expressiveShapeStyle,
+            labelOf: (style) => style.label,
+            onSelected: (style) {
+              if (state.expressiveShapeStyle == style) return;
+              cubit.updateState(
+                (current) => current.copyWith(expressiveShapeStyle: style),
+              );
+            },
           ),
         ],
       ),
@@ -487,4 +482,153 @@ class AppearanceSettingPage extends StatelessWidget {
       (current) => current.copyWith(showSearchBookmark: value),
     ),
   );
+}
+
+/// MD3 Expressive 连接式分段胶囊选项条：
+/// 首尾外角 20dp，中间衔接内角 6dp，选中项形变为完整胶囊并切至 primaryContainer。
+class _ExpressiveSegmentedOptionBar<T> extends StatelessWidget {
+  const _ExpressiveSegmentedOptionBar({
+    required this.values,
+    required this.selected,
+    required this.labelOf,
+    required this.onSelected,
+    this.disabled = false,
+  });
+
+  final List<T> values;
+  final T selected;
+  final String Function(T value) labelOf;
+  final ValueChanged<T> onSelected;
+  final bool disabled;
+
+  BorderRadius _radiusFor(int index, int count, bool isSelected) {
+    if (isSelected || count <= 1) {
+      return BorderRadius.circular(999);
+    }
+    const outer = Radius.circular(ExpressiveShapeTokens.large);
+    const inner = Radius.circular(ExpressiveShapeTokens.extraSmall);
+    if (index == 0) {
+      return const BorderRadius.only(
+        topLeft: outer,
+        bottomLeft: outer,
+        topRight: inner,
+        bottomRight: inner,
+      );
+    }
+    if (index == count - 1) {
+      return const BorderRadius.only(
+        topLeft: inner,
+        bottomLeft: inner,
+        topRight: outer,
+        bottomRight: outer,
+      );
+    }
+    return ExpressiveShapeTokens.radiusXs;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final compact = constraints.maxWidth < values.length * 108;
+        final items = [
+          for (final (index, item) in values.indexed)
+            _buildSegment(
+              context,
+              theme: theme,
+              scheme: scheme,
+              item: item,
+              radius: compact
+                  ? BorderRadius.circular(item == selected ? 999 : 14)
+                  : _radiusFor(index, values.length, item == selected),
+              expand: !compact,
+            ),
+        ];
+        if (compact) {
+          return Wrap(spacing: 6, runSpacing: 6, children: items);
+        }
+        return Row(
+          children: [
+            for (var i = 0; i < items.length; i++) ...[
+              if (i > 0) const SizedBox(width: 3),
+              Expanded(child: items[i]),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  Widget _buildSegment(
+    BuildContext context, {
+    required ThemeData theme,
+    required ColorScheme scheme,
+    required T item,
+    required BorderRadius radius,
+    required bool expand,
+  }) {
+    final isSelected = item == selected;
+    final bg = disabled
+        ? scheme.surfaceContainerHighest.withValues(alpha: 0.45)
+        : isSelected
+        ? scheme.primaryContainer
+        : scheme.surfaceContainerHighest;
+    final fg = disabled
+        ? scheme.onSurface.withValues(alpha: 0.38)
+        : isSelected
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      enabled: !disabled,
+      label: labelOf(item),
+      child: AnimatedContainer(
+        duration: ExpressiveMotion.duration(
+          context,
+          ExpressiveMotion.spatialDuration,
+        ),
+        curve: ExpressiveMotion.spatialCurveOf(context),
+        decoration: BoxDecoration(
+          color: bg,
+          borderRadius: radius,
+        ),
+        child: Material(
+          type: MaterialType.transparency,
+          child: InkWell(
+            borderRadius: radius,
+            onTap: disabled ? null : () => onSelected(item),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              child: Row(
+                mainAxisSize: expand ? MainAxisSize.max : MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  if (isSelected) ...[
+                    GlyphIcon(AppGlyphs.check, size: 15, color: fg),
+                    const SizedBox(width: 5),
+                  ],
+                  Flexible(
+                    child: Text(
+                      labelOf(item),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.labelLarge?.copyWith(
+                        color: fg,
+                        fontWeight: isSelected
+                            ? FontWeight.w700
+                            : FontWeight.w500,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 }
