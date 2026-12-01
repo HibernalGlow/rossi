@@ -211,7 +211,7 @@ fn run(shared: &SharedCache, hub: &PrefetchHub, resampler: &Mutex<WgpuResampler>
             };
             if let Some(index) = target {
                 decoded.insert(index);
-                let result = source.page_pixels(index).map(Arc::new);
+                let result = source.page_pixels_native(index).map(Arc::new);
                 // 先发布解码结果并唤醒等待当前页的 show；前台可接管渲染，无需等邻页预渲染。
                 hub.publish(&view, |_| {
                     let mut c = shared.cache.lock().unwrap_or_else(|p| p.into_inner());

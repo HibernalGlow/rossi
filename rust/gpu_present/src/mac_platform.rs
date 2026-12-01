@@ -17,10 +17,11 @@ pub const STATE_LOADING: i32 = 0;
 pub const STATE_READY: i32 = 1;
 pub const STATE_FAILED: i32 = 2;
 
-/// 零拷贝像素借出 C ABI 输出槽位长度（10 个 u64，彻底规避跨语言结构体对齐差异）：
+/// 零拷贝像素借出 C ABI 输出槽位长度（11 个 u64，彻底规避跨语言结构体对齐差异）：
 /// [0]=rgba_ptr, [1]=width, [2]=height, [3]=source_width, [4]=source_height,
-/// [5]=owner_handle, [6]=epoch, [7]=used_enhanced, [8]=decode_hit, [9]=decode_ms_bits
-pub const BORROWED_PIXELS_WORDS: usize = 10;
+/// [5]=owner_handle, [6]=epoch, [7]=used_enhanced, [8]=decode_hit, [9]=decode_ms_bits,
+/// [10]=is_luma8 (1=R8Unorm 单通道灰阶, 0=RGBA8)
+pub const BORROWED_PIXELS_WORDS: usize = 11;
 
 enum Slot {
     Loading,
@@ -289,6 +290,7 @@ pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
                 let height = u64::from(pixels.height);
                 let source_width = u64::from(pixels.source_width);
                 let source_height = u64::from(pixels.source_height);
+                let is_luma8 = if pixels.is_luma8() { 1u64 } else { 0u64 };
                 let owner_handle = Arc::into_raw(pixels) as usize as u64;
                 let out = unsafe { std::slice::from_raw_parts_mut(out_words, BORROWED_PIXELS_WORDS) };
                 out[0] = rgba_ptr;
@@ -301,6 +303,7 @@ pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
                 out[7] = if used_enhanced { 1 } else { 0 };
                 out[8] = if decode_hit { 1 } else { 0 };
                 out[9] = decode_ms.to_bits();
+                out[10] = is_luma8;
                 0
             }
             Err(e) => {

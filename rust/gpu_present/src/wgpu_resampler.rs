@@ -57,8 +57,8 @@ pub struct ResampleUniforms {
     pub target_height: f32,
     pub scale: f32,
     pub filter_mode: u32, // 0: mip 预滤 pass, 1: Lanczos3, 2: Anime4K
-    pub _pad1: f32,
-    pub _pad2: f32,
+    pub is_luma8: u32,    // 1: 源纹理为 R8Unorm 单通道灰阶
+    pub h_offset_x: f32,  // 分块渲染水平子像素相位偏移（整图模式为 0.0）
     /// 缩小路径使用的 mip 等级，由 Rust 侧按 `log2(1/scale)` 算好。
     pub sample_lod: f32,
     /// 取完 mip 级之后剩下的缩放倍率（见 WGSL 那边同名字段的说明）。
@@ -82,8 +82,10 @@ pub struct WgpuResampler {
     lanczos_h_pipeline: wgpu::RenderPipeline,
     /// 2-Pass 可分离 Lanczos3：垂直通道（输出到目标视口纹理并填充 Letterbox 透明边）。
     lanczos_v_pipeline: wgpu::RenderPipeline,
-    /// 只用来生成 mip 链（片元入口 `fs_mip`）。
+    /// 只用来生成 RGBA8 mip 链（片元入口 `fs_mip`）。
     mip_pipeline: wgpu::RenderPipeline,
+    /// 生成 R8Unorm 灰阶 mip 链（片元入口 `fs_mip`，省 75% 显存与带宽）。
+    mip_pipeline_r8: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
     sampler: wgpu::Sampler,
 
@@ -264,6 +266,13 @@ impl WgpuResampler {
             wgpu::TextureFormat::Rgba8Unorm,
             "fs_mip",
         );
+        let mip_pipeline_r8 = create_pipeline(
+            &device,
+            &pipeline_layout,
+            &shader,
+            wgpu::TextureFormat::R8Unorm,
+            "fs_mip",
+        );
 
         let sampler = device.create_sampler(&wgpu::SamplerDescriptor {
             label: Some("rossi_resample_sampler"),
@@ -285,6 +294,7 @@ impl WgpuResampler {
             lanczos_h_pipeline,
             lanczos_v_pipeline,
             mip_pipeline,
+            mip_pipeline_r8,
             bind_group_layout,
             sampler,
             target_cache: None,

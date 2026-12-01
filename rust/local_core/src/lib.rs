@@ -122,7 +122,9 @@ use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
 
-pub use decode::{PagePixels, ShellOnlyFormat, decode_rgba, decode_rgba_scaled, probe_size};
+pub use decode::{
+    PagePixels, ShellOnlyFormat, decode_native, decode_rgba, decode_rgba_scaled, probe_size,
+};
 pub use file_manager::{
     EntryFilter, FileManagerChild, FileManagerEntry, FileManagerSettings, FileManagerState,
     FileManagerTab, FileManagerViewState, InternalItemsMode, LayoutMode, MAX_FILE_MANAGER_TABS,
@@ -349,6 +351,12 @@ impl LocalSource {
     /// 179 MB 位图，而这条路径后面还有两次等量拷贝（过桥 + 建纹理）。
     pub fn page_pixels(&self, index: usize) -> Result<PagePixels> {
         self.page_pixels_scaled(index, None)
+    }
+
+    /// 取一页的原生通道像素（全尺寸无损）：灰阶漫画保留 1 通道 Luma8，彩色页输出 RGBA8。
+    pub fn page_pixels_native(&self, index: usize) -> Result<PagePixels> {
+        self.ensure_core_decodable(index)?;
+        decode_native(&self.page_bytes(index)?)
     }
 
     /// 取一页的像素（RGBA8），按 `target_width` 降采样。

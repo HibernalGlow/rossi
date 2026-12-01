@@ -55,6 +55,19 @@ impl PagePixels {
         self.rgba.len()
     }
 
+    /// 判断像素缓冲是否为 1 通道无损灰阶（Luma8 / R8Unorm）。
+    /// 4 通道 RGBA8 为 `w * h * 4` 字节，1 通道 Luma8 为 `w * h` 字节，对任意有效尺寸互不冲突。
+    pub fn is_luma8(&self) -> bool {
+        self.width > 0
+            && self.height > 0
+            && self.rgba.len() == (self.width as usize) * (self.height as usize)
+    }
+
+    /// 每像素字节数（Luma8 = 1，RGBA8 = 4）。
+    pub fn bytes_per_pixel(&self) -> u32 {
+        if self.is_luma8() { 1 } else { 4 }
+    }
+
     /// 相对原始像素量省下的比例（0.0 = 没省，0.97 = 只剩 3%）。
     pub fn pixel_saving(&self) -> f64 {
         let source = self.source_width as f64 * self.source_height as f64;
@@ -152,6 +165,83 @@ pub fn is_jpeg(bytes: &[u8]) -> bool {
     bytes.len() >= 3 && bytes[0] == 0xFF && bytes[1] == 0xD8 && bytes[2] == 0xFF
 }
 
+/// 快速探测 JPEG 的颜色分量数（SOF0/SOF1/SOF2 标记），用于识别原生 1 通道灰阶漫画页。
+fn jpeg_is_grayscale(bytes: &[u8]) -> bool {
+    if !is_jpeg(bytes) {
+        return false;
+    }
+    let mut i = 2usize;
+    while i + 4 <= bytes.len() {
+        if bytes[i] != 0xFF {
+            break;
+        }
+        while i < bytes.len() && bytes[i] == 0xFF {
+            i += 1;
+        }
+        if i >= bytes.len() {
+            break;
+        }
+        let marker = bytes[i];
+        i += 1;
+        // SOS / EOI 之后进入熵编码数据，停止扫描
+        if marker == 0xDA || marker == 0xD9 {
+            break;
+        }
+        // 独立无长度标记（RST0..7, TEM）
+        if (0xD0..=0xD7).contains(&marker) || marker == 0x01 {
+            continue;
+        }
+        if i + 2 > bytes.len() {
+            break;
+        }
+        let seg_len = u16::from_be_bytes([bytes[i], bytes[i + 1]]) as usize;
+        if seg_len < 2 || i + seg_len > bytes.len() {
+            break;
+        }
+        // SOF0(C0), SOF1(C1), SOF2(C2), SOF3(C3), SOF5..7, SOF9..11, SOF13..15
+        if matches!(marker, 0xC0..=0xC3 | 0xC5..=0xC7 | 0xC9..=0xCB | 0xCD..=0xCF) {
+            // seg_len(2) + precision(1) + height(2) + width(2) + components(1) -> index i + 7
+            return seg_len >= 8 && bytes[i + 7] == 1;
+        }
+        i += seg_len;
+    }
+    false
+}
+
+fn try_decode_jpeg_luma8(bytes: &[u8]) -> Result<PagePixels> {
+    use std::io::Cursor;
+    use zune_core::colorspace::ColorSpace;
+    use zune_core::options::DecoderOptions;
+    use zune_jpeg::JpegDecoder;
+
+    let options = DecoderOptions::default().jpeg_set_out_colorspace(ColorSpace::Luma);
+    let mut decoder = JpegDecoder::new_with_options(Cursor::new(bytes), options);
+    let luma = decoder
+        .decode()
+        .map_err(|e| anyhow!("zune-jpeg 灰阶解码失败: {e:?}"))?;
+    let (width, height) = decoder
+        .dimensions()
+        .ok_or_else(|| anyhow!("无法获取 JPEG 尺寸信息"))?;
+    let (width, height, luma) = if crate::exif_orientation::read_exif_orientation_from_bytes(bytes)
+        == 1
+    {
+        (width as u32, height as u32, luma)
+    } else {
+        let image = image::GrayImage::from_raw(width as u32, height as u32, luma)
+            .ok_or_else(|| anyhow!("JPEG Luma8 缓冲尺寸不一致"))?;
+        let image = crate::exif_orientation::orient_still(DynamicImage::ImageLuma8(image), bytes)
+            .into_luma8();
+        (image.width(), image.height(), image.into_raw())
+    };
+    Ok(PagePixels {
+        width,
+        height,
+        source_width: width,
+        source_height: height,
+        rgba: luma,
+    })
+}
+
 fn try_decode_jpeg_rgba(bytes: &[u8]) -> Result<PagePixels> {
     use std::io::Cursor;
     use zune_core::colorspace::ColorSpace;
@@ -215,10 +305,44 @@ pub fn decode_rgba_scaled(bytes: &[u8], target_width: Option<u32>) -> Result<Pag
     })
 }
 
+/// 解码并保留原生通道布局（全尺寸无损）：
+/// - 原生 8-bit 灰阶漫画页保留为 1 通道 Luma8（`R8Unorm`，RAM/VRAM/上传带宽直降 75%）；
+/// - 彩色或带透明通道页输出 4 通道 RGBA8。
+pub fn decode_native(bytes: &[u8]) -> Result<PagePixels> {
+    if is_jpeg(bytes) {
+        if jpeg_is_grayscale(bytes) {
+            if let Ok(pixels) = try_decode_jpeg_luma8(bytes) {
+                return Ok(pixels);
+            }
+        } else if let Ok(pixels) = try_decode_jpeg_rgba(bytes) {
+            return Ok(pixels);
+        }
+    }
+
+    let image = decode(bytes)?;
+    let (source_width, source_height) = (image.width(), image.height());
+    if let DynamicImage::ImageLuma8(gray) = image {
+        let (width, height) = gray.dimensions();
+        return Ok(PagePixels {
+            width,
+            height,
+            source_width,
+            source_height,
+            rgba: gray.into_raw(),
+        });
+    }
+    let rgba = image.to_rgba8();
+    let (width, height) = rgba.dimensions();
+    Ok(PagePixels {
+        width,
+        height,
+        source_width,
+        source_height,
+        rgba: rgba.into_raw(),
+    })
+}
+
 /// 解码并转成 RGBA8（原尺寸）。
-///
-/// 灰度页（漫画最常见的输入）会在这里被展开成 4 通道；
-/// 只解码不转换的路径留给未来的 GPU 侧格式协商。
 ///
 /// 需要控制像素量时用 [`decode_rgba_scaled`] —— 理由见那里的说明，
 /// 「先解全尺寸再交给上层缩」在这条显示路径上是不可接受的。
@@ -331,5 +455,72 @@ mod tests {
     fn empty_and_garbage_input_report_clear_errors() {
         assert!(decode(&[]).is_err());
         assert!(decode(b"not an image at all").is_err());
+    }
+
+    #[test]
+    fn decode_native_preserves_luma8_for_grayscale_png_and_jpeg() {
+        let mut gray = image::GrayImage::new(16, 12);
+        for (x, y, pixel) in gray.enumerate_pixels_mut() {
+            *pixel = image::Luma([((x * 13 + y * 29) % 256) as u8]);
+        }
+        let dyn_gray = image::DynamicImage::ImageLuma8(gray);
+
+        // 灰阶 PNG
+        let mut png_out = std::io::Cursor::new(Vec::new());
+        dyn_gray
+            .write_to(&mut png_out, image::ImageFormat::Png)
+            .expect("encode gray png");
+        let png_bytes = png_out.into_inner();
+        let native_png = decode_native(&png_bytes).unwrap();
+        let rgba_png = decode_rgba(&png_bytes).unwrap();
+        assert!(native_png.is_luma8());
+        assert_eq!(native_png.bytes_per_pixel(), 1);
+        assert_eq!(native_png.byte_len(), 16 * 12);
+        for (i, &luma) in native_png.rgba.iter().enumerate() {
+            assert_eq!(&rgba_png.rgba[i * 4..i * 4 + 4], &[luma, luma, luma, 255]);
+        }
+
+        // 灰阶 JPEG（走 SOF 探测 + zune-jpeg Luma 直通）
+        let mut jpg_out = std::io::Cursor::new(Vec::new());
+        dyn_gray
+            .write_to(&mut jpg_out, image::ImageFormat::Jpeg)
+            .expect("encode gray jpeg");
+        let jpg_bytes = jpg_out.into_inner();
+        assert!(jpeg_is_grayscale(&jpg_bytes));
+        let native_jpg = decode_native(&jpg_bytes).unwrap();
+        let rgba_jpg = decode_rgba(&jpg_bytes).unwrap();
+        assert!(native_jpg.is_luma8());
+        assert_eq!(native_jpg.bytes_per_pixel(), 1);
+        assert_eq!(native_jpg.byte_len(), 16 * 12);
+        for (i, &luma) in native_jpg.rgba.iter().enumerate() {
+            assert_eq!(rgba_jpg.rgba[i * 4], luma);
+            assert_eq!(rgba_jpg.rgba[i * 4 + 1], luma);
+            assert_eq!(rgba_jpg.rgba[i * 4 + 2], luma);
+            assert_eq!(rgba_jpg.rgba[i * 4 + 3], 255);
+        }
+    }
+
+    #[test]
+    fn decode_native_returns_rgba_for_color_png_and_jpeg() {
+        let bytes = png_bytes(10, 8, [12, 134, 245, 255]);
+        let native_png = decode_native(&bytes).unwrap();
+        assert!(!native_png.is_luma8());
+        assert_eq!(native_png.bytes_per_pixel(), 4);
+        assert_eq!(native_png.byte_len(), 10 * 8 * 4);
+
+        let mut rgb = image::RgbImage::new(16, 12);
+        for (x, y, pixel) in rgb.enumerate_pixels_mut() {
+            *pixel = image::Rgb([(x * 15) as u8, (y * 20) as u8, 200]);
+        }
+        let mut jpg_out = std::io::Cursor::new(Vec::new());
+        image::DynamicImage::ImageRgb8(rgb)
+            .write_to(&mut jpg_out, image::ImageFormat::Jpeg)
+            .expect("encode color jpeg");
+        let jpg_bytes = jpg_out.into_inner();
+        assert!(!jpeg_is_grayscale(&jpg_bytes));
+        let native_jpg = decode_native(&jpg_bytes).unwrap();
+        assert!(!native_jpg.is_luma8());
+        assert_eq!(native_jpg.bytes_per_pixel(), 4);
+        assert_eq!(native_jpg.byte_len(), 16 * 12 * 4);
     }
 }

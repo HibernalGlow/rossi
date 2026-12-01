@@ -12,6 +12,7 @@ pub(super) enum SourceInput<'a> {
         rgba: &'a [u8],
         width: u32,
         height: u32,
+        is_luma8: bool,
     },
     #[cfg(not(target_arch = "wasm32"))]
     Page(&'a Arc<PagePixels>),
@@ -26,7 +27,19 @@ impl<'a> SourceInput<'a> {
         }
     }
 
-    fn rgba(self) -> &'a [u8] {
+    pub(super) fn is_luma8(self) -> bool {
+        match self {
+            Self::Slice { is_luma8, .. } => is_luma8,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Page(page) => page.is_luma8(),
+        }
+    }
+
+    pub(super) fn bytes_per_pixel(self) -> u32 {
+        if self.is_luma8() { 1 } else { 4 }
+    }
+
+    pub(super) fn raw_bytes(self) -> &'a [u8] {
         match self {
             Self::Slice { rgba, .. } => rgba,
             #[cfg(not(target_arch = "wasm32"))]
@@ -38,11 +51,12 @@ impl<'a> SourceInput<'a> {
         match self {
             Self::Slice { .. } => false,
             #[cfg(not(target_arch = "wasm32"))]
-            Self::Page(page) => cached
-                .owner
-                .as_ref()
-                .and_then(Weak::upgrade)
-                .is_some_and(|previous| Arc::ptr_eq(&previous, page)),
+            Self::Page(page) => cached.is_luma8 == page.is_luma8()
+                && cached
+                    .owner
+                    .as_ref()
+                    .and_then(Weak::upgrade)
+                    .is_some_and(|previous| Arc::ptr_eq(&previous, page)),
         }
     }
 }
@@ -52,16 +66,13 @@ pub(super) struct CachedSource {
     pub(super) height: u32,
     pub(super) mip_levels: u32,
     pub(super) generated_mip_levels: u32,
+    pub(super) is_luma8: bool,
     pub(super) texture: wgpu::Texture,
-    // Weak 不延长 PagePixels.rgba 的寿命；缓存驱逐后不会偷偷留住整张解码图。
-    // PagePixels 没有内部可变性；get_mut 被 Weak 阻止，make_mut 会换身份。
     #[cfg(not(target_arch = "wasm32"))]
     owner: Option<Weak<PagePixels>>,
 }
 
 /// 渲染器当前源纹理的 mip 容量与当前内容已初始化的级数。
-/// 后台预取也可更新源纹理；它不保证对应显示页。字节数只按 RGBA8 texel 计算，
-/// 不含 GPU 驱动对齐、分配器及纹理元数据，不代表系统测得的显存常驻量。
 #[derive(Debug, Clone, Copy, Default)]
 pub struct SourceTextureInfo {
     pub mip_levels: u32,
@@ -69,10 +80,14 @@ pub struct SourceTextureInfo {
     pub texel_bytes: u64,
 }
 
-pub(super) fn texel_bytes(width: u32, height: u32, levels: u32) -> u64 {
+pub(super) fn texel_bytes_with_bpp(width: u32, height: u32, levels: u32, bpp: u64) -> u64 {
     (0..levels.min(full_mip_levels(width, height)))
-        .map(|level| u64::from((width >> level).max(1)) * u64::from((height >> level).max(1)) * 4)
+        .map(|level| u64::from((width >> level).max(1)) * u64::from((height >> level).max(1)) * bpp)
         .sum()
+}
+
+pub(super) fn texel_bytes(width: u32, height: u32, levels: u32) -> u64 {
+    texel_bytes_with_bpp(width, height, levels, 4)
 }
 
 impl WgpuResampler {
@@ -82,25 +97,51 @@ impl WgpuResampler {
             .map(|source| SourceTextureInfo {
                 mip_levels: source.mip_levels,
                 generated_mip_levels: source.generated_mip_levels,
-                texel_bytes: texel_bytes(source.width, source.height, source.mip_levels),
+                texel_bytes: texel_bytes_with_bpp(
+                    source.width,
+                    source.height,
+                    source.mip_levels,
+                    if source.is_luma8 { 1 } else { 4 },
+                ),
             })
             .unwrap_or_default()
     }
 
-    /// 只分配本次需要的 mip；已有同尺寸纹理的容量足够时继续复用。
+    /// 只分配本次需要的 mip（默认 RGBA8，兼容既有测试调用）。
     pub(super) fn get_or_create_source_texture(
         &mut self,
         width: u32,
         height: u32,
         required_mip_levels: u32,
     ) -> &wgpu::Texture {
+        self.get_or_create_source_texture_with_format(width, height, required_mip_levels, false)
+    }
+
+    /// 按通道格式（RGBA8 / R8Unorm）获取或创建源纹理。
+    pub(super) fn get_or_create_source_texture_with_format(
+        &mut self,
+        width: u32,
+        height: u32,
+        required_mip_levels: u32,
+        is_luma8: bool,
+    ) -> &wgpu::Texture {
         let mip_levels = required_mip_levels.clamp(1, full_mip_levels(width, height));
         let need_recreate = match &self.source_cache {
-            Some(c) => c.width != width || c.height != height || c.mip_levels < mip_levels,
+            Some(c) => {
+                c.width != width
+                    || c.height != height
+                    || c.mip_levels < mip_levels
+                    || c.is_luma8 != is_luma8
+            }
             None => true,
         };
 
         if need_recreate {
+            let format = if is_luma8 {
+                wgpu::TextureFormat::R8Unorm
+            } else {
+                wgpu::TextureFormat::Rgba8Unorm
+            };
             let texture = self.device.create_texture(&wgpu::TextureDescriptor {
                 label: Some("rossi_source_texture"),
                 size: wgpu::Extent3d {
@@ -108,14 +149,12 @@ impl WgpuResampler {
                     height,
                     depth_or_array_layers: 1,
                 },
-                // Lanczos 只读一个整数 mip，保留第 0 级到实际读取级的链。
                 mip_level_count: mip_levels,
                 sample_count: 1,
                 dimension: wgpu::TextureDimension::D2,
-                format: wgpu::TextureFormat::Rgba8Unorm,
+                format,
                 usage: wgpu::TextureUsages::TEXTURE_BINDING
                     | wgpu::TextureUsages::COPY_DST
-                    // 逐级降采样是渲染进它的第 1..n 级，所以要有 RENDER_ATTACHMENT。
                     | wgpu::TextureUsages::RENDER_ATTACHMENT,
                 view_formats: &[],
             });
@@ -124,6 +163,7 @@ impl WgpuResampler {
                 height,
                 mip_levels,
                 generated_mip_levels: 0,
+                is_luma8,
                 texture,
                 #[cfg(not(target_arch = "wasm32"))]
                 owner: None,
@@ -146,6 +186,7 @@ impl WgpuResampler {
             timings.source_reused = true;
             return;
         }
+        let bpp = input.bytes_per_pixel();
         let upload = Instant::now();
         self.queue.write_texture(
             wgpu::TexelCopyTextureInfo {
@@ -154,10 +195,10 @@ impl WgpuResampler {
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
-            input.rgba(),
+            input.raw_bytes(),
             wgpu::TexelCopyBufferLayout {
                 offset: 0,
-                bytes_per_row: Some(width * 4),
+                bytes_per_row: Some(width * bpp),
                 rows_per_image: Some(height),
             },
             wgpu::Extent3d {
@@ -167,7 +208,7 @@ impl WgpuResampler {
             },
         );
         timings.upload_ms = upload.elapsed().as_secs_f64() * 1000.0;
-        timings.uploaded_bytes = u64::from(width) * u64::from(height) * 4;
+        timings.uploaded_bytes = u64::from(width) * u64::from(height) * u64::from(bpp);
         source.generated_mip_levels = 1;
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -236,8 +277,8 @@ impl WgpuResampler {
                 target_height: prev_h as f32,
                 scale: 0.5,
                 filter_mode: 0,
-                _pad1: 0.0,
-                _pad2: 0.0,
+                is_luma8: if source.is_luma8 { 1 } else { 0 },
+                h_offset_x: 0.0,
                 sample_lod: 0.0,
                 residual_scale: 0.5,
                 _pad3: 0.0,
@@ -285,7 +326,11 @@ impl WgpuResampler {
                     timestamp_writes: None,
                     occlusion_query_set: None,
                 });
-                pass.set_pipeline(&self.mip_pipeline);
+                pass.set_pipeline(if source.is_luma8 {
+                    &self.mip_pipeline_r8
+                } else {
+                    &self.mip_pipeline
+                });
                 pass.set_bind_group(0, &bind_group, &[]);
                 pass.draw(0..3, 0..1);
             }

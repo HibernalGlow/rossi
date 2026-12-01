@@ -127,3 +127,150 @@ fn reused_texture_regenerates_needed_levels_for_new_pixels_and_zoom() {
     assert_eq!(actual, expected);
     assert_eq!(reused.source_texture_info().mip_levels, 2);
 }
+
+#[test]
+fn luma8_single_channel_matches_rgba8_bit_for_bit() {
+    let (mut luma_resampler, mut rgba_resampler) = resamplers();
+    let (width, height) = (513u32, 385u32);
+    let luma: Vec<u8> = (0..height)
+        .flat_map(|y| (0..width).map(move |x| ((x * 17 + y * 31) % 256) as u8))
+        .collect();
+    let rgba: Vec<u8> = luma.iter().flat_map(|&v| [v, v, v, 255]).collect();
+
+    let luma_page = std::sync::Arc::new(rossi_local_core::decode::PagePixels {
+        width,
+        height,
+        source_width: width,
+        source_height: height,
+        rgba: luma,
+    });
+    assert!(luma_page.is_luma8());
+
+    for (target_w, target_h) in [(320, 240), (128, 96), (900, 650)] {
+        let stride = target_w as usize * 4;
+        let mut actual = vec![0u8; stride * target_h as usize];
+        luma_resampler
+            .resample_page_to_buffer_timed(
+                &luma_page,
+                target_w,
+                target_h,
+                actual.as_mut_ptr(),
+                stride,
+                false,
+            )
+            .unwrap();
+
+        let mut expected = vec![0u8; stride * target_h as usize];
+        rgba_resampler
+            .resample_to_buffer(
+                &rgba,
+                width,
+                height,
+                target_w,
+                target_h,
+                expected.as_mut_ptr(),
+                stride,
+                false,
+            )
+            .unwrap();
+        assert_eq!(actual, expected, "R8Unorm vs RGBA8 mismatch at {target_w}x{target_h}");
+    }
+}
+
+#[test]
+fn tiled_render_matches_whole_image_on_aligned_dimensions() {
+    let (mut tiled, mut whole) = resamplers();
+    let (width, height) = (1280u32, 1024u32);
+    let (target_w, target_h) = (320u32, 256u32);
+    let rgba = pixels(width, height, 7);
+
+    let stride = target_w as usize * 4;
+    let mut expected = vec![0u8; stride * target_h as usize];
+    whole
+        .resample_to_buffer(
+            &rgba,
+            width,
+            height,
+            target_w,
+            target_h,
+            expected.as_mut_ptr(),
+            stride,
+            false,
+        )
+        .unwrap();
+
+    // 以 max_dim = 512 强制切入多 tile 分块路径，验证块边界与整体几何对齐。
+    let target_view = tiled
+        .get_or_create_target(target_w, target_h)
+        .texture
+        .create_view(&wgpu::TextureViewDescriptor::default());
+    tiled
+        .render_tiled_to_view(
+            SourceInput::Slice {
+                rgba: &rgba,
+                width,
+                height,
+                is_luma8: false,
+            },
+            &target_view,
+            target_w,
+            target_h,
+            false,
+            512,
+        )
+        .unwrap();
+
+    let target = tiled.target_cache.as_ref().unwrap();
+    let mut encoder = tiled
+        .device
+        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+            label: Some("test_tiled_readback"),
+        });
+    encoder.copy_texture_to_buffer(
+        wgpu::TexelCopyTextureInfo {
+            texture: &target.texture,
+            mip_level: 0,
+            origin: wgpu::Origin3d::ZERO,
+            aspect: wgpu::TextureAspect::All,
+        },
+        wgpu::TexelCopyBufferInfo {
+            buffer: &target.staging_buffer,
+            layout: wgpu::TexelCopyBufferLayout {
+                offset: 0,
+                bytes_per_row: Some(target.padded_bytes_per_row),
+                rows_per_image: Some(target_h),
+            },
+        },
+        wgpu::Extent3d {
+            width: target_w,
+            height: target_h,
+            depth_or_array_layers: 1,
+        },
+    );
+    tiled.queue.submit(std::iter::once(encoder.finish()));
+
+    let slice = target.staging_buffer.slice(..);
+    let (tx, rx) = std::sync::mpsc::channel();
+    slice.map_async(wgpu::MapMode::Read, move |res| {
+        let _ = tx.send(res);
+    });
+    let _ = tiled.device.poll(wgpu::PollType::wait_indefinitely());
+    rx.recv().unwrap().unwrap();
+
+    let mapped = slice.get_mapped_range();
+    let padded = target.padded_bytes_per_row as usize;
+    let mut max_diff = 0u8;
+    for y in 0..target_h as usize {
+        let row_actual = &mapped[y * padded..y * padded + stride];
+        let row_expected = &expected[y * stride..(y + 1) * stride];
+        for (&a, &b) in row_actual.iter().zip(row_expected.iter()) {
+            max_diff = max_diff.max(a.abs_diff(b));
+        }
+    }
+    drop(mapped);
+    target.staging_buffer.unmap();
+    assert!(
+        max_diff <= 1,
+        "tiled render diverged from whole image: max_diff={max_diff}"
+    );
+}
