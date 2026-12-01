@@ -4,22 +4,40 @@
 /// 二是「key 跟着配置导出走了」。
 library;
 
+import 'dart:io';
+
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import 'package:zephyr/service/ocr/ocr_settings.dart';
+import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   test('没配齐就是没配齐：读回 null，不给一个必然失败的配置', () async {
+    // 固定到「端点」档再测：这条守的是**云端**没填端点/模型就不该有配置。
+    // macOS 的默认档是 Apple 端侧翻译（不要端点也不要 key），不固定住的话
+    // 这条用例在 Mac 上会读出一个合法配置，判据就变成平台相关了。
+    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'endpoint'});
     expect(await OcrSettings.loadConfig(), isNull);
 
-    SharedPreferences.setMockInitialValues({'ocr_base_url': 'http://127.0.0.1:11434/v1'});
+    SharedPreferences.setMockInitialValues({
+      'ocr_translate_engine': 'endpoint',
+      'ocr_base_url': 'http://127.0.0.1:11434/v1',
+    });
     expect(await OcrSettings.loadConfig(), isNull, reason: '只有端点、没有模型名，照样发不出去');
   });
+  test('端侧档不要端点也读得出配置（别拿云端的门槛挡住它）', () async {
+    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'apple'});
+    final config = await OcrSettings.loadConfig();
+    expect(config, isNotNull, reason: 'Apple 系统翻译离线可用，缺端点不是没配好');
+    expect(config!.engine, OcrTranslateEngine.appleOnDevice);
+    expect(config.baseUrl, isEmpty);
+    expect(config.model, isEmpty);
+  }, skip: !Platform.isMacOS);
   test('保存后读回，尾斜杠被削掉（拼 /chat/completions 才不会双斜杠）', () async {
     await OcrSettings.saveConfig(
       const OcrTranslationConfig(

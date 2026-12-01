@@ -82,13 +82,18 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
       tooltip: switch (state) {
         TranslatedPageChipState.failed => controller.lastError,
         TranslatedPageChipState.showing => t.ocr.chipOn,
-        TranslatedPageChipState.building => t.ocr.building,
+        TranslatedPageChipState.building =>
+          controller.notice.isNotEmpty ? controller.notice : t.ocr.building,
         _ => inputReady ? t.reader.tabTranslate : t.reader.pageNotLoadedYet,
       },
       onPressed: () async {
         switch (translatedPageTapFor(state)) {
           case TranslatedPageTap.wait:
-            showInfoToast(t.ocr.busyToast);
+            showInfoToast(
+              controller.notice.isNotEmpty
+                  ? controller.notice
+                  : t.ocr.busyToast,
+            );
             return;
           case TranslatedPageTap.toggle:
             break;
@@ -110,7 +115,8 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
           ? AppGlyphs.error
           : AppGlyphs.translate,
       label: switch (state) {
-        TranslatedPageChipState.building => t.ocr.building,
+        TranslatedPageChipState.building =>
+          controller.notice.isNotEmpty ? '下载语言包中' : t.ocr.building,
         TranslatedPageChipState.failed => t.ocr.failedShort,
         TranslatedPageChipState.showing => t.ocr.chipOn,
         _ => t.reader.tabTranslate,
