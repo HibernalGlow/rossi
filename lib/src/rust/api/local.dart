@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `classify_open_error`, `decode_failed`, `decode_page_impl`, `open_local_source_impl`, `session`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `FS_PAGE_LOAD`, `NEXT_LOAD_SEQ`, `NEXT_SESSION_ID`, `SESSIONS`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `deref`, `deref`, `deref`, `deref`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `initialize`, `initialize`, `initialize`, `initialize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `deref`, `deref`, `deref`, `deref`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `from`, `from`, `from`, `initialize`, `initialize`, `initialize`, `initialize`
 
 Future<LocalSourceOpenResult> openLocalSource({required String path}) =>
     RustLib.instance.api.crateApiLocalOpenLocalSource(path: path);
@@ -154,6 +154,20 @@ void mediaFormatsSet({
   image: image,
   video: video,
   extraVideo: extraVideo,
+);
+
+/// 将本地来源的指定页直接解码并写出为快速压缩 PNG（不经过 Dart Heap）。
+///
+/// 供 CoreML / NCNN / QNN 等需要 PNG 文件输入的超分引擎使用，彻底替代
+/// Dart 侧 `package:image` 的 `compute(_encodePng)`，并原生支持 JXL / AVIF / 归档。
+Future<(int, int)> localExportPagePng({
+  required BigInt id,
+  required int index,
+  required String outputPath,
+}) => RustLib.instance.api.crateApiLocalLocalExportPagePng(
+  id: id,
+  index: index,
+  outputPath: outputPath,
 );
 
 /// 获取跨平台的可用根路径与驱动器列表。

@@ -14,6 +14,15 @@ _GlobalSettingState _$GlobalSettingStateFromJson(
       $enumDecodeNullable(_$ThemeModeEnumMap, json['themeMode']) ??
       ThemeMode.system,
   isAMOLED: json['isAMOLED'] as bool? ?? true,
+  motionLevel:
+      $enumDecodeNullable(_$MotionLevelEnumMap, json['motionLevel']) ??
+      MotionLevel.standard,
+  expressiveShapeStyle:
+      $enumDecodeNullable(
+        _$ExpressiveShapeStyleEnumMap,
+        json['expressiveShapeStyle'],
+      ) ??
+      ExpressiveShapeStyle.expressive,
   seedColor: json['seedColor'] == null
       ? const Color(0xFF9C4B5E)
       : const ColorConverter().fromJson((json['seedColor'] as num).toInt()),
@@ -189,6 +198,9 @@ Map<String, dynamic> _$GlobalSettingStateToJson(
   'dynamicColor': instance.dynamicColor,
   'themeMode': _$ThemeModeEnumMap[instance.themeMode]!,
   'isAMOLED': instance.isAMOLED,
+  'motionLevel': _$MotionLevelEnumMap[instance.motionLevel]!,
+  'expressiveShapeStyle':
+      _$ExpressiveShapeStyleEnumMap[instance.expressiveShapeStyle]!,
   'seedColor': const ColorConverter().toJson(instance.seedColor),
   'tweakcnThemeJson': instance.tweakcnThemeJson,
   'tweakcnThemeEnabled': instance.tweakcnThemeEnabled,
@@ -273,6 +285,19 @@ const _$ThemeModeEnumMap = {
   ThemeMode.system: 'system',
   ThemeMode.light: 'light',
   ThemeMode.dark: 'dark',
+};
+
+const _$MotionLevelEnumMap = {
+  MotionLevel.full: 'full',
+  MotionLevel.standard: 'standard',
+  MotionLevel.reduced: 'reduced',
+  MotionLevel.off: 'off',
+};
+
+const _$ExpressiveShapeStyleEnumMap = {
+  ExpressiveShapeStyle.expressive: 'expressive',
+  ExpressiveShapeStyle.balanced: 'balanced',
+  ExpressiveShapeStyle.minimal: 'minimal',
 };
 
 const _$ChineseConvertModeEnumMap = {

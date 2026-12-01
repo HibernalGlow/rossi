@@ -9,7 +9,7 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
 // These functions are ignored because they are not marked as `pub`: `cancel_flag`, `execute_batch`, `finish_write`, `new`, `project_items`, `read_listing`, `refresh_listing`, `report_for`, `scoped_sources`, `snapshot_for`, `summary_for`, `with_ops`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `FILE_OPS_CANCEL`, `FILE_OPS_SESSIONS`, `FileOpsSession`, `ListingSnapshot`
-// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `assert_fields_are_eq`, `assert_fields_are_eq`, `clone`, `clone`, `clone`, `clone`, `clone`, `deref`, `deref`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `initialize`, `initialize`
+// These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `deref`, `deref`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `initialize`, `initialize`
 
 Future<FileOpsSnapshot> fileOpsSnapshot({required BigInt id}) =>
     RustLib.instance.api.crateApiFileOpsFileOpsSnapshot(id: id);
