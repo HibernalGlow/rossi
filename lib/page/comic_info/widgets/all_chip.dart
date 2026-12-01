@@ -95,6 +95,10 @@ class _AllChipWidgetState extends State<AllChipWidget> {
   }
 }
 
+double _chipMinHeight(CalmMetrics m) => m.isMobile ? m.chipHeight : 26;
+
+double _chipVerticalPadding(CalmMetrics m) => m.isMobile ? 7 : 5;
+
 class _LabelChip extends StatelessWidget {
   final String label;
 
@@ -106,29 +110,30 @@ class _LabelChip extends StatelessWidget {
     final m = context.calmMetrics;
 
     return Container(
-      constraints: BoxConstraints(minHeight: m.isMobile ? m.chipHeight : 26),
-      padding: EdgeInsets.symmetric(horizontal: m.isMobile ? 12 : 10),
+      constraints: BoxConstraints(minHeight: _chipMinHeight(m)),
+      padding: EdgeInsets.symmetric(
+        horizontal: m.isMobile ? 12 : 10,
+        vertical: _chipVerticalPadding(m),
+      ),
       decoration: BoxDecoration(
         color: c.bg,
         borderRadius: BorderRadius.circular(999),
       ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.center,
-        children: [
-          Text(
-            label,
-            textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(m.label),
-            style: TextStyle(
-              fontSize: m.label,
-              fontWeight: FontWeight.w600,
-              color: c.text3,
-              height: 1.2,
-              leadingDistribution: TextLeadingDistribution.even,
-            ),
+      child: Center(
+        widthFactor: 1.0,
+        heightFactor: 1.0,
+        child: Text(
+          label,
+          textHeightBehavior: kCalmTextHeightBehavior,
+          strutStyle: calmStrut(m.label),
+          style: TextStyle(
+            fontSize: m.label,
+            fontWeight: FontWeight.w600,
+            color: c.text3,
+            height: 1.2,
+            leadingDistribution: TextLeadingDistribution.even,
           ),
-        ],
+        ),
       ),
     );
   }
@@ -168,6 +173,7 @@ class _ClickableChipState extends State<_ClickableChip> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           curve: Curves.easeOut,
+          constraints: BoxConstraints(minHeight: _chipMinHeight(m)),
           decoration: BoxDecoration(
             color: _hovering ? c.accentSoft : c.surface2,
             borderRadius: BorderRadius.circular(999),
@@ -175,19 +181,23 @@ class _ClickableChipState extends State<_ClickableChip> {
           ),
           padding: EdgeInsets.symmetric(
             horizontal: m.isMobile ? 13 : 11,
-            vertical: m.isMobile ? 7 : 5,
+            vertical: _chipVerticalPadding(m),
           ),
-          child: Text(
-            widget.label,
-            textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(m.label),
-            style: TextStyle(
-              fontSize: m.label,
-              fontWeight: _hovering ? FontWeight.w600 : FontWeight.w500,
-              color: fg,
-              height: 1.2,
-              leadingDistribution: TextLeadingDistribution.even,
-              fontFeatures: const [FontFeature.tabularFigures()],
+          child: Center(
+            widthFactor: 1.0,
+            heightFactor: 1.0,
+            child: Text(
+              widget.label,
+              textHeightBehavior: kCalmTextHeightBehavior,
+              strutStyle: calmStrut(m.label),
+              style: TextStyle(
+                fontSize: m.label,
+                fontWeight: _hovering ? FontWeight.w600 : FontWeight.w500,
+                color: fg,
+                height: 1.2,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontFeatures: const [FontFeature.tabularFigures()],
+              ),
             ),
           ),
         ),
