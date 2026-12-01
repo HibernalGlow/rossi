@@ -6,7 +6,9 @@ import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
+import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 
 /// DownloadTask 的唯一读写入口。
 ///
@@ -108,6 +110,29 @@ class DownloadTaskRepository {
       if (payload == null) return true;
       return payload.from.trim() == normalizedFrom;
     }).toList();
+  }
+
+  /// 一次后台 isolate 调用完成：读下载记录、解析章节、匹配目标章节，可选返回记录本体。
+  Future<DownloadChapterLookup> lookupDownloadedChapter({
+    required String from,
+    required String comicId,
+    List<String> chapterKeys = const <String>[],
+    int? order,
+    bool fallbackFirst = false,
+    bool includeRecord = false,
+  }) {
+    final storeRef = objectbox.store.reference;
+    return runInIsolate(
+      lookupDownloadedChapterInIsolate,
+      DownloadChapterLookupTask(
+        storeRef: storeRef,
+        downloadKey: buildDownloadTaskKey(from, comicId),
+        chapterKeys: chapterKeys,
+        order: order,
+        fallbackFirst: fallbackFirst,
+        includeRecord: includeRecord,
+      ),
+    );
   }
 
   /// 按章节 key 查找本地已下载章节，找不到返回 null。

@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
@@ -12,6 +13,7 @@ import 'package:zephyr/page/bookshelf/cubit/search_status.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 import 'package:zephyr/util/rust_loader.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/page/bookshelf/bloc/folder_shelf_event.dart';
@@ -68,17 +70,11 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         'sort': search?.sort ?? 'dd',
         'sources': search?.sources ?? const <String>[],
       };
-      // 查询频率低，直接用 ObjectBox 的 runAsync：后台 isolate 里 attach
-      // 同一个 store 执行回调，查完自动关闭。
-      final result = await objectbox.store
-          .runAsync<Map<String, dynamic>, Map<String, dynamic>>((
-            store,
-            payload,
-          ) async {
-            await initRustLib(silent: true);
-            objectbox = ObjectBox.fromStore(store);
-            return _runFolderShelfLoadTask(payload);
-          }, payload);
+      // 大结果集走 runInIsolate：debug 复用常驻池，release/profile 走 compute 零拷贝。
+      final result = await runInIsolate(_runFolderShelfLoadWithRef, (
+        storeRef: objectbox.store.reference,
+        payload: payload,
+      ));
 
       final error = result['error']?.toString() ?? '';
       if (error.isNotEmpty) {
@@ -405,6 +401,16 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     add(const FolderShelfExitSelectionMode());
     add(const FolderShelfLoadRequested());
   }
+}
+
+Future<Map<String, dynamic>> _runFolderShelfLoadWithRef(
+  ({ByteData storeRef, Map<String, dynamic> payload}) task,
+) async {
+  await initRustLib(silent: true);
+  return withAttachedObjectBox(
+    task.storeRef,
+    (_) => _runFolderShelfLoadTask(task.payload),
+  );
 }
 
 Map<String, dynamic> _runFolderShelfLoadTask(Map<String, dynamic> payload) {

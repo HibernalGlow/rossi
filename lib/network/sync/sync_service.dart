@@ -6,8 +6,10 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/service/operation_binding/operation_binding_migration.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/object_box/object_box.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 
 import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
@@ -485,7 +487,7 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
   }
 
   if (globalSetting.syncSetting.syncPlugins) {
-    final pluginData = _buildPluginBlockData();
+    final pluginData = await _buildPluginBlockData();
     final hash = _calculateStructuredMd5(pluginData);
     final previous = existingMeta[_pluginsBlockName];
     final pluginBaseTimestamp = _derivePluginBlockTimestamp(
@@ -775,8 +777,17 @@ Map<String, Map<String, dynamic>> _extractSyncableSettingsBlocks(
   };
 }
 
-Map<String, dynamic> _buildPluginBlockData() {
-  final deletedUuids = objectbox.pluginInfoBox
+Future<Map<String, dynamic>> _buildPluginBlockData() {
+  final storeRef = objectbox.store.reference;
+  return runInIsolate(_buildPluginBlockDataInIsolate, storeRef);
+}
+
+Future<Map<String, dynamic>> _buildPluginBlockDataInIsolate(ByteData storeRef) {
+  return withAttachedObjectBox(storeRef, _buildPluginBlockDataFromBox);
+}
+
+Map<String, dynamic> _buildPluginBlockDataFromBox(ObjectBox box) {
+  final deletedUuids = box.pluginInfoBox
       .getAll()
       .where((item) => item.isDeleted)
       .map((item) => item.uuid.trim())
@@ -787,7 +798,7 @@ Map<String, dynamic> _buildPluginBlockData() {
       ..._buildPluginConfigNameCandidatesForSync(uuid),
   };
 
-  final pluginConfigs = objectbox.pluginConfigBox
+  final pluginConfigs = box.pluginConfigBox
       .getAll()
       .map((item) {
         final name = item.name.trim();
@@ -807,7 +818,7 @@ Map<String, dynamic> _buildPluginBlockData() {
     return aName.compareTo(bName);
   });
 
-  final pluginInfos = objectbox.pluginInfoBox
+  final pluginInfos = box.pluginInfoBox
       .getAll()
       .where((item) => !item.isDeleted)
       .map((item) {

@@ -166,9 +166,9 @@ class _RowModeWidgetState extends State<RowModeWidget> {
             context,
             t.reader.jumpToChapterTitle,
             t.reader.jumpToChapterMessage(chapter: t.reader.previousChapter),
-          ).then((value) {
+          ).then((value) async {
             if (value && context.mounted) {
-              jumpChapter.jumpToChapter(context, true);
+              await jumpChapter.jumpToChapter(context, true);
             }
             isJumping = false;
           });
@@ -187,9 +187,9 @@ class _RowModeWidgetState extends State<RowModeWidget> {
             context,
             t.reader.jumpToChapterTitle,
             t.reader.jumpToChapterMessage(chapter: t.reader.nextChapter),
-          ).then((value) {
+          ).then((value) async {
             if (value && context.mounted) {
-              jumpChapter.jumpToChapter(context, false);
+              await jumpChapter.jumpToChapter(context, false);
             }
             isJumping = false;
           });

@@ -10,7 +10,6 @@ import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
-import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/type/enum.dart';
@@ -25,16 +24,16 @@ import 'package:zephyr/page/comic_info/models/read_launch_adapter.dart';
 /// 拿到当前章节的，所以它非空即代表「带着进度进来」。
 /// 封面卡上的「直接阅读」按钮没有这个 Cubit，走 [pushComicReadRoute]，
 /// 并把「有没有读过」按 ObjectBox 的历史记录来回答。
-void goToComicRead(
+Future<void> goToComicRead(
   BuildContext context,
   String comicId,
   ComicEntryType type,
   dynamic allInfo,
   String from, [
   String? navigationToken,
-]) {
+]) async {
   try {
-    pushComicReadRoute(
+    await pushComicReadRoute(
       context,
       allInfo: allInfo,
       comicId: comicId,
@@ -58,7 +57,7 @@ void goToComicRead(
 /// （`UnifiedComicDownload`），两者的章节解析都由
 /// [resolveUnifiedComicChapters] 负责，所以两条路的续读语义完全一致。
 /// 在线入口还会统一查库：目标章节已下载就直接读本地，见下面的 `readInfo` 分支。
-void pushComicReadRoute(
+Future<void> pushComicReadRoute(
   BuildContext context, {
   required dynamic allInfo,
   required String comicId,
@@ -68,12 +67,28 @@ void pushComicReadRoute(
   required StringSelectCubit stringSelectCubit,
   String? navigationToken,
   bool replaceCurrent = false,
-}) {
+}) async {
   final historyForChapter = objectbox.unifiedHistoryBox
       .query(UnifiedComicHistory_.uniqueKey.equals('$from:$comicId'))
       .build()
       .findFirst();
-  final chapter = _resolveChapter(allInfo, from, historyForChapter);
+  const repository = DownloadTaskRepository();
+  DownloadChapter? chapter;
+  int? downloadChapterCount;
+  if (isDownload && allInfo is UnifiedComicDownload) {
+    // 下载入口：章节 JSON 解析放到后台 isolate，避免阻塞 UI 线程。
+    final lookup = await repository.lookupDownloadedChapter(
+      from: from,
+      comicId: comicId,
+      chapterKeys: <String>[historyForChapter?.chapterId ?? ''],
+      order: historyForChapter?.chapterOrder,
+      fallbackFirst: true,
+    );
+    chapter = lookup.chapter;
+    downloadChapterCount = lookup.chapterCount > 0 ? lookup.chapterCount : null;
+  } else {
+    chapter = _resolveChapter(allInfo, from, historyForChapter);
+  }
 
   // 在线入口统一查库：目标章节已下载则直接读本地，不再看来源 type。
   dynamic readInfo = allInfo;
@@ -82,36 +97,32 @@ void pushComicReadRoute(
   DownloadChapter? readChapter = chapter;
   var readEpsCount = 0;
   if (!isDownload && chapter != null) {
-    const repository = DownloadTaskRepository();
-    final local =
-        repository.findDownloadedChapter(
-          from: from,
-          comicId: comicId,
-          chapterKey: chapter.id,
-        ) ??
-        repository.findDownloadedChapter(
-          from: from,
-          comicId: comicId,
-          chapterKey: chapter.effectiveRequestId,
-        );
-    final record = local == null
-        ? null
-        : repository.findDownloadRecord(from, comicId);
+    final lookup = await repository.lookupDownloadedChapter(
+      from: from,
+      comicId: comicId,
+      chapterKeys: <String>[chapter.id, chapter.effectiveRequestId],
+      includeRecord: true,
+    );
+    final local = lookup.chapter;
+    final record = lookup.record;
     if (local != null && record != null) {
       readInfo = record;
       readIsDownload = true;
       readComicId = record.comicId;
       readChapter = local;
-      readEpsCount = resolveStoredDownloadChapters(record).length;
+      readEpsCount = lookup.chapterCount;
     }
   }
   if (!readIsDownload) {
     readEpsCount = resolveReadEpsCount(allInfo, from, isDownload: false);
     readComicId = resolveReadComicId(allInfo, from, isDownload: false);
   } else if (readInfo == allInfo) {
-    readEpsCount = resolveReadEpsCount(allInfo, from, isDownload: true);
+    readEpsCount =
+        downloadChapterCount ??
+        resolveReadEpsCount(allInfo, from, isDownload: true);
     readComicId = resolveReadComicId(allInfo, from, isDownload: true);
   }
+  if (!context.mounted) return;
   final typeVal = hasHistory
       ? (readIsDownload
             ? ComicEntryType.historyAndDownload
