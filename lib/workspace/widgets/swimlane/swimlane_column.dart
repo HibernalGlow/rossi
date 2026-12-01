@@ -9,6 +9,8 @@ import 'package:zephyr/workspace/widgets/panels/panel_bar_positioner.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
 import 'package:zephyr/workspace/widgets/swimlane/lane_more_menu.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 /// 单个泳道容器：栏头（折叠 / 独占 / 宽度 / 更多）+ 内容。
 ///
@@ -123,23 +125,20 @@ class SwimlaneColumn extends StatelessWidget {
 
         final body = Container(
           decoration: BoxDecoration(
-            color: theme.colorScheme.surface,
+            color: theme.colorScheme.surfaceContainerLowest,
             borderRadius: isFullscreen
                 ? BorderRadius.zero
-                : BorderRadius.circular(12),
+                : ExpressiveShapeTokens.radiusXl,
             border: isFullscreen
                 ? null
                 : Border.all(
                     // 三档：交互已经在这条泳道 > 停住了马上交过来 > 常规。
-                    // 预备那档用**同一个** primary 只压 alpha：换成别的色相会让人以为
-                    // 那是另一种状态（拖拽目标用的就是 primary 实色），而它想说的
-                    // 只是「同一件事，还差一点」。
                     color: isActive
-                        ? theme.colorScheme.primary.withValues(alpha: 0.55)
+                        ? theme.colorScheme.primary.withValues(alpha: 0.65)
                         : focusArmed
-                        ? theme.colorScheme.primary.withValues(alpha: 0.22)
+                        ? theme.colorScheme.primary.withValues(alpha: 0.28)
                         : theme.colorScheme.outlineVariant.withValues(
-                            alpha: 0.35,
+                            alpha: 0.26,
                           ),
                     width: isActive ? 1.5 : 1,
                   ),
@@ -268,26 +267,26 @@ class SwimlaneColumn extends StatelessWidget {
     final fit = _fitHeader(context, titleMounted, laneWidth);
 
     return Container(
-      height: 46,
+      height: 48,
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
-        color: isSolo
-            ? theme.colorScheme.primaryContainer.withValues(alpha: 0.25)
-            : theme.colorScheme.surfaceContainerHighest.withValues(alpha: 0.35),
+        color: isSolo || isActive
+            ? theme.colorScheme.primaryContainer.withValues(
+                alpha: isSolo ? 0.42 : 0.22,
+              )
+            : theme.colorScheme.surfaceContainerLow,
         border: Border(
           bottom: BorderSide(
-            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-            width: 1,
+            color: theme.colorScheme.outlineVariant.withValues(alpha: 0.22),
+            width: 0.8,
           ),
         ),
       ),
       child: Row(
         children: [
-          // 栏头图标 = 泳道重排把手（按住拖到另一条泳道上即可换位）。
-          // neoview：lane header owns collapse, reorder, focus, width ——
-          // 所以「重排」这件事落在栏头，不另开一个拖拽区。
+          // 栏头图标 = 泳道重排把手（MD3E 多态图标座）。
           _buildLaneHandle(context, theme),
-          const SizedBox(width: 4),
+          const SizedBox(width: 6),
 
           // 泳道标题（双击重置宽度）
           //
@@ -322,13 +321,12 @@ class SwimlaneColumn extends StatelessWidget {
                         width: _LaneChrome.badgeInner,
                         child: Container(
                           padding: const EdgeInsets.symmetric(
-                            horizontal: 5,
-                            vertical: 1,
+                            horizontal: 6,
+                            vertical: 2,
                           ),
-                          decoration: BoxDecoration(
-                            color: theme.colorScheme.surfaceContainerHighest
-                                .withValues(alpha: 0.5),
-                            borderRadius: BorderRadius.circular(6),
+                          decoration: ShapeDecoration(
+                            color: theme.colorScheme.secondaryContainer,
+                            shape: const StadiumBorder(),
                           ),
                           child: Text(
                             '${resolvedWidth.toInt()}px',
@@ -336,7 +334,8 @@ class SwimlaneColumn extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textAlign: TextAlign.center,
                             style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSurfaceVariant,
+                              color: theme.colorScheme.onSecondaryContainer,
+                              fontWeight: FontWeight.w700,
                             ),
                           ),
                         ),
@@ -494,10 +493,18 @@ class SwimlaneColumn extends StatelessWidget {
   /// 于是「折叠泳道」与「重排泳道」不需要额外占位，也不会误触（拖动与点击是两个手势）。
   Widget _buildLaneHandle(BuildContext context, ThemeData theme) {
     final title = titleOverride ?? config.title;
-    final icon = GlyphIcon(
-      laneGlyph(laneId),
-      size: 18,
-      color: theme.colorScheme.primary,
+    final icon = ExpressiveShapeBadge(
+      icon: laneGlyph(laneId),
+      seed: laneId.hashCode,
+      role: ExpressiveShapeRole.iconBadge,
+      size: 28,
+      glyphSize: 15,
+      tone: switch (laneId) {
+        LaneId.left => ExpressiveTone.primary,
+        LaneId.reader => ExpressiveTone.tertiary,
+        _ => ExpressiveTone.secondary,
+      },
+      active: isActive || isSolo,
     );
 
     final editing = context
@@ -574,24 +581,33 @@ class SwimlaneColumn extends StatelessWidget {
       width: WorkspaceLayoutConfig.collapsedLaneWidth,
       height: double.infinity,
       decoration: BoxDecoration(
-        color: theme.colorScheme.surfaceContainerLow,
-        borderRadius: BorderRadius.circular(10),
+        color: theme.colorScheme.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(22),
         border: Border.all(
-          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
+          color: theme.colorScheme.outlineVariant.withValues(alpha: 0.28),
         ),
       ),
       child: Column(
         children: [
           const SizedBox(height: 10),
-          IconButton(
-            icon: GlyphIcon(
-              laneGlyph(laneId),
-              size: 18,
-              color: theme.colorScheme.primary,
+          Tooltip(
+            message: t.workspace.laneTapExpandHint(title: config.title),
+            child: InkResponse(
+              onTap: onToggleCollapse,
+              radius: 18,
+              child: ExpressiveShapeBadge(
+                icon: laneGlyph(laneId),
+                seed: laneId.hashCode,
+                role: ExpressiveShapeRole.iconBadge,
+                size: 32,
+                glyphSize: 16,
+                tone: switch (laneId) {
+                  LaneId.left => ExpressiveTone.primary,
+                  LaneId.reader => ExpressiveTone.tertiary,
+                  _ => ExpressiveTone.secondary,
+                },
+              ),
             ),
-            tooltip: t.workspace.laneTapExpandHint(title: config.title),
-            onPressed: onToggleCollapse,
-            visualDensity: VisualDensity.compact,
           ),
           const SizedBox(height: 12),
           RotatedBox(
@@ -650,8 +666,8 @@ class _LaneChrome {
   /// 而溢出在判据里是异常、在界面上是斜纹。
   static double borderAndPadding(bool isActive) => 20 + (isActive ? 3 : 2);
 
-  /// 泳道图标（= 重排把手）与它后面那道留白。
-  static const double handle = 18 + 4;
+  /// 泳道多态图标座（28dp）与它后面那道留白（6dp）。
+  static const double handle = 28 + 6;
 
   /// 页签条左右各 4 的留白。
   static const double stripGaps = 4 + 4;

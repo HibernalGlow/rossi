@@ -1,17 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/workspace/model/workspace_strip_metrics.dart';
 
-/// 水平泳道拖拽分栏手柄
+/// 水平泳道拖拽分栏手柄（MD3 Expressive 悬浮胶囊把手风格）
 class LaneResizer extends StatefulWidget {
-  /// 手柄的**占位宽度**。
-  ///
-  /// 泳道条带拼装时要把它算进总宽，**两处必须是同一个数** ——
-  /// 否则「算出来的总宽」与「实际摆出来的总宽」差一个手柄的宽度，
-  /// Row 就会溢出，Flutter 会直接糊一条黄黑斜纹到界面上（见 `swimlane_workspace` 的注释）。
-  ///
-  /// 取值引用 [WorkspaceStripMetrics.defaultResizerWidth]：宽度分配是纯函数
-  /// （`WorkspaceStripMetrics.resolve`），判据脚本加载不了本 widget，
-  /// 只有**同一个常量**才能保证「算的」与「画的」是同一件事。
+  /// 手柄的**占位宽度**，与 [WorkspaceStripMetrics.defaultResizerWidth] 保持严格一致。
   static const double width = WorkspaceStripMetrics.defaultResizerWidth;
 
   final ValueChanged<double> onDragDelta;
@@ -34,11 +27,14 @@ class _LaneResizerState extends State<LaneResizer> {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
     final active = _isHovered || _isDragging;
 
-    final barColor = active
-        ? theme.colorScheme.primary
-        : theme.colorScheme.outlineVariant.withValues(alpha: 0.4);
+    final pillColor = _isDragging
+        ? scheme.primary
+        : _isHovered
+        ? scheme.primary.withValues(alpha: 0.8)
+        : scheme.outlineVariant.withValues(alpha: 0.65);
 
     return MouseRegion(
       cursor: SystemMouseCursors.resizeColumn,
@@ -57,19 +53,29 @@ class _LaneResizerState extends State<LaneResizer> {
           width: LaneResizer.width,
           child: Center(
             child: AnimatedContainer(
-              duration: const Duration(milliseconds: 150),
-              width: active ? 3.0 : 1.5,
-              height: double.infinity,
+              duration: ExpressiveMotion.duration(
+                context,
+                ExpressiveMotion.spatialDuration,
+              ),
+              curve: ExpressiveMotion.spatialCurveOf(context),
+              width: _isDragging
+                  ? 5.0
+                  : active
+                  ? 4.5
+                  : 3.5,
+              height: _isDragging
+                  ? 84.0
+                  : active
+                  ? 68.0
+                  : 44.0,
               decoration: BoxDecoration(
-                color: barColor,
-                borderRadius: BorderRadius.circular(2),
+                color: pillColor,
+                borderRadius: BorderRadius.circular(999),
                 boxShadow: active
                     ? [
                         BoxShadow(
-                          color: theme.colorScheme.primary.withValues(
-                            alpha: 0.3,
-                          ),
-                          blurRadius: 4,
+                          color: scheme.primary.withValues(alpha: 0.32),
+                          blurRadius: 8,
                         ),
                       ]
                     : null,
