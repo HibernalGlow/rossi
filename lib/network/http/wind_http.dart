@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:zephyr/service/performance/performance_monitor_service.dart';
 import 'package:zephyr/src/rust/api/http.dart' as rust;
 
 /// Fetch 风格 HTTP 客户端。
@@ -91,24 +92,48 @@ class WindHttp {
         ? null
         : Map<String, String>.from(headers);
     final encoded = _encodeBody(body, resolvedHeaders);
+    final sw = Stopwatch()..start();
 
-    final raw = await _client.fetch(
-      url: url,
-      init: rust.FetchInit(
+    try {
+      final raw = await _client.fetch(
+        url: url,
+        init: rust.FetchInit(
+          method: method,
+          headers: resolvedHeaders,
+          query: _stringifyQuery(query),
+          body: encoded,
+          timeoutMs: timeout == null
+              ? null
+              : BigInt.from(timeout.inMilliseconds),
+          followRedirects: followRedirects,
+        ),
+      );
+      sw.stop();
+      final response = FetchResponse._(raw);
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: response.url.isNotEmpty ? response.url : url,
         method: method,
-        headers: resolvedHeaders,
-        query: _stringifyQuery(query),
-        body: encoded,
-        timeoutMs: timeout == null ? null : BigInt.from(timeout.inMilliseconds),
-        followRedirects: followRedirects,
-      ),
-    );
-    final response = FetchResponse._(raw);
-    response.ensureOk();
-    return response;
+        durationMs: sw.elapsedMilliseconds,
+        statusCode: response.status,
+        transferredBytes: response.body.length,
+        isError: !response.ok,
+      );
+      response.ensureOk();
+      return response;
+    } on FetchException {
+      rethrow;
+    } catch (_) {
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        isError: true,
+      );
+      rethrow;
+    }
   }
 
-  /// 流式下载到本地文件。
   /// 流式下载到本地文件。
   ///
   /// [timeout] 在这里是**空闲超时**（连续这么久没收到新字节才算断流），**不是**整请求上限：
@@ -135,9 +160,30 @@ class WindHttp {
       body: encoded,
       timeoutMs: timeout == null ? null : BigInt.from(timeout.inMilliseconds),
     );
+    final sw = Stopwatch()..start();
+    var receivedBytes = 0;
 
     if (onReceiveProgress == null) {
-      await _client.download(url: url, savePath: savePath, init: init);
+      try {
+        await _client.download(url: url, savePath: savePath, init: init);
+        sw.stop();
+        PerformanceMonitorService.instance.recordNetworkRequest(
+          url: url,
+          method: method,
+          durationMs: sw.elapsedMilliseconds,
+          statusCode: 200,
+          isError: false,
+        );
+      } catch (_) {
+        sw.stop();
+        PerformanceMonitorService.instance.recordNetworkRequest(
+          url: url,
+          method: method,
+          durationMs: sw.elapsedMilliseconds,
+          isError: true,
+        );
+        rethrow;
+      }
       return;
     }
 
@@ -149,10 +195,30 @@ class WindHttp {
       progress: sink,
     );
     final sub = sink.stream.listen((event) {
-      onReceiveProgress(event.received.toInt(), event.total?.toInt() ?? -1);
+      receivedBytes = event.received.toInt();
+      onReceiveProgress(receivedBytes, event.total?.toInt() ?? -1);
     });
     try {
       await future;
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        statusCode: 200,
+        transferredBytes: receivedBytes,
+        isError: false,
+      );
+    } catch (_) {
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        transferredBytes: receivedBytes,
+        isError: true,
+      );
+      rethrow;
     } finally {
       await sub.cancel();
     }

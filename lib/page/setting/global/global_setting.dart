@@ -30,7 +30,10 @@ import 'package:zephyr/page/setting/global/sync_setting_page.dart';
 import 'package:zephyr/page/about/about.dart';
 import 'package:zephyr/page/setting/data_backup/data_backup_page.dart';
 import 'package:zephyr/page/setting/bookshelf/bookshelf_setting_page.dart';
+import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart';
+import 'package:zephyr/page/setting/performance/performance_monitor_page.dart';
+import 'package:zephyr/page/setting/performance/performance_monitor_strings.dart';
 import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart';
 
 part 'parts/global_setting_destinations.dart';
