@@ -77,4 +77,26 @@ void main() {
     final stored = await database.plugins.getInfoByUuid(uuid);
     expect(stored?.version, '2.0.0');
   });
+
+  test('worker 应用插件块时句柄在调用方取好，不读 worker 内的全局 database', () async {
+    // 生产入口：_applyPluginBlockData 走 applyPluginBlockDataViaWorker。
+    // worker isolate 没有 main.dart 的全局 database，必须在入池前把句柄取好。
+    final remote = _plugin(
+      uuid: 'remote-only-plugin',
+      version: '1.0.0',
+      script: 'remote-script',
+      updatedAt: DateTime.utc(2024, 1, 2),
+    ).toJson()..remove('id');
+
+    final result = await applyPluginBlockDataViaWorker(<String, dynamic>{
+      'pluginInfos': <dynamic>[remote],
+      'pluginConfigs': <dynamic>[],
+    });
+
+    expect(result.upsertedInfos, 1);
+    expect(
+      await database.plugins.getScriptByUuid('remote-only-plugin'),
+      'remote-script',
+    );
+  });
 }
