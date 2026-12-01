@@ -969,14 +969,7 @@ Future<void> _applyMergedGlobalState(
 /// 进程级单例，worker 里拿不到同一份状态。
 Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
   final previousSnapshot = PluginRegistryService.I.snapshot;
-  final result = await runInWorker(
-    () => applyPluginBlockDataInWorker(
-      PluginBlockApplyTask(
-        handle: database.db.handle,
-        pluginBlockData: pluginBlockData,
-      ),
-    ),
-  );
+  final result = await applyPluginBlockDataViaWorker(pluginBlockData);
   for (final warning in result.warnings) {
     logger.w('[sync][plugins] $warning');
   }
@@ -996,6 +989,23 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
   await PluginRegistryService.I.reconcileAfterExternalSync(
     previousSnapshot: previousSnapshot,
     changedScriptUuids: result.changedScriptUuids.toSet(),
+  );
+}
+
+/// 通过 worker 池应用云端插件块。
+///
+/// [runInWorker] 的闭包在 worker isolate 执行；worker 里没有 `main.dart`
+/// 的全局 [database]（`_database` 为 null），因此 handle 必须在调用方
+/// isolate 取好再作为纯数据带进去。
+@visibleForTesting
+Future<PluginBlockApplyResult> applyPluginBlockDataViaWorker(
+  Map<String, dynamic> pluginBlockData,
+) {
+  final handle = database.db.handle;
+  return runInWorker(
+    () => applyPluginBlockDataInWorker(
+      PluginBlockApplyTask(handle: handle, pluginBlockData: pluginBlockData),
+    ),
   );
 }
 
