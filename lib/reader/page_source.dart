@@ -203,6 +203,9 @@ enum PageLoadIntent {
   /// 用户那一页排在后面」因此在结构上不可能，不靠调参。
   interactive,
 
+  /// 快速跳页 / 拖动进度条 → `High` + `LatestSeek`，立即作废同一会话里还在排队的旧请求。
+  seek,
+
   /// 预取 / 预热 → `Normal` + `Sequential`，可以等。
   prefetch,
 }

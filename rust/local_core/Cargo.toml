@@ -24,6 +24,8 @@ zip = { version = "8.2.0", default-features = false, features = [
     "deflate",
     "time",
 ] }
+# 与 windcore 同版本（1.1.9），供 zip_source 按偏移直读 Deflate 条目（免每页重解析中央目录）。
+flate2 = "1.1.9"
 # RAR 直读沿用 mImageViewer 打过补丁的 0.5.8（ADR-0011 §6）。
 # 该 crate 在 vendor 检出里被其 workspace `exclude`，本身就是独立可用的包。
 # 补丁内容：UCM_CHANGEVOLUMEW 回调不再按固定 2048 长度切片读变长分卷名。

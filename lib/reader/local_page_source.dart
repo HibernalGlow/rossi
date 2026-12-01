@@ -35,6 +35,9 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
 
   bool _closed = false;
 
+  /// Rust 侧 `local_core` 会话 id（供 Rust 侧直读管线复用，免跨桥拷贝像素）。
+  BigInt get sessionId => _id;
+
   @override
   String get path => _path;
 
@@ -116,14 +119,17 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
       index: index,
       targetWidth: targetWidth,
       priority: switch (intent) {
-        PageLoadIntent.interactive => LocalPageLoadPriority.high,
+        PageLoadIntent.interactive ||
+        PageLoadIntent.seek => LocalPageLoadPriority.high,
         PageLoadIntent.prefetch => LocalPageLoadPriority.normal,
       },
-      // 目前只有顺序阅读：翻页与预取都**不**作废已受理的目标 ——
-      // 连翻三页就是三页都要，中间那页用户真的看过。
-      // 跳页（`LatestSeek`）要等阅读器有页列表 / 滑杆时再加：
-      // 那时才存在「用户已经改主意，排队中的旧请求该全部作废」这个前提。
-      contract: LocalPageLoadContract.sequential,
+      // 跳页 / 快翻（`seek`）走 `LatestSeek` 立刻作废同一会话里还在排队的旧请求；
+      // 普通顺序翻页与预取继续走 `Sequential`。
+      contract: switch (intent) {
+        PageLoadIntent.seek => LocalPageLoadContract.latestSeek,
+        PageLoadIntent.interactive ||
+        PageLoadIntent.prefetch => LocalPageLoadContract.sequential,
+      },
     );
 
     final LocalPagePixels? pixels = result.pixels;
@@ -174,8 +180,8 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
   Future<Uint8List?> getPageBytes(int index) async {
     if (_closed || index < 0 || index >= _pages.length) return null;
     try {
-      final bytes = await localPageBytes(id: _id, index: index);
-      return Uint8List.fromList(bytes);
+      // FRB 2.12 对 Vec<u8> 已直接返回 Uint8List，不再用 Uint8List.fromList 做二次拷贝。
+      return await localPageBytes(id: _id, index: index);
     } catch (_) {
       return null;
     }

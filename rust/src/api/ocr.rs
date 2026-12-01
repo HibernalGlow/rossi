@@ -92,6 +92,114 @@ pub fn ocr_release_sessions() {
     ocr_sessions::release_sessions();
 }
 
+fn analyze_rgb_page(
+    page: &image::RgbImage,
+    models: &OcrModelPaths,
+    ep: Ep,
+    inpaint_model: Option<&str>,
+    erased_output: Option<String>,
+    max_new_tokens: Option<u32>,
+) -> Result<OcrPageResult> {
+    let (page_w, page_h) = page.dimensions();
+    let key = ocr_sessions::session_key(models, ep, inpaint_model);
+    ocr_sessions::with_sessions(&key, models, ep, inpaint_model, |sessions| {
+        let detector = &mut sessions.detector;
+        let ep_detect = detector.ep().label().to_string();
+        let detection = detector.detect(page)?;
+        let detect_ms =
+            (detection.preprocess_ms + detection.infer_ms + detection.postprocess_ms) as u64;
+
+        let recognizer = &mut sessions.recognizer;
+        if let Some(n) = max_new_tokens {
+            recognizer.set_max_new_tokens(n as usize);
+        }
+        let ep_recognize = recognizer.ep().label().to_string();
+
+        let recognize_start = Instant::now();
+        let mut texts: Vec<(String, bool)> = Vec::with_capacity(detection.boxes.len());
+        for b in &detection.boxes {
+            // 框间协作让步：前台交互式翻页解码活跃时短暂让出算力，不阻塞翻页。
+            rossi_local_core::compute_budget::yield_if_interactive_busy(
+                std::time::Duration::from_millis(80),
+            );
+            let (x0, y0, x1, y1) = b.quad.aabb();
+            let crop = crop_with_pad(page, x0, y0, x1, y1, CROP_PAD);
+            if crop.width() == 0 || crop.height() == 0 {
+                texts.push((String::new(), false));
+                continue;
+            }
+            let r = recognizer.recognize(&crop)?;
+            texts.push((r.text, r.truncated));
+        }
+        let recognize_ms = recognize_start.elapsed().as_millis() as u64;
+
+        let blocks_raw = group_boxes(&detection.boxes, &GroupParams::default());
+        let blocks: Vec<OcrBlock> = blocks_raw
+            .iter()
+            .map(|blk| {
+                let ordered = blk.order_reading(&detection.boxes);
+                let text: String = ordered
+                    .iter()
+                    .filter_map(|m| texts.get(*m))
+                    .map(|(t, _)| t.as_str())
+                    .collect();
+                let truncated = ordered
+                    .iter()
+                    .filter_map(|m| texts.get(*m))
+                    .any(|(_, trunc)| *trunc);
+                OcrBlock {
+                    quad: blk.quad.0.iter().flat_map(|p| [p[0], p[1]]).collect(),
+                    text,
+                    boxes: blk.members.len() as u32,
+                    truncated,
+                }
+            })
+            .collect();
+
+        let mut inpaint_ms = 0u64;
+        let mut erased_path = None;
+        let mut ep_inpaint = None;
+        if inpaint_model.is_some() {
+            let out = erased_output
+                .clone()
+                .ok_or_else(|| anyhow!("给了擦字模型就必须给输出路径"))?;
+            let mask = mask_from_blocks(&blocks_raw, page_w, page_h, ERASE_MASK_DILATE_PX);
+            if mask.iter().any(|v| *v > 0) {
+                rossi_local_core::compute_budget::yield_if_interactive_busy(
+                    std::time::Duration::from_millis(80),
+                );
+                let (_, inpainter) = sessions
+                    .inpaint
+                    .as_mut()
+                    .ok_or_else(|| anyhow!("会话缓存里没有擦字会话（内部逻辑错了）"))?;
+                ep_inpaint = Some(inpainter.ep().label().to_string());
+                let erased = inpainter.inpaint(page, &mask)?;
+                inpaint_ms = (erased.preprocess_ms + erased.infer_ms + erased.composite_ms) as u64;
+                erased
+                    .image
+                    .save(&out)
+                    .with_context(|| format!("写擦字结果失败：{out}"))?;
+                erased_path = Some(out);
+            }
+        }
+
+        Ok(OcrPageResult {
+            blocks,
+            page_width: page_w,
+            page_height: page_h,
+            detect_ms,
+            recognize_ms,
+            inpaint_ms,
+            erased_path,
+            stage_eps: OcrStageEps {
+                detect: ep_detect,
+                recognize: ep_recognize,
+                inpaint: ep_inpaint,
+            },
+        })
+    })
+}
+
 /// 检测 → 识别 → 聚块（→ 可选擦字）。**不做翻译**，也不画字。
 ///
 /// `ep` 取 `auto` / `cpu` / `coreml` / `directml`。**默认 `auto` = 按「平台 + 哪一段模型」选**
@@ -109,107 +217,62 @@ pub async fn ocr_analyze_page(
 ) -> Result<OcrPageResult> {
     tokio::task::spawn_blocking(move || {
         let ep = Ep::parse(&ep)?;
-        let page = image::open(&image_path)
-            .with_context(|| format!("读图失败：{image_path}"))?
-            .to_rgb8();
-        let (page_w, page_h) = page.dimensions();
-
-        // 会话跨页复用（`ocr_sessions`）：每页重建三个会话实测每页多付 1.8–2.4 s。
-        // 键含路径+字节数+mtime+EP，所以重下权重会触发重建，不会「静默用旧的」。
-        let key = ocr_sessions::session_key(&models, ep, inpaint_model.as_deref());
-        ocr_sessions::with_sessions(&key, &models, ep, inpaint_model.as_deref(), |sessions| {
-            let detector = &mut sessions.detector;
-            let ep_detect = detector.ep().label().to_string();
-            let detection = detector.detect(&page)?;
-            let detect_ms =
-                (detection.preprocess_ms + detection.infer_ms + detection.postprocess_ms) as u64;
-
-            let recognizer = &mut sessions.recognizer;
-            if let Some(n) = max_new_tokens {
-                recognizer.set_max_new_tokens(n as usize);
-            }
-            let ep_recognize = recognizer.ep().label().to_string();
-
-            let recognize_start = Instant::now();
-            let mut texts: Vec<(String, bool)> = Vec::with_capacity(detection.boxes.len());
-            for b in &detection.boxes {
-                let (x0, y0, x1, y1) = b.quad.aabb();
-                let crop = crop_with_pad(&page, x0, y0, x1, y1, CROP_PAD);
-                if crop.width() == 0 || crop.height() == 0 {
-                    texts.push((String::new(), false));
-                    continue;
-                }
-                let r = recognizer.recognize(&crop)?;
-                texts.push((r.text, r.truncated));
-            }
-            let recognize_ms = recognize_start.elapsed().as_millis() as u64;
-
-            let blocks_raw = group_boxes(&detection.boxes, &GroupParams::default());
-            let blocks: Vec<OcrBlock> = blocks_raw
-                .iter()
-                .map(|blk| {
-                    let ordered = blk.order_reading(&detection.boxes);
-                    let text: String = ordered
-                        .iter()
-                        .filter_map(|m| texts.get(*m))
-                        .map(|(t, _)| t.as_str())
-                        .collect();
-                    let truncated = ordered
-                        .iter()
-                        .filter_map(|m| texts.get(*m))
-                        .any(|(_, trunc)| *trunc);
-                    OcrBlock {
-                        quad: blk.quad.0.iter().flat_map(|p| [p[0], p[1]]).collect(),
-                        text,
-                        boxes: blk.members.len() as u32,
-                        truncated,
-                    }
-                })
-                .collect();
-
-            let mut inpaint_ms = 0u64;
-            let mut erased_path = None;
-            let mut ep_inpaint = None;
-            if inpaint_model.is_some() {
-                let out = erased_output
-                    .clone()
-                    .ok_or_else(|| anyhow!("给了擦字模型就必须给输出路径"))?;
-                let mask = mask_from_blocks(&blocks_raw, page_w, page_h, ERASE_MASK_DILATE_PX);
-                if mask.iter().any(|v| *v > 0) {
-                    let (_, inpainter) = sessions
-                        .inpaint
-                        .as_mut()
-                        .ok_or_else(|| anyhow!("会话缓存里没有擦字会话（内部逻辑错了）"))?;
-                    ep_inpaint = Some(inpainter.ep().label().to_string());
-                    let erased = inpainter.inpaint(&page, &mask)?;
-                    inpaint_ms =
-                        (erased.preprocess_ms + erased.infer_ms + erased.composite_ms) as u64;
-                    erased
-                        .image
-                        .save(&out)
-                        .with_context(|| format!("写擦字结果失败：{out}"))?;
-                    erased_path = Some(out);
-                }
-            }
-
-            Ok(OcrPageResult {
-                blocks,
-                page_width: page_w,
-                page_height: page_h,
-                detect_ms,
-                recognize_ms,
-                inpaint_ms,
-                erased_path,
-                stage_eps: OcrStageEps {
-                    detect: ep_detect,
-                    recognize: ep_recognize,
-                    inpaint: ep_inpaint,
-                },
-            })
-        })
+        let raw_bytes = std::fs::read(&image_path)
+            .with_context(|| format!("读图失败：{image_path}"))?;
+        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)
+            .with_context(|| format!("解码失败：{image_path}"))?;
+        let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);
+        for px in pixels.rgba.chunks_exact(4) {
+            rgb.extend_from_slice(&px[..3]);
+        }
+        let page = image::RgbImage::from_raw(pixels.width, pixels.height, rgb)
+            .ok_or_else(|| anyhow!("OCR 像素尺寸不匹配: {}x{}", pixels.width, pixels.height))?;
+        analyze_rgb_page(
+            &page,
+            &models,
+            ep,
+            inpaint_model.as_deref(),
+            erased_output,
+            max_new_tokens,
+        )
     })
     .await
     .context("OCR 分析任务 panic")?
+}
+
+/// 本地会话直读版 OCR：直接从已打开的 `LocalSource` 偏移读取并原生解码（支持 CBZ/CBR/JXL/AVIF），
+/// 无需先由 Dart 侧落盘临时 PNG。
+#[frb]
+pub async fn ocr_analyze_local_page(
+    session_id: u64,
+    page_index: u32,
+    models: OcrModelPaths,
+    ep: String,
+    inpaint_model: Option<String>,
+    erased_output: Option<String>,
+    max_new_tokens: Option<u32>,
+) -> Result<OcrPageResult> {
+    let source = crate::api::local::session(session_id)?;
+    tokio::task::spawn_blocking(move || {
+        let ep = Ep::parse(&ep)?;
+        let pixels = source.page_pixels(page_index as usize)?;
+        let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);
+        for px in pixels.rgba.chunks_exact(4) {
+            rgb.extend_from_slice(&px[..3]);
+        }
+        let page = image::RgbImage::from_raw(pixels.width, pixels.height, rgb)
+            .ok_or_else(|| anyhow!("OCR 像素尺寸不匹配: {}x{}", pixels.width, pixels.height))?;
+        analyze_rgb_page(
+            &page,
+            &models,
+            ep,
+            inpaint_model.as_deref(),
+            erased_output,
+            max_new_tokens,
+        )
+    })
+    .await
+    .context("OCR 本地会话分析任务 panic")?
 }
 
 /// 识别时的裁剪外扩：实测 6 px 才能把竖排末字（「出てきなさい」）补全，见 §8.6.6。
