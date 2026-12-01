@@ -135,7 +135,7 @@ impl WgpuResampler {
     /// 超大图按需无损分块渲染（Tiled Rendering）：
     /// 将超出纹理尺寸上限的超大原图按 `4096×4096` 块（含 Lanczos3 边界 Halo 与 Mip 相位对齐）
     /// 逐块上传并配合 Scissor Rect 无缝拼合到目标视口，突破 16384 纹理硬上限且把显存峰值锁定在单块内。
-    fn render_tiled_to_view(
+    pub(super) fn render_tiled_to_view(
         &mut self,
         source_input: SourceInput<'_>,
         target_view: &wgpu::TextureView,
@@ -200,10 +200,14 @@ impl WgpuResampler {
         let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
 
         let align = 1u32 << mip_shift.min(10);
+        let align_mask = align - 1;
         let halo_mip = ((3.0 / residual_scale).ceil() as u32 + 2).min(12);
         let halo_src = (halo_mip << mip_shift.min(10)).min(tile_limit / 4);
         let max_inner_src = tile_limit.saturating_sub(halo_src * 2).max(256);
         let dst_step = ((max_inner_src as f32 * scale).floor() as u32).max(1);
+        let kx = render_w as f32 / (src_w >> mip_shift).max(1) as f32;
+        let ky = render_h as f32 / (src_h >> mip_shift).max(1) as f32;
+        let tile_residual = (scale * (2.0f32).powf(mip_shift as f32)).min(1.0);
 
         let mut tile_buf: Vec<u8> = Vec::new();
         let mut dy0 = 0u32;
@@ -215,12 +219,15 @@ impl WgpuResampler {
 
                 let raw_sx0 = ((dx0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
                 let raw_sy0 = ((dy0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
-                let sx0 = raw_sx0 & !(align - 1);
-                let sy0 = raw_sy0 & !(align - 1);
-                let sx1 = ((((dx0 + dw) as f32 / scale).ceil() as u32) + halo_src)
+                let sx0 = raw_sx0 & !align_mask;
+                let sy0 = raw_sy0 & !align_mask;
+                // 右/下边界按 `2^lod` 向上对齐，与 macOS Metal 分块几何严格一致。
+                let want_sx1 = (((dx0 + dw) as f32 / scale).ceil() as u32) + halo_src;
+                let want_sy1 = (((dy0 + dh) as f32 / scale).ceil() as u32) + halo_src;
+                let sx1 = ((want_sx1 + align_mask) & !align_mask)
                     .min(src_w)
                     .min(sx0 + tile_limit);
-                let sy1 = ((((dy0 + dh) as f32 / scale).ceil() as u32) + halo_src)
+                let sy1 = ((want_sy1 + align_mask) & !align_mask)
                     .min(src_h)
                     .min(sy0 + tile_limit);
 
@@ -240,17 +247,13 @@ impl WgpuResampler {
                     }
                 }
 
-                let tile_max_lod = full_mip_levels(tile_sw, tile_sh).saturating_sub(1);
-                let tile_mip_shift = mip_shift.min(tile_max_lod);
-                let tile_last_level = if force_anime4k { 0 } else { tile_mip_shift };
-                let tile_mip_w = (tile_sw >> tile_mip_shift).max(1);
-                let tile_mip_h = (tile_sh >> tile_mip_shift).max(1);
-                let tile_residual = (scale * (2.0f32).powf(tile_mip_shift as f32)).min(1.0);
+                let tile_mip_w = (tile_sw >> mip_shift).max(1);
+                let tile_mip_h = (tile_sh >> mip_shift).max(1);
 
                 self.get_or_create_source_texture_with_format(
                     tile_sw,
                     tile_sh,
-                    tile_last_level + 1,
+                    last_sampled_level + 1,
                     is_luma8,
                 );
                 let tile_input = SourceInput::Slice {
@@ -267,14 +270,14 @@ impl WgpuResampler {
                             label: Some("rossi_tiled_pass_encoder"),
                         });
                 let (mip_enc_ms, mip_gen) =
-                    self.encode_mipmaps(&mut encoder, tile_sw, tile_sh, tile_last_level);
+                    self.encode_mipmaps(&mut encoder, tile_sw, tile_sh, last_sampled_level);
                 timings.mipmap_encode_ms += mip_enc_ms;
                 timings.mipmap_generated_levels += mip_gen;
 
-                let tile_render_w_f = (tile_sw as f32 * scale).max(1.0);
-                let tile_render_h_f = (tile_sh as f32 * scale).max(1.0);
-                let tile_offset_x = offset_x as f32 + sx0 as f32 * scale;
-                let tile_offset_y = offset_y as f32 + sy0 as f32 * scale;
+                let tile_render_w_f = (tile_mip_w as f32 * kx).max(1.0);
+                let tile_render_h_f = (tile_mip_h as f32 * ky).max(1.0);
+                let tile_offset_x = offset_x as f32 + (sx0 >> mip_shift) as f32 * kx;
+                let tile_offset_y = offset_y as f32 + (sy0 >> mip_shift) as f32 * ky;
                 let h_offset_x = (offset_x + dx0) as f32 - tile_offset_x;
                 let tile_mid_w = dw.max(1);
 
@@ -295,7 +298,7 @@ impl WgpuResampler {
                     filter_mode,
                     is_luma8,
                     h_offset_x,
-                    tile_mip_shift as f32,
+                    mip_shift as f32,
                     tile_residual,
                     force_anime4k,
                     Some((offset_x + dx0, offset_y + dy0, dw, dh)),
