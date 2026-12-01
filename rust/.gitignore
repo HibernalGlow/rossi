@@ -2,5 +2,7 @@
 # rust/gpu_present 由 windows/runner/CMakeLists.txt 以**自己的** CARGO_TARGET_DIR
 # 构建（刻意与 Flutter native-assets 的 target 隔离），所以它是 rust/ 下的第二个 target。
 /*/target/
+# 本机把 target 软链到 /Volumes/BOX（软链是文件，上面的 /*/target/ 只匹配目录）
+/*/target
 **/dist/**
 /assets/**/*

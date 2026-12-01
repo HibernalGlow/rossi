@@ -3,6 +3,7 @@ version: '3'
 # 快捷启动/构建（go-task）。安装：brew install go-task
 #   task r     发布模式运行应用
 #   task dev   日常开发：--profile（Dart AOT + Rust 走 release 那棵 cargo 树，DevTools 可连）
+#   task edav  dev 的别名（本机所有 rust target 已软链到 /Volumes/BOX，见 rust/.gitignore）
 #   task d     需要热重载/断点时用这个；设置页那三个调试入口与被拦的插件 uuid 也只在 debug 才出现
 #   task b     只打发布包（不运行）
 #   task rel   出 macOS 发布产物 → Rossi-macOS.dmg（本机唯一能出的平台）
@@ -82,6 +83,11 @@ tasks:
           status=$?
           exit "$status"
         fi
+
+  edav:
+    desc: dev 的别名（rust target 已全部软链到 /Volumes/BOX）
+    cmds:
+      - task: dev
 
   install:
     desc: 把最近一次 macOS 构建同步到 /Applications（默认 profile；CONFIG=Release 用发布版）

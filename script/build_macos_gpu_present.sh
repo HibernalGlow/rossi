@@ -17,8 +17,16 @@ export PATH="${HOME}/.cargo/bin:/opt/homebrew/bin:${PATH}"
 #
 # 这里**不**回退到继承来的 `CARGO_TARGET_DIR`：那个变量优先级高于 `.cargo/config.toml`，
 # 一旦被外部构建脚本设成 `rust/target`，隔离就白做了。要改位置用专门的
-# `ROSSI_GPU_PRESENT_TARGET_DIR`。产物目录落在 `rust/.gitignore` 的 `/*/target/` 里。
-export CARGO_TARGET_DIR="${ROSSI_GPU_PRESENT_TARGET_DIR:-${project_root}/rust/gpu_present/target}"
+# `ROSSI_GPU_PRESENT_TARGET_DIR`。
+# 默认落 BOX 盘（本机 SSD 只剩 15G，几棵 cargo 树堆上去会撑爆）；BOX 不存在时
+# 退回仓内的 `rust/gpu_present/target`。仍与主工程的 `rust/target` 隔离 —— 只是
+# 两棵树都在 BOX 上，各自独立子目录。
+if [ -d /Volumes/BOX ]; then
+    default_gpu_target=/Volumes/BOX/rossi-target/gpu_present
+else
+    default_gpu_target="${project_root}/rust/gpu_present/target"
+fi
+export CARGO_TARGET_DIR="${ROSSI_GPU_PRESENT_TARGET_DIR:-$default_gpu_target}"
 export PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-/opt/homebrew/lib/pkgconfig:/usr/local/lib/pkgconfig}"
 host_target="$(rustc -vV | sed -n 's/^host: //p')"
 libraries=()
