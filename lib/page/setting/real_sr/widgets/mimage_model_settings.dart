@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
+import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
@@ -23,6 +24,10 @@ class MImageModelSettings extends StatefulWidget {
 
 class _MImageModelSettingsState extends State<MImageModelSettings> {
   MImageOnnxModel _model = MImageOnnxModelConfig.defaultModel;
+  MangaOverlayMode _mangaOverlayMode = MangaOverlayMode.off;
+  MangaScaleMode _mangaScaleMode = MangaScaleMode.auto;
+  int _mangaMonoTolerance = MangaJaNaiModelConfig.defaultMonoTolerance;
+  bool _mangaInstalled = false;
   bool _loading = true;
   bool _busy = false;
   bool _available = false;
@@ -52,10 +57,19 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
       final available = await RealSrSuperResolution.isMImageModelAvailable(
         model,
       );
+      final mangaOverlayMode = await RealSrSettings.loadMangaOverlayMode();
+      final mangaScaleMode = await RealSrSettings.loadMangaScaleMode();
+      final mangaMonoTolerance = await RealSrSettings.loadMangaMonoTolerance();
+      final mangaInstalled =
+          await RealSrSuperResolution.isMangaJaNaiInstalled();
       if (!mounted || generation != _loadGeneration) return;
       setState(() {
         _model = model;
         _available = available;
+        _mangaOverlayMode = mangaOverlayMode;
+        _mangaScaleMode = mangaScaleMode;
+        _mangaMonoTolerance = mangaMonoTolerance;
+        _mangaInstalled = mangaInstalled;
         _loading = false;
       });
     } catch (e) {
@@ -245,6 +259,152 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
           const SizedBox(height: 8),
           Text(
             t.realSr.importLocalHint,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const Divider(height: 24),
+          Text(
+            t.realSr.mangaOverlayTitle,
+            style: Theme.of(context).textTheme.titleSmall,
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t.realSr.mangaOverlaySubtitle,
+            style: Theme.of(context).textTheme.bodySmall,
+          ),
+          const SizedBox(height: 8),
+          DropdownButton<MangaOverlayMode>(
+            key: const ValueKey('manga-overlay-mode-selector'),
+            value: _mangaOverlayMode,
+            isExpanded: true,
+            items: [
+              DropdownMenuItem(
+                value: MangaOverlayMode.off,
+                child: Text(t.realSr.mangaOverlayOff),
+              ),
+              DropdownMenuItem(
+                value: MangaOverlayMode.monochromeOnly,
+                child: Text(t.realSr.mangaOverlayMonoOnly),
+              ),
+              DropdownMenuItem(
+                value: MangaOverlayMode.allPages,
+                child: Text(t.realSr.mangaOverlayAllPages),
+              ),
+            ],
+            onChanged: _busy
+                ? null
+                : (mode) {
+                    if (mode != null) {
+                      _run(() => RealSrSettings.saveMangaOverlayMode(mode));
+                    }
+                  },
+          ),
+          if (_mangaOverlayMode != MangaOverlayMode.off) ...[
+            const SizedBox(height: 8),
+            Text(
+              t.realSr.mangaScaleLabel,
+              style: Theme.of(context).textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 6),
+            SegmentedButton<MangaScaleMode>(
+              segments: [
+                ButtonSegment(
+                  value: MangaScaleMode.auto,
+                  label: Text(t.realSr.mangaScaleAuto),
+                ),
+                ButtonSegment(
+                  value: MangaScaleMode.x2,
+                  label: Text(t.realSr.mangaScale2x),
+                ),
+                ButtonSegment(
+                  value: MangaScaleMode.x4,
+                  label: Text(t.realSr.mangaScale4x),
+                ),
+              ],
+              selected: {_mangaScaleMode},
+              onSelectionChanged: _busy
+                  ? null
+                  : (selection) {
+                      final next = selection.first;
+                      _run(() => RealSrSettings.saveMangaScaleMode(next));
+                    },
+            ),
+          ],
+          if (_mangaOverlayMode == MangaOverlayMode.monochromeOnly) ...[
+            const SizedBox(height: 8),
+            Text(t.realSr.mangaMonoTolerance(value: _mangaMonoTolerance)),
+            Slider(
+              value: _mangaMonoTolerance.toDouble().clamp(
+                MangaJaNaiModelConfig.minMonoTolerance.toDouble(),
+                MangaJaNaiModelConfig.maxMonoTolerance.toDouble(),
+              ),
+              min: MangaJaNaiModelConfig.minMonoTolerance.toDouble(),
+              max: MangaJaNaiModelConfig.maxMonoTolerance.toDouble(),
+              divisions:
+                  MangaJaNaiModelConfig.maxMonoTolerance -
+                  MangaJaNaiModelConfig.minMonoTolerance,
+              label: '$_mangaMonoTolerance',
+              onChanged: _busy
+                  ? null
+                  : (value) =>
+                        setState(() => _mangaMonoTolerance = value.round()),
+              onChangeEnd: _busy
+                  ? null
+                  : (value) => _run(
+                      () =>
+                          RealSrSettings.saveMangaMonoTolerance(value.round()),
+                    ),
+            ),
+            Text(
+              t.realSr.mangaMonoToleranceHint,
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+          ],
+          const SizedBox(height: 8),
+          Text(
+            _mangaInstalled
+                ? t.realSr.mangaPackInstalled
+                : t.realSr.mangaPackNotInstalled,
+            style: TextStyle(
+              color: _mangaInstalled ? colors.primary : colors.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              OutlinedButton.icon(
+                onPressed: _busy
+                    ? null
+                    : () => _run(
+                        () => RealSrSuperResolution.downloadMangaJaNaiPack(
+                          force: _mangaInstalled,
+                          onProgress: (received, total) {
+                            if (mounted && total > 0) {
+                              setState(() => _progress = received / total);
+                            }
+                          },
+                        ),
+                      ),
+                icon: const GlyphIcon(AppGlyphs.download),
+                label: Text(
+                  _mangaInstalled
+                      ? t.realSr.redownloadMangaPack
+                      : t.realSr.downloadMangaPack,
+                ),
+              ),
+              if (_mangaInstalled)
+                TextButton(
+                  onPressed: _busy
+                      ? null
+                      : () => _run(RealSrSuperResolution.deleteMangaJaNaiPack),
+                  child: Text(t.realSr.deleteMangaPack),
+                ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(
+            t.realSr.mangaAttribution,
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 12),

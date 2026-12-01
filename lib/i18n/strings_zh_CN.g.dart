@@ -6885,6 +6885,57 @@ class Translations$realSr$zh_CN {
 
 	/// zh-CN: '缺少 NPU 模型清单 manifest.json'
 	String get missingQnnManifest => '缺少 NPU 模型清单 manifest.json';
+
+	/// zh-CN: '黑白漫画模型 (MangaJaNai V1)'
+	String get mangaOverlayTitle => '黑白漫画模型 (MangaJaNai V1)';
+
+	/// zh-CN: '按需下载，不随包分发；彩色页或未安装时回退上方主模型'
+	String get mangaOverlaySubtitle => '按需下载，不随包分发；彩色页或未安装时回退上方主模型';
+
+	/// zh-CN: '关闭'
+	String get mangaOverlayOff => '关闭';
+
+	/// zh-CN: '仅黑白漫画页'
+	String get mangaOverlayMonoOnly => '仅黑白漫画页';
+
+	/// zh-CN: '全部页面'
+	String get mangaOverlayAllPages => '全部页面';
+
+	/// zh-CN: '自动（高 ≥1080 用 2×，否则 4×）'
+	String get mangaScaleAuto => '自动（高 ≥1080 用 2×，否则 4×）';
+
+	/// zh-CN: '2×'
+	String get mangaScale2x => '2×';
+
+	/// zh-CN: '4×'
+	String get mangaScale4x => '4×';
+
+	/// zh-CN: '目标倍率'
+	String get mangaScaleLabel => '目标倍率';
+
+	/// zh-CN: '黑白判定容差：$value'
+	String mangaMonoTolerance({required Object value}) => '黑白判定容差：${value}';
+
+	/// zh-CN: '主成分轴 p95 色偏阈值（1~64，默认 12），允许泛黄/微偏色纸张'
+	String get mangaMonoToleranceHint => '主成分轴 p95 色偏阈值（1~64，默认 12），允许泛黄/微偏色纸张';
+
+	/// zh-CN: 'MangaJaNai V1 模型包已就绪（14 个 FP16 模型）'
+	String get mangaPackInstalled => 'MangaJaNai V1 模型包已就绪（14 个 FP16 模型）';
+
+	/// zh-CN: 'MangaJaNai V1 模型包未下载（约 420 MB）'
+	String get mangaPackNotInstalled => 'MangaJaNai V1 模型包未下载（约 420 MB）';
+
+	/// zh-CN: '下载 MangaJaNai 模型包'
+	String get downloadMangaPack => '下载 MangaJaNai 模型包';
+
+	/// zh-CN: '重新下载 MangaJaNai 模型包'
+	String get redownloadMangaPack => '重新下载 MangaJaNai 模型包';
+
+	/// zh-CN: '删除 MangaJaNai 模型包'
+	String get deleteMangaPack => '删除 MangaJaNai 模型包';
+
+	/// zh-CN: '作者：the-database · CC BY-NC 4.0 / CC BY-NC-SA 4.0（非商业用途，按需下载）'
+	String get mangaAttribution => '作者：the-database · CC BY-NC 4.0 / CC BY-NC-SA 4.0（非商业用途，按需下载）';
 }
 
 // Path: about
@@ -13936,6 +13987,23 @@ extension on Translations {
 			'realSr.qnnRetry' => '重试',
 			'realSr.missingQnnModel' => ({required Object file}) => '缺少 NPU 模型文件 ${file}',
 			'realSr.missingQnnManifest' => '缺少 NPU 模型清单 manifest.json',
+			'realSr.mangaOverlayTitle' => '黑白漫画模型 (MangaJaNai V1)',
+			'realSr.mangaOverlaySubtitle' => '按需下载，不随包分发；彩色页或未安装时回退上方主模型',
+			'realSr.mangaOverlayOff' => '关闭',
+			'realSr.mangaOverlayMonoOnly' => '仅黑白漫画页',
+			'realSr.mangaOverlayAllPages' => '全部页面',
+			'realSr.mangaScaleAuto' => '自动（高 ≥1080 用 2×，否则 4×）',
+			'realSr.mangaScale2x' => '2×',
+			'realSr.mangaScale4x' => '4×',
+			'realSr.mangaScaleLabel' => '目标倍率',
+			'realSr.mangaMonoTolerance' => ({required Object value}) => '黑白判定容差：${value}',
+			'realSr.mangaMonoToleranceHint' => '主成分轴 p95 色偏阈值（1~64，默认 12），允许泛黄/微偏色纸张',
+			'realSr.mangaPackInstalled' => 'MangaJaNai V1 模型包已就绪（14 个 FP16 模型）',
+			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 模型包未下载（约 420 MB）',
+			'realSr.downloadMangaPack' => '下载 MangaJaNai 模型包',
+			'realSr.redownloadMangaPack' => '重新下载 MangaJaNai 模型包',
+			'realSr.deleteMangaPack' => '删除 MangaJaNai 模型包',
+			'realSr.mangaAttribution' => '作者：the-database · CC BY-NC 4.0 / CC BY-NC-SA 4.0（非商业用途，按需下载）',
 			'about.title' => '关于应用',
 			'about.version' => ({required Object version}) => '版本号: ${version}',
 			'about.loading' => '加载中...',
@@ -14264,6 +14332,8 @@ extension on Translations {
 			'fontSetting.familyEmpty' => '没有匹配的字体',
 			'fontSetting.familyLoading' => '正在读取系统字体…',
 			'fontSetting.defaultFont' => '默认字体',
+			_ => null,
+		} ?? switch (path) {
 			'fontSetting.defaultFontHint' => '整个应用共用这一个文件，粗体等字重由系统模拟。',
 			'fontSetting.overrides' => '字重覆盖',
 			'fontSetting.overridesHint' => '可选：为个别字重指定不同文件，未覆盖的字重使用最接近的已配置字体。',
@@ -14281,8 +14351,6 @@ extension on Translations {
 			'download.cancelTask' => '取消任务',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => '确定要取消下载 ${comicName} 吗？',
 			'download.paused' => '已暂停',
-			_ => null,
-		} ?? switch (path) {
 			'download.completed' => '已完成',
 			'download.failed' => '失败',
 			'download.startAll' => '全部开始',
@@ -14778,6 +14846,8 @@ extension on Translations {
 			'workspace.collapseSearch' => '收起搜索',
 			'workspace.collapseChildren' => '收起子项',
 			'workspace.collapseSubfolders' => '收起子文件夹',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.collapseInformation' => '收起信息',
 			'workspace.favouriteTime' => '收藏时间',
 			'workspace.favouriteList' => '收藏夹',
@@ -14795,8 +14865,6 @@ extension on Translations {
 			'workspace.keepReading' => '接着看',
 			'workspace.sortingTimelineFixed' => '排序（时间线固定按时间排）',
 			'workspace.sortMode' => '排序模式',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.emphasiseByTagWeights' => '按自定义标签权重突出内容。',
 			'workspace.areaByDiskUsage' => '按文件占用空间分配展示面积。',
 			'workspace.timelineByDay' => '按天看时间线',
@@ -15292,6 +15360,8 @@ extension on Translations {
 			'video.brightness' => '亮度',
 			'video.contrast' => '对比度',
 			'video.saturation' => '饱和度',
+			_ => null,
+		} ?? switch (path) {
 			'video.abLoop' => 'A-B 循环',
 			'video.abClear' => '清除 A-B',
 			'video.screenshot' => '截图',
@@ -15309,8 +15379,6 @@ extension on Translations {
 			'video.hwDecode' => '硬件解码',
 			'video.hwDecodeDesc' => '关闭可排查花屏与绿屏，代价是 CPU 占用上升',
 			'video.deinterlace' => '去隔行',
-			_ => null,
-		} ?? switch (path) {
 			'video.deinterlaceDesc' => '老录像带 / DVD 抓取源有横向梳状纹时打开',
 			'video.integrateBottomBar' => '视频控制条融入底栏',
 			'video.integrateBottomBarDesc' => '将播放进度和视频控制整合进阅读底栏，随底栏一起呼出和收起',

@@ -7,11 +7,11 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `coreml_cache_dir`, `decode_input`, `ensure_session_sweeper`, `init_ort`, `model_kind_file`, `model_output_scale`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`
-// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedSession`
+// These functions are ignored because they are not marked as `pub`: `acquire`, `ai_cpu_pool`, `ai_cpu_threads`, `blend_tile_into_rgb`, `coreml_cache_dir`, `decode_input`, `ensure_eviction_hook`, `ensure_session_sweeper`, `evict_all_sessions_sync`, `extract_output_into_pooled_buffer`, `init_ort`, `input_tensor_is_fp16`, `is_near_monochrome_rgb`, `model_kind_file`, `model_output_scale`, `new`, `required_mono_inliers`, `resolve_upscale_with_manga_overlay`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`, `select_mangajanai_model_id`, `validate_output_shape`
+// These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedSession`, `RawBufferPool`, `TileWork`
 
-/// Run one mImage ONNX model and write a PNG. Upscalers output 4x; RealPLKSR
-/// removes JPEG noise at 1x. Git-LFS pointer files are rejected before inference.
+/// Run one mImage ONNX model and write a PNG. Upscalers output 4x (or 2x for
+/// MangaJaNai 2x models); RealPLKSR removes JPEG noise at 1x.
 Future<String> mimageOnnxUpscale({
   required String inputPath,
   required String outputPath,
@@ -26,12 +26,23 @@ Future<String> mimageOnnxUpscale({
   tileSize: tileSize,
 );
 
+/// 解析文件图片是否应触发 MangaJaNai 覆盖层；触发且模型在位时返回 `model_id`。
+Future<String?> mimageResolveMangaModelForFile({
+  required String inputPath,
+  required String overlayMode,
+  required int monoTolerance,
+  required String scaleMode,
+  required String mangaModelsDir,
+}) => RustLib.instance.api.crateApiMimageOnnxMimageResolveMangaModelForFile(
+  inputPath: inputPath,
+  overlayMode: overlayMode,
+  monoTolerance: monoTolerance,
+  scaleMode: scaleMode,
+  mangaModelsDir: mangaModelsDir,
+);
+
 /// 统一内存直通增强管线（本地会话直读版）：
-/// `LocalSource` 偏移直读 → 原生解码（含 JXL/AVIF/CBZ/CBR）→ 内存内可选降噪 → 内存内可选超分 → 快速 PNG 落盘。
-///
-/// 彻底消除：
-/// 1. JXL/AVIF 页跨 FRB 拷贝 RGBA 到 Dart Heap 再纯 Dart `package:image` 编码 PNG；
-/// 2. 降噪 + 超分两段链之间的 `denoised_*.png` 中间落盘与重读解码。
+/// `LocalSource` 偏移直读 → 原生解码（含 JXL/AVIF/CBZ/CBR）→ 内存内可选降噪 → 内存内可选超分（支持 MangaJaNai 覆盖层）→ 快速 PNG 落盘。
 Future<String> mimageOnnxEnhanceLocalPage({
   required BigInt sessionId,
   required int pageIndex,
@@ -42,6 +53,10 @@ Future<String> mimageOnnxEnhanceLocalPage({
   String? upscaleModelPath,
   String? upscaleModelId,
   required int upscaleTileSize,
+  String? mangaOverlayMode,
+  int? mangaMonoTolerance,
+  String? mangaScaleMode,
+  String? mangaModelsDir,
 }) => RustLib.instance.api.crateApiMimageOnnxMimageOnnxEnhanceLocalPage(
   sessionId: sessionId,
   pageIndex: pageIndex,
@@ -52,6 +67,10 @@ Future<String> mimageOnnxEnhanceLocalPage({
   upscaleModelPath: upscaleModelPath,
   upscaleModelId: upscaleModelId,
   upscaleTileSize: upscaleTileSize,
+  mangaOverlayMode: mangaOverlayMode,
+  mangaMonoTolerance: mangaMonoTolerance,
+  mangaScaleMode: mangaScaleMode,
+  mangaModelsDir: mangaModelsDir,
 );
 
 /// 统一内存直通增强管线（文件路径版）：用于散图或在线缓存文件，降噪 + 超分全程内存串联不落中间 PNG。
@@ -64,6 +83,10 @@ Future<String> mimageOnnxEnhanceFile({
   String? upscaleModelPath,
   String? upscaleModelId,
   required int upscaleTileSize,
+  String? mangaOverlayMode,
+  int? mangaMonoTolerance,
+  String? mangaScaleMode,
+  String? mangaModelsDir,
 }) => RustLib.instance.api.crateApiMimageOnnxMimageOnnxEnhanceFile(
   inputPath: inputPath,
   outputPath: outputPath,
@@ -73,6 +96,10 @@ Future<String> mimageOnnxEnhanceFile({
   upscaleModelPath: upscaleModelPath,
   upscaleModelId: upscaleModelId,
   upscaleTileSize: upscaleTileSize,
+  mangaOverlayMode: mangaOverlayMode,
+  mangaMonoTolerance: mangaMonoTolerance,
+  mangaScaleMode: mangaScaleMode,
+  mangaModelsDir: mangaModelsDir,
 );
 
 /// 主动交还全部 mImage ONNX 会话（含正在被后台清扫线程盯着的那份表）。
@@ -80,7 +107,6 @@ Future<String> mimageOnnxEnhanceFile({
 /// 调用时机 = **离开阅读器**（Dart 侧 `LocalReadSession.dispose`，与
 /// `ocr_release_sessions` 同点）：换章不调，人还在读，下一页省下的模型
 /// 加载才是应得的。返回释放的模型字节数合计（0 = 本进程没建过会话），
-/// Dart 侧据此打日志。CoreML 的编译产物落在磁盘 `.coreml_cache`，
-/// 这里放掉的只是内存里的模型，重载不需要重新编译。
+/// Dart 侧据此打日志。
 Future<BigInt> mimageOnnxReleaseSessions() =>
     RustLib.instance.api.crateApiMimageOnnxMimageOnnxReleaseSessions();

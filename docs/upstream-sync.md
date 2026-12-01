@@ -1,5 +1,20 @@
 # 上游同步记录
 
+## mImageViewer v5.10.0 AI 超分流水线与 MangaJaNai 同步（2026-12-02）
+
+| 来源 | 原 gitlink | 新 gitlink |
+|---|---|---|
+| mImageViewer | `08cca1eca184`（v5.2.1） | `54d5f510204b`（v5.10.0） |
+
+本轮将 `vendor/mimageviewer` 从 `v5.2.1` 对齐到 `v5.10.0`（含 §1.926 `upscale-speed-926` 与 §1.925 `MangaJaNai`），并同步调整 `rust/local_core/upstream_sources.json` 中 `fast_resize::ResizeAlg` 的源码切片签名以匹配上游 `fast_resize.rs`。
+
+**采用的上游能力（`rust/src/api/mimage_onnx.rs` & `lib/page/setting/real_sr/`）**：
+
+- **Raw Buffer Pool（上限 4）**：`RawBufferPool` 在单次超分内复用最多 4 个原始 Tile 输出缓冲区，避免逐 Tile 反复 `Vec` 分配/释放；
+- **推理与合成解耦**：ONNX Runtime（CoreML / DirectML / CPU）推理线程与独立 Blender 线程通过有界 `std::sync::mpsc::sync_channel(4)` 解耦（反压上限 4），CPU 后处理不再阻塞下一块 Tile 推理，在保持低内存的同时把 `blend_wait_ms` 压到接近 0 ms；
+- **独立 AI Rayon 线程池与按行分带并行**：引入独立 `AI_CPU_POOL`（创建失败回退串行），按 `16` 行分带并行完成 u8 增量加权累加（不抢占 `rossi_local_core` 的图像解码与缩略图池），并修复旧版 `blend_tile_into_output` 第 3 平面 slice 终点漏加 `offset` 的越界 bug；
+- **FP16 张量与 MangaJaNai V1 覆盖层**：为 `windcore` 与 `rossi_ocr_core` 同步启用 `ort` 的 `half` 特性，支持 `Float16` / `Float32` 模型 I/O；在不替换常规主模型的前提下新增 `MangaOverlayMode`（`off` / `monochromeOnly` / `allPages`）、`MangaScaleMode`（`auto` / `2x` / `4x`）、黑白判定容差（1..64）与按需在线下载的 14 个 MangaJaNai FP16 模型包（含 CC BY-NC-4.0 / CC BY-NC-SA-4.0 版权声明，不随安装包分发），并在设置页与 `cacheKey` 指纹中闭环接入。
+
 ## mImageViewer v5.2.1 Rust 来源同步（2026-11-15）
 
 | 来源 | 原 gitlink | 新 gitlink |

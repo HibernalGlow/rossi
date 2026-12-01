@@ -7,6 +7,7 @@ import 'package:zephyr/page/setting/real_sr/service/android_ncnn_model_config.da
 import 'package:zephyr/page/setting/real_sr/service/android_qnn_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/android_sr_engine.dart';
 import 'package:zephyr/util/coreml_model_config.dart';
+import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/model/super_resolution_condition.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_policy_service.dart';
@@ -208,7 +209,14 @@ class RealSrSettings {
       case SuperResolutionEngine.breezeCoreML:
         return 'breeze_coreml_${variant.fileName}_${variant.config['scale']}x';
       case SuperResolutionEngine.mimageOnnx:
-        return 'mimage_onnx_${model.id}_$revision';
+        final baseKey = 'mimage_onnx_${model.id}_$revision';
+        final mangaMode = await loadMangaOverlayMode();
+        if (mangaMode == MangaOverlayMode.off) {
+          return baseKey;
+        }
+        final mangaScale = await loadMangaScaleMode();
+        final tolerance = await loadMangaMonoTolerance();
+        return '${baseKey}_manga_${mangaMode.id}_${mangaScale.id}_t$tolerance';
       case SuperResolutionEngine.desktopNcnn:
         final mode = await loadDesktopNcnnMode();
         final noise = await loadDesktopNcnnNoise();
@@ -241,6 +249,9 @@ class RealSrSettings {
   static const _keyDesktopNcnnNoise = 'realsr_desktop_ncnn_noise';
   static const _keyScale = 'realsr_scale';
   static const _keyMImageModel = 'realsr_mimage_onnx_model';
+  static const _keyMangaOverlayMode = 'realsr_manga_overlay_mode';
+  static const _keyMangaScaleMode = 'realsr_manga_scale_mode';
+  static const _keyMangaMonoTolerance = 'realsr_manga_mono_tolerance';
   static const _keyConditionalEnabled = 'realsr_conditional_enabled';
   static const _keyConditionalMinWidth = 'realsr_conditional_min_width';
   static const _keyConditionalMinHeight = 'realsr_conditional_min_height';
@@ -563,6 +574,45 @@ class RealSrSettings {
     _currentMImageModel = value;
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyMImageModel, value.id);
+    _modelChanges.notify();
+  }
+
+  static Future<MangaOverlayMode> loadMangaOverlayMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return MangaOverlayMode.fromId(prefs.getString(_keyMangaOverlayMode));
+  }
+
+  static Future<void> saveMangaOverlayMode(MangaOverlayMode value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyMangaOverlayMode, value.id);
+    _modelChanges.notify();
+  }
+
+  static Future<MangaScaleMode> loadMangaScaleMode() async {
+    final prefs = await SharedPreferences.getInstance();
+    return MangaScaleMode.fromId(prefs.getString(_keyMangaScaleMode));
+  }
+
+  static Future<void> saveMangaScaleMode(MangaScaleMode value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyMangaScaleMode, value.id);
+    _modelChanges.notify();
+  }
+
+  static Future<int> loadMangaMonoTolerance() async {
+    final prefs = await SharedPreferences.getInstance();
+    final raw =
+        prefs.getInt(_keyMangaMonoTolerance) ??
+        MangaJaNaiModelConfig.defaultMonoTolerance;
+    return MangaJaNaiModelConfig.clampTolerance(raw);
+  }
+
+  static Future<void> saveMangaMonoTolerance(int value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setInt(
+      _keyMangaMonoTolerance,
+      MangaJaNaiModelConfig.clampTolerance(value),
+    );
     _modelChanges.notify();
   }
 

@@ -1,12 +1,13 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:coreml_upscale/coreml_upscale.dart';
+import 'package:crypto/crypto.dart';
 import 'package:zephyr/util/coreml_model_loader.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:pool/pool.dart';
 import 'package:uuid/uuid.dart';
@@ -24,6 +25,7 @@ import 'package:zephyr/page/setting/real_sr/service/image_denoise_model.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_pipeline.dart';
 import 'package:zephyr/page/setting/real_sr/service/upscaled_image_cache.dart';
+import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_policy_service.dart';
 import 'package:zephyr/page/setting/real_sr/service/sr_session_guard.dart';
@@ -193,6 +195,116 @@ class RealSrSuperResolution {
     final model = targetModel ?? await RealSrSettings.loadMImageModel();
     final file = File(p.join(root.path, model.fileName));
     return file.existsSync() && await file.length() >= 1024;
+  }
+
+  static Future<Directory> _mangaJaNaiDirectory() async {
+    final onnxRoot = Directory(p.join(await _modelDirectory, 'mimage_onnx'));
+    return MangaJaNaiModelConfig.packDir(onnxRoot);
+  }
+
+  static Future<bool> isMangaJaNaiInstalled() async {
+    return MangaJaNaiModelConfig.isPackInstalled(await _mangaJaNaiDirectory());
+  }
+
+  /// 按需下载 MangaJaNai V1（14 个 FP16 模型 + LICENSE/NOTICE，不随包分发）。
+  static Future<void> downloadMangaJaNaiPack({
+    void Function(int received, int total)? onProgress,
+    bool force = false,
+  }) async {
+    final packDir = await _mangaJaNaiDirectory();
+    if (!force && await MangaJaNaiModelConfig.isPackInstalled(packDir)) return;
+    await packDir.create(recursive: true);
+
+    final indexFile = File(
+      p.join(packDir.path, MangaJaNaiModelConfig.indexFileName),
+    );
+    final pendingIndex = File('${indexFile.path}.tmp_${const Uuid().v4()}');
+    try {
+      await WindHttp().download(
+        '${MangaJaNaiModelConfig.baseUrl}/${MangaJaNaiModelConfig.indexFileName}',
+        pendingIndex.path,
+      );
+      final raw = await pendingIndex.readAsString();
+      final decoded = jsonDecode(raw) as Map<String, dynamic>;
+      final rawFiles = (decoded['files'] as List<dynamic>? ?? const [])
+          .whereType<Map>()
+          .map((item) => Map<String, dynamic>.from(item))
+          .toList();
+      if (rawFiles.isEmpty) {
+        throw StateError('MangaJaNai 模型索引为空');
+      }
+
+      var totalBytes = 0;
+      for (final entry in rawFiles) {
+        totalBytes += (entry['bytes'] as num?)?.toInt() ?? 0;
+      }
+
+      var completedBytes = 0;
+      for (final entry in rawFiles) {
+        final name = entry['name']?.toString() ?? '';
+        final expectedBytes = (entry['bytes'] as num?)?.toInt() ?? 0;
+        final expectedSha256 =
+            entry['sha256']?.toString().trim().toLowerCase() ?? '';
+        if (name.isEmpty || name.contains('/') || name.contains('..')) {
+          throw StateError('非法的 MangaJaNai 文件名: $name');
+        }
+        final target = File(p.join(packDir.path, name));
+        if (!force &&
+            target.existsSync() &&
+            expectedBytes > 0 &&
+            await target.length() == expectedBytes) {
+          completedBytes += expectedBytes;
+          if (totalBytes > 0) onProgress?.call(completedBytes, totalBytes);
+          continue;
+        }
+        final pending = File('${target.path}.tmp_${const Uuid().v4()}');
+        try {
+          await WindHttp().download(
+            '${MangaJaNaiModelConfig.baseUrl}/$name',
+            pending.path,
+            onReceiveProgress: (received, _) {
+              if (totalBytes > 0) {
+                onProgress?.call(completedBytes + received, totalBytes);
+              }
+            },
+          );
+          if (expectedBytes > 0 && await pending.length() != expectedBytes) {
+            throw StateError('文件大小校验失败: $name');
+          }
+          if (expectedSha256.isNotEmpty) {
+            final digest = sha256.convert(await pending.readAsBytes());
+            if (digest.toString().toLowerCase() != expectedSha256) {
+              throw StateError('SHA-256 校验失败: $name');
+            }
+          }
+          await pending.rename(target.path);
+          completedBytes += expectedBytes > 0
+              ? expectedBytes
+              : await target.length();
+          if (totalBytes > 0) onProgress?.call(completedBytes, totalBytes);
+        } finally {
+          if (pending.existsSync()) await pending.delete();
+        }
+      }
+
+      await pendingIndex.rename(indexFile.path);
+      final marker = File(
+        p.join(packDir.path, MangaJaNaiModelConfig.installMarkerFile),
+      );
+      await marker.writeAsString('1\n');
+    } finally {
+      if (pendingIndex.existsSync()) await pendingIndex.delete();
+    }
+    RealSrSettings.notifyChanges();
+  }
+
+  static Future<void> deleteMangaJaNaiPack() async {
+    await mimageOnnxReleaseSessions();
+    final packDir = await _mangaJaNaiDirectory();
+    if (packDir.existsSync()) {
+      await packDir.delete(recursive: true);
+    }
+    RealSrSettings.notifyChanges();
   }
 
   static Future<bool> isDenoiseModelAvailable() =>
@@ -1164,7 +1276,7 @@ class RealSrSuperResolution {
               config: Map<String, dynamic>.from(variant.config),
             );
           } else {
-            await _upscaleMImageOnnx(
+            expectedScale = await _upscaleMImageOnnx(
               inputPath: pngInputPath,
               outputPath: out,
               tileSize: tileSize,
@@ -1286,12 +1398,28 @@ class RealSrSuperResolution {
 
     String? upscaleModelPath;
     String? upscaleModelId;
+    String? mangaOverlayMode;
+    int? mangaMonoTolerance;
+    String? mangaScaleMode;
+    String? mangaModelsDir;
     if (enableUpscale) {
       final model = upscaleModel ?? await RealSrSettings.loadMImageModel();
-      if (!await isMImageModelAvailable(model)) return false;
       final root = Directory(p.join(await _modelDirectory, 'mimage_onnx'));
-      upscaleModelPath = await MImageOnnxModelConfig.path(root, model);
-      upscaleModelId = model.id;
+      if (await isMImageModelAvailable(model)) {
+        upscaleModelPath = await MImageOnnxModelConfig.path(root, model);
+        upscaleModelId = model.id;
+      }
+      final overlayMode = await RealSrSettings.loadMangaOverlayMode();
+      if (overlayMode != MangaOverlayMode.off &&
+          await isMangaJaNaiInstalled()) {
+        mangaOverlayMode = overlayMode.id;
+        mangaMonoTolerance = await RealSrSettings.loadMangaMonoTolerance();
+        mangaScaleMode = (await RealSrSettings.loadMangaScaleMode()).id;
+        mangaModelsDir = MangaJaNaiModelConfig.packDir(root).path;
+      }
+      if (upscaleModelPath == null && mangaModelsDir == null) {
+        return false;
+      }
     }
 
     return _pool.withResource(() async {
@@ -1310,6 +1438,10 @@ class RealSrSuperResolution {
             upscaleModelPath: upscaleModelPath,
             upscaleModelId: upscaleModelId,
             upscaleTileSize: upscaleTileSize,
+            mangaOverlayMode: mangaOverlayMode,
+            mangaMonoTolerance: mangaMonoTolerance,
+            mangaScaleMode: mangaScaleMode,
+            mangaModelsDir: mangaModelsDir,
           );
         } else if (inputPath != null) {
           result = await mimageOnnxEnhanceFile(
@@ -1321,6 +1453,10 @@ class RealSrSuperResolution {
             upscaleModelPath: upscaleModelPath,
             upscaleModelId: upscaleModelId,
             upscaleTileSize: upscaleTileSize,
+            mangaOverlayMode: mangaOverlayMode,
+            mangaMonoTolerance: mangaMonoTolerance,
+            mangaScaleMode: mangaScaleMode,
+            mangaModelsDir: mangaModelsDir,
           );
         } else {
           return false;
@@ -1346,7 +1482,7 @@ class RealSrSuperResolution {
 
   static bool _onnxErrorNotified = false;
 
-  static Future<void> _upscaleMImageOnnx({
+  static Future<int> _upscaleMImageOnnx({
     required String inputPath,
     required String outputPath,
     required int tileSize,
@@ -1354,7 +1490,34 @@ class RealSrSuperResolution {
   }) async {
     final model = mImageModel ?? await RealSrSettings.loadMImageModel();
     final root = Directory(p.join(await _modelDirectory, 'mimage_onnx'));
-    final modelPath = await MImageOnnxModelConfig.path(root, model);
+    var modelId = model.id;
+    var modelPath = await MImageOnnxModelConfig.path(root, model);
+    var expectedScale = model.scale;
+
+    final overlayMode = await RealSrSettings.loadMangaOverlayMode();
+    if (overlayMode != MangaOverlayMode.off && await isMangaJaNaiInstalled()) {
+      final packDir = MangaJaNaiModelConfig.packDir(root);
+      final tolerance = await RealSrSettings.loadMangaMonoTolerance();
+      final scaleMode = await RealSrSettings.loadMangaScaleMode();
+      final resolvedId = await mimageResolveMangaModelForFile(
+        inputPath: inputPath,
+        overlayMode: overlayMode.id,
+        monoTolerance: tolerance,
+        scaleMode: scaleMode.id,
+        mangaModelsDir: packDir.path,
+      );
+      if (resolvedId != null) {
+        final fileName = MangaJaNaiModelConfig.modelFiles[resolvedId];
+        if (fileName != null) {
+          modelId = resolvedId;
+          modelPath = p.join(packDir.path, fileName);
+          expectedScale = MangaJaNaiModelConfig.expectedScaleForModelId(
+            resolvedId,
+          );
+        }
+      }
+    }
+
     // 会话将在 Rust 侧建起并常驻（读书期间跨页复用，10 分钟空闲也会被
     // Rust 侧清扫），记一笔账，退出阅读器时由 SrSessionGuard 主动交还。
     SrSessionGuard.markOnnxHeld();
@@ -1363,12 +1526,13 @@ class RealSrSuperResolution {
         inputPath: inputPath,
         outputPath: outputPath,
         modelPath: modelPath,
-        modelId: model.id,
+        modelId: modelId,
         tileSize: tileSize,
       );
       _onnxErrorNotified = false;
       logger.i('mImage ONNX 超分完成: $result');
       SuperResolutionLog.add('mImage ONNX：$result');
+      return expectedScale;
     } catch (e) {
       SuperResolutionLog.add(t.realSr.mimageInferenceFailed(error: e));
       logger.w('mImage ONNX 推理失败', error: e);

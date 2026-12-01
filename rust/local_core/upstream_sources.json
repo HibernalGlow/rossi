@@ -60,7 +60,7 @@
     "local": "rust/local_core/src/fast_resize.rs",
     "items": [
       "enum Quality",
-      "impl From<Quality> for FilterType",
+      "impl From<Quality> for ResizeAlg",
       "fn resize_rgba8_exact",
       "fn resize_rgb8_exact",
       "fn resize_dynamic_exact",
