@@ -543,6 +543,9 @@ _BookshelfSettingState _$BookshelfSettingStateFromJson(
   hideDownloadFolders: json['hideDownloadFolders'] as bool? ?? false,
   detailLayout: json['detailLayout'] as bool? ?? false,
   reverseChapters: json['reverseChapters'] as bool? ?? false,
+  coverSize:
+      $enumDecodeNullable(_$BookshelfCoverSizeEnumMap, json['coverSize']) ??
+      BookshelfCoverSize.standard,
 );
 
 Map<String, dynamic> _$BookshelfSettingStateToJson(
@@ -559,6 +562,13 @@ Map<String, dynamic> _$BookshelfSettingStateToJson(
   'hideDownloadFolders': instance.hideDownloadFolders,
   'detailLayout': instance.detailLayout,
   'reverseChapters': instance.reverseChapters,
+  'coverSize': _$BookshelfCoverSizeEnumMap[instance.coverSize]!,
+};
+
+const _$BookshelfCoverSizeEnumMap = {
+  BookshelfCoverSize.compact: 'compact',
+  BookshelfCoverSize.standard: 'standard',
+  BookshelfCoverSize.large: 'large',
 };
 
 _ComicDetailSettingState _$ComicDetailSettingStateFromJson(

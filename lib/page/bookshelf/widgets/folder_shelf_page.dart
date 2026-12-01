@@ -729,6 +729,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                 .state
                 .bookshelfSetting;
             final detailed = bookshelfSetting.detailLayout;
+            final coverScale = bookshelfSetting.coverScale;
             final hideFolders = state.hideFolders;
             final keyword = _normalizeSearchText(
               searchState.stateOf(state.mode).keyword,
@@ -749,10 +750,10 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             final isInitialLoading = state.isLoading && totalCount == 0;
 
             if (isInitialLoading) {
-              return const Stack(
+              return Stack(
                 children: [
-                  BookshelfGridShimmer(),
-                  Center(child: BookshelfLoadingView()),
+                  BookshelfGridShimmer(coverScale: coverScale),
+                  const Center(child: BookshelfLoadingView()),
                 ],
               );
             }
@@ -840,7 +841,9 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                     // 根目录无顶部悬浮物，选择模式无悬浮物，均保持 10。
                     // 右下角按钮 56px + bottom 16：底部留 88，避免挡住最后一行漫画。
                     padding: listPadding,
-                    gridDelegate: buildComicSimplifyEntryGridDelegate(),
+                    gridDelegate: buildComicSimplifyEntryGridDelegate(
+                      coverScale: coverScale,
+                    ),
                     itemCount: totalCount,
                     itemBuilder: shelfItemBuilder,
                   );
