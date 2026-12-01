@@ -159,7 +159,7 @@ fn analyze_rgb_page(
         let mut inpaint_ms = 0u64;
         let mut erased_path = None;
         let mut ep_inpaint = None;
-        if inpaint_model.is_some() {
+        if let Some(inpaint_path) = inpaint_model {
             let out = erased_output
                 .clone()
                 .ok_or_else(|| anyhow!("给了擦字模型就必须给输出路径"))?;
@@ -168,6 +168,15 @@ fn analyze_rgb_page(
                 rossi_local_core::compute_budget::yield_if_interactive_busy(
                     std::time::Duration::from_millis(80),
                 );
+                // 低内存模式下擦字会话未预加载，此处按需加载；回调结束后由 with_sessions 立即释放。
+                if sessions.inpaint.is_none() {
+                    let loaded = rossi_ocr_core::Inpainter::from_file(
+                        std::path::Path::new(inpaint_path),
+                        ep,
+                    )
+                    .with_context(|| format!("按需建擦字会话失败：{inpaint_path}"))?;
+                    sessions.inpaint = Some((inpaint_path.to_string(), loaded));
+                }
                 let (_, inpainter) = sessions
                     .inpaint
                     .as_mut()
@@ -217,8 +226,8 @@ pub async fn ocr_analyze_page(
 ) -> Result<OcrPageResult> {
     tokio::task::spawn_blocking(move || {
         let ep = Ep::parse(&ep)?;
-        let raw_bytes = std::fs::read(&image_path)
-            .with_context(|| format!("读图失败：{image_path}"))?;
+        let raw_bytes =
+            std::fs::read(&image_path).with_context(|| format!("读图失败：{image_path}"))?;
         let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)
             .with_context(|| format!("解码失败：{image_path}"))?;
         let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);

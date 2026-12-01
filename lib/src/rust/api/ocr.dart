@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `crop_with_pad`
+// These functions are ignored because they are not marked as `pub`: `analyze_rgb_page`, `crop_with_pad`
 
 /// 把「请求的 EP」翻译成「本机三段各自会用哪条」。纯函数：不读模型、不建会话。
 ///
@@ -40,6 +40,26 @@ Future<OcrPageResult> ocrAnalyzePage({
   int? maxNewTokens,
 }) => RustLib.instance.api.crateApiOcrOcrAnalyzePage(
   imagePath: imagePath,
+  models: models,
+  ep: ep,
+  inpaintModel: inpaintModel,
+  erasedOutput: erasedOutput,
+  maxNewTokens: maxNewTokens,
+);
+
+/// 本地会话直读版 OCR：直接从已打开的 `LocalSource` 偏移读取并原生解码（支持 CBZ/CBR/JXL/AVIF），
+/// 无需先由 Dart 侧落盘临时 PNG。
+Future<OcrPageResult> ocrAnalyzeLocalPage({
+  required BigInt sessionId,
+  required int pageIndex,
+  required OcrModelPaths models,
+  required String ep,
+  String? inpaintModel,
+  String? erasedOutput,
+  int? maxNewTokens,
+}) => RustLib.instance.api.crateApiOcrOcrAnalyzeLocalPage(
+  sessionId: sessionId,
+  pageIndex: pageIndex,
   models: models,
   ep: ep,
   inpaintModel: inpaintModel,

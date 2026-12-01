@@ -47,7 +47,10 @@ Future<void> writeSuperResolutionInput(
     if (result is! PageLoaded || result.content is! RasterPageContent) {
       throw StateError('无法解码第 ${index + 1} 页的超分输入');
     }
-    final bytes = await compute(_encodePng, result.content as RasterPageContent);
+    final bytes = await compute(
+      _encodePng,
+      result.content as RasterPageContent,
+    );
     if (bytes.isEmpty) throw StateError('超分输入为空');
     await destination.writeAsBytes(bytes, flush: true);
     return;

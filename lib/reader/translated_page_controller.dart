@@ -121,6 +121,11 @@ class TranslatedPageController extends ChangeNotifier {
   /// 一页要十几秒，这期间用户完全可能翻到另一本书 —— 不认出的话，
   /// 旧书第 5 页的成品页会被注到新书第 5 页上（同一序号，完全不同的内容）。
   int _generation = 0;
+
+  /// 预翻译代际号：翻页、主动点击翻译或换书时递增，立即取消过期的后台预翻译任务。
+  int _prefetchEpoch = 0;
+  bool _prefetchRunning = false;
+  final List<int> _prefetchPending = <int>[];
   final Map<int, String> _inputScratch = <int, String>{};
 
   /// 哪些页此刻显示的是**叠层**，以及它们的产物在缓存里的档名。
@@ -159,6 +164,7 @@ class TranslatedPageController extends ChangeNotifier {
   /// 换书 / 换章：清掉所有归属与临时输入，避免拿旧页的产物往新页上贴。
   void reset() {
     _generation++;
+    cancelPrefetch();
     _presenter?.translationOwnedPages.clear();
     _overlayLabels.clear();
     // 图层 JSON 那份 widget 层的缓存也跟着丢掉：键里带了档名（含书与章），
@@ -185,11 +191,90 @@ class TranslatedPageController extends ChangeNotifier {
     required TranslatedPagePresenter presenter,
     required int index,
   }) async {
+    // 当前页交互操作绝对优先：立刻取消后台预翻译，不让后台与前台争抢内存与 CPU。
+    cancelPrefetch();
     _presenter = presenter;
     if (presenter.translationOwnedPages.containsKey(index)) {
       return _turnOff(index, source, presenter, _generation);
     }
     return _turnOn(index, source, presenter);
+  }
+
+  /// 取消当前所有排队或运行中的后台预翻译任务。
+  void cancelPrefetch() {
+    _prefetchEpoch++;
+    _prefetchPending.clear();
+  }
+
+  /// 单通道同步预翻译：严格串行（concurrency=1）预热 `currentIndex + 1 .. currentIndex + lookahead`。
+  ///
+  /// 设计约束（16 GB Mac 低内存防卡死）：
+  /// - 仅在当前页非 `building` 状态时逐页串行执行，不并发起第二条推理；
+  /// - 产物直接写入 `TranslatedPageCache`，翻到该页时秒级命中缓存，不提前抢占当前页增强图轨；
+  /// - 一旦用户翻页或换书，`_prefetchEpoch` / `_generation` 递增并立刻中止剩余预翻译。
+  Future<void> schedulePrefetch({
+    required PageSource source,
+    required int currentIndex,
+    int lookahead = 2,
+  }) async {
+    if (lookahead <= 0 || source.pageCount <= 1) return;
+    final targets = <int>[];
+    for (var offset = 1; offset <= lookahead; offset++) {
+      final target = currentIndex + offset;
+      if (target >= 0 && target < source.pageCount) {
+        targets.add(target);
+      }
+    }
+    if (targets.isEmpty) return;
+
+    final epoch = ++_prefetchEpoch;
+    final generation = _generation;
+    _prefetchPending
+      ..clear()
+      ..addAll(targets);
+    if (_prefetchRunning) return;
+    _prefetchRunning = true;
+    try {
+      final config = await OcrSettings.loadConfig();
+      if (config == null || !ocrSupportedHere) return;
+      final missing = await _missingWeights();
+      if (missing.isNotEmpty) return;
+      final choice = await TranslatedPageDisplayMode.load();
+      final cacheScope = switch (source) {
+        final TranslationScopeBearing bearing => bearing.translationCacheScope,
+        _ => null,
+      };
+      final scopedConfig = config.copyWith(cacheScope: cacheScope);
+
+      while (_prefetchPending.isNotEmpty) {
+        if (_stale(generation) || epoch != _prefetchEpoch) break;
+        if (_phase == TranslatedPagePhase.building) break;
+        final target = _prefetchPending.removeAt(0);
+        if (isOwned(target) || isOverlayActive(target)) continue;
+        try {
+          final input = await _inputPathFor(source, target);
+          if (_stale(generation) || epoch != _prefetchEpoch) break;
+          await _builder.build(
+            imagePath: input,
+            pageIndex: target,
+            config: scopedConfig,
+            shouldCancel: () =>
+                _stale(generation) ||
+                epoch != _prefetchEpoch ||
+                _phase == TranslatedPagePhase.building,
+            force: false,
+            retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
+          );
+          OcrLog.add('${OcrLog.page(target)} 预翻译完成（已写入缓存）');
+        } on TranslatedPageCancelled {
+          break;
+        } catch (e) {
+          OcrLog.add('${OcrLog.page(target)} 预翻译跳过：$e');
+        }
+      }
+    } finally {
+      _prefetchRunning = false;
+    }
   }
 
   Future<bool> _turnOn(
