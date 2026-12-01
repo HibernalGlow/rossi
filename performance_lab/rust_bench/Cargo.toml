@@ -1,0 +1,24 @@
+[package]
+name = "rossi_perf_rust_bench"
+version = "0.1.0"
+edition = "2024"
+
+[lib]
+name = "perf_rust_bench"
+crate-type = ["cdylib", "rlib"]
+
+[[bin]]
+name = "perf_rust_runner"
+path = "src/main.rs"
+
+[dev-dependencies]
+criterion = { version = "0.5", features = ["html_reports"] }
+
+[[bench]]
+name = "core_criterion"
+harness = false
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1

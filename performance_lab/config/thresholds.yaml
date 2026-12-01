@@ -1,0 +1,7 @@
+quick_warn_pct: 15.0
+full_warn_pct: 10.0
+critical_regression_pct: 20.0
+ui_frame_budget_60hz_ms: 16.67
+ui_frame_budget_120hz_ms: 8.33
+max_jank_ratio_pct: 5.0
+max_memory_growth_mb: 32.0
