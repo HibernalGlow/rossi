@@ -293,7 +293,7 @@ class _BottomWidgetState extends State<BottomWidget> {
       context,
       title: t.reader.selectChapter,
       icon: Icons.list_alt_rounded,
-      barrierDismissible: false, // 不允许点击外部区域关闭对话框
+      barrierDismissible: true, // 点击遮罩或向下拖动均可关闭
       bodyBuilder: (dialogContext) => _ChapterPickerDialog(
         refs: chapterRefs,
         initialIndex: initialIndex,
