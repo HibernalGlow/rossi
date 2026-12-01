@@ -1,18 +1,26 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
 /// Material 3 Expressive 统一色板生成入口。
 ///
-/// 全仓从种子色派生色板时统一采用 [DynamicSchemeVariant.expressive]，
-/// 保证高表现力的 primary / secondary / tertiary 色相偏移与容器色层级。
+/// 支持全部 8 种 [ExpressivePaletteStyle]（默认 `expressive`）与 `contrastLevel`（-1.0..1.0），
+/// 1:1 对齐 Ptilo 的动态配色架构。
 ColorScheme expressiveColorSchemeFromSeed({
   required Color seedColor,
   required Brightness brightness,
+  ExpressivePaletteStyle? paletteStyle,
+  double? contrastLevel,
 }) {
+  final controller = ExpressiveThemeController.instance;
+  final effectiveStyle = paletteStyle ?? controller.paletteStyle;
+  final effectiveContrast =
+      (contrastLevel ?? controller.contrastLevel).clamp(-1.0, 1.0);
   return ColorScheme.fromSeed(
     seedColor: seedColor,
     brightness: brightness,
-    dynamicSchemeVariant: DynamicSchemeVariant.expressive,
+    dynamicSchemeVariant: effectiveStyle.variant,
+    contrastLevel: effectiveContrast,
   );
 }
 
