@@ -13,6 +13,7 @@ import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart';
+import 'package:zephyr/page/setting/global/widgets/expressive_theme_studio_section.dart';
 import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
@@ -81,6 +82,8 @@ class AppearanceSettingPage extends StatelessWidget {
               _expressiveShapeStyleTile(context, state, cubit),
             ],
           ),
+          // 对标 Ptilo 的主题预设、8 种动态色板风格、对比度、HEX 种子色与 35 种形状实时工作室。
+          const ExpressiveThemeStudioSection(),
           // 导入保留独立表单分组，避免在主题分组里再次套容器。
           const TweakcnImportCard(),
           SettingGroup(

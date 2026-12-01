@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_new_shapes/material_new_shapes.dart';
 import 'package:material_ui/material_ui.dart'
     hide RoundedPolygon, CornerRounding, MaterialShapes, Morph;
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
 
 /// Material 3 Expressive 形状圆角令牌（结构性容器专用，绝不使用扭曲 Blob）。
@@ -253,7 +254,7 @@ enum ExpressiveShapeRole {
   final ExpressiveButtonShape defaultShape;
   final List<ExpressiveButtonShape> pool;
 
-  static const List<ExpressiveButtonShape> _balancedPool = [
+  static const List<ExpressiveButtonShape> balancedPool = [
     ExpressiveButtonShape.cookie4Sided,
     ExpressiveButtonShape.cookie6Sided,
     ExpressiveButtonShape.clover4Leaf,
@@ -261,17 +262,18 @@ enum ExpressiveShapeRole {
     ExpressiveButtonShape.roundedSquare,
   ];
 
-  /// 根据角色、稳定种子与当前风格档位解析最终形状。
+  /// 根据角色、稳定种子、序列索引与全局形状控制器解析最终形状（支持防相邻重复与随机触发）。
   ExpressiveButtonShape resolve(
     int seed, {
     ExpressiveShapeStyle style = ExpressiveShapeStyle.expressive,
+    int index = 0,
   }) {
-    return switch (style) {
-      ExpressiveShapeStyle.minimal => ExpressiveButtonShape.roundedSquare,
-      ExpressiveShapeStyle.balanced =>
-        _balancedPool[seed.abs() % _balancedPool.length],
-      ExpressiveShapeStyle.expressive => pool[seed.abs() % pool.length],
-    };
+    return ExpressiveThemeController.instance.shapeFor(
+      role: this,
+      style: style,
+      seed: seed,
+      index: index,
+    );
   }
 }
 

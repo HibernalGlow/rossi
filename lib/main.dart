@@ -24,6 +24,7 @@ import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/util/theme/expressive_theme.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/util/theme/tweakcn_theme.dart';
 import 'package:zephyr/config/router/router.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -438,6 +439,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices() async {
   }
 
   await FontProfileController.instance.init();
+  await ExpressiveThemeController.instance.init();
 
   final pluginRegistryCubit = PluginRegistryCubit();
 
@@ -822,7 +824,10 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     return TranslationProvider(
       child: AnimatedBuilder(
-        animation: FontProfileController.instance,
+        animation: Listenable.merge([
+          FontProfileController.instance,
+          ExpressiveThemeController.instance,
+        ]),
         builder: (context, _) {
           final globalSettingState = context.watch<GlobalSettingCubit>().state;
 
