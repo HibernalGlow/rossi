@@ -1,17 +1,26 @@
-// 本文件由 lib.rs 的内联模块 `mac_platform { … }` **整块原样**搬出：
-// 不改一个字符（连缩进都不动），只把外层 `mod mac_platform {}` 换成 `mod mac_platform;`。
-// 所以 `crate::mac_platform::…` 这条路径与外部可见性都保持原样。
+// 本文件由 lib.rs 的内联模块 `mac_platform { … }` 搬出并加固：
+// 1. 所有 `extern "C"` 入口均包一层 `catch_unwind`，防止任何 Rust panic 跨 FFI 边界导致进程 abort；
+// 2. 新增 `rossi_gpu_present_trim_memory` 响应 macOS 系统内存压力；
+// 3. 新增 `rossi_gpu_present_acquire_page_pixels` / `rossi_gpu_present_release_page_pixels`
+//    供 macOS 原生 Swift + Metal (`CVMetalTextureCache`) 零拷贝直写 `CVPixelBuffer`。
 use std::ffi::c_void;
 use std::panic::{catch_unwind, AssertUnwindSafe};
 use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
+use rossi_local_core::decode::PagePixels;
+
 use super::mac_presenter::MacPresenter;
 
 pub const STATE_LOADING: i32 = 0;
 pub const STATE_READY: i32 = 1;
 pub const STATE_FAILED: i32 = 2;
+
+/// 零拷贝像素借出 C ABI 输出槽位长度（10 个 u64，彻底规避跨语言结构体对齐差异）：
+/// [0]=rgba_ptr, [1]=width, [2]=height, [3]=source_width, [4]=source_height,
+/// [5]=owner_handle, [6]=epoch, [7]=used_enhanced, [8]=decode_hit, [9]=decode_ms_bits
+pub const BORROWED_PIXELS_WORDS: usize = 10;
 
 enum Slot {
     Loading,
@@ -48,34 +57,63 @@ unsafe fn borrow<'a>(ptr: *mut c_void) -> Option<&'a GpuPresenter> {
     }
 }
 
+fn ffi_guard_i32<F: FnOnce() -> i32>(
+    err_buf: *mut u8,
+    err_len: usize,
+    fallback: i32,
+    f: F,
+) -> i32 {
+    match catch_unwind(AssertUnwindSafe(f)) {
+        Ok(code) => code,
+        Err(_) => {
+            write_err(err_buf, err_len, "Rust GPU 呈现器内部异常（已安全拦截）");
+            fallback
+        }
+    }
+}
+
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_create(
     width: u32,
     height: u32,
-    _err_buf: *mut u8,
-    _err_len: usize,
+    err_buf: *mut u8,
+    err_len: usize,
 ) -> *mut c_void {
-    let slot = Arc::new(Mutex::new(Slot::Loading));
-    let slot_clone = slot.clone();
+    match catch_unwind(AssertUnwindSafe(|| {
+        let slot = Arc::new(Mutex::new(Slot::Loading));
+        let slot_clone = slot.clone();
 
-    let worker = std::thread::Builder::new()
-        .name("rossi-gpu-present-mac-init".to_string())
-        .spawn(move || {
-            let res = catch_unwind(AssertUnwindSafe(|| MacPresenter::new(width, height)));
-            let mut guard = lock_slot(&slot_clone);
-            match res {
-                Ok(Ok(p)) => *guard = Slot::Ready(Box::new(p)),
-                Ok(Err(e)) => *guard = Slot::Failed(format!("MacPresenter 初始化失败: {e:#}")),
-                Err(_) => *guard = Slot::Failed("MacPresenter 初始化 panic".to_string()),
+        let worker = match std::thread::Builder::new()
+            .name("rossi-gpu-present-mac-init".to_string())
+            .spawn(move || {
+                let res = catch_unwind(AssertUnwindSafe(|| MacPresenter::new(width, height)));
+                let mut guard = lock_slot(&slot_clone);
+                match res {
+                    Ok(Ok(p)) => *guard = Slot::Ready(Box::new(p)),
+                    Ok(Err(e)) => *guard = Slot::Failed(format!("MacPresenter 初始化失败: {e:#}")),
+                    Err(_) => *guard = Slot::Failed("MacPresenter 初始化 panic".to_string()),
+                }
+            }) {
+            Ok(h) => Some(h),
+            Err(e) => {
+                let mut guard = lock_slot(&slot);
+                *guard = Slot::Failed(format!("启动初始化线程失败: {e}"));
+                None
             }
-        })
-        .expect("起不了 macOS 呈现器构建线程");
+        };
 
-    let holder = Box::new(GpuPresenter {
-        slot,
-        worker: Mutex::new(Some(worker)),
-    });
-    Box::into_raw(holder) as *mut c_void
+        let holder = Box::new(GpuPresenter {
+            slot,
+            worker: Mutex::new(worker),
+        });
+        Box::into_raw(holder) as *mut c_void
+    })) {
+        Ok(ptr) => ptr,
+        Err(_) => {
+            write_err(err_buf, err_len, "创建 GPU 呈现器时发生异常");
+            std::ptr::null_mut()
+        }
+    }
 }
 
 #[no_mangle]
@@ -84,19 +122,21 @@ pub extern "C" fn rossi_gpu_present_status(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return STATE_FAILED;
-    };
-    let guard = lock_slot(&holder.slot);
-    match &*guard {
-        Slot::Loading => STATE_LOADING,
-        Slot::Ready(_) => STATE_READY,
-        Slot::Failed(msg) => {
-            write_err(err_buf, err_len, msg);
-            STATE_FAILED
+    ffi_guard_i32(err_buf, err_len, STATE_FAILED, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return STATE_FAILED;
+        };
+        let guard = lock_slot(&holder.slot);
+        match &*guard {
+            Slot::Loading => STATE_LOADING,
+            Slot::Ready(_) => STATE_READY,
+            Slot::Failed(msg) => {
+                write_err(err_buf, err_len, msg);
+                STATE_FAILED
+            }
         }
-    }
+    })
 }
 
 #[no_mangle]
@@ -107,16 +147,18 @@ pub extern "C" fn rossi_gpu_present_open(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return -1;
-    };
-    if path_utf8.is_null() || path_len == 0 {
-        write_err(err_buf, err_len, "path 为空");
-        return -1;
-    }
-    let path_str =
-        match std::str::from_utf8(unsafe { std::slice::from_raw_parts(path_utf8, path_len) }) {
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        if path_utf8.is_null() || path_len == 0 {
+            write_err(err_buf, err_len, "path 为空");
+            return -1;
+        }
+        let path_str = match std::str::from_utf8(unsafe {
+            std::slice::from_raw_parts(path_utf8, path_len)
+        }) {
             Ok(s) => s,
             Err(e) => {
                 write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
@@ -124,30 +166,22 @@ pub extern "C" fn rossi_gpu_present_open(
             }
         };
 
-    let mut guard = lock_slot(&holder.slot);
-    let Slot::Ready(inner) = &mut *guard else {
-        write_err(err_buf, err_len, "呈现器尚未就绪");
-        return -1;
-    };
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
+            return -1;
+        };
 
-    match inner.open(Path::new(path_str)) {
-        Ok(count) => count as i32,
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("{e:#}"));
-            -1
+        match inner.open(Path::new(path_str)) {
+            Ok(count) => count as i32,
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
         }
-    }
+    })
 }
 
-/// 只预取某一页：解码 + 生成当前视口尺寸的预渲染帧，**不碰上屏缓冲区**。
-///
-/// 给阅读器的「邻页 slot」用。它以前是靠自己挂一个 `ImageSurface` 去调 `show`
-/// 来把下一页提前解好的，但那样会和当前页抢唯一那张上屏纹理（Ping-Pong →
-/// 红黄闪），于是改成只让当前页 `show`；副作用是邻页没人解，翻页变成现场等
-/// 400–500 ms。这个入口把「准备」与「上屏」拆开，两者都回到位。
-///
-/// 成功返回 0；失败返回 -1 并写 `err_buf`。失败**不影响画面**（它本来就不上屏），
-/// 所以调用方不需要为它做降级。
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_prepare(
     presenter: *mut c_void,
@@ -157,22 +191,24 @@ pub extern "C" fn rossi_gpu_present_prepare(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return -1;
-    };
-    let mut guard = lock_slot(&holder.slot);
-    let Slot::Ready(inner) = &mut *guard else {
-        write_err(err_buf, err_len, "呈现器尚未就绪");
-        return -1;
-    };
-    match inner.prepare(index as usize, target_width, target_height) {
-        Ok(()) => 0,
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("{e:#}"));
-            -1
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
+            return -1;
+        };
+        match inner.prepare(index as usize, target_width, target_height) {
+            Ok(()) => 0,
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
         }
-    }
+    })
 }
 
 #[no_mangle]
@@ -186,29 +222,122 @@ pub extern "C" fn rossi_gpu_present_show_into_buffer(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return -1;
-    };
-    let mut guard = lock_slot(&holder.slot);
-    let Slot::Ready(inner) = &mut *guard else {
-        write_err(err_buf, err_len, "呈现器尚未就绪");
-        return -1;
-    };
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
+            return -1;
+        };
 
-    match inner.show_into_buffer(
-        index as usize,
-        dst_ptr,
-        dst_stride,
-        target_width,
-        target_height,
-    ) {
-        Ok(()) => 0,
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("{e:#}"));
-            -1
+        match inner.show_into_buffer(
+            index as usize,
+            dst_ptr,
+            dst_stride,
+            target_width,
+            target_height,
+        ) {
+            Ok(()) => 0,
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
         }
-    }
+    })
+}
+
+/// 为 macOS 原生 Swift/Metal 零拷贝呈现路径借出全分辨率无损解码像素。
+/// 成功返回 0，调用方用完后必须调用 `rossi_gpu_present_release_page_pixels(owner_handle)`。
+#[no_mangle]
+pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
+    presenter: *mut c_void,
+    index: u32,
+    target_width: u32,
+    target_height: u32,
+    mark_current: i32,
+    out_words: *mut u64,
+    out_words_len: usize,
+    err_buf: *mut u8,
+    err_len: usize,
+) -> i32 {
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        if out_words.is_null() || out_words_len < BORROWED_PIXELS_WORDS {
+            write_err(err_buf, err_len, "out_words 缓冲不足");
+            return -1;
+        }
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
+            return -1;
+        };
+        match inner.acquire_page_pixels(
+            index as usize,
+            target_width,
+            target_height,
+            mark_current != 0,
+        ) {
+            Ok((pixels, epoch, used_enhanced, decode_hit, decode_ms)) => {
+                let rgba_ptr = pixels.rgba.as_ptr() as usize as u64;
+                let width = u64::from(pixels.width);
+                let height = u64::from(pixels.height);
+                let source_width = u64::from(pixels.source_width);
+                let source_height = u64::from(pixels.source_height);
+                let owner_handle = Arc::into_raw(pixels) as usize as u64;
+                let out = unsafe { std::slice::from_raw_parts_mut(out_words, BORROWED_PIXELS_WORDS) };
+                out[0] = rgba_ptr;
+                out[1] = width;
+                out[2] = height;
+                out[3] = source_width;
+                out[4] = source_height;
+                out[5] = owner_handle;
+                out[6] = epoch;
+                out[7] = if used_enhanced { 1 } else { 0 };
+                out[8] = if decode_hit { 1 } else { 0 };
+                out[9] = decode_ms.to_bits();
+                0
+            }
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
+        }
+    })
+}
+
+/// 归还 `rossi_gpu_present_acquire_page_pixels` 借出的 `Arc<PagePixels>` 引用计数。
+#[no_mangle]
+pub extern "C" fn rossi_gpu_present_release_page_pixels(owner_handle: *const c_void) {
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if owner_handle.is_null() {
+            return;
+        }
+        unsafe {
+            let _ = Arc::from_raw(owner_handle as *const PagePixels);
+        }
+    }));
+}
+
+/// 响应 macOS 系统内存压力信号（level: 1 = warning, 2 = critical）。
+#[no_mangle]
+pub extern "C" fn rossi_gpu_present_trim_memory(presenter: *mut c_void, level: i32) -> i32 {
+    ffi_guard_i32(std::ptr::null_mut(), 0, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            return -1;
+        };
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            return -1;
+        };
+        inner.trim_memory(level);
+        0
+    })
 }
 
 #[no_mangle]
@@ -219,82 +348,77 @@ pub extern "C" fn rossi_gpu_present_resize(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return -1;
-    };
-    let mut guard = lock_slot(&holder.slot);
-    let Slot::Ready(inner) = &mut *guard else {
-        write_err(err_buf, err_len, "呈现器尚未就绪");
-        return -1;
-    };
-    match inner.resize(width, height) {
-        Ok(()) => 0,
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("{e:#}"));
-            -1
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
+            return -1;
+        };
+        match inner.resize(width, height) {
+            Ok(()) => 0,
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
         }
-    }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_set_prefetch(presenter: *mut c_void, enabled: i32) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        return -1;
-    };
-    let guard = lock_slot(&holder.slot);
-    if let Slot::Ready(inner) = &*guard {
-        inner.set_prefetch(enabled != 0);
-        0
-    } else {
-        -1
-    }
+    ffi_guard_i32(std::ptr::null_mut(), 0, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            return -1;
+        };
+        let guard = lock_slot(&holder.slot);
+        if let Slot::Ready(inner) = &*guard {
+            inner.set_prefetch(enabled != 0);
+            0
+        } else {
+            -1
+        }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_generation(presenter: *mut c_void) -> u64 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        return 0;
-    };
-    let guard = lock_slot(&holder.slot);
-    if let Slot::Ready(inner) = &*guard {
-        inner.generation()
-    } else {
-        0
-    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            return 0;
+        };
+        let guard = lock_slot(&holder.slot);
+        if let Slot::Ready(inner) = &*guard {
+            inner.generation()
+        } else {
+            0
+        }
+    }))
+    .unwrap_or(0)
 }
 
-/// 开关原图对比旁路（对齐 mImageViewer fs_display_bypasses_final_pipeline 原版机制）。
-/// active != 0 时强制旁路超分图，瞬时直出 raw 原图；0 时正常显示超分图。
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_set_original_preview(
     presenter: *mut c_void,
     active: i32,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        return -1;
-    };
-    let guard = lock_slot(&holder.slot);
-    if let Slot::Ready(inner) = &*guard {
-        inner.set_original_preview(active != 0);
-        0
-    } else {
-        -1
-    }
+    ffi_guard_i32(std::ptr::null_mut(), 0, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            return -1;
+        };
+        let guard = lock_slot(&holder.slot);
+        if let Slot::Ready(inner) = &*guard {
+            inner.set_original_preview(active != 0);
+            0
+        } else {
+            -1
+        }
+    })
 }
 
-/// 注入超分图片文件并预渲染进缓存（对齐 mImageViewer FinalComposite 机制）
-///
-/// # 读盘与解码必须放在锁**外**
-///
-/// 一页超分图是几十到上百 MB 的 PNG/WebP，`fs::read` + `decode_rgba` 要
-/// 几百毫秒到几秒；而 `lock_slot` 是整条上屏路的**总闸** —— `show`（翻页）、
-/// `stats`（诊断轮询）、`prepare` 全都要过它。把解码放在锁里，注入一开始就等于
-/// 把翻页和轮询一起冻住：用户看到的是长时间卡住，而卡住期间到达的 `show` 只能
-/// 排队等着，等它终于跑完时呈现的仍是旧内容。
-///
-/// 所以这里分两段：**① 锁外读盘解码 → ② 持锁把像素装进双轨缓存**。
-/// 第二段里的重采样只是一个量级更便宜的操作，放在锁里可以接受。
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_set_enhanced_image(
     presenter: *mut c_void,
@@ -306,16 +430,18 @@ pub extern "C" fn rossi_gpu_present_set_enhanced_image(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        write_err(err_buf, err_len, "presenter 指针为空");
-        return -1;
-    };
-    if path_utf8.is_null() || path_len == 0 {
-        write_err(err_buf, err_len, "path 为空");
-        return -1;
-    }
-    let path_str =
-        match std::str::from_utf8(unsafe { std::slice::from_raw_parts(path_utf8, path_len) }) {
+    ffi_guard_i32(err_buf, err_len, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            write_err(err_buf, err_len, "presenter 指针为空");
+            return -1;
+        };
+        if path_utf8.is_null() || path_len == 0 {
+            write_err(err_buf, err_len, "path 为空");
+            return -1;
+        }
+        let path_str = match std::str::from_utf8(unsafe {
+            std::slice::from_raw_parts(path_utf8, path_len)
+        }) {
             Ok(s) => s,
             Err(e) => {
                 write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
@@ -323,11 +449,11 @@ pub extern "C" fn rossi_gpu_present_set_enhanced_image(
             }
         };
 
-    // ── ① 锁外：读盘 + 解码 ──
-    let pixels = match std::fs::read(path_str) {
-        Ok(bytes) => match rossi_local_core::decode::decode_rgba(&bytes) {
-            Ok(pixels) => {
-                eprintln!(
+        // ── ① 锁外：读盘 + 解码 ──
+        let pixels = match std::fs::read(path_str) {
+            Ok(bytes) => match rossi_local_core::decode::decode_rgba(&bytes) {
+                Ok(pixels) => {
+                    eprintln!(
                         "[Rossi GPU] set_enhanced_image: index={}, path={}, file_bytes={}, decoded={}x{}, source={}x{}",
                         index,
                         path_str,
@@ -337,69 +463,74 @@ pub extern "C" fn rossi_gpu_present_set_enhanced_image(
                         pixels.source_width,
                         pixels.source_height,
                     );
-                Arc::new(pixels)
-            }
+                    Arc::new(pixels)
+                }
+                Err(e) => {
+                    write_err(err_buf, err_len, &format!("解码超分图失败: {e:#}"));
+                    return -1;
+                }
+            },
             Err(e) => {
-                write_err(err_buf, err_len, &format!("解码超分图失败: {e:#}"));
+                write_err(err_buf, err_len, &format!("读取超分图失败: {e}"));
                 return -1;
             }
-        },
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("读取超分图失败: {e}"));
+        };
+
+        // ── ② 持锁：装进缓存（顺带按视口尺寸预渲染一帧）──
+        let mut guard = lock_slot(&holder.slot);
+        let Slot::Ready(inner) = &mut *guard else {
+            write_err(err_buf, err_len, "呈现器尚未就绪");
             return -1;
-        }
-    };
+        };
 
-    // ── ② 持锁：装进缓存（顺带按视口尺寸预渲染一帧）──
-    let mut guard = lock_slot(&holder.slot);
-    let Slot::Ready(inner) = &mut *guard else {
-        write_err(err_buf, err_len, "呈现器尚未就绪");
-        return -1;
-    };
-
-    match inner.set_enhanced_pixels(index as usize, pixels, target_width, target_height) {
-        Ok(()) => 0,
-        Err(e) => {
-            write_err(err_buf, err_len, &format!("{e:#}"));
-            -1
+        match inner.set_enhanced_pixels(index as usize, pixels, target_width, target_height) {
+            Ok(()) => 0,
+            Err(e) => {
+                write_err(err_buf, err_len, &format!("{e:#}"));
+                -1
+            }
         }
-    }
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_stats(presenter: *mut c_void, buf: *mut u8, len: usize) -> i32 {
-    let Some(holder) = (unsafe { borrow(presenter) }) else {
-        return -1;
-    };
-    if buf.is_null() || len == 0 {
-        return -1;
-    }
-    let guard = lock_slot(&holder.slot);
-    let json = match &*guard {
-        Slot::Ready(inner) => inner.stats_json(),
-        Slot::Loading => "{\"state\":\"loading\"}".to_string(),
-        Slot::Failed(msg) => format!(
-            "{{\"state\":\"failed\",\"error\":\"{}\"}}",
-            msg.replace('"', "\\\"")
-        ),
-    };
-    let bytes = json.as_bytes();
-    let count = bytes.len().min(len - 1);
-    unsafe {
-        std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf, count);
-        *buf.add(count) = 0;
-    }
-    count as i32
+    ffi_guard_i32(std::ptr::null_mut(), 0, -1, || {
+        let Some(holder) = (unsafe { borrow(presenter) }) else {
+            return -1;
+        };
+        if buf.is_null() || len == 0 {
+            return -1;
+        }
+        let guard = lock_slot(&holder.slot);
+        let json = match &*guard {
+            Slot::Ready(inner) => inner.stats_json(),
+            Slot::Loading => "{\"state\":\"loading\"}".to_string(),
+            Slot::Failed(msg) => format!(
+                "{{\"state\":\"failed\",\"error\":\"{}\"}}",
+                msg.replace('"', "\\\"")
+            ),
+        };
+        let bytes = json.as_bytes();
+        let count = bytes.len().min(len - 1);
+        unsafe {
+            std::ptr::copy_nonoverlapping(bytes.as_ptr(), buf, count);
+            *buf.add(count) = 0;
+        }
+        count as i32
+    })
 }
 
 #[no_mangle]
 pub extern "C" fn rossi_gpu_present_destroy(presenter: *mut c_void) {
-    if presenter.is_null() {
-        return;
-    }
-    let holder = unsafe { Box::from_raw(presenter as *mut GpuPresenter) };
-    let worker_handle = holder.worker.lock().ok().and_then(|mut w| w.take());
-    if let Some(h) = worker_handle {
-        let _ = h.join();
-    }
+    let _ = catch_unwind(AssertUnwindSafe(|| {
+        if presenter.is_null() {
+            return;
+        }
+        let holder = unsafe { Box::from_raw(presenter as *mut GpuPresenter) };
+        let worker_handle = holder.worker.lock().ok().and_then(|mut w| w.take());
+        if let Some(h) = worker_handle {
+            let _ = h.join();
+        }
+    }));
 }
