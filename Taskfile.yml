@@ -73,17 +73,40 @@ tasks:
       - '{{.FLUTTER}} run --release -d macos'
 
   dev:
-    desc: 日常开发（profile：Dart AOT + Rust release，带 DevTools，无热重载；退出时同步 /Applications 副本）
+    desc: 日常开发（profile：Dart AOT + Rust release，带 DevTools；仅 GUI 常驻过且正常退出才同步）
     cmds:
       - task: rust
       - |
         set -euo pipefail
-        if {{.FLUTTER}} run --profile -d macos; then
-          bash script/sync_macos_app.sh Profile "{{.PROFILE_APP}}"
-        else
-          status=$?
-          exit "$status"
+        # flutter run 返回 0 不代表 GUI 真起来了（沙箱/无头环境会秒退）。
+        # 只在运行期间确实出现过 app 进程时才同步，避免未验证产物覆盖可用副本。
+        FLAG="$(mktemp)"
+        trap 'rm -f "${FLAG}"' EXIT
+        (
+          while :; do
+            if pgrep -f 'build/macos/Build/Products/Profile/Rossi.app/Contents/MacOS/Rossi' >/dev/null 2>&1; then
+              echo 1 > "${FLAG}"
+              exit 0
+            fi
+            sleep 0.5
+          done
+        ) &
+        WATCH=$!
+        set +e
+        {{.FLUTTER}} run --profile -d macos
+        STATUS=$?
+        set -e
+        kill "${WATCH}" 2>/dev/null || true
+        wait "${WATCH}" 2>/dev/null || true
+        if [[ "${STATUS}" -ne 0 ]]; then
+          echo "flutter run 异常退出（${STATUS}），不同步" >&2
+          exit "${STATUS}"
         fi
+        if [[ ! -s "${FLAG}" ]]; then
+          echo "本次未检测到 GUI 进程常驻，跳过同步（不让未验证产物覆盖副本）" >&2
+          exit 0
+        fi
+        bash script/sync_macos_app.sh Profile "{{.PROFILE_APP}}"
 
   edav:
     desc: dev 的别名（rust target 已全部软链到 /Volumes/BOX）
