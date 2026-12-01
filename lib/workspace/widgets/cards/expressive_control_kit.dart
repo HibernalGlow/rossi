@@ -1,53 +1,41 @@
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
 import 'package:material_ui/material_ui.dart'
     hide RoundedPolygon, CornerRounding, MaterialShapes, Morph;
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
-/// 控制面板专用的 **MD3 Expressive 撞色几何贴片与多态控件套件**。
+/// 控制面板与设置卡共用的 **MD3 Expressive 语义容器与多态徽章套件**。
 ///
-/// 解决控制面板原先「只有普通圆角盒子 + 干巴巴纯文字列表」的问题：
-/// 1. **多态几何徽章 ([ExpressiveShapeBadge])**：使用 `material_new_shapes` 的
-///    有机多边形（星芒、四叶草、八叶花、曲边钻、扇面、超椭圆等），支持按种子随机挑选，
-///    并在激活/按压时平滑形变（Morph）。
-/// 2. **色彩鲜明的 M3E 撞色几何贴片 ([ExpressivePatchBackdrop] / [ExpressiveHeroBanner])**：
-///    在卡片或组块内绘制高饱和对比度的 `primaryContainer` / `secondaryContainer` /
-///    `tertiaryContainer` 几何图形拼贴（Collage Patches），同一 seed 形状稳定，
-///    不同小组件各自呈现独特的几何构图。
-/// 3. **响应式开关磁贴 ([ExpressiveToggleTile])**：带多态图标座、撞色几何贴片角标、
-///    状态胶囊与弹簧开关的卡片化控件，在宽面板下自动分列。
+/// 遵循 Material 3 Expressive（参考 Ptilo / Rhythm）核心纪律：
+/// 1. **容器靠色彩层级与干净圆角分层**：不在卡片、横幅或开关磁贴的边角叠加杂乱贴片或描边框；
+/// 2. **有机多边形仅用于焦点徽章 ([ExpressiveShapeBadge])**：按语义角色与风格档位受约束抽取，
+///    静态态直接走单位路径缓存，零额外 Ticker/Morph 开销；
+/// 3. **动效全量接入 [ExpressiveMotion]**：随动效等级平滑降级。
 
-/// 适合做图标座与撞色几何贴片的 M3 Expressive 形状池。
+/// 适合做焦点图标徽章的柔和 M3 Expressive 形状池（剔除尖锐/杂乱锯齿轮廓）。
 const List<ExpressiveButtonShape> kExpressiveBadgeShapes = [
-  ExpressiveButtonShape.sunny,
-  ExpressiveButtonShape.clover4Leaf,
-  ExpressiveButtonShape.softBurst,
-  ExpressiveButtonShape.puffyDiamond,
   ExpressiveButtonShape.cookie4Sided,
   ExpressiveButtonShape.cookie6Sided,
   ExpressiveButtonShape.cookie7Sided,
   ExpressiveButtonShape.cookie9Sided,
-  ExpressiveButtonShape.flower,
-  ExpressiveButtonShape.gem,
-  ExpressiveButtonShape.pentagon,
-  ExpressiveButtonShape.clamShell,
-  ExpressiveButtonShape.puffy,
-  ExpressiveButtonShape.arch,
-  ExpressiveButtonShape.slanted,
+  ExpressiveButtonShape.clover4Leaf,
   ExpressiveButtonShape.clover8Leaf,
-  ExpressiveButtonShape.verySunny,
-  ExpressiveButtonShape.softBoom,
+  ExpressiveButtonShape.flower,
+  ExpressiveButtonShape.puffy,
+  ExpressiveButtonShape.softBurst,
+  ExpressiveButtonShape.sunny,
+  ExpressiveButtonShape.gem,
+  ExpressiveButtonShape.arch,
 ];
 
-/// 按稳定字符串或整数种子挑选一枚 M3E 几何形状。
+/// 按稳定种子挑选一枚柔和的 M3E 徽章形状。
 ExpressiveButtonShape expressiveShapeForSeed(int seed) =>
     kExpressiveBadgeShapes[seed.abs() % kExpressiveBadgeShapes.length];
 
@@ -61,14 +49,15 @@ ExpressiveTone expressiveAccentToneForSeed(int seed) {
   return tones[(seed.abs() >> 3) % tones.length];
 }
 
-/// 多态几何图标座：比固定 4/6 边 cookie 更丰富的 M3E 形状容器，
-/// 且支持随 [active] 状态在静止轮廓与展开轮廓之间连续形变。
+/// 多态几何图标座：按当前 [ExpressiveShapeStyle] 决定形态，
+/// 并在动效允许时随 [active] 状态在静止轮廓与激活轮廓之间平滑形变。
 class ExpressiveShapeBadge extends StatelessWidget {
   const ExpressiveShapeBadge({
     super.key,
     required this.icon,
     this.shape,
     this.seed,
+    this.role = ExpressiveShapeRole.iconBadge,
     this.size = 38,
     this.glyphSize,
     this.tone = ExpressiveTone.primary,
@@ -80,6 +69,7 @@ class ExpressiveShapeBadge extends StatelessWidget {
   final Glyph icon;
   final ExpressiveButtonShape? shape;
   final int? seed;
+  final ExpressiveShapeRole role;
   final double size;
   final double? glyphSize;
   final ExpressiveTone tone;
@@ -92,9 +82,17 @@ class ExpressiveShapeBadge extends StatelessWidget {
     final scheme = Theme.of(context).colorScheme;
     final tones = expressiveToneColors(scheme, tone);
     final effectiveSeed = seed ?? icon.hashCode;
-    final baseShape = shape ?? expressiveShapeForSeed(effectiveSeed);
-    final animate =
-        !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context);
+    final style = themeShapeStyle(context);
+    final baseShape = switch (style) {
+      ExpressiveShapeStyle.minimal => ExpressiveButtonShape.roundedSquare,
+      ExpressiveShapeStyle.balanced => role.resolve(
+        effectiveSeed,
+        style: ExpressiveShapeStyle.balanced,
+      ),
+      ExpressiveShapeStyle.expressive =>
+        shape ?? role.resolve(effectiveSeed, style: style),
+    };
+
     final fill =
         color ??
         (active
@@ -118,12 +116,54 @@ class ExpressiveShapeBadge extends StatelessWidget {
               }
             : tones.onContainer);
 
+    final glyph = Center(
+      child: GlyphIcon(
+        icon,
+        size: glyphSize ?? (size * .52).roundToDouble(),
+        color: fg,
+      ),
+    );
+
+    // 极简风格：直接用干净的超椭圆圆角，无多边形路径开销。
+    if (style == ExpressiveShapeStyle.minimal) {
+      return SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(size * (active ? .32 : .28)),
+            ),
+          ),
+          child: glyph,
+        ),
+      );
+    }
+
+    final morphEnabled = ExpressiveMotion.isShapeMorphEnabled(context);
+    if (!morphEnabled) {
+      final staticTarget = active ? baseShape.pressedShape : baseShape;
+      return SizedBox(
+        width: size,
+        height: size,
+        child: DecoratedBox(
+          decoration: ShapeDecoration(
+            color: fill,
+            shape: ExpressiveMorphBorder.staticShape(staticTarget),
+          ),
+          child: glyph,
+        ),
+      );
+    }
+
     return TweenAnimationBuilder<double>(
-      tween: Tween<double>(begin: active ? 1 : 0, end: active ? 1 : 0),
-      duration: animate
-          ? ExpressiveMotion.duration(context, ExpressiveMotion.spatialDuration)
-          : Duration.zero,
-      curve: ExpressiveMotion.spatialCurve,
+      tween: Tween<double>(end: active ? 1.0 : 0.0),
+      duration: ExpressiveMotion.duration(
+        context,
+        ExpressiveMotion.spatialDuration,
+      ),
+      curve: ExpressiveMotion.spatialCurveOf(context),
       builder: (context, progress, child) {
         return SizedBox(
           width: size,
@@ -137,24 +177,20 @@ class ExpressiveShapeBadge extends StatelessWidget {
                 progress: progress,
               ),
             ),
-            child: Center(
-              child: GlyphIcon(
-                icon,
-                size: glyphSize ?? (size * .52).roundToDouble(),
-                color: fg,
-              ),
-            ),
+            child: child,
           ),
         );
       },
+      child: glyph,
     );
   }
 }
 
-/// 色彩鲜明的 M3E 撞色几何贴片背景层。
+/// 干净的 MD3 Expressive 容器底板。
 ///
-/// 底色直接落在 [Material] 上（避免 `DecoratedBox` 遮挡内部 `ListTile` 的水波断言），
-/// 并在边角绘制 2~3 枚由 `seed` 决定的高对比度有机多边形与不规则 Blob 贴片。
+/// 依靠 `ColorScheme` 的 tonal 容器色层级与统一圆角令牌建立层次，
+/// 不在边角叠加任何装饰性多边形贴片或描边线框；底色直接落在 [Material] 上，
+/// 确保内部 `ListTile` / `InkWell` 的水波与裁剪干净无遮挡。
 class ExpressivePatchBackdrop extends StatelessWidget {
   const ExpressivePatchBackdrop({
     super.key,
@@ -163,7 +199,7 @@ class ExpressivePatchBackdrop extends StatelessWidget {
     this.tone = ExpressiveTone.neutral,
     this.active = false,
     this.intensity = 1.0,
-    this.borderRadius = expressiveCornerMd,
+    this.borderRadius = ExpressiveShapeTokens.radiusLg,
     this.padding = EdgeInsets.zero,
     this.borderSide,
     this.onTap,
@@ -174,7 +210,7 @@ class ExpressivePatchBackdrop extends StatelessWidget {
   final ExpressiveTone tone;
   final bool active;
 
-  /// 撞色贴片鲜明度（0.5 柔和 ~ 1.2 鲜明）。
+  /// 兼容保留字段（不再用于绘制装饰贴片）。
   final double intensity;
   final BorderRadius borderRadius;
   final EdgeInsetsGeometry padding;
@@ -184,200 +220,56 @@ class ExpressivePatchBackdrop extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final isDark = scheme.brightness == Brightness.dark;
     final baseTones = expressiveToneColors(scheme, tone);
 
-    // 撞色组合：特意避开底色自身，形成鲜明的 M3E 几何贴片对比。
-    final patches = switch (tone) {
-      ExpressiveTone.primary => (
-        primaryPatch: scheme.tertiaryContainer,
-        secondaryPatch: scheme.secondaryContainer,
-        strokeColor: scheme.primary,
-      ),
-      ExpressiveTone.secondary => (
-        primaryPatch: scheme.primaryContainer,
-        secondaryPatch: scheme.tertiaryContainer,
-        strokeColor: scheme.secondary,
-      ),
-      ExpressiveTone.tertiary => (
-        primaryPatch: scheme.primaryContainer,
-        secondaryPatch: scheme.secondaryContainer,
-        strokeColor: scheme.tertiary,
-      ),
-      _ => (
-        primaryPatch: scheme.primaryContainer,
-        secondaryPatch: scheme.tertiaryContainer,
-        strokeColor: scheme.tertiary,
-      ),
+    final accentStroke = switch (tone) {
+      ExpressiveTone.primary => scheme.primary,
+      ExpressiveTone.secondary => scheme.secondary,
+      ExpressiveTone.tertiary => scheme.tertiary,
+      ExpressiveTone.warning => scheme.error,
+      _ => scheme.outlineVariant,
     };
 
     final effectiveBorder =
         borderSide ??
-        BorderSide(
-          color: active
-              ? patches.strokeColor.withValues(alpha: .65)
-              : scheme.outlineVariant.withValues(alpha: .32),
-          width: active ? 1.4 : .8,
-        );
+        (active &&
+                tone != ExpressiveTone.neutral &&
+                tone != ExpressiveTone.sunken
+            ? BorderSide(
+                color: accentStroke.withValues(alpha: .35),
+                width: 1.0,
+              )
+            : BorderSide(
+                color: scheme.outlineVariant.withValues(alpha: .22),
+                width: 0.5,
+              ));
 
     Widget body = Padding(padding: padding, child: child);
     if (onTap != null) {
       body = InkWell(
         onTap: onTap,
         borderRadius: borderRadius,
-        splashFactory: NoSplash.splashFactory,
-        overlayColor: const WidgetStatePropertyAll(Colors.transparent),
         child: body,
       );
     }
 
     return Material(
       color: baseTones.container,
+      animationDuration: ExpressiveMotion.duration(
+        context,
+        ExpressiveMotion.effectDuration,
+      ),
       shape: RoundedRectangleBorder(
         borderRadius: borderRadius,
         side: effectiveBorder,
       ),
       clipBehavior: Clip.antiAlias,
-      child: CustomPaint(
-        painter: _M3ECollagePatchPainter(
-          seed: seed,
-          primaryPatch: patches.primaryPatch,
-          secondaryPatch: patches.secondaryPatch,
-          strokeColor: patches.strokeColor,
-          active: active,
-          isDark: isDark,
-          intensity: intensity,
-        ),
-        child: body,
-      ),
+      child: body,
     );
   }
 }
 
-class _M3ECollagePatchPainter extends CustomPainter {
-  const _M3ECollagePatchPainter({
-    required this.seed,
-    required this.primaryPatch,
-    required this.secondaryPatch,
-    required this.strokeColor,
-    required this.active,
-    required this.isDark,
-    required this.intensity,
-  });
-
-  final int seed;
-  final Color primaryPatch;
-  final Color secondaryPatch;
-  final Color strokeColor;
-  final bool active;
-  final bool isDark;
-  final double intensity;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final s = seed.abs();
-    final baseAlpha = (isDark ? 0.42 : 0.62) * intensity * (active ? 1.2 : 1.0);
-    final secondaryAlpha =
-        (isDark ? 0.34 : 0.52) * intensity * (active ? 1.2 : 1.0);
-    final strokeAlpha = (isDark ? 0.40 : 0.48) * intensity;
-
-    final shapeA = kExpressiveBadgeShapes[s % kExpressiveBadgeShapes.length];
-    final shapeB =
-        kExpressiveBadgeShapes[(s >> 4) % kExpressiveBadgeShapes.length];
-
-    // 1. 右上或右下大号撞色多边形贴片
-    final patchSizeA = (size.shortestSide * .78).clamp(44.0, 108.0);
-    final topAnchor = (s & 1) == 0;
-    final centerA = Offset(
-      size.width - patchSizeA * .22,
-      topAnchor ? patchSizeA * .18 : size.height - patchSizeA * .18,
-    );
-    final angleA = ((s % 12) - 6) * 0.12 + (active ? 0.22 : 0.0);
-    _drawPolygonPatch(
-      canvas,
-      polygon: shapeA.polygon,
-      center: centerA,
-      diameter: patchSizeA,
-      angle: angleA,
-      paint: Paint()
-        ..style = PaintingStyle.fill
-        ..color = primaryPatch.withValues(alpha: baseAlpha.clamp(0.0, 0.88)),
-    );
-
-    // 2. 第二枚错位撞色几何贴片（与第一枚形成叠印拼贴感）
-    final patchSizeB = (size.shortestSide * .52).clamp(28.0, 72.0);
-    final centerB = Offset(
-      size.width - patchSizeA * .68,
-      topAnchor ? size.height - patchSizeB * .15 : patchSizeB * .22,
-    );
-    final angleB = -((s >> 3) % 10) * 0.15 - (active ? 0.18 : 0.0);
-    _drawPolygonPatch(
-      canvas,
-      polygon: shapeB.polygon,
-      center: centerB,
-      diameter: patchSizeB,
-      angle: angleB,
-      paint: Paint()
-        ..style = PaintingStyle.fill
-        ..color = secondaryPatch.withValues(
-          alpha: secondaryAlpha.clamp(0.0, 0.85),
-        ),
-    );
-
-    // 3. 种子驱动的不规则 Blob 描边贴片，增加线条层次
-    final blobSide = (size.shortestSide * .46).clamp(24.0, 62.0);
-    final blobRect = Rect.fromCenter(
-      center: Offset(
-        size.width - patchSizeA * .36,
-        size.height * (topAnchor ? .68 : .32),
-      ),
-      width: blobSide * 1.25,
-      height: blobSide,
-    );
-    final blobPath = ExpressiveBlob.ofSeed(s ^ 0x5bd1e995)
-        .path(rect: blobRect, progress: active ? 0.45 : 0.0, safeInset: 6);
-    canvas.drawPath(
-      blobPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.6
-        ..color = strokeColor.withValues(alpha: strokeAlpha.clamp(0.0, 0.75)),
-    );
-  }
-
-  void _drawPolygonPatch(
-    Canvas canvas, {
-    required RoundedPolygon polygon,
-    required Offset center,
-    required double diameter,
-    required double angle,
-    required Paint paint,
-  }) {
-    var path = polygon.toPath();
-    final matrix = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..rotateZ(angle)
-      ..scaleByDouble(diameter, diameter, 1, 1)
-      ..translateByDouble(-.5, -.5, 0, 1);
-    path = path.transform(matrix.storage);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _M3ECollagePatchPainter oldDelegate) =>
-      oldDelegate.seed != seed ||
-      oldDelegate.primaryPatch != primaryPatch ||
-      oldDelegate.secondaryPatch != secondaryPatch ||
-      oldDelegate.strokeColor != strokeColor ||
-      oldDelegate.active != active ||
-      oldDelegate.isDark != isDark ||
-      oldDelegate.intensity != intensity;
-}
-
-/// 控制面板小组件顶部的 **MD3 Expressive 撞色几何横幅**。
-///
-/// 用于承载小组件的核心说明、汇总状态胶囊与快捷动作按钮，替掉原先孤零零的一行小字。
+/// 控制面板小组件顶部的 **MD3 Expressive 语义横幅**。
 class ExpressiveHeroBanner extends StatelessWidget {
   const ExpressiveHeroBanner({
     super.key,
@@ -412,8 +304,7 @@ class ExpressiveHeroBanner extends StatelessWidget {
       seed: seed,
       tone: tone,
       active: active,
-      intensity: 1.05,
-      borderRadius: expressiveCornerMd,
+      borderRadius: ExpressiveShapeTokens.radiusLg,
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -426,6 +317,7 @@ class ExpressiveHeroBanner extends StatelessWidget {
                 icon: icon,
                 shape: shape,
                 seed: seed,
+                role: ExpressiveShapeRole.heroDecor,
                 size: 40,
                 tone: tone == ExpressiveTone.primary
                     ? ExpressiveTone.tertiary
@@ -442,7 +334,7 @@ class ExpressiveHeroBanner extends StatelessWidget {
                       title,
                       style: theme.textTheme.titleSmall?.copyWith(
                         color: tones.onContainer,
-                        fontWeight: FontWeight.w800,
+                        fontWeight: FontWeight.w700,
                       ),
                     ),
                     if (subtitle != null && subtitle!.isNotEmpty) ...[
@@ -450,7 +342,7 @@ class ExpressiveHeroBanner extends StatelessWidget {
                       Text(
                         subtitle!,
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: tones.onContainer.withValues(alpha: .82),
+                          color: tones.onContainer.withValues(alpha: .80),
                           height: 1.25,
                         ),
                       ),
@@ -472,11 +364,6 @@ class ExpressiveHeroBanner extends StatelessWidget {
 }
 
 /// 响应式 **MD3 Expressive 开关磁贴**。
-///
-/// 带有：
-/// - 左侧多态几何图标座（开启时自动形变并切换高亮主色）；
-/// - 右侧撞色几何贴片背景装饰；
-/// - 整格可点 + 弹簧缩放反馈 + [M3ESwitch]。
 class ExpressiveToggleTile extends StatelessWidget {
   const ExpressiveToggleTile({
     super.key,
@@ -508,19 +395,15 @@ class ExpressiveToggleTile extends StatelessWidget {
     final tileSeed = seed ?? expressiveBlobSeed(title);
     final effectiveTone = value ? activeTone : ExpressiveTone.sunken;
     final tones = expressiveToneColors(scheme, effectiveTone);
-    final animate =
-        !disabled &&
-        !eInkInstantRoutes &&
-        !MediaQuery.disableAnimationsOf(context);
+    final animate = !disabled && !eInkInstantRoutes;
 
     final card = ExpressivePatchBackdrop(
       seed: tileSeed,
       tone: effectiveTone,
       active: value,
-      intensity: value ? 1.05 : 0.72,
       borderRadius: value
-          ? const BorderRadius.all(Radius.circular(20))
-          : expressiveCornerSm,
+          ? ExpressiveShapeTokens.radiusLg
+          : ExpressiveShapeTokens.radiusMd,
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
       onTap: disabled
           ? null
@@ -534,6 +417,7 @@ class ExpressiveToggleTile extends StatelessWidget {
             icon: icon,
             shape: shape,
             seed: tileSeed,
+            role: ExpressiveShapeRole.iconBadge,
             size: 36,
             tone: activeTone,
             active: value,
@@ -558,7 +442,7 @@ class ExpressiveToggleTile extends StatelessWidget {
                     subtitle!,
                     style: theme.textTheme.bodySmall?.copyWith(
                       color: value
-                          ? tones.onContainer.withValues(alpha: .82)
+                          ? tones.onContainer.withValues(alpha: .80)
                           : scheme.onSurfaceVariant,
                       fontSize: 11,
                       height: 1.25,
@@ -588,10 +472,6 @@ class ExpressiveToggleTile extends StatelessWidget {
       return Opacity(opacity: 0.55, child: card);
     }
 
-    return ActionBubbleTarget(
-      enabled: !eInkInstantRoutes,
-      corner: 18,
-      child: ElasticPress(enabled: animate, child: card),
-    );
+    return ElasticPress(enabled: animate, child: card);
   }
 }

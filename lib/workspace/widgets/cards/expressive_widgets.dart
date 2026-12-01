@@ -26,26 +26,11 @@ export 'package:zephyr/workspace/widgets/cards/expressive_control_kit.dart';
 ///
 /// 与 [InsightMetric] 用的是同一组数（22 / 22 / 6 / 22），所以洞察卡与信息卡
 /// 并排时看不出是两套东西。
-const BorderRadius expressiveCornerSm = BorderRadius.only(
-  topLeft: Radius.circular(18),
-  topRight: Radius.circular(18),
-  bottomLeft: Radius.circular(6),
-  bottomRight: Radius.circular(18),
-);
+const BorderRadius expressiveCornerSm = BorderRadius.all(Radius.circular(14));
 
-const BorderRadius expressiveCornerMd = BorderRadius.only(
-  topLeft: Radius.circular(22),
-  topRight: Radius.circular(22),
-  bottomLeft: Radius.circular(6),
-  bottomRight: Radius.circular(22),
-);
+const BorderRadius expressiveCornerMd = BorderRadius.all(Radius.circular(20));
 
-const BorderRadius expressiveCornerLg = BorderRadius.only(
-  topLeft: Radius.circular(28),
-  topRight: Radius.circular(28),
-  bottomLeft: Radius.circular(8),
-  bottomRight: Radius.circular(28),
-);
+const BorderRadius expressiveCornerLg = BorderRadius.all(Radius.circular(24));
 
 /// 小组件的容器色档。
 ///
@@ -192,10 +177,7 @@ class ExpressiveTile extends StatelessWidget {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final tones = expressiveToneColors(scheme, tone);
-    final animate =
-        onTap != null &&
-        !eInkInstantRoutes &&
-        !MediaQuery.disableAnimationsOf(context);
+    final animate = onTap != null && ExpressiveMotion.isAnimated(context);
 
     final body = AnimatedContainer(
       // 换色也要吃「减少动态效果」与墨水屏：本文件的第三条纪律不是只说弹簧。

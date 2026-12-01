@@ -6,7 +6,6 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
@@ -745,43 +744,35 @@ class _VariableCapsule extends StatelessWidget {
     final scheme = theme.colorScheme;
     final tones = expressiveToneColors(scheme, tone);
     final seed = expressiveBlobSeed(variable);
-    final animate =
-        !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context);
+    final animate = !eInkInstantRoutes;
 
-    return ActionBubbleTarget(
-      enabled: !eInkInstantRoutes,
-      corner: 16,
-      child: ElasticPress(
-        enabled: animate,
-        child: Material(
-          color: tones.container.withValues(alpha: .78),
-          shape: ExpressiveBlobBorder(
-            seed: seed,
-            progress: 0.25,
-            safeInset: 8,
-            side: BorderSide(
-              color: tones.onContainer.withValues(alpha: .22),
-              width: 1,
-            ),
+    return ElasticPress(
+      enabled: animate,
+      child: Material(
+        color: tones.container.withValues(alpha: .82),
+        shape: RoundedRectangleBorder(
+          borderRadius: ExpressiveShapeTokens.radiusMd,
+          side: BorderSide(
+            color: tones.onContainer.withValues(alpha: .18),
+            width: 0.8,
           ),
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: onTap,
-            splashFactory: NoSplash.splashFactory,
-            overlayColor: const WidgetStatePropertyAll(Colors.transparent),
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExpressiveShapeBadge(
-                    icon: icon,
-                    seed: seed,
-                    size: 22,
-                    glyphSize: 12,
-                    tone: tone,
-                    active: true,
-                  ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                ExpressiveShapeBadge(
+                  icon: icon,
+                  seed: seed,
+                  size: 22,
+                  glyphSize: 12,
+                  tone: tone,
+                  active: true,
+                ),
                   const SizedBox(width: 7),
                   Flexible(
                     child: Column(
@@ -818,7 +809,6 @@ class _VariableCapsule extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
+      );
   }
 }

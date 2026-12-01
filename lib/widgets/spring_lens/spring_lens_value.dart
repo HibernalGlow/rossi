@@ -31,7 +31,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:zephyr/config/global/global_setting.dart'
+    show eInkInstantRoutes;
 import 'package:zephyr/widgets/control_shape.dart';
+import 'package:zephyr/widgets/motion/motion_level.dart';
 
 /// 越过边界时把超出量收敛掉，返回**实际**越过的距离。
 ///
@@ -48,25 +51,23 @@ double rubberBand(double overshoot, double limit) {
 
 /// 一根能被手指每帧改目标的弹簧。
 ///
-/// 为什么不用 `AnimationController.animateWith`：它每次调用都会**重启** ticker，
-/// 而重启后的第一帧读不到经过的时间，于是每帧重定目标会让值**原地不动** ——
-/// 手指按住横移时 lens 卡在原地。这里自己记 `_now` / `_start`，重定目标时只把
-/// `_start` 挪到当前时刻，值本身保持连续。
-///
-/// 同时实现 [ValueListenable]：订阅它的只有画 lens 的那一个 `AnimatedBuilder`，
-/// 于是底下那排内容不跟着每帧重绘。
+/// 性能优化（懒创建 Ticker）：
+/// 构造时不急切创建 [Ticker]，仅在首次真正触发 [springTo] 时才向 [vsync] 申请；
+/// 在静止态或关闭动效模式下零 Ticker 分配，大幅降低列表与卡片场景的常驻内存占用。
 class SpringLensValue extends ChangeNotifier
     implements ValueListenable<double> {
-  SpringLensValue(TickerProvider vsync, this._value) {
-    _ticker = vsync.createTicker(_tick);
-  }
+  SpringLensValue(this._vsync, this._value);
 
-  late final Ticker _ticker;
+  final TickerProvider _vsync;
+  Ticker? _ticker;
   double _value;
   double _target = 0;
   SpringSimulation? _simulation;
   double _now = 0;
   double _start = 0;
+
+  static final SpringDescription _reducedSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 700, ratio: 1.0);
 
   @override
   double get value => _value;
@@ -78,32 +79,50 @@ class SpringLensValue extends ChangeNotifier
   double get velocity => _simulation?.dx(_now - _start) ?? 0;
 
   void springTo(double target, SpringDescription spring) {
-    _simulation = SpringSimulation(spring, _value, target, velocity);
+    if (eInkInstantRoutes || activeMotionLevel.isOff) {
+      jumpTo(target);
+      return;
+    }
+    if ((_value - target).abs() < 1e-4 && _simulation == null) {
+      return;
+    }
+    final effectiveSpring = activeMotionLevel == MotionLevel.reduced
+        ? _reducedSpring
+        : spring;
+    _simulation = SpringSimulation(effectiveSpring, _value, target, velocity);
     _target = target;
-    if (_ticker.isActive) {
+    final ticker = _ticker ??= _vsync.createTicker(_tick);
+    if (ticker.isActive) {
       _start = _now;
       return;
     }
     _now = _start = 0;
-    _ticker.start();
+    ticker.start();
   }
 
   /// 立刻落位，不播动画（初始化与首帧用）。
   void jumpTo(double value) {
+    final changed = _value != value || _simulation != null;
     _simulation = null;
-    _ticker.stop();
+    _ticker?.stop();
     _value = value;
-    notifyListeners();
+    if (changed) {
+      notifyListeners();
+    }
   }
 
   void _tick(Duration elapsed) {
     _now = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    final simulation = _simulation!;
+    final simulation = _simulation;
+    if (simulation == null) {
+      _ticker?.stop();
+      return;
+    }
     final time = _now - _start;
     if (simulation.isDone(time)) {
       _value = _target;
       _simulation = null;
-      _ticker.stop();
+      _ticker?.stop();
     } else {
       _value = simulation.x(time);
     }
@@ -112,7 +131,8 @@ class SpringLensValue extends ChangeNotifier
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _ticker?.dispose();
+    _ticker = null;
     super.dispose();
   }
 }

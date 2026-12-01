@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 
 /// 保留面板状态，位移和透明度共用应用的可重定向弹簧。
@@ -28,7 +29,8 @@ class _RetainedPanelSwitcherState extends State<RetainedPanelSwitcher>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced = eInkInstantRoutes || MediaQuery.disableAnimationsOf(context);
+    _reduced =
+        eInkInstantRoutes || !ExpressiveMotion.isSpringEnabled(context);
     _syncPanels();
     if (_reduced) {
       for (final entry in _panels.entries) {
