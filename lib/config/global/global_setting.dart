@@ -25,6 +25,7 @@ import 'package:zephyr/util/text/tag_translation.dart';
 // 只是为了 `kDefaultNarrowNavigationWidth` 这个默认值 —— 判定层的常量，
 // 设置层引用它，避免「默认值」与「判定用的阈值」各存一个数（见
 // `navigation_layout.dart` 顶部说明）。
+import 'package:zephyr/widgets/motion/motion_level.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 
 part 'global_setting.freezed.dart';
@@ -194,6 +195,11 @@ abstract class GlobalSettingState with _$GlobalSettingState {
     @Default(true) bool dynamicColor,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default(true) bool isAMOLED,
+    // 全局动效等级：默认标准平衡（流畅且显著降低 Ticker / 内存开销）。
+    @Default(MotionLevel.standard) MotionLevel motionLevel,
+    // MD3 Expressive 形状系统风格档位：仅作用于装饰与焦点徽章，常规容器保持干净圆角。
+    @Default(ExpressiveShapeStyle.expressive)
+    ExpressiveShapeStyle expressiveShapeStyle,
     // 取自应用图标的面具色（poc/mask-upright.svg 的 fill）。
     @ColorConverter() @Default(Color(0xFF9C4B5E)) Color seedColor,
     // 导入的 tweakcn / shadcn 主题：`TweakcnTheme.encode()` 的 JSON 串，空串 = 未导入。
@@ -893,6 +899,8 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
 
   void _syncRuntimeFlags(GlobalSettingState value) {
     eInkInstantRoutes = value.eInkSetting.shouldRemoveRouteTransition;
+    activeMotionLevel = eInkInstantRoutes ? MotionLevel.off : value.motionLevel;
+    activeExpressiveShapeStyle = value.expressiveShapeStyle;
   }
 
   GlobalSettingState _preserveCompatibleVersion(

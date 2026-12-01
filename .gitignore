@@ -159,3 +159,5 @@ native/generated/ir.json
 
 # 本地参考上游源码目录（如 FlClash / prism_ui），不入库
 ref/
+.perch/mcp.json
+.perch/PERCH.md

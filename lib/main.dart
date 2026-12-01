@@ -69,6 +69,7 @@ import 'package:zephyr/widgets/desktop/intent.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/widgets/desktop/desktop_shell_frame.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/icons/icons.dart';
 export 'package:zephyr/network/http/wind_http.dart'
@@ -956,10 +957,17 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   // 与本地化上下文；待依赖迁移后可移除。
                   // ignore: deprecated_member_use
                   return MaterialUiCompatibilityBridge(
-                    // 主题形状放在最外层：玻璃 / 卡片在任意深度都能读到同一个基准圆角。
-                    child: ThemeShapeScope(
-                      radius: themeShapeRadius,
-                      child: AppIdentityMigrationNotice(child: content),
+                    // 动效等级与主题形状放在最外层：任意深度的控件都能响应切换。
+                    child: MotionLevelScope(
+                      level: globalSettingState.eInkSetting
+                              .shouldRemoveRouteTransition
+                          ? MotionLevel.off
+                          : globalSettingState.motionLevel,
+                      child: ThemeShapeScope(
+                        radius: themeShapeRadius,
+                        style: globalSettingState.expressiveShapeStyle,
+                        child: AppIdentityMigrationNotice(child: content),
+                      ),
                     ),
                   );
                 },
