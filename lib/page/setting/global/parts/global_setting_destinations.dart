@@ -198,6 +198,20 @@ extension _GlobalSettingDestinations on _GlobalSettingPageState {
             route: const AppBehaviorSettingRoute(),
             detail: const AppBehaviorSettingPage(),
           ),
+          SettingDestination(
+            id: 'performance',
+            title: PerformanceStrings.current().title,
+            subtitle: PerformanceStrings.current().entrySubtitle,
+            icon: AppGlyphs.speed,
+            onOpen: () => Navigator.of(context).push(
+              settingPageRoute<void>(
+                context: context,
+                builder: (_) => const PerformanceMonitorPage(),
+              ),
+            ),
+            detailBuilder: (_) => const PerformanceMonitorPage(),
+            sections: PerformanceMonitorPage.buildSectionSpecs(),
+          ),
           destination(
             id: 'debug',
             title: t.settings.debug,

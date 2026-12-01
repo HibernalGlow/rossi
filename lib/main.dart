@@ -48,6 +48,7 @@ import 'package:zephyr/platform/desktop/window_logic.dart';
 import 'package:zephyr/platform/eink/eink_device.dart';
 import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 import 'package:zephyr/service/open_intent/open_intents.dart';
+import 'package:zephyr/service/performance/performance_monitor_service.dart';
 import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/service/startup_database_snapshot_service.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
@@ -421,6 +422,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices() async {
   // 「切换提示」运行时（N-17）：只登记一个总线监听，弹不弹、弹什么都在事件时
   // 现读设置，所以放启动期零成本；objectbox 已在上面就绪，读设置是安全的。
   SwitchToastService.instance.start();
+  PerformanceMonitorService.instance.attachFrameObserver();
   setHttpRequestsBlocked(
     blocked: globalSettingCubit.state.blockRustHttpRequests,
   );
