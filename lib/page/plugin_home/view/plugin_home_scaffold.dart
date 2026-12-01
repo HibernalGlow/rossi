@@ -326,9 +326,10 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
     final m = context.calmMetrics;
     return Container(
       constraints: BoxConstraints(minHeight: m.appBarHeight),
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      padding: const EdgeInsets.symmetric(horizontal: 12),
       decoration: BoxDecoration(
-        color: c.bg,
+        // 与发现页 CalmAppBar 一致：顶栏使用表面色，内容区留给 c.bg。
+        color: c.surface,
         border: Border(bottom: BorderSide(color: c.border)),
       ),
       child: Row(
@@ -346,7 +347,10 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
             Expanded(
               child: Align(
                 alignment: Alignment.centerLeft,
-                child: _buildTabBar(context, tabs),
+                child: CalmUnderlineTabBar(
+                  controller: _tabController!,
+                  labels: [for (final tab in tabs) tab.title],
+                ),
               ),
             ),
           ] else if (useFloatingSwitcher)
@@ -385,61 +389,6 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
             tooltip: t.common.refresh,
             onPressed: () => _cubit.retry(),
           ),
-        ],
-      ),
-    );
-  }
-
-  /// 轻盈横滑分类标签：主色下划线 + 文字色分层，保留 TabController 的手势与联动。
-  Widget _buildTabBar(BuildContext context, List<PluginHomeTab> tabs) {
-    final c = context.calm;
-    final m = context.calmMetrics;
-    final labelStyle = TextStyle(
-      fontSize: m.bodyLarge,
-      fontWeight: FontWeight.w600,
-      color: c.text,
-      height: 1.2,
-      leadingDistribution: TextLeadingDistribution.even,
-    );
-    final unselectedStyle = TextStyle(
-      fontSize: m.bodyLarge,
-      fontWeight: FontWeight.w500,
-      color: c.text3,
-      height: 1.2,
-      leadingDistribution: TextLeadingDistribution.even,
-    );
-    return SizedBox(
-      height: 46,
-      child: TabBar(
-        controller: _tabController,
-        isScrollable: true,
-        tabAlignment: TabAlignment.start,
-        dividerHeight: 0,
-        indicatorSize: TabBarIndicatorSize.label,
-        indicatorColor: c.accent,
-        indicatorWeight: 2,
-        splashFactory: NoSplash.splashFactory,
-        overlayColor: WidgetStatePropertyAll(
-          c.accentSoft.withValues(alpha: 0.35),
-        ),
-        labelColor: c.text,
-        unselectedLabelColor: c.text3,
-        labelStyle: labelStyle,
-        unselectedLabelStyle: unselectedStyle,
-        labelPadding: const EdgeInsets.symmetric(horizontal: 11),
-        padding: EdgeInsets.zero,
-        tabs: [
-          for (final tab in tabs)
-            Tab(
-              height: 46,
-              child: Text(
-                tab.title,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(m.bodyLarge),
-              ),
-            ),
         ],
       ),
     );

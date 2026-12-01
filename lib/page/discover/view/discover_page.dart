@@ -38,14 +38,14 @@ class _DiscoverView extends StatelessWidget {
       maxContentWidth: 880,
       actions: [
         CalmIconButton(
-          icon: Icons.reorder_rounded,
-          tooltip: t.discover.customOrder,
-          onPressed: () => showPluginOrderDialog(context),
-        ),
-        CalmIconButton(
           icon: Icons.search_rounded,
           tooltip: t.discover.search,
           onPressed: () => _search(context),
+        ),
+        CalmIconButton(
+          icon: Icons.reorder_rounded,
+          tooltip: t.discover.customOrder,
+          onPressed: () => showPluginOrderDialog(context),
         ),
       ],
       body: RefreshIndicator(
