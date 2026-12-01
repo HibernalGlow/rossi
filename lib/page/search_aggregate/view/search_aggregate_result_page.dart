@@ -38,12 +38,16 @@ class SearchAggregateResultPage extends StatelessWidget
     final registry = context.read<PluginRegistryCubit>().state;
     final visiblePlugins = PluginRegistryService.I.sortPlugins(
       registry.plugins.values.where(
-        (state) => !state.isDeleted && !isLocalComicPluginId(state.uuid),
+        (state) => state.isActive && !isLocalComicPluginId(state.uuid),
       ),
     );
+    final visibleIds = {for (final plugin in visiblePlugins) plugin.uuid};
     final initial = selectedSources.isNotEmpty
-        ? {for (final entry in selectedSources.entries) entry.key: entry.value}
-        : {for (final plugin in visiblePlugins) plugin.uuid: plugin.isEnabled};
+        ? {
+            for (final entry in selectedSources.entries)
+              if (visibleIds.contains(entry.key)) entry.key: entry.value,
+          }
+        : {for (final plugin in visiblePlugins) plugin.uuid: true};
     return MultiBlocProvider(
       providers: [
         searchCubit != null
@@ -230,7 +234,9 @@ class _SearchBarTrigger extends StatelessWidget {
   ) {
     final registry = context.read<PluginRegistryCubit>().state;
     final ordered = PluginRegistryService.I.sortPlugins(
-      registry.plugins.values.where((state) => !state.isDeleted),
+      registry.plugins.values.where(
+        (state) => state.isActive && !isLocalComicPluginId(state.uuid),
+      ),
     );
     final selectedSet = selectedKeys.toSet();
     final result = <({String pluginId, String title})>[];
@@ -302,7 +308,10 @@ class _ResultList extends StatelessWidget {
     final pluginIds = PluginRegistryService.I
         .sortPlugins(
           registry.plugins.values.where(
-            (plugin) => selectedIds.contains(plugin.uuid),
+            (plugin) =>
+                selectedIds.contains(plugin.uuid) &&
+                plugin.isActive &&
+                !isLocalComicPluginId(plugin.uuid),
           ),
         )
         .map((plugin) => plugin.uuid)

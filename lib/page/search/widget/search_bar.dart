@@ -35,7 +35,10 @@ class _SearchBarState extends State<SearchBar> {
     final registry = context.read<PluginRegistryCubit>().state;
     final states = PluginRegistryService.I.sortPlugins(
       registry.plugins.values.where(
-        (state) => !state.isDeleted && !isLocalComicPluginId(state.uuid),
+        (state) =>
+            state.isEnabled &&
+            !state.isDeleted &&
+            !isLocalComicPluginId(state.uuid),
       ),
     );
     return states
