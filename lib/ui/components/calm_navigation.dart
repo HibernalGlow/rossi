@@ -361,6 +361,82 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
   }
 }
 
+/// 与 [TabBarView] 共享 [TabController] 的下划线标签栏。
+///
+/// 首页插件分类、书架「收藏 / 历史 / 下载」共用，避免两处顶栏 tab 样式各自维护：
+/// 主色下划线 + 选中文字加粗，横向滚动、贴左对齐。
+class CalmUnderlineTabBar extends StatelessWidget {
+  const CalmUnderlineTabBar({
+    super.key,
+    required this.controller,
+    required this.labels,
+    this.height = 46,
+    this.labelPadding = const EdgeInsets.symmetric(horizontal: 11),
+    this.padding = EdgeInsets.zero,
+  });
+
+  final TabController controller;
+  final List<String> labels;
+  final double height;
+  final EdgeInsetsGeometry labelPadding;
+  final EdgeInsetsGeometry padding;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final labelStyle = TextStyle(
+      fontSize: m.bodyLarge,
+      fontWeight: FontWeight.w600,
+      color: c.text,
+      height: 1.2,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
+    final unselectedStyle = TextStyle(
+      fontSize: m.bodyLarge,
+      fontWeight: FontWeight.w500,
+      color: c.text3,
+      height: 1.2,
+      leadingDistribution: TextLeadingDistribution.even,
+    );
+    return SizedBox(
+      height: height,
+      child: TabBar(
+        controller: controller,
+        isScrollable: true,
+        tabAlignment: TabAlignment.start,
+        dividerHeight: 0,
+        indicatorSize: TabBarIndicatorSize.label,
+        indicatorColor: c.accent,
+        indicatorWeight: 2,
+        splashFactory: NoSplash.splashFactory,
+        overlayColor: WidgetStatePropertyAll(
+          c.accentSoft.withValues(alpha: 0.35),
+        ),
+        labelColor: c.text,
+        unselectedLabelColor: c.text3,
+        labelStyle: labelStyle,
+        unselectedLabelStyle: unselectedStyle,
+        labelPadding: labelPadding,
+        padding: padding,
+        tabs: [
+          for (final label in labels)
+            Tab(
+              height: height,
+              child: Text(
+                label,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textHeightBehavior: kCalmTextHeightBehavior,
+                strutStyle: calmStrut(m.bodyLarge),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
 /// 下划线轻盈标签栏（用于浏览页「图源 / 扩展 / 迁移」等二级分栏）。
 class CalmUnderlineTabs<T> extends StatelessWidget {
   const CalmUnderlineTabs({

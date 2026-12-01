@@ -103,6 +103,8 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 600;
+    final c = context.calm;
+    final m = context.calmMetrics;
 
     return BlocListener<PluginRegistryCubit, PluginRegistryState>(
       listenWhen: (previous, current) =>
@@ -113,29 +115,45 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
         _triggerRefreshAll();
       },
       child: Scaffold(
-        appBar: AppBar(
-          titleSpacing: isDesktop ? 16 : 8,
-          title: isDesktop ? _buildDesktopHeader() : _buildMobileHeader(),
-        ),
-        body: TabBarView(
-          controller: _tabController,
-          children: [
-            FolderShelfPage(
-              mode: ShelfPageMode.favorite,
-              refreshSignal: _refreshSignals[0],
-              isActive: _currentIndex == 0,
-            ),
-            FolderShelfPage(
-              mode: ShelfPageMode.history,
-              refreshSignal: _refreshSignals[1],
-              isActive: _currentIndex == 1,
-            ),
-            FolderShelfPage(
-              mode: ShelfPageMode.download,
-              refreshSignal: _refreshSignals[2],
-              isActive: _currentIndex == 2,
-            ),
-          ],
+        backgroundColor: c.bg,
+        body: SafeArea(
+          child: Column(
+            children: [
+              // 与 PluginHomeScaffold 顶栏同款：表面色 + 底部分隔线，
+              // 分类标签使用同一套下划线样式。
+              Container(
+                constraints: BoxConstraints(minHeight: m.appBarHeight),
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  border: Border(bottom: BorderSide(color: c.border)),
+                ),
+                child: isDesktop ? _buildDesktopHeader() : _buildMobileHeader(),
+              ),
+              Expanded(
+                child: TabBarView(
+                  controller: _tabController,
+                  children: [
+                    FolderShelfPage(
+                      mode: ShelfPageMode.favorite,
+                      refreshSignal: _refreshSignals[0],
+                      isActive: _currentIndex == 0,
+                    ),
+                    FolderShelfPage(
+                      mode: ShelfPageMode.history,
+                      refreshSignal: _refreshSignals[1],
+                      isActive: _currentIndex == 1,
+                    ),
+                    FolderShelfPage(
+                      mode: ShelfPageMode.download,
+                      refreshSignal: _refreshSignals[2],
+                      isActive: _currentIndex == 2,
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
@@ -144,7 +162,7 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
   Widget _buildDesktopHeader() {
     return Row(
       children: [
-        _buildSleekTabs(),
+        _buildTabs(),
         const SizedBox(width: 24),
         Expanded(
           child: Row(
@@ -319,7 +337,7 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
 
     return Row(
       children: [
-        _buildSleekTabs(),
+        _buildTabs(),
         const Spacer(),
         CalmIconButton(
           icon: Icons.search_rounded,
@@ -332,17 +350,9 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
     );
   }
 
-  /// 顶栏胶囊分段切换器：`c.surface2` 轨道 + `c.surface` 浮起选中段。
-  Widget _buildSleekTabs() {
-    final options = <({int value, String label, IconData? icon})>[
-      for (var i = 0; i < _labels.length; i++)
-        (value: i, label: _labels[i], icon: null),
-    ];
-    return CalmSegmentedControl<int>(
-      options: options,
-      value: _currentIndex,
-      onChanged: _onTabChanged,
-    );
+  /// 与首页插件分类一致的下划线标签栏，和 [TabBarView] 共用同一控制器。
+  Widget _buildTabs() {
+    return CalmUnderlineTabBar(controller: _tabController, labels: _labels);
   }
 
   /// 关键词防抖写入。mode 在调用时快照，避免防抖期间切 tab 把词写到别的 tab。
@@ -400,11 +410,6 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
         );
       },
     );
-  }
-
-  void _onTabChanged(int index) {
-    if (index == _currentIndex) return;
-    _tabController.animateTo(index);
   }
 
   void _handleTabControllerChanged() {
