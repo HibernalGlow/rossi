@@ -560,7 +560,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   Widget _buildBreadcrumbPill(BuildContext context, FolderShelfState state) {
     final c = context.calm;
     return Container(
-      height: 44,
+      constraints: const BoxConstraints(minHeight: 44),
       padding: const EdgeInsets.symmetric(horizontal: 4),
       decoration: BoxDecoration(
         color: c.surface,
@@ -574,8 +574,6 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
           CalmIconButton(
             icon: Icons.arrow_back_rounded,
             tooltip: t.common.back,
-            size: 30,
-            iconSize: 16,
             onPressed: () =>
                 context.read<FolderShelfBloc>().add(const FolderShelfGoBack()),
           ),
@@ -599,8 +597,6 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
           CalmIconButton(
             icon: Icons.home_rounded,
             tooltip: t.common.root,
-            size: 30,
-            iconSize: 16,
             onPressed: () =>
                 context.read<FolderShelfBloc>().add(const FolderShelfGoHome()),
           ),
@@ -691,7 +687,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       bodyBuilder: (dialogContext) => Text(
         t.bookshelf.helpContent,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -893,6 +889,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   }
 
   Widget _buildSelectionBar(BuildContext context) {
+    final m = context.calmMetrics;
     // 计数/按钮可用态自己订阅：顶层 buildWhen 已跳过纯选中变化，
     // 这里不订阅就会一直显示旧值。
     final selectionMode = context.select(
@@ -937,8 +934,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                       CalmIconButton(
                         icon: Icons.drive_file_move_outline,
                         tooltip: t.bookshelf.moveTo,
-                        size: 28,
-                        iconSize: 15,
+                        size: m.isMobile ? 34 : 28,
+                        iconSize: m.isMobile ? 18 : 15,
                         onPressed: hasSelection
                             ? () => _showTargetFolderDialog(
                                 context,
@@ -952,8 +949,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                       CalmIconButton(
                         icon: Icons.folder_copy_outlined,
                         tooltip: t.bookshelf.copyTo,
-                        size: 28,
-                        iconSize: 15,
+                        size: m.isMobile ? 34 : 28,
+                        iconSize: m.isMobile ? 18 : 15,
                         onPressed: hasSelection
                             ? () => _showTargetFolderDialog(
                                 context,
@@ -967,8 +964,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                       CalmIconButton(
                         icon: Icons.file_upload_outlined,
                         tooltip: t.bookshelf.batchExport,
-                        size: 28,
-                        iconSize: 15,
+                        size: m.isMobile ? 34 : 28,
+                        iconSize: m.isMobile ? 18 : 15,
                         onPressed: hasSelection
                             ? () => _batchExportSelected(
                                 context,
@@ -979,8 +976,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                     CalmIconButton(
                       icon: Icons.delete_outline,
                       tooltip: t.common.delete,
-                      size: 28,
-                      iconSize: 15,
+                      size: m.isMobile ? 34 : 28,
+                      iconSize: m.isMobile ? 18 : 15,
                       onPressed: hasSelection
                           ? () => _confirmDeleteSelected(context)
                           : null,
@@ -1129,7 +1126,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       bodyBuilder: (dialogContext) => Text(
         t.bookshelf.confirmDeleteFolderContent,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -1262,7 +1259,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       bodyBuilder: (dialogContext) => Text(
         t.bookshelf.confirmRemoveComicContent(title: info.title),
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -1381,7 +1378,7 @@ Future<void> _importExternalComic(BuildContext context) async {
           CalmListTile(
             leading: Icon(
               Icons.folder_open_outlined,
-              size: 17,
+              size: dialogContext.calmMetrics.iconButtonIconSize,
               color: dialogContext.calm.accent,
             ),
             title: t.bookshelf.importExternalFolder,
@@ -1391,7 +1388,7 @@ Future<void> _importExternalComic(BuildContext context) async {
         CalmListTile(
           leading: Icon(
             Icons.archive_outlined,
-            size: 17,
+            size: dialogContext.calmMetrics.iconButtonIconSize,
             color: dialogContext.calm.accent,
           ),
           title: t.bookshelf.importExternalArchive,
@@ -1500,7 +1497,7 @@ Future<bool> _confirmComicImportOverwrite(
     bodyBuilder: (dialogContext) => Text(
       t.bookshelf.confirmOverwriteImport(title: title),
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: dialogContext.calmMetrics.body,
         color: dialogContext.calm.text2,
         height: 1.5,
       ),
@@ -1565,7 +1562,7 @@ Future<void> _confirmDeleteSelected(BuildContext context) async {
     bodyBuilder: (dialogContext) => Text(
       t.bookshelf.confirmDeleteSelectedContent,
       style: TextStyle(
-        fontSize: 12.5,
+        fontSize: dialogContext.calmMetrics.body,
         color: dialogContext.calm.text2,
         height: 1.5,
       ),

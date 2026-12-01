@@ -103,10 +103,11 @@ class _LabelChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
 
     return Container(
-      height: 26,
-      padding: const EdgeInsets.symmetric(horizontal: 10),
+      constraints: BoxConstraints(minHeight: m.isMobile ? m.chipHeight : 26),
+      padding: EdgeInsets.symmetric(horizontal: m.isMobile ? 12 : 10),
       decoration: BoxDecoration(
         color: c.bg,
         borderRadius: BorderRadius.circular(999),
@@ -118,9 +119,9 @@ class _LabelChip extends StatelessWidget {
           Text(
             label,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11.5),
+            strutStyle: calmStrut(m.label),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: m.label,
               fontWeight: FontWeight.w600,
               color: c.text3,
               height: 1.2,
@@ -154,6 +155,7 @@ class _ClickableChipState extends State<_ClickableChip> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final fg = _hovering ? c.accent : c.text2;
 
     return MouseRegion(
@@ -171,13 +173,16 @@ class _ClickableChipState extends State<_ClickableChip> {
             borderRadius: BorderRadius.circular(999),
             boxShadow: _hovering ? c.shadowSm : const [],
           ),
-          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 5),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isMobile ? 13 : 11,
+            vertical: m.isMobile ? 7 : 5,
+          ),
           child: Text(
             widget.label,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11.5),
+            strutStyle: calmStrut(m.label),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: m.label,
               fontWeight: _hovering ? FontWeight.w600 : FontWeight.w500,
               color: fg,
               height: 1.2,

@@ -620,6 +620,7 @@ class _ChapterTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final name = chapter['name']?.toString() ?? '';
     final volume = chapter['groupTitle']?.toString().trim() ?? '';
     final count = ((chapter['images'] as List?) ?? const []).length;
@@ -647,8 +648,8 @@ class _ChapterTile extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.center,
               children: [
                 Container(
-                  width: 24,
-                  height: 24,
+                  width: m.isMobile ? 28 : 24,
+                  height: m.isMobile ? 28 : 24,
                   alignment: Alignment.center,
                   decoration: BoxDecoration(
                     color: selected ? c.surface : c.surface2,
@@ -657,9 +658,9 @@ class _ChapterTile extends StatelessWidget {
                   child: Text(
                     '${index + 1}',
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(11),
+                    strutStyle: calmStrut(m.caption),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: m.caption,
                       fontWeight: FontWeight.w600,
                       color: selected ? c.accent : c.text2,
                       height: 1.2,
@@ -679,7 +680,7 @@ class _ChapterTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: m.bodyLarge,
                           fontWeight: FontWeight.w500,
                           color: c.text,
                           height: 1.3,
@@ -691,7 +692,7 @@ class _ChapterTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: m.micro,
                           color: c.text3,
                           height: 1.3,
                           fontFeatures: const [FontFeature.tabularFigures()],
@@ -704,16 +705,16 @@ class _ChapterTile extends StatelessWidget {
                 CalmIconButton(
                   icon: Icons.edit_outlined,
                   tooltip: t.comicEdit.renameChapter,
-                  size: 26,
-                  iconSize: 14,
+                  size: m.isMobile ? 36 : 26,
+                  iconSize: m.isMobile ? 20 : 14,
                   onPressed: onRename,
                 ),
                 const SizedBox(width: 4),
                 CalmIconButton(
                   icon: Icons.book_outlined,
                   tooltip: t.comicEdit.editVolume,
-                  size: 26,
-                  iconSize: 14,
+                  size: m.isMobile ? 36 : 26,
+                  iconSize: m.isMobile ? 20 : 14,
                   onPressed: onEditVolume,
                 ),
                 const SizedBox(width: 4),
@@ -726,7 +727,7 @@ class _ChapterTile extends StatelessWidget {
                     ),
                     child: Icon(
                       Icons.drag_handle_rounded,
-                      size: 18,
+                      size: m.isMobile ? 22 : 18,
                       color: c.text3,
                     ),
                   ),
@@ -928,6 +929,7 @@ class _ImageGridPaneState extends State<_ImageGridPane> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final state = widget.state;
     final cubit = context.read<ComicEditCubit>();
     final chapter = state.selectedChapter;
@@ -971,7 +973,7 @@ class _ImageGridPaneState extends State<_ImageGridPane> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: m.bodyLarge,
                           fontWeight: FontWeight.w600,
                           color: c.text,
                         ),
@@ -980,7 +982,7 @@ class _ImageGridPaneState extends State<_ImageGridPane> {
                     const SizedBox(width: 8),
                     Text(
                       t.comicEdit.reorderHint,
-                      style: TextStyle(fontSize: 10.5, color: c.text3),
+                      style: TextStyle(fontSize: m.micro, color: c.text3),
                     ),
                   ],
                 ),
@@ -1106,9 +1108,9 @@ class _ImageGridPaneState extends State<_ImageGridPane> {
                                 count: state.selectedImagePaths.length,
                               ),
                               textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(12),
+                              strutStyle: calmStrut(m.bodyCompact),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: m.bodyCompact,
                                 fontWeight: FontWeight.w600,
                                 color: c.accent,
                                 height: 1.2,
@@ -1155,8 +1157,8 @@ class _ImageGridPaneState extends State<_ImageGridPane> {
                           CalmIconButton(
                             icon: Icons.close_rounded,
                             tooltip: t.comicEdit.clearSelection,
-                            size: 26,
-                            iconSize: 14,
+                            size: m.isMobile ? 36 : 26,
+                            iconSize: m.isMobile ? 20 : 14,
                             onPressed: cubit.clearSelection,
                           ),
                         ],
@@ -1255,6 +1257,7 @@ class _ImageTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return RepaintBoundary(
       child: GestureDetector(
         onTap: onTap,
@@ -1279,8 +1282,8 @@ class _ImageTile extends StatelessWidget {
               left: 5,
               bottom: 5,
               child: Container(
-                height: 18,
-                padding: const EdgeInsets.symmetric(horizontal: 6),
+                constraints: BoxConstraints(minHeight: m.isMobile ? 22 : 18),
+                padding: EdgeInsets.symmetric(horizontal: m.isMobile ? 7 : 6),
                 decoration: BoxDecoration(
                   color: c.surface.withValues(alpha: 0.88),
                   borderRadius: BorderRadius.circular(999),
@@ -1289,9 +1292,9 @@ class _ImageTile extends StatelessWidget {
                 child: Text(
                   '${index + 1}',
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(10.5),
+                  strutStyle: calmStrut(m.micro),
                   style: TextStyle(
-                    fontSize: 10.5,
+                    fontSize: m.micro,
                     fontWeight: FontWeight.w600,
                     color: c.text2,
                     height: 1.2,
@@ -1314,8 +1317,8 @@ class _ImageTile extends StatelessWidget {
                     child: Padding(
                       padding: const EdgeInsets.all(5),
                       child: Container(
-                        width: 20,
-                        height: 20,
+                        width: m.isMobile ? 24 : 20,
+                        height: m.isMobile ? 24 : 20,
                         decoration: BoxDecoration(
                           color: c.accent,
                           shape: BoxShape.circle,
@@ -1323,7 +1326,7 @@ class _ImageTile extends StatelessWidget {
                         alignment: Alignment.center,
                         child: Icon(
                           Icons.check_rounded,
-                          size: 13,
+                          size: m.isMobile ? 16 : 13,
                           color: c.accentFg,
                         ),
                       ),
@@ -1388,13 +1391,14 @@ class _ChapterPickerTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final count = ((chapter['images'] as List?) ?? const []).length;
     return CalmListTile(
       title: _chapterDisplayName(chapter),
       subtitle: t.comicEdit.pagesCount(count: count),
       leading: Container(
-        width: 24,
-        height: 24,
+        width: m.isMobile ? 28 : 24,
+        height: m.isMobile ? 28 : 24,
         alignment: Alignment.center,
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : c.surface2,
@@ -1403,9 +1407,9 @@ class _ChapterPickerTile extends StatelessWidget {
         child: Text(
           '${index + 1}',
           textHeightBehavior: kCalmTextHeightBehavior,
-          strutStyle: calmStrut(11),
+          strutStyle: calmStrut(m.caption),
           style: TextStyle(
-            fontSize: 11,
+            fontSize: m.caption,
             fontWeight: FontWeight.w600,
             color: selected ? c.accent : c.text2,
             height: 1.2,
@@ -1414,7 +1418,9 @@ class _ChapterPickerTile extends StatelessWidget {
           ),
         ),
       ),
-      trailing: selected ? Icon(Icons.check, size: 16, color: c.accent) : null,
+      trailing: selected
+          ? Icon(Icons.check, size: m.isMobile ? 20 : 16, color: c.accent)
+          : null,
       onTap: onTap,
     );
   }
@@ -1675,6 +1681,7 @@ Future<void> _importChapters(BuildContext context, ComicEditCubit cubit) async {
     title: t.comicEdit.importChapters,
     builder: (ctx) {
       final c = ctx.calm;
+      final m = ctx.calmMetrics;
       return Column(
         mainAxisSize: MainAxisSize.min,
         children: [
@@ -1682,7 +1689,7 @@ Future<void> _importChapters(BuildContext context, ComicEditCubit cubit) async {
             CalmListTile(
               leading: Icon(
                 Icons.folder_open_outlined,
-                size: 18,
+                size: m.isMobile ? 22 : 18,
                 color: c.text2,
               ),
               title: t.bookshelf.importExternalFolder,
@@ -1690,7 +1697,11 @@ Future<void> _importChapters(BuildContext context, ComicEditCubit cubit) async {
               onTap: () => Navigator.of(ctx).pop('folder'),
             ),
           CalmListTile(
-            leading: Icon(Icons.archive_outlined, size: 18, color: c.text2),
+            leading: Icon(
+              Icons.archive_outlined,
+              size: m.isMobile ? 22 : 18,
+              color: c.text2,
+            ),
             title: t.bookshelf.importExternalArchive,
             subtitle: t.bookshelf.importExternalArchiveHint,
             onTap: () => Navigator.of(ctx).pop('archive'),

@@ -32,6 +32,7 @@ class ComicReadAppBar extends StatelessWidget {
       (GlobalSettingCubit cubit) => cubit.state.eInkSetting.enabled,
     );
     final c = context.calm;
+    final m = context.calmMetrics;
     const radius = BorderRadius.vertical(bottom: Radius.circular(14));
     // 自发浮层不再走 AppBar，状态栏图标明暗要手动跟卡片表面亮度对齐。
     final surfaceIsDark = c.surface.computeLuminance() < 0.5;
@@ -75,7 +76,7 @@ class ComicReadAppBar extends StatelessWidget {
                     child: SafeArea(
                       bottom: false,
                       child: SizedBox(
-                        height: 50,
+                        height: m.isMobile ? m.appBarHeight : 50,
                         child: Row(
                           children: [
                             if (Navigator.of(context).canPop()) ...[
@@ -85,8 +86,6 @@ class ComicReadAppBar extends StatelessWidget {
                                 tooltip: t.common.back,
                                 onPressed: () =>
                                     Navigator.of(context).maybePop(),
-                                size: 34,
-                                iconSize: 18,
                               ),
                               const SizedBox(width: 6),
                             ],
@@ -102,8 +101,6 @@ class ComicReadAppBar extends StatelessWidget {
                                     ? t.reader.exitFullscreen
                                     : t.reader.enterFullscreen,
                                 onPressed: onToggleFullscreen,
-                                size: 34,
-                                iconSize: 18,
                               ),
                               const SizedBox(width: 10),
                             ] else
@@ -132,6 +129,7 @@ class _ScrollableReaderTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Align(
       alignment: Alignment.centerLeft,
       // 桌面端也能用鼠标直接拖看超长章节名（默认鼠标不可拖动）。
@@ -152,7 +150,7 @@ class _ScrollableReaderTitle extends StatelessWidget {
             text,
             maxLines: 1,
             style: TextStyle(
-              fontSize: 15,
+              fontSize: m.appBarTitle,
               fontWeight: FontWeight.w600,
               color: c.text,
             ),

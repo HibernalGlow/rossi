@@ -55,12 +55,13 @@ class CalmSectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 4,
-          height: 15,
+          height: m.isPhone ? 17 : 15,
           decoration: BoxDecoration(
             color: accentColor ?? c.accent,
             borderRadius: BorderRadius.circular(999),
@@ -78,7 +79,7 @@ class CalmSectionHeader extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: m.sectionTitle,
                     fontWeight: FontWeight.w600,
                     color: c.text,
                   ),
@@ -89,7 +90,7 @@ class CalmSectionHeader extends StatelessWidget {
                 Text(
                   countText!,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: m.caption,
                     color: c.text3,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
@@ -104,8 +105,15 @@ class CalmSectionHeader extends StatelessWidget {
             child: GestureDetector(
               onTap: onActionTap,
               child: Container(
-                height: 24,
-                padding: const EdgeInsets.symmetric(horizontal: 10),
+                constraints: BoxConstraints(
+                  minHeight: m.isPhone
+                      ? 28
+                      : (m.mode == CalmLayoutMode.tablet ? 26 : 24),
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: m.isPhone ? 11 : 10,
+                  vertical: 3,
+                ),
                 decoration: BoxDecoration(
                   color: c.surface,
                   borderRadius: BorderRadius.circular(999),
@@ -118,9 +126,9 @@ class CalmSectionHeader extends StatelessWidget {
                     Text(
                       actionLabel!,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11),
+                      strutStyle: calmStrut(m.caption),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         fontWeight: FontWeight.w500,
                         color: c.text2,
                         height: 1.2,
@@ -128,7 +136,11 @@ class CalmSectionHeader extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(width: 2),
-                    Icon(Icons.chevron_right_rounded, size: 14, color: c.text3),
+                    Icon(
+                      Icons.chevron_right_rounded,
+                      size: m.caption + 3,
+                      color: c.text3,
+                    ),
                   ],
                 ),
               ),
@@ -169,6 +181,7 @@ class _CalmListTileState extends State<CalmListTile> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final clickable = widget.onTap != null;
     return MouseRegion(
       cursor: clickable ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -180,8 +193,8 @@ class _CalmListTileState extends State<CalmListTile> {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 120),
           padding: EdgeInsets.symmetric(
-            horizontal: 12,
-            vertical: c.rowVPadding,
+            horizontal: m.isPhone ? 14 : 12,
+            vertical: m.rowVPadding(c),
           ),
           decoration: BoxDecoration(
             color: _hovered && clickable
@@ -206,7 +219,7 @@ class _CalmListTileState extends State<CalmListTile> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         fontWeight: FontWeight.w500,
                         color: c.text,
                         height: 1.3,
@@ -219,7 +232,7 @@ class _CalmListTileState extends State<CalmListTile> {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: m.listSubtitle,
                           color: c.text3,
                           height: 1.35,
                         ),
@@ -263,6 +276,7 @@ class _CalmExpansionTileState extends State<CalmExpansionTile> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -274,7 +288,7 @@ class _CalmExpansionTileState extends State<CalmExpansionTile> {
             duration: const Duration(milliseconds: 180),
             child: Icon(
               Icons.keyboard_arrow_down_rounded,
-              size: 18,
+              size: m.isMobile ? 22 : 18,
               color: c.text3,
             ),
           ),

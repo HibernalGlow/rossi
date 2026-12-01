@@ -32,6 +32,7 @@ class ComicEntryWidget extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final statText = _buildStatText();
 
     return GestureDetector(
@@ -83,7 +84,7 @@ class ComicEntryWidget extends StatelessWidget {
                                 maxLines: 2,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: m.sectionTitle,
                                   fontWeight: FontWeight.w600,
                                   color: c.text,
                                   height: 1.3,
@@ -96,9 +97,9 @@ class ComicEntryWidget extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textHeightBehavior: kCalmTextHeightBehavior,
-                                  strutStyle: calmStrut(11.5),
+                                  strutStyle: calmStrut(m.label),
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: m.label,
                                     fontWeight: FontWeight.w500,
                                     color: c.accent,
                                     height: 1.2,
@@ -114,7 +115,7 @@ class ComicEntryWidget extends StatelessWidget {
                                   maxLines: 2,
                                   overflow: TextOverflow.ellipsis,
                                   style: TextStyle(
-                                    fontSize: 11.5,
+                                    fontSize: m.label,
                                     color: c.text2,
                                     height: 1.4,
                                   ),
@@ -129,9 +130,9 @@ class ComicEntryWidget extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textHeightBehavior: kCalmTextHeightBehavior,
-                                  strutStyle: calmStrut(10.5),
+                                  strutStyle: calmStrut(m.micro),
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: m.micro,
                                     color: c.text3,
                                     height: 1.2,
                                     leadingDistribution:
@@ -164,9 +165,9 @@ class ComicEntryWidget extends StatelessWidget {
                                   maxLines: 1,
                                   overflow: TextOverflow.ellipsis,
                                   textHeightBehavior: kCalmTextHeightBehavior,
-                                  strutStyle: calmStrut(10.5),
+                                  strutStyle: calmStrut(m.micro),
                                   style: TextStyle(
-                                    fontSize: 10.5,
+                                    fontSize: m.micro,
                                     color: c.text3,
                                     height: 1.2,
                                     leadingDistribution:
@@ -216,7 +217,7 @@ class ComicEntryWidget extends StatelessWidget {
       bodyBuilder: (dialogContext) => Text(
         content,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),

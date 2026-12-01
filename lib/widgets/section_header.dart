@@ -22,6 +22,7 @@ class SectionHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final canNavigate = onTap != null;
     final trimmedSubtitle = subtitle.trim();
 
@@ -38,7 +39,11 @@ class SectionHeader extends StatelessWidget {
             title: title,
             countText: trimmedSubtitle.isEmpty ? null : trimmedSubtitle,
             trailing: canNavigate
-                ? Icon(Icons.chevron_right_rounded, size: 16, color: c.text3)
+                ? Icon(
+                    Icons.chevron_right_rounded,
+                    size: m.isMobile ? 20 : 16,
+                    color: c.text3,
+                  )
                 : null,
           ),
         ),

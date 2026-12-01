@@ -99,6 +99,7 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
   Widget _customExportPath(GlobalSettingState state, GlobalSettingCubit cubit) {
     final exportPath = state.customExportPath.trim();
     if (isOhos) return const SizedBox.shrink();
+    final m = context.calmMetrics;
     return CalmListTile(
       leading: settingTileIcon(Icons.folder_outlined),
       title: t.settings.customExportPath,
@@ -109,8 +110,8 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
           if (exportPath.isNotEmpty)
             CalmIconButton(
               icon: Icons.close_rounded,
-              size: 26,
-              iconSize: 14,
+              size: m.isMobile ? 34 : 26,
+              iconSize: m.isMobile ? 18 : 14,
               tooltip: t.common.clear,
               onPressed: () {
                 cubit.updateState(
@@ -122,7 +123,7 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
           const SizedBox(width: 2),
           Icon(
             Icons.chevron_right_rounded,
-            size: 18,
+            size: m.isMobile ? 20 : 18,
             color: context.calm.text3,
           ),
         ],
@@ -175,7 +176,7 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
                   const SizedBox(width: 6),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 18,
+                    size: context.calmMetrics.isMobile ? 20 : 18,
                     color: context.calm.text3,
                   ),
                 ],

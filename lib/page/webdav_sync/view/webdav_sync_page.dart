@@ -263,7 +263,10 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
       padding: const EdgeInsets.only(left: 4, bottom: 6),
       child: Text(
         label,
-        style: TextStyle(fontSize: 11.5, color: context.calm.text2),
+        style: TextStyle(
+          fontSize: context.calmMetrics.label,
+          color: context.calm.text2,
+        ),
       ),
     );
   }

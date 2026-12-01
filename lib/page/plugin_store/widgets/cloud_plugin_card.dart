@@ -22,6 +22,7 @@ class CloudPluginCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final manifest = item.manifest;
     final localState = manifest.uuid.isNotEmpty
         ? PluginRegistryService.I.getByUuid(manifest.uuid)
@@ -58,7 +59,7 @@ class CloudPluginCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textHeightBehavior: kCalmTextHeightBehavior,
                             style: TextStyle(
-                              fontSize: 13,
+                              fontSize: m.sectionTitle,
                               fontWeight: FontWeight.w600,
                               color: c.text,
                               height: 1.25,
@@ -84,7 +85,7 @@ class CloudPluginCard extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         color: c.text3,
                         height: 1.3,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -97,7 +98,7 @@ class CloudPluginCard extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: m.label,
                           color: c.text2,
                           height: 1.4,
                         ),
@@ -193,13 +194,17 @@ class _CloudPluginIcon extends StatelessWidget {
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: Container(
-        width: 40,
-        height: 40,
+        width: context.calmMetrics.isMobile ? 44 : 40,
+        height: context.calmMetrics.isMobile ? 44 : 40,
         color: c.surface2,
         alignment: Alignment.center,
         child: PluginIcon(
           url: iconUrl,
-          placeholder: Icon(Icons.extension_outlined, size: 19, color: c.text3),
+          placeholder: Icon(
+            Icons.extension_outlined,
+            size: context.calmMetrics.isMobile ? 22 : 19,
+            color: c.text3,
+          ),
         ),
       ),
     );

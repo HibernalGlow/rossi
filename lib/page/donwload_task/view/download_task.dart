@@ -132,6 +132,7 @@ class _DownloadingTaskTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final payload = task.taskInfo;
     final progress = payload == null
         ? null
@@ -151,16 +152,16 @@ class _DownloadingTaskTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 32,
-              height: 32,
+              width: m.isMobile ? 36 : 32,
+              height: m.isMobile ? 36 : 32,
               decoration: BoxDecoration(
                 color: c.accentSoft,
                 shape: BoxShape.circle,
               ),
               alignment: Alignment.center,
               child: SizedBox(
-                width: 15,
-                height: 15,
+                width: m.isMobile ? 18 : 15,
+                height: m.isMobile ? 18 : 15,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   strokeCap: StrokeCap.round,
@@ -184,9 +185,9 @@ class _DownloadingTaskTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11),
+                      strutStyle: calmStrut(m.caption),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         color: c.accent,
                         height: 1.2,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -201,9 +202,9 @@ class _DownloadingTaskTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11),
+                      strutStyle: calmStrut(m.caption),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         color: c.text2,
                         height: 1.2,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -222,8 +223,6 @@ class _DownloadingTaskTile extends StatelessWidget {
             CalmIconButton(
               icon: Icons.close_rounded,
               tooltip: t.download.cancelTask,
-              size: 28,
-              iconSize: 15,
               onPressed: () => _confirmCancel(context),
             ),
           ],
@@ -242,7 +241,7 @@ class _DownloadingTaskTile extends StatelessWidget {
       bodyBuilder: (dialogContext) => Text(
         t.download.cancelTaskConfirm(comicName: task.comicName),
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -281,6 +280,7 @@ class _PendingTaskTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final payload = task.taskInfo;
     final progressMessage = payload == null
         ? ''
@@ -297,8 +297,8 @@ class _PendingTaskTile extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Container(
-              width: 32,
-              height: 32,
+              width: m.isMobile ? 36 : 32,
+              height: m.isMobile ? 36 : 32,
               decoration: BoxDecoration(
                 color: failed ? c.dangerSoft : c.warningSoft,
                 shape: BoxShape.circle,
@@ -308,7 +308,7 @@ class _PendingTaskTile extends StatelessWidget {
                 failed
                     ? Icons.error_outline_rounded
                     : Icons.hourglass_empty_rounded,
-                size: 16,
+                size: m.isMobile ? 20 : 16,
                 color: failed ? c.danger : c.warning,
               ),
             ),
@@ -326,9 +326,9 @@ class _PendingTaskTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11),
+                      strutStyle: calmStrut(m.caption),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         color: c.text3,
                         height: 1.2,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -342,9 +342,9 @@ class _PendingTaskTile extends StatelessWidget {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11),
+                      strutStyle: calmStrut(m.caption),
                       style: TextStyle(
-                        fontSize: 11,
+                        fontSize: m.caption,
                         color: c.text2,
                         height: 1.2,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -377,7 +377,7 @@ class _PendingTaskTile extends StatelessWidget {
                                 maxLines: 3,
                                 overflow: TextOverflow.ellipsis,
                                 style: TextStyle(
-                                  fontSize: 11,
+                                  fontSize: m.caption,
                                   color: c.danger,
                                   height: 1.4,
                                 ),
@@ -396,16 +396,12 @@ class _PendingTaskTile extends StatelessWidget {
               CalmIconButton(
                 icon: Icons.refresh_rounded,
                 tooltip: t.common.retry,
-                size: 28,
-                iconSize: 15,
                 onPressed: onRetry,
               ),
             const SizedBox(width: 4),
             CalmIconButton(
               icon: Icons.delete_outline_rounded,
               tooltip: t.common.delete,
-              size: 28,
-              iconSize: 15,
               onPressed: onDelete,
             ),
           ],
@@ -418,14 +414,15 @@ class _PendingTaskTile extends StatelessWidget {
 /// 单行任务标题：漫画名 + 章节名（宽度不足时省略，不再撑高整张卡片）。
 Widget _taskTitle(BuildContext context, DownloadTask task) {
   final c = context.calm;
+  final m = context.calmMetrics;
   return Text(
     _chapterTaskTitle(task),
     maxLines: 1,
     overflow: TextOverflow.ellipsis,
     textHeightBehavior: kCalmTextHeightBehavior,
-    strutStyle: calmStrut(12.5),
+    strutStyle: calmStrut(m.bodyLarge),
     style: TextStyle(
-      fontSize: 12.5,
+      fontSize: m.bodyLarge,
       fontWeight: FontWeight.w600,
       color: c.text,
       height: 1.25,
@@ -457,7 +454,7 @@ void _showDownloadFailureDetails(BuildContext context, String message) {
     bodyBuilder: (dialogContext) => SelectableText(
       message,
       style: TextStyle(
-        fontSize: 12,
+        fontSize: dialogContext.calmMetrics.bodyCompact,
         color: dialogContext.calm.text2,
         height: 1.5,
       ),

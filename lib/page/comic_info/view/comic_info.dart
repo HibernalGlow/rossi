@@ -338,6 +338,7 @@ class _ComicInfoState extends State<_ComicInfo>
   /// 轻盈顶栏：返回 / 回首页 / 追更 / 更多菜单，黑边框与阴影全部去掉。
   Widget _buildTopBar(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmAppBar(
       title: _title,
       onBack: () => context.pop(),
@@ -345,8 +346,6 @@ class _ComicInfoState extends State<_ComicInfo>
         CalmIconButton(
           icon: Icons.home_rounded,
           tooltip: t.navigation.home,
-          size: 32,
-          iconSize: 17,
           onPressed: () => popToRoot(context),
         ),
         BlocSelector<ComicFollowCubit, ComicFollowState, bool>(
@@ -363,8 +362,6 @@ class _ComicInfoState extends State<_ComicInfo>
                       ? t.comicInfo.unfollow
                       : t.comicInfo.follow,
                   selected: isFollowing,
-                  size: 32,
-                  iconSize: 17,
                   onPressed: () => _toggleFollow(isFollowing),
                 ),
                 const SizedBox(width: 6),
@@ -384,8 +381,8 @@ class _ComicInfoState extends State<_ComicInfo>
                   },
                   entries: _buildMenuEntries(isFollowing),
                   child: Container(
-                    width: 32,
-                    height: 32,
+                    width: m.isMobile ? 40 : 32,
+                    height: m.isMobile ? 40 : 32,
                     decoration: BoxDecoration(
                       color: c.surface2,
                       shape: BoxShape.circle,
@@ -393,7 +390,7 @@ class _ComicInfoState extends State<_ComicInfo>
                     alignment: Alignment.center,
                     child: Icon(
                       Icons.more_horiz_rounded,
-                      size: 17,
+                      size: m.isMobile ? 20 : 17,
                       color: c.text2,
                     ),
                   ),
@@ -933,7 +930,7 @@ class _ComicInfoState extends State<_ComicInfo>
       bodyBuilder: (dialogContext) => Text(
         t.comicInfo.confirmUnfollowContent(title: title),
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -1438,6 +1435,7 @@ class _DescriptionCardState extends State<_DescriptionCard> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -1449,7 +1447,7 @@ class _DescriptionCardState extends State<_DescriptionCard> {
           maxLines: 5,
           expandLabel: t.comicInfo.expandFullText,
           collapseLabel: t.comicInfo.collapse,
-          style: TextStyle(fontSize: 12.5, color: c.text2, height: 1.65),
+          style: TextStyle(fontSize: m.body, color: c.text2, height: 1.65),
         ),
       ],
     );
@@ -1485,8 +1483,6 @@ class _EpisodeHeader extends StatelessWidget {
         trailing: CalmIconButton(
           icon: icon,
           tooltip: t.bookshelf.sort,
-          size: 28,
-          iconSize: 15,
           onPressed: onToggleOrder,
         ),
       ),
@@ -1526,6 +1522,7 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
     // 与章节内容区同一套居中：全宽 Container 下 Center + 最大内容宽约束，
     // 窄屏下左右 20，宽屏下与章节行左右对齐。吸顶时整条背景不断层。
     final c = context.calm;
+    final m = context.calmMetrics;
     final viewportWidth = MediaQuery.sizeOf(context).width;
     return Container(
       color: c.bg,
@@ -1545,7 +1542,9 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
               behavior: HitTestBehavior.opaque,
               onTap: onToggle,
               child: Container(
-                height: 38,
+                constraints: BoxConstraints(
+                  minHeight: m.isMobile ? m.iconButtonSize + 8 : 38,
+                ),
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 decoration: BoxDecoration(
                   color: c.surface2,
@@ -1560,7 +1559,7 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
                       curve: Curves.easeOutCubic,
                       child: Icon(
                         Icons.keyboard_arrow_down_rounded,
-                        size: 17,
+                        size: m.isMobile ? 20 : 17,
                         color: c.text2,
                       ),
                     ),
@@ -1575,9 +1574,9 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(12.5),
+                              strutStyle: calmStrut(m.bodyLarge),
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: m.bodyLarge,
                                 fontWeight: FontWeight.w600,
                                 color: c.text,
                                 height: 1.2,
@@ -1599,8 +1598,6 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
                       CalmIconButton(
                         icon: Icons.download_outlined,
                         tooltip: t.comicInfo.downloadGroup,
-                        size: 28,
-                        iconSize: 15,
                         onPressed: onDownloadGroup,
                       ),
                     ],

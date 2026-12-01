@@ -13,18 +13,18 @@
 - **低饱和高活力主题色**：内置 6 套清爽不刺眼的 Seed 色（晴空 / 薄荷 / 珊瑚 / 柑橘 / 鸢尾 / 樱粉），按钮、开关、胶囊和画布底色统一联动，不与漫画封面抢视觉焦点。
 
 ### 2. 高信息密度，内容优先
-- **紧凑字阶与等宽数字**：核心字号控制在 `10.5px – 15px` 之间；所有章节数、未读数、文件大小与时间统一启用 `FontFeature.tabularFigures()`，列表纵向扫描不跳动。
-- **双密度切换（`CalmDensity`）**：提供 `compact`（默认，高信息密度）与 `comfortable`（舒适）两档，列表行与组件内边距通过 `context.calm.rowVPadding` 自动响应。
+- **五端自适应字阶与等宽数字**：通过 `CalmMetrics`（`context.calmMetrics`）区分桌面（`desktop`，保留紧致高密度字阶 `10.5px – 14.5px`）与移动端（`phone` / `tablet`，字阶与触控高度直接对照 Material 3：列表/输入 `16px`、正文/副标题/按钮/芯片 `14px`、导航/说明 `12px`、徽章 `11px`、顶栏 `20px`），并使用 `minHeight` 兼容系统大字体；所有章节数、未读数、文件大小与时间统一启用 `FontFeature.tabularFigures()`，列表纵向扫描不跳动。
+- **双密度切换（`CalmDensity`）**：提供 `compact`（默认，高信息密度）与 `comfortable`（舒适）两档，列表行与组件内边距通过 `context.calmMetrics.rowVPadding(context.calm)` 自动响应。
 - **动效克制轻快**：按钮与图标采用轻微按压缩放（`0.97` / `0.94`）和 `120–220ms` 缓动，去掉沉重的水波纹（`NoSplash.splashFactory`）。
 
 ### 3. 五端自适应规范
-所有浮层与布局按屏幕宽度自动适配，调用方无需手写平台判断：
+所有浮层与布局按窗口宽度自适应，字阶与控件尺度（`CalmLayoutMode`）按**系统显示器逻辑短边**（`FlutterView.display.size / devicePixelRatio`）与平台判断，桌面端任意拖拽缩放软件窗口或平板分屏都不会导致字号跳变：
 
-| 断点 | 设备形态 | 推荐导航形态 | 弹窗 / 抽屉 / 通知表现 |
-| --- | --- | --- | --- |
-| `< 600px` | 手机 Mobile | 底部 `NavigationBar` | 弹窗与抽屉从底部带抓手滑出；Toast 顶部居中 |
-| `600 – 1024px` | 平板 Tablet | 左侧 `NavigationRail` | 弹窗居中卡片；抽屉右侧滑出；Toast 右上角 |
-| `>= 1024px` | 桌面 Desktop | 可折叠侧栏 + 分栏 | 弹窗居中卡片；抽屉右侧滑出；Toast 右上角 |
+| 断点 / 显示器形态 | 设备形态 | 排版档位（`CalmLayoutMode`） | 推荐导航形态 | 弹窗 / 抽屉 / 通知表现 |
+| --- | --- | --- | --- | --- |
+| 显示器逻辑短边 `< 600px` | 手机 Mobile | `phone`（对照 M3：列表/输入 `16px`、正文/按钮 `14px`、导航 `12px`） | 底部 `NavigationBar` | 弹窗与抽屉从底部带抓手滑出；Toast 顶部居中 |
+| 移动端且显示器逻辑短边 `>= 600px` | 平板 Tablet | `tablet`（对照 M3 字阶，控件高度略收紧） | 左侧 `NavigationRail` | 弹窗居中卡片；抽屉右侧滑出；Toast 右上角 |
+| 桌面端且显示器逻辑短边 `>= 600px` | 桌面 Desktop | `desktop`（正文 `12.5px`，窗口任意缩放均保持紧致） | 可折叠侧栏 + 分栏 | 弹窗居中卡片；抽屉右侧滑出；Toast 右上角 |
 
 ### 4. 跨平台 CJK 字体与光学居中
 - `CalmTheme.build` 按平台自动注入中文字体与回退链（Windows `Microsoft YaHei UI`、macOS/iOS `PingFang SC`、Linux `Noto Sans CJK SC`），避免 Windows 下汉字回退到日文字体导致粗细不一。
@@ -66,15 +66,16 @@ MaterialApp(
 );
 ```
 
-### 3. 在任意 Widget 中读取颜色与密度令牌
+### 3. 在任意 Widget 中读取颜色与响应式字阶令牌
 
 ```dart
 final c = context.calm;
+final m = context.calmMetrics;
 
 Container(
   color: c.surface,
-  padding: EdgeInsets.symmetric(vertical: c.rowVPadding, horizontal: 12),
-  child: Text('标题', style: TextStyle(color: c.text)),
+  padding: EdgeInsets.symmetric(vertical: m.rowVPadding(c), horizontal: 12),
+  child: Text('标题', style: TextStyle(fontSize: m.body, color: c.text)),
 );
 ```
 

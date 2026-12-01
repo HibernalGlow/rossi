@@ -141,6 +141,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final settingState = context.watch<GlobalSettingCubit>().state;
     final showSearchBookmark = settingState.showSearchBookmark;
     // 开关可能在书签选点期间经设置同步关闭：立即退出选点态。
@@ -198,7 +199,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                     backgroundColor: c.surface,
                     foregroundColor: c.text,
                     labelBackgroundColor: c.surface,
-                    labelStyle: TextStyle(fontSize: 11.5, color: c.text),
+                    labelStyle: TextStyle(fontSize: m.label, color: c.text),
                     onTap: () {
                       _scrollController.animateTo(
                         0,
@@ -216,7 +217,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                     backgroundColor: c.surface,
                     foregroundColor: c.text,
                     labelBackgroundColor: c.surface,
-                    labelStyle: TextStyle(fontSize: 11.5, color: c.text),
+                    labelStyle: TextStyle(fontSize: m.label, color: c.text),
                     onTap: () async {
                       final int? targetPage = await showNumberInputDialog(
                         context: context,
@@ -245,7 +246,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                       backgroundColor: c.surface,
                       foregroundColor: c.accent,
                       labelBackgroundColor: c.surface,
-                      labelStyle: TextStyle(fontSize: 11.5, color: c.text),
+                      labelStyle: TextStyle(fontSize: m.label, color: c.text),
                       onTap: _startBookmarkPick,
                     ),
                 ],

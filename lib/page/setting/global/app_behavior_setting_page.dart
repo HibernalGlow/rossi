@@ -355,7 +355,10 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
               tone: CalmTone.danger,
               bodyBuilder: (dialogContext) => Text(
                 t.settings.appLockSubtitle,
-                style: TextStyle(fontSize: 12, color: dialogContext.calm.text2),
+                style: TextStyle(
+                  fontSize: dialogContext.calmMetrics.bodyCompact,
+                  color: dialogContext.calm.text2,
+                ),
               ),
               actionsBuilder: (dialogContext) => [
                 CalmButton(

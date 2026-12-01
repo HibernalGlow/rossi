@@ -397,12 +397,13 @@ class EpisodeDownloadController {
       icon: Icons.help_outline_rounded,
       bodyBuilder: (ctx) {
         final c = ctx.calm;
+        final m = ctx.calmMetrics;
         return Align(
           alignment: Alignment.centerLeft,
           child: Text(
             content,
             textHeightBehavior: kCalmTextHeightBehavior,
-            style: TextStyle(fontSize: 12, height: 1.5, color: c.text2),
+            style: TextStyle(fontSize: m.body, height: 1.5, color: c.text2),
           ),
         );
       },

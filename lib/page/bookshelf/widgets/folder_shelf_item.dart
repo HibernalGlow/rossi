@@ -63,6 +63,7 @@ class FolderShelfItem extends StatelessWidget {
   /// 网格卡片：固定宽高比（宽 = 列宽、高 = 宽 / 0.75），封面 + 底部信息条。
   Widget _buildGridCard(BuildContext context, double width) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final height = width / 0.75;
     final radius = BorderRadius.circular(kComicCardBorderRadius);
     final count = comicCount;
@@ -144,7 +145,7 @@ class FolderShelfItem extends StatelessWidget {
                                 ),
                                 child: Icon(
                                   Icons.folder_rounded,
-                                  size: 13,
+                                  size: m.isMobile ? 15 : 13,
                                   color: c.accent,
                                 ),
                               ),
@@ -183,7 +184,7 @@ class FolderShelfItem extends StatelessWidget {
                                                 .radio_button_unchecked_rounded,
                                       key: ValueKey(isSelected),
                                       color: isSelected ? c.accentFg : c.text3,
-                                      size: 17,
+                                      size: m.isMobile ? 20 : 17,
                                     ),
                                   ),
                                 ),
@@ -209,9 +210,9 @@ class FolderShelfItem extends StatelessWidget {
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textHeightBehavior: kCalmTextHeightBehavior,
-                        strutStyle: calmStrut(11.5),
+                        strutStyle: calmStrut(m.label),
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: m.label,
                           fontWeight: FontWeight.w600,
                           color: c.text,
                           height: 1.2,
@@ -242,6 +243,7 @@ class FolderShelfItem extends StatelessWidget {
   /// 左侧用文件夹小图标代替封面，避免单列下大卡片被拉成巨型方块。
   Widget _buildDetailedRow(BuildContext context, double width) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final count = comicCount;
 
     return MouseRegion(
@@ -311,9 +313,9 @@ class FolderShelfItem extends StatelessWidget {
                           Text(
                             folder.name.let(convertChineseForDisplay),
                             textHeightBehavior: kCalmTextHeightBehavior,
-                            strutStyle: calmStrut(12.5),
+                            strutStyle: calmStrut(m.bodyLarge),
                             style: TextStyle(
-                              fontSize: 12.5,
+                              fontSize: m.bodyLarge,
                               fontWeight: FontWeight.w600,
                               color: c.text,
                               height: 1.2,
@@ -327,9 +329,9 @@ class FolderShelfItem extends StatelessWidget {
                             Text(
                               t.bookshelf.folderComicCount(count: count),
                               textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(11),
+                              strutStyle: calmStrut(m.listSubtitle),
                               style: TextStyle(
-                                fontSize: 11,
+                                fontSize: m.listSubtitle,
                                 color: c.text3,
                                 height: 1.2,
                                 leadingDistribution:
@@ -402,7 +404,7 @@ class FolderShelfItem extends StatelessWidget {
                                         : Icons.radio_button_unchecked_rounded,
                                     key: ValueKey(isSelected),
                                     color: isSelected ? c.accentFg : c.text3,
-                                    size: 18,
+                                    size: m.isMobile ? 20 : 18,
                                   ),
                                 ),
                               )

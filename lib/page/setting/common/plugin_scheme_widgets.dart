@@ -64,13 +64,14 @@ class _PluginSettingSchemeSectionState
           );
         }
         if (snapshot.hasError || !snapshot.hasData) {
+          final m = context.calmMetrics;
           return CalmStatusBanner(
             title: t.plugin.pluginSettingsLoadFailed,
             tone: CalmTone.danger,
             trailing: CalmIconButton(
               icon: Icons.refresh_rounded,
-              size: 26,
-              iconSize: 14,
+              size: m.isMobile ? 34 : 26,
+              iconSize: m.isMobile ? 18 : 14,
               onPressed: () => setState(() => _future = _load()),
             ),
           );
@@ -242,7 +243,7 @@ class _PluginAdvancedActionSectionState
               subtitle: fnPath,
               trailing: Icon(
                 Icons.chevron_right_rounded,
-                size: 18,
+                size: context.calmMetrics.isMobile ? 20 : 18,
                 color: context.calm.text3,
               ),
               onTap: () async {
@@ -278,7 +279,7 @@ class _PluginAdvancedActionSectionState
                       child: SelectableText(
                         pretty,
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: dialogContext.calmMetrics.label,
                           height: 1.45,
                           color: dialogContext.calm.text2,
                           fontFamily: 'monospace',

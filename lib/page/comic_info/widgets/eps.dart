@@ -86,6 +86,7 @@ class EpButtonWidget extends StatelessWidget {
         bloc: controller.selectionCubit,
         builder: (context, _) {
           final c = context.calm;
+          final m = context.calmMetrics;
           final selectionMode = controller.selectionMode;
           final selected = controller.selectedIds.contains(chapter.id);
           // 已读行整体置灰（保留可点击），但保持不透明以外的次级色阶。
@@ -99,7 +100,7 @@ class EpButtonWidget extends StatelessWidget {
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 140),
                 width: double.infinity,
-                height: fixedHeight,
+                constraints: const BoxConstraints(minHeight: fixedHeight),
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,
                   vertical: 10,
@@ -127,15 +128,15 @@ class EpButtonWidget extends StatelessWidget {
                               ? Icons.check_circle_rounded
                               : Icons.radio_button_unchecked,
                           color: selected ? c.accent : c.text3,
-                          size: 19,
+                          size: m.isMobile ? 22 : 19,
                         ),
                       ),
                     Text(
                       episodeLabel,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(12),
+                      strutStyle: calmStrut(m.bodyCompact),
                       style: TextStyle(
-                        fontSize: 12,
+                        fontSize: m.bodyCompact,
                         fontWeight: FontWeight.w700,
                         color: isRead ? readColor : c.accent,
                         height: 1.2,
@@ -153,7 +154,7 @@ class EpButtonWidget extends StatelessWidget {
                           fontWeight: isRead
                               ? FontWeight.w500
                               : FontWeight.w600,
-                          fontSize: 15,
+                          fontSize: m.isMobile ? m.bodyLarge : 15,
                           color: isRead ? readColor : c.text,
                         ),
                       ),
@@ -265,13 +266,15 @@ class _EpisodeTrailing extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final iconSize = m.isMobile ? 22.0 : 19.0;
     if (!downloadAllowed) {
       // 不允许下载时显示静态按钮，无需订阅，点击后由 onAction 弹出禁用原因。
       return _slot(
         context,
         Icon(
           Icons.download_outlined,
-          size: 19,
+          size: iconSize,
           color: c.text3.withValues(alpha: 0.75),
         ),
       );
@@ -292,7 +295,7 @@ class _EpisodeTrailing extends StatelessWidget {
               context,
               Icon(
                 Icons.download_outlined,
-                size: 19,
+                size: iconSize,
                 color: c.text3.withValues(alpha: 0.75),
               ),
             );
@@ -301,7 +304,7 @@ class _EpisodeTrailing extends StatelessWidget {
               context,
               Icon(
                 Icons.hourglass_empty_rounded,
-                size: 19,
+                size: iconSize,
                 color: c.text3.withValues(alpha: 0.75),
               ),
             );
@@ -309,7 +312,7 @@ class _EpisodeTrailing extends StatelessWidget {
             return _slot(
               context,
               SizedBox.square(
-                dimension: 18,
+                dimension: m.isMobile ? 20 : 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   value: selected.$2,
@@ -321,13 +324,21 @@ class _EpisodeTrailing extends StatelessWidget {
           case ChapterDownloadStatus.failed:
             return _slot(
               context,
-              Icon(Icons.error_outline_rounded, size: 19, color: c.danger),
+              Icon(
+                Icons.error_outline_rounded,
+                size: iconSize,
+                color: c.danger,
+              ),
             );
           case ChapterDownloadStatus.downloaded:
             // 已下载：柔和成功色微标记，不用大面积色块抢标题。
             return _slot(
               context,
-              Icon(Icons.check_circle_rounded, size: 19, color: c.success),
+              Icon(
+                Icons.check_circle_rounded,
+                size: iconSize,
+                color: c.success,
+              ),
             );
         }
       },

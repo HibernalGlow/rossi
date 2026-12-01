@@ -258,6 +258,7 @@ class _KeywordManagementDialogState extends State<_KeywordManagementDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     // 只需要在这里获取 Cubit
     final globalSettingCubit = context.read<GlobalSettingCubit>();
 
@@ -283,7 +284,10 @@ class _KeywordManagementDialogState extends State<_KeywordManagementDialog> {
                           padding: const EdgeInsets.symmetric(vertical: 28),
                           child: Text(
                             widget.emptyText,
-                            style: TextStyle(fontSize: 12, color: c.text3),
+                            style: TextStyle(
+                              fontSize: m.bodyCompact,
+                              color: c.text3,
+                            ),
                           ),
                         ),
                       )
@@ -322,8 +326,6 @@ class _KeywordManagementDialogState extends State<_KeywordManagementDialog> {
                   icon: Icons.add_rounded,
                   tooltip: t.common.add,
                   selected: true,
-                  size: 36,
-                  iconSize: 18,
                   onPressed: () => _addKeyword(globalSettingCubit, state),
                 ),
               ],

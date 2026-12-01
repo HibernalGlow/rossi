@@ -135,7 +135,10 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
       tone: CalmTone.warning,
       bodyBuilder: (dialogContext) => Text(
         t.settings.syncKeyOverwriteConfirm,
-        style: TextStyle(fontSize: 12, color: dialogContext.calm.text2),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.bodyCompact,
+          color: dialogContext.calm.text2,
+        ),
       ),
       actionsBuilder: (dialogContext) => [
         CalmButton(
@@ -347,7 +350,7 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
           const SizedBox(width: 6),
           Icon(
             Icons.chevron_right_rounded,
-            size: 18,
+            size: context.calmMetrics.isMobile ? 20 : 18,
             color: context.calm.text3,
           ),
         ],
@@ -395,7 +398,7 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
                 Text(
                   t.settings.syncIntervalUnitLabel,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: dialogContext.calmMetrics.bodyCompact,
                     color: dialogContext.calm.text2,
                   ),
                 ),

@@ -252,7 +252,10 @@ class _DataBackupPageState extends State<DataBackupPage> {
       tone: CalmTone.success,
       bodyBuilder: (dialogContext) => Text(
         message,
-        style: TextStyle(fontSize: 12, color: dialogContext.calm.text2),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.bodyCompact,
+          color: dialogContext.calm.text2,
+        ),
       ),
       actionsBuilder: (dialogContext) => [
         CalmButton(
@@ -313,13 +316,18 @@ class _DataBackupPageState extends State<DataBackupPage> {
       tone: versionMismatch ? CalmTone.warning : CalmTone.info,
       bodyBuilder: (dialogContext) {
         final c = dialogContext.calm;
+        final m = dialogContext.calmMetrics;
         return Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Text(
               t.dataBackup.importConfirm,
-              style: TextStyle(fontSize: 12, color: c.text2, height: 1.5),
+              style: TextStyle(
+                fontSize: m.bodyCompact,
+                color: c.text2,
+                height: 1.5,
+              ),
             ),
             if (includeDownloads) ...[
               const SizedBox(height: 12),
@@ -340,7 +348,7 @@ class _DataBackupPageState extends State<DataBackupPage> {
                   Expanded(
                     child: Text(
                       t.dataBackup.exportedVersion(version: exportedVersion),
-                      style: TextStyle(fontSize: 11.5, color: c.text2),
+                      style: TextStyle(fontSize: m.label, color: c.text2),
                     ),
                   ),
                   CalmBadge(
@@ -355,7 +363,7 @@ class _DataBackupPageState extends State<DataBackupPage> {
                   Expanded(
                     child: Text(
                       t.dataBackup.currentVersion(version: currentVersion),
-                      style: TextStyle(fontSize: 11.5, color: c.text2),
+                      style: TextStyle(fontSize: m.label, color: c.text2),
                     ),
                   ),
                   CalmBadge(label: currentVersion, tone: CalmBadgeTone.accent),
@@ -391,7 +399,10 @@ class _DataBackupPageState extends State<DataBackupPage> {
       tone: CalmTone.success,
       bodyBuilder: (dialogContext) => Text(
         t.dataBackup.restartPrompt,
-        style: TextStyle(fontSize: 12, color: dialogContext.calm.text2),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.bodyCompact,
+          color: dialogContext.calm.text2,
+        ),
       ),
       actionsBuilder: (dialogContext) => [
         CalmButton(

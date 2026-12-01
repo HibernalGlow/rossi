@@ -249,8 +249,9 @@ class _InfoColumnState extends State<_InfoColumn> {
       (cubit) => cubit.state.pluginName(_normalizePluginId(widget.from)),
     );
     final c = context.calm;
+    final m = context.calmMetrics;
     final titleStyle = TextStyle(
-      fontSize: 19,
+      fontSize: m.isMobile ? m.titleLarge : 19,
       fontWeight: FontWeight.w600,
       height: 1.25,
       letterSpacing: -0.2,
@@ -314,6 +315,7 @@ class _ContinueReadingBanner extends StatelessWidget {
           return const SizedBox.shrink();
         }
         final c = context.calm;
+        final m = context.calmMetrics;
         return Padding(
           padding: const EdgeInsets.only(top: 14),
           child: MouseRegion(
@@ -335,8 +337,8 @@ class _ContinueReadingBanner extends StatelessWidget {
                   child: Row(
                     children: [
                       Container(
-                        width: 32,
-                        height: 32,
+                        width: m.isMobile ? 36 : 32,
+                        height: m.isMobile ? 36 : 32,
                         alignment: Alignment.center,
                         decoration: BoxDecoration(
                           color: c.surface.withValues(alpha: 0.72),
@@ -344,7 +346,7 @@ class _ContinueReadingBanner extends StatelessWidget {
                         ),
                         child: Icon(
                           Icons.history_rounded,
-                          size: 17,
+                          size: m.isMobile ? 20 : 17,
                           color: c.accent,
                         ),
                       ),
@@ -357,9 +359,9 @@ class _ContinueReadingBanner extends StatelessWidget {
                             Text(
                               t.comicInfo.readHistory,
                               textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(10.5),
+                              strutStyle: calmStrut(m.micro),
                               style: TextStyle(
-                                fontSize: 10.5,
+                                fontSize: m.micro,
                                 fontWeight: FontWeight.w600,
                                 color: c.accent,
                                 height: 1.2,
@@ -373,9 +375,9 @@ class _ContinueReadingBanner extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(12),
+                              strutStyle: calmStrut(m.bodyCompact),
                               style: TextStyle(
-                                fontSize: 12,
+                                fontSize: m.bodyCompact,
                                 fontWeight: FontWeight.w600,
                                 color: c.text,
                                 height: 1.2,
@@ -391,9 +393,9 @@ class _ContinueReadingBanner extends StatelessWidget {
                         Text(
                           t.comicInfo.continueRead,
                           textHeightBehavior: kCalmTextHeightBehavior,
-                          strutStyle: calmStrut(11.5),
+                          strutStyle: calmStrut(m.label),
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: m.label,
                             fontWeight: FontWeight.w600,
                             color: c.accent,
                             height: 1.2,
@@ -403,7 +405,7 @@ class _ContinueReadingBanner extends StatelessWidget {
                         const SizedBox(width: 2),
                         Icon(
                           Icons.play_arrow_rounded,
-                          size: 18,
+                          size: m.isMobile ? 20 : 18,
                           color: c.accent,
                         ),
                       ],
@@ -427,8 +429,9 @@ class _MetaPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final pill = Container(
-      constraints: const BoxConstraints(minHeight: 26),
+      constraints: BoxConstraints(minHeight: m.isMobile ? m.chipHeight : 26),
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
       decoration: BoxDecoration(
         color: c.surface2,
@@ -442,9 +445,9 @@ class _MetaPill extends StatelessWidget {
           textAlign: TextAlign.center,
           softWrap: true,
           textHeightBehavior: kCalmTextHeightBehavior,
-          strutStyle: calmStrut(11.5),
+          strutStyle: calmStrut(m.label),
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: m.label,
             fontWeight: FontWeight.w500,
             color: c.text2,
             height: 1.2,
@@ -480,9 +483,10 @@ class _InfoPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
-      height: 24,
-      padding: const EdgeInsets.symmetric(horizontal: 9),
+      constraints: BoxConstraints(minHeight: m.isMobile ? m.chipHeight : 24),
+      padding: EdgeInsets.symmetric(horizontal: m.isMobile ? 10 : 9),
       decoration: BoxDecoration(
         color: c.surface2,
         borderRadius: BorderRadius.circular(999),
@@ -491,16 +495,16 @@ class _InfoPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 12, color: c.text3),
+          Icon(icon, size: m.isMobile ? 16 : 12, color: c.text3),
           const SizedBox(width: 5),
           Text(
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11),
+            strutStyle: calmStrut(m.caption),
             style: TextStyle(
-              fontSize: 11,
+              fontSize: m.caption,
               fontWeight: FontWeight.w500,
               color: c.text2,
               height: 1.2,

@@ -335,7 +335,11 @@ class _LoginPageState extends State<LoginPage> {
           child: Text(
             message,
             textHeightBehavior: kCalmTextHeightBehavior,
-            style: TextStyle(fontSize: 12, height: 1.5, color: c.text2),
+            style: TextStyle(
+              fontSize: ctx.calmMetrics.bodyCompact,
+              height: 1.5,
+              color: c.text2,
+            ),
           ),
         );
       },
@@ -508,6 +512,7 @@ class _LoginPageState extends State<LoginPage> {
     if (spec.isSliderCaptcha) return const SizedBox.shrink();
 
     final c = context.calm;
+    final m = context.calmMetrics;
     final controller = _controllers[spec.key];
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -532,7 +537,7 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 6),
           Text(
             spec.help,
-            style: TextStyle(fontSize: 10.5, height: 1.5, color: c.text3),
+            style: TextStyle(fontSize: m.micro, height: 1.5, color: c.text3),
           ),
         ],
       ],
@@ -543,6 +548,7 @@ class _LoginPageState extends State<LoginPage> {
   /// 提交失败后宿主自动刷图，取到新图时清空旧输入（旧码已作废）。
   Widget _buildCaptchaField(_LoginFieldSpec spec) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final controller = _controllers[spec.key];
     final bytes = _captchaImages[spec.key];
     final loading = _captchaLoading.contains(spec.key);
@@ -574,7 +580,7 @@ class _LoginPageState extends State<LoginPage> {
                   ? null
                   : () => _showCaptchaZoom(spec.key),
               child: Container(
-                height: 36,
+                height: m.inputHeight,
                 width: 132,
                 alignment: Alignment.center,
                 decoration: BoxDecoration(
@@ -584,11 +590,11 @@ class _LoginPageState extends State<LoginPage> {
                 ),
                 clipBehavior: Clip.antiAlias,
                 child: loading
-                    ? CalmLoading(size: 14)
+                    ? const CalmLoading(size: 14)
                     : (bytes != null
                           ? Image.memory(
                               bytes,
-                              height: 36,
+                              height: m.inputHeight,
                               width: 132,
                               fit: BoxFit.fill,
                             )
@@ -598,7 +604,7 @@ class _LoginPageState extends State<LoginPage> {
                                   : t.login.captchaLoading,
                               textAlign: TextAlign.center,
                               style: TextStyle(
-                                fontSize: 9.5,
+                                fontSize: m.micro,
                                 color: failed ? c.danger : c.text3,
                               ),
                             )),
@@ -616,7 +622,7 @@ class _LoginPageState extends State<LoginPage> {
           const SizedBox(height: 6),
           Text(
             spec.help,
-            style: TextStyle(fontSize: 10.5, height: 1.5, color: c.text3),
+            style: TextStyle(fontSize: m.micro, height: 1.5, color: c.text3),
           ),
         ],
       ],
@@ -655,7 +661,10 @@ class _LoginPageState extends State<LoginPage> {
                 : Text(
                     t.login.captchaLoadFailed,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: c.text2),
+                    style: TextStyle(
+                      fontSize: ctx.calmMetrics.bodyCompact,
+                      color: c.text2,
+                    ),
                   ),
           ),
         );
@@ -693,12 +702,13 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Text(
       text,
       textHeightBehavior: kCalmTextHeightBehavior,
-      strutStyle: calmStrut(11.5),
+      strutStyle: calmStrut(m.label),
       style: TextStyle(
-        fontSize: 11.5,
+        fontSize: m.label,
         fontWeight: FontWeight.w600,
         color: c.text2,
         height: 1.2,

@@ -96,6 +96,7 @@ class _CoverWidgetState extends State<CoverWidget> {
     final decodeWidth = ((width * devicePixelRatio) * 1.2).round();
     final decodeHeight = ((height * devicePixelRatio) * 1.2).round();
     final c = context.calm;
+    final m = context.calmMetrics;
     final radius = _radius;
     return BlocProvider.value(
       value: _bloc,
@@ -124,7 +125,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                     child: Icon(
                       Icons.auto_stories_outlined,
                       color: c.text3.withValues(alpha: 0.55),
-                      size: 24,
+                      size: m.isMobile ? 28 : 24,
                     ),
                   ),
                 );
@@ -192,8 +193,8 @@ class _CoverWidgetState extends State<CoverWidget> {
                       ),
                       alignment: Alignment.center,
                       child: Container(
-                        width: 30,
-                        height: 30,
+                        width: m.isMobile ? 34 : 30,
+                        height: m.isMobile ? 34 : 30,
                         decoration: BoxDecoration(
                           color: c.surface,
                           shape: BoxShape.circle,
@@ -202,7 +203,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                         alignment: Alignment.center,
                         child: Icon(
                           Icons.refresh_rounded,
-                          size: 16,
+                          size: m.isMobile ? 18 : 16,
                           color: c.text2,
                         ),
                       ),

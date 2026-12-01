@@ -195,6 +195,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
     required String keySeed,
   }) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final replies = state.replyItems[item.id] ?? const <CommentItem>[];
     final isExpanded = state.expandedIds.contains(item.id);
     final canExpand = item.replyCount > 0 || item.replies.isNotEmpty;
@@ -218,7 +219,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: isReply ? 12 : 12.5,
+                      fontSize: isReply ? m.bodyCompact : m.bodyLarge,
                       fontWeight: FontWeight.w600,
                       color: c.accent,
                       height: 1.2,
@@ -229,7 +230,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                     Text(
                       item.createdAt,
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: m.micro,
                         color: c.text3,
                         height: 1.2,
                         fontFeatures: const [FontFeature.tabularFigures()],
@@ -240,7 +241,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                   SelectableText(
                     item.content.let(convertChineseForDisplay),
                     style: TextStyle(
-                      fontSize: isReply ? 12 : 12.5,
+                      fontSize: isReply ? m.bodyCompact : m.bodyLarge,
                       color: c.text,
                       height: 1.55,
                     ),
@@ -264,8 +265,8 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                       if (state.canCommentReply && !isReply)
                         CalmIconButton(
                           icon: Icons.reply_rounded,
-                          size: 26,
-                          iconSize: 14,
+                          size: m.isMobile ? 36 : 26,
+                          iconSize: m.isMobile ? 20 : 14,
                           tooltip: t.comments.postReply,
                           onPressed: state.posting
                               ? null
@@ -303,7 +304,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
               padding: const EdgeInsets.only(left: 34, top: 4),
               child: Text(
                 t.comments.noReplies,
-                style: TextStyle(fontSize: 11, color: c.text3),
+                style: TextStyle(fontSize: m.caption, color: c.text3),
               ),
             ),
           if (!hasReachedMaxReplies && !loadingReplies)

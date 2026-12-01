@@ -163,15 +163,17 @@ class DiscoverSchemeRenderer {
       return const SizedBox.shrink();
     }
 
+    final m = context.calmMetrics;
     const spacing = 12.0;
 
     return GridView.builder(
       padding: const EdgeInsets.all(spacing),
-      gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 150,
         mainAxisSpacing: spacing,
         crossAxisSpacing: spacing,
-        childAspectRatio: 0.8,
+        // 移动端字阶变大，格子留更多纵向空间，避免两行标题被裁切。
+        childAspectRatio: m.isMobile ? 0.68 : 0.8,
       ),
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
@@ -205,16 +207,18 @@ class DiscoverSchemeRenderer {
                 ),
               ),
               const SizedBox(height: 5),
-              Text(
-                title.let(convertChineseForDisplay),
-                maxLines: 2,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 12.5,
-                  fontWeight: FontWeight.w500,
-                  color: context.calm.text2,
-                  height: 1.3,
+              Flexible(
+                child: Text(
+                  title.let(convertChineseForDisplay),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  style: TextStyle(
+                    fontSize: m.bodyLarge,
+                    fontWeight: FontWeight.w500,
+                    color: context.calm.text2,
+                    height: 1.3,
+                  ),
                 ),
               ),
             ],

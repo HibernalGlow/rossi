@@ -491,7 +491,11 @@ class _NavigationBarState extends State<NavigationBar> {
       tone: CalmTone.warning,
       bodyBuilder: (ctx) => Text(
         message ?? t.navigation.loginExpired,
-        style: TextStyle(fontSize: 12.5, color: ctx.calm.text2, height: 1.45),
+        style: TextStyle(
+          fontSize: ctx.calmMetrics.bodyLarge,
+          color: ctx.calm.text2,
+          height: 1.45,
+        ),
       ),
       actionsBuilder: (dialogContext) => [
         CalmButton(

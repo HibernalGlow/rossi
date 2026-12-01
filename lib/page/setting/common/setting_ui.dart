@@ -52,15 +52,17 @@ Widget settingTileIcon(IconData icon) {
   return Builder(
     builder: (context) {
       final c = context.calm;
+      final m = context.calmMetrics;
+      final boxSize = m.isMobile ? 36.0 : 30.0;
       return Container(
-        width: 30,
-        height: 30,
+        width: boxSize,
+        height: boxSize,
         decoration: BoxDecoration(
           color: c.accentSoft,
-          borderRadius: BorderRadius.circular(9),
+          borderRadius: BorderRadius.circular(m.isMobile ? 11 : 9),
         ),
         alignment: Alignment.center,
-        child: Icon(icon, size: 16, color: c.accent),
+        child: Icon(icon, size: m.isMobile ? 20 : 16, color: c.accent),
       );
     },
   );
@@ -92,6 +94,7 @@ Widget settingCategoryTile({
   return Builder(
     builder: (context) {
       final c = context.calm;
+      final m = context.calmMetrics;
       return CalmListTile(
         title: title,
         subtitle: subtitle,
@@ -99,7 +102,11 @@ Widget settingCategoryTile({
         leading: settingTileIcon(icon),
         trailing:
             trailing ??
-            Icon(Icons.chevron_right_rounded, size: 18, color: c.text3),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: m.isMobile ? 20 : 18,
+              color: c.text3,
+            ),
       );
     },
   );
@@ -165,7 +172,10 @@ class SettingSectionCard extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
             child: Text(
               subtitle!,
-              style: TextStyle(fontSize: 11, color: context.calm.text3),
+              style: TextStyle(
+                fontSize: context.calmMetrics.caption,
+                color: context.calm.text3,
+              ),
             ),
           ),
       ],
@@ -201,6 +211,7 @@ Widget settingActionTile({
   return Builder(
     builder: (context) {
       final c = context.calm;
+      final m = context.calmMetrics;
       return CalmListTile(
         title: title,
         subtitle: subtitle,
@@ -210,7 +221,11 @@ Widget settingActionTile({
             trailing ??
             (onTap == null
                 ? null
-                : Icon(Icons.chevron_right_rounded, size: 18, color: c.text3)),
+                : Icon(
+                    Icons.chevron_right_rounded,
+                    size: m.isMobile ? 20 : 18,
+                    color: c.text3,
+                  )),
       );
     },
   );

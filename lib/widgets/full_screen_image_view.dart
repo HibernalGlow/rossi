@@ -68,8 +68,6 @@ class FullScreenImagePage extends StatelessWidget {
                       CalmIconButton(
                         icon: Icons.close_rounded,
                         tooltip: t.common.close,
-                        size: 34,
-                        iconSize: 18,
                         onPressed: () => context.pop(),
                       ),
                     ],

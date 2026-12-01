@@ -148,7 +148,7 @@ class _PluginOrderRow extends StatelessWidget {
                 plugin.isActive
                     ? Icons.extension_rounded
                     : Icons.extension_off_outlined,
-                size: 16,
+                size: context.calmMetrics.iconButtonIconSize,
                 color: plugin.isActive ? c.accent : c.text3,
               ),
             ),
@@ -164,7 +164,7 @@ class _PluginOrderRow extends StatelessWidget {
                 ),
                 child: Icon(
                   Icons.drag_indicator_rounded,
-                  size: 16,
+                  size: context.calmMetrics.iconButtonIconSize,
                   color: c.text3,
                 ),
               ),

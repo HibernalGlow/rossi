@@ -32,9 +32,9 @@ Future<Map<String, bool>?> showCategoryDialog(
                   child: Text(
                     '$selectedCount / ${tempMap.length}',
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(11.5),
+                    strutStyle: calmStrut(ctx.calmMetrics.label),
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: ctx.calmMetrics.label,
                       color: c.text3,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,

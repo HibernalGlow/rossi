@@ -53,7 +53,7 @@ class _ThemeColorPageState extends State<ThemeColorPage> {
                 Text(
                   t.settings.themeColorSubtitle,
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: context.calmMetrics.label,
                     color: context.calm.text3,
                     height: 1.4,
                   ),

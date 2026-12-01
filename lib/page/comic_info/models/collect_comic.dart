@@ -607,6 +607,7 @@ class _FavoriteWorkflowSelectBodyState
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final input = widget.input;
     final draft = widget.draft;
     final description = input.description?.trim() ?? '';
@@ -618,7 +619,7 @@ class _FavoriteWorkflowSelectBodyState
         padding: const EdgeInsets.only(left: 26, bottom: 6),
         child: Text(
           trimmed,
-          style: TextStyle(fontSize: 11, color: c.text3, height: 1.4),
+          style: TextStyle(fontSize: m.caption, color: c.text3, height: 1.4),
         ),
       );
     }
@@ -632,7 +633,7 @@ class _FavoriteWorkflowSelectBodyState
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
               description,
-              style: TextStyle(fontSize: 12, color: c.text2, height: 1.5),
+              style: TextStyle(fontSize: m.body, color: c.text2, height: 1.5),
             ),
           ),
         if (input.options.isNotEmpty)
@@ -770,7 +771,7 @@ Future<Map<String, dynamic>?> _showFavoriteWorkflowConfirm(
         : Text(
             description,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: dialogContext.calmMetrics.body,
               color: dialogContext.calm.text2,
               height: 1.5,
             ),
@@ -895,6 +896,7 @@ class _FavoriteWorkflowFormBodyState extends State<_FavoriteWorkflowFormBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final input = widget.input;
     final description = input.description?.trim() ?? '';
 
@@ -907,7 +909,7 @@ class _FavoriteWorkflowFormBodyState extends State<_FavoriteWorkflowFormBody> {
             padding: const EdgeInsets.only(bottom: 10),
             child: Text(
               description,
-              style: TextStyle(fontSize: 12, color: c.text2, height: 1.5),
+              style: TextStyle(fontSize: m.body, color: c.text2, height: 1.5),
             ),
           ),
         for (final field in input.fields)
@@ -1017,7 +1019,7 @@ class _FavoriteWorkflowFormBodyState extends State<_FavoriteWorkflowFormBody> {
       child: Text(
         field.label,
         style: TextStyle(
-          fontSize: 12,
+          fontSize: context.calmMetrics.bodyCompact,
           fontWeight: FontWeight.w600,
           color: c.text,
         ),
@@ -1032,7 +1034,11 @@ class _FavoriteWorkflowFormBodyState extends State<_FavoriteWorkflowFormBody> {
       padding: EdgeInsets.only(left: left, bottom: 4),
       child: Text(
         trimmed,
-        style: TextStyle(fontSize: 11, color: c.text3, height: 1.4),
+        style: TextStyle(
+          fontSize: context.calmMetrics.caption,
+          color: c.text3,
+          height: 1.4,
+        ),
       ),
     );
   }
@@ -1146,6 +1152,7 @@ class _CloudFolderPickerBodyState extends State<_CloudFolderPickerBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -1172,9 +1179,9 @@ class _CloudFolderPickerBodyState extends State<_CloudFolderPickerBody> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(10.5),
+                    strutStyle: calmStrut(m.micro),
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: m.micro,
                       color: c.text3,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,

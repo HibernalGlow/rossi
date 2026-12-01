@@ -66,7 +66,7 @@ class UserAvatar extends StatelessWidget {
                         },
                         child: Icon(
                           Icons.refresh_rounded,
-                          size: 20,
+                          size: context.calmMetrics.isMobile ? 24 : 20,
                           color: c.text3,
                         ),
                       ),

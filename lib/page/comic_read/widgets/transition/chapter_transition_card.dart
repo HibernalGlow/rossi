@@ -39,13 +39,14 @@ class ChapterTransitionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final previousTitle = (previousChapterTitle ?? '').trim().isEmpty
         ? t.reader.chapterOrder(order: previousChapterOrder ?? '--')
         : previousChapterTitle!;
     final currentTitle = nextChapterTitle.trim().isEmpty
         ? t.reader.chapterOrder(order: nextChapterOrder)
         : nextChapterTitle;
-    final statusMeta = _resolveStatusMeta(transitionStatus, c);
+    final statusMeta = _resolveStatusMeta(transitionStatus, c, m);
     // 卡片与阅读器底色接近时（浅色主题 + 纯白阅读器背景 / 深色主题 + 纯黑），
     // 阴影不够用，换成更实一档的描边把边界拉回来。
     final surfaceDelta =
@@ -79,7 +80,7 @@ class ChapterTransitionCard extends StatelessWidget {
             maxLines: titleMaxLines,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: m.body,
               fontWeight: FontWeight.w500,
               color: c.text3,
               height: 1.3,
@@ -100,7 +101,7 @@ class ChapterTransitionCard extends StatelessWidget {
                   textAlign: TextAlign.center,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 13.5,
+                    fontSize: m.sectionTitle,
                     fontWeight: FontWeight.w600,
                     color: c.text2,
                     height: 1.3,
@@ -122,7 +123,7 @@ class ChapterTransitionCard extends StatelessWidget {
             maxLines: titleMaxLines,
             overflow: TextOverflow.ellipsis,
             style: TextStyle(
-              fontSize: 17,
+              fontSize: m.titleLarge,
               fontWeight: FontWeight.w700,
               color: c.text,
               height: 1.25,
@@ -149,21 +150,27 @@ class ChapterTransitionCard extends StatelessWidget {
   _TransitionStatusMeta _resolveStatusMeta(
     SeamlessTransitionStatus status,
     CalmColors c,
+    CalmMetrics m,
   ) {
+    final iconSize = m.isMobile ? 18.0 : 15.0;
     switch (status) {
       case SeamlessTransitionStatus.hidden:
         return _TransitionStatusMeta(
           message: t.reader.transitionSwipeToLoad,
           canTap: true,
-          leading: Icon(Icons.arrow_forward_rounded, size: 15, color: c.accent),
+          leading: Icon(
+            Icons.arrow_forward_rounded,
+            size: iconSize,
+            color: c.accent,
+          ),
         );
       case SeamlessTransitionStatus.loading:
         return _TransitionStatusMeta(
           message: t.common.loading,
           canTap: false,
           leading: SizedBox(
-            width: 16,
-            height: 16,
+            width: m.isMobile ? 18 : 16,
+            height: m.isMobile ? 18 : 16,
             child: CircularProgressIndicator(
               strokeWidth: 2,
               valueColor: AlwaysStoppedAnimation<Color>(c.accent),
@@ -176,7 +183,7 @@ class ChapterTransitionCard extends StatelessWidget {
           canTap: false,
           leading: Icon(
             Icons.check_circle_outline_rounded,
-            size: 15,
+            size: iconSize,
             color: c.success,
           ),
         );
@@ -184,7 +191,11 @@ class ChapterTransitionCard extends StatelessWidget {
         return _TransitionStatusMeta(
           message: t.reader.transitionLoadFailedRetry,
           canTap: true,
-          leading: Icon(Icons.refresh_rounded, size: 15, color: c.warning),
+          leading: Icon(
+            Icons.refresh_rounded,
+            size: iconSize,
+            color: c.warning,
+          ),
         );
     }
   }

@@ -336,6 +336,7 @@ class _WebViewPageState extends State<WebViewPage> {
 
   Widget _buildLinuxBody(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final closed = _isWebviewClosed;
     return Center(
       child: SingleChildScrollView(
@@ -344,16 +345,16 @@ class _WebViewPageState extends State<WebViewPage> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Container(
-              width: 56,
-              height: 56,
+              width: m.isMobile ? 64 : 56,
+              height: m.isMobile ? 64 : 56,
               decoration: BoxDecoration(
                 color: closed ? c.successSoft : c.accentSoft,
-                borderRadius: BorderRadius.circular(18),
+                borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
               ),
               alignment: Alignment.center,
               child: Icon(
                 closed ? Icons.check_rounded : Icons.open_in_new_rounded,
-                size: 26,
+                size: m.isMobile ? 30 : 26,
                 color: closed ? c.success : c.accent,
               ),
             ),
@@ -364,9 +365,9 @@ class _WebViewPageState extends State<WebViewPage> {
                   : t.webview.openedInExternalWindow,
               textAlign: TextAlign.center,
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(14.5),
+              strutStyle: calmStrut(m.titleMedium),
               style: TextStyle(
-                fontSize: 14.5,
+                fontSize: m.titleMedium,
                 fontWeight: FontWeight.w600,
                 color: c.text,
                 height: 1.2,
@@ -379,7 +380,11 @@ class _WebViewPageState extends State<WebViewPage> {
               child: Text(
                 _url,
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 11.5, height: 1.5, color: c.text3),
+                style: TextStyle(
+                  fontSize: m.label,
+                  height: 1.5,
+                  color: c.text3,
+                ),
               ),
             ),
             if (closed) ...[
@@ -528,6 +533,7 @@ class _WebViewPageState extends State<WebViewPage> {
 
   Widget _buildUnsupportedView(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmPageScaffold(
       title: _title,
       maxContentWidth: 480,
@@ -538,21 +544,29 @@ class _WebViewPageState extends State<WebViewPage> {
             mainAxisSize: MainAxisSize.min,
             children: [
               Container(
-                width: 56,
-                height: 56,
+                width: m.isMobile ? 64 : 56,
+                height: m.isMobile ? 64 : 56,
                 decoration: BoxDecoration(
                   color: c.surface2,
-                  borderRadius: BorderRadius.circular(18),
+                  borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
                 ),
                 alignment: Alignment.center,
-                child: Icon(Icons.public_off_rounded, size: 26, color: c.text3),
+                child: Icon(
+                  Icons.public_off_rounded,
+                  size: m.isMobile ? 30 : 26,
+                  color: c.text3,
+                ),
               ),
               const SizedBox(height: 14),
               Text(
                 '当前平台暂不支持内置网页视图\n'
                 'WebView is not available on this platform',
                 textAlign: TextAlign.center,
-                style: TextStyle(fontSize: 12.5, height: 1.6, color: c.text2),
+                style: TextStyle(
+                  fontSize: m.bodyLarge,
+                  height: 1.6,
+                  color: c.text2,
+                ),
               ),
               if (_url.isNotEmpty) ...[
                 const SizedBox(height: 14),
@@ -561,7 +575,7 @@ class _WebViewPageState extends State<WebViewPage> {
                   child: SelectableText(
                     _url,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 11.5, color: c.text3),
+                    style: TextStyle(fontSize: m.label, color: c.text3),
                   ),
                 ),
                 const SizedBox(height: 16),

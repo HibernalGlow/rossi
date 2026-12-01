@@ -256,6 +256,7 @@ class _BookshelfFilterBody extends StatelessWidget {
 
   Widget _buildHideFolders(BuildContext context, _FilterDraft value) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
       decoration: BoxDecoration(
@@ -270,9 +271,9 @@ class _BookshelfFilterBody extends StatelessWidget {
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(12.5),
+              strutStyle: calmStrut(m.bodyLarge),
               style: TextStyle(
-                fontSize: 12.5,
+                fontSize: m.bodyLarge,
                 fontWeight: FontWeight.w500,
                 color: c.text,
                 height: 1.2,

@@ -31,22 +31,25 @@ class CalmAppBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final canPop = Navigator.of(context).canPop();
     final effectiveLeading =
         leading ??
         (showBack && (onBack != null || canPop)
             ? CalmIconButton(
                 icon: Icons.arrow_back_rounded,
-                size: 32,
-                iconSize: 17,
+                size: m.iconButtonSize,
+                iconSize: m.isMobile
+                    ? m.iconButtonIconSize
+                    : m.iconButtonIconSize + 1,
                 tooltip: '返回',
                 onPressed: onBack ?? () => Navigator.of(context).maybePop(),
               )
             : null);
 
     return Container(
-      height: 52,
-      padding: const EdgeInsets.symmetric(horizontal: 12),
+      constraints: BoxConstraints(minHeight: m.appBarHeight),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: c.surface,
         borderRadius: borderRadius,
@@ -77,9 +80,9 @@ class CalmAppBar extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         textHeightBehavior: kCalmTextHeightBehavior,
-                        strutStyle: calmStrut(14.5),
+                        strutStyle: calmStrut(m.appBarTitle),
                         style: TextStyle(
-                          fontSize: 14.5,
+                          fontSize: m.appBarTitle,
                           fontWeight: FontWeight.w600,
                           color: c.text,
                           height: 1.2,
@@ -99,7 +102,11 @@ class CalmAppBar extends StatelessWidget {
                     subtitle!,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.text3, height: 1.2),
+                    style: TextStyle(
+                      fontSize: m.caption,
+                      color: c.text3,
+                      height: 1.2,
+                    ),
                   ),
                 ],
               ],
@@ -206,8 +213,10 @@ class _CalmExpandableTextState extends State<CalmExpandableText> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final effectiveStyle =
-        widget.style ?? TextStyle(fontSize: 12, color: c.text2, height: 1.5);
+        widget.style ??
+        TextStyle(fontSize: m.bodyCompact, color: c.text2, height: 1.5);
 
     return LayoutBuilder(
       builder: (ctx, constraints) {
@@ -245,9 +254,9 @@ class _CalmExpandableTextState extends State<CalmExpandableText> {
                         Text(
                           _expanded ? widget.collapseLabel : widget.expandLabel,
                           textHeightBehavior: kCalmTextHeightBehavior,
-                          strutStyle: calmStrut(11),
+                          strutStyle: calmStrut(m.caption),
                           style: TextStyle(
-                            fontSize: 11,
+                            fontSize: m.caption,
                             fontWeight: FontWeight.w600,
                             color: c.accent,
                             height: 1.2,
@@ -258,7 +267,7 @@ class _CalmExpandableTextState extends State<CalmExpandableText> {
                           _expanded
                               ? Icons.keyboard_arrow_up_rounded
                               : Icons.keyboard_arrow_down_rounded,
-                          size: 14,
+                          size: m.caption + 3,
                           color: c.accent,
                         ),
                       ],
@@ -290,6 +299,10 @@ class CalmColorGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final dotSize = m.isPhone
+        ? 16.0
+        : (m.mode == CalmLayoutMode.tablet ? 15.0 : 14.0);
     return Wrap(
       spacing: 8,
       runSpacing: 8,
@@ -301,8 +314,15 @@ class CalmColorGrid extends StatelessWidget {
               onTap: () => onSelected(seed),
               child: AnimatedContainer(
                 duration: const Duration(milliseconds: 140),
-                height: 34,
-                padding: const EdgeInsets.symmetric(horizontal: 11),
+                constraints: BoxConstraints(
+                  minHeight: m.isPhone
+                      ? 38
+                      : (m.mode == CalmLayoutMode.tablet ? 36 : 34),
+                ),
+                padding: EdgeInsets.symmetric(
+                  horizontal: m.isPhone ? 13 : 11,
+                  vertical: 4,
+                ),
                 decoration: BoxDecoration(
                   color: seed == selected ? c.accentSoft : c.surface2,
                   borderRadius: BorderRadius.circular(999),
@@ -318,17 +338,17 @@ class CalmColorGrid extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
                     Container(
-                      width: 14,
-                      height: 14,
+                      width: dotSize,
+                      height: dotSize,
                       decoration: BoxDecoration(
                         color: seed.swatch,
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
                       child: seed == selected
-                          ? const Icon(
+                          ? Icon(
                               Icons.check_rounded,
-                              size: 10,
+                              size: dotSize * 0.72,
                               color: Colors.white,
                             )
                           : null,
@@ -337,9 +357,9 @@ class CalmColorGrid extends StatelessWidget {
                     Text(
                       seed.label,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11.5),
+                      strutStyle: calmStrut(m.label),
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: m.label,
                         fontWeight: seed == selected
                             ? FontWeight.w600
                             : FontWeight.w400,

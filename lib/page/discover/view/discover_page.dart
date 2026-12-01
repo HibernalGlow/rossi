@@ -129,6 +129,7 @@ class _DiscoverView extends StatelessWidget {
 
   Widget _buildPluginStoreButton(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmCard(
       padding: EdgeInsets.zero,
       radius: 16,
@@ -138,16 +139,24 @@ class _DiscoverView extends StatelessWidget {
         borderRadius: 16,
         onTap: () => context.pushRoute(const PluginStoreRoute()),
         leading: Container(
-          width: 34,
-          height: 34,
+          width: m.isMobile ? 40 : 34,
+          height: m.isMobile ? 40 : 34,
           decoration: BoxDecoration(
             color: c.accentSoft,
             borderRadius: BorderRadius.circular(11),
           ),
           alignment: Alignment.center,
-          child: Icon(Icons.storefront_outlined, size: 18, color: c.accent),
+          child: Icon(
+            Icons.storefront_outlined,
+            size: m.isMobile ? 21 : 18,
+            color: c.accent,
+          ),
         ),
-        trailing: Icon(Icons.chevron_right_rounded, size: 18, color: c.text3),
+        trailing: Icon(
+          Icons.chevron_right_rounded,
+          size: m.isMobile ? 20 : 18,
+          color: c.text3,
+        ),
       ),
     );
   }

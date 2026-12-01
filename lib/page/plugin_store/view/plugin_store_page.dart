@@ -113,6 +113,7 @@ class _PluginStorePageContentState extends State<_PluginStorePageContent> {
 
   Widget _buildCloudPluginsSection(PluginStoreState state) {
     final cubit = context.read<PluginStoreCubit>();
+    final m = context.calmMetrics;
     final query = _searchController.text.trim().toLowerCase();
     final displayPlugins = state.cloudPlugins.where((item) {
       if (query.isEmpty) return true;
@@ -141,8 +142,8 @@ class _PluginStorePageContentState extends State<_PluginStorePageContent> {
               ? const CalmLoading(size: 14)
               : CalmIconButton(
                   icon: Icons.refresh_rounded,
-                  size: 26,
-                  iconSize: 14,
+                  size: m.isMobile ? 32 : 26,
+                  iconSize: m.isMobile ? 18 : 14,
                   tooltip: t.common.refresh,
                   onPressed: cubit.loadCloudPlugins,
                 ),

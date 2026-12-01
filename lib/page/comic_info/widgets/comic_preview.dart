@@ -168,6 +168,7 @@ class _ComicPreviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final m = context.calmMetrics;
     final pictureInfo = PictureInfo(
       from: from,
       url: item.url,
@@ -188,7 +189,7 @@ class _ComicPreviewTile extends StatelessWidget {
                 context,
                 Icon(
                   Icons.image_outlined,
-                  size: 18,
+                  size: m.isMobile ? 22 : 18,
                   color: context.calm.text3.withValues(alpha: 0.7),
                 ),
               );
@@ -222,7 +223,7 @@ class _ComicPreviewTile extends StatelessWidget {
                     context,
                     Icon(
                       Icons.refresh_rounded,
-                      size: 18,
+                      size: m.isMobile ? 22 : 18,
                       color: context.calm.text2,
                     ),
                   ),

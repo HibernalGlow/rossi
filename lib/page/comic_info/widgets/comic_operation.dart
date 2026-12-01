@@ -417,7 +417,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
       bodyBuilder: (dialogContext) => Text(
         t.comicInfo.confirmUncollectContent,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -502,6 +502,10 @@ class _OperationCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final iconSize = m.isMobile
+        ? (compact ? 20.0 : 22.0)
+        : (compact ? 17.0 : 19.0);
     final accent = item.accentColor ?? c.accent;
     final background = item.highlighted
         ? accent.withValues(alpha: 0.12)
@@ -530,7 +534,7 @@ class _OperationCard extends StatelessWidget {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
-              Icon(item.icon, size: compact ? 17 : 19, color: foreground),
+              Icon(item.icon, size: iconSize, color: foreground),
               const SizedBox(width: 7),
               Flexible(
                 child: Text(
@@ -538,9 +542,9 @@ class _OperationCard extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(compact ? 12 : 12.5),
+                  strutStyle: calmStrut(compact ? m.bodyCompact : m.bodyLarge),
                   style: TextStyle(
-                    fontSize: compact ? 12 : 12.5,
+                    fontSize: compact ? m.bodyCompact : m.bodyLarge,
                     color: foreground,
                     fontWeight: FontWeight.w600,
                     height: 1.2,

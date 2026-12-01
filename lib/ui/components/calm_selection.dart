@@ -10,16 +10,18 @@ class CalmCheckbox extends StatelessWidget {
     super.key,
     required this.value,
     required this.onChanged,
-    this.size = 18,
+    this.size,
   });
 
   final bool value;
   final ValueChanged<bool>? onChanged;
-  final double size;
+  final double? size;
 
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final effectiveSize = size ?? m.checkboxSize;
     final enabled = onChanged != null;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -31,8 +33,8 @@ class CalmCheckbox extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 150),
             curve: Curves.easeOutCubic,
-            width: size,
-            height: size,
+            width: effectiveSize,
+            height: effectiveSize,
             decoration: BoxDecoration(
               color: value ? c.accent : c.surface,
               borderRadius: BorderRadius.circular(5.5),
@@ -48,7 +50,7 @@ class CalmCheckbox extends StatelessWidget {
               curve: Curves.easeOutBack,
               child: Icon(
                 Icons.check_rounded,
-                size: size * 0.72,
+                size: effectiveSize * 0.72,
                 color: c.accentFg,
               ),
             ),
@@ -77,6 +79,7 @@ class CalmCheckboxTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -86,8 +89,8 @@ class CalmCheckboxTile extends StatelessWidget {
           duration: const Duration(milliseconds: 140),
           margin: const EdgeInsets.symmetric(vertical: 2),
           padding: EdgeInsets.symmetric(
-            horizontal: 11,
-            vertical: c.rowVPadding,
+            horizontal: m.isPhone ? 13 : 11,
+            vertical: m.rowVPadding(c),
           ),
           decoration: BoxDecoration(
             color: value ? c.accentSoft : Colors.transparent,
@@ -106,7 +109,7 @@ class CalmCheckboxTile extends StatelessWidget {
                     Text(
                       label,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         fontWeight: value ? FontWeight.w600 : FontWeight.w400,
                         color: value ? c.accent : c.text,
                         height: 1.25,
@@ -116,7 +119,10 @@ class CalmCheckboxTile extends StatelessWidget {
                       const SizedBox(height: 2),
                       Text(
                         subtitle!,
-                        style: TextStyle(fontSize: 11, color: c.text3),
+                        style: TextStyle(
+                          fontSize: m.listSubtitle,
+                          color: c.text3,
+                        ),
                       ),
                     ],
                   ],
@@ -152,11 +158,12 @@ class CalmStepper extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final canDec = value - step >= min;
     final canInc = value + step <= max;
 
     return Container(
-      height: 30,
+      constraints: BoxConstraints(minHeight: m.stepperHeight),
       padding: const EdgeInsets.all(3),
       decoration: BoxDecoration(
         color: c.surface2,
@@ -168,19 +175,20 @@ class CalmStepper extends StatelessWidget {
           _StepperBtn(
             icon: Icons.remove_rounded,
             enabled: canDec,
+            size: m.stepperBtnSize,
             onTap: () => onChanged((value - step).clamp(min, max)),
           ),
           ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 44),
+            constraints: BoxConstraints(minWidth: m.isPhone ? 48 : 44),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 6),
               child: Text(
                 '$value$suffix',
                 textAlign: TextAlign.center,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(12),
+                strutStyle: calmStrut(m.bodyCompact),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: m.bodyCompact,
                   fontWeight: FontWeight.w600,
                   color: c.text,
                   height: 1.2,
@@ -193,6 +201,7 @@ class CalmStepper extends StatelessWidget {
           _StepperBtn(
             icon: Icons.add_rounded,
             enabled: canInc,
+            size: m.stepperBtnSize,
             onTap: () => onChanged((value + step).clamp(min, max)),
           ),
         ],
@@ -205,11 +214,13 @@ class _StepperBtn extends StatelessWidget {
   const _StepperBtn({
     required this.icon,
     required this.enabled,
+    required this.size,
     required this.onTap,
   });
 
   final IconData icon;
   final bool enabled;
+  final double size;
   final VoidCallback onTap;
 
   @override
@@ -223,15 +234,15 @@ class _StepperBtn extends StatelessWidget {
           opacity: enabled ? 1.0 : 0.35,
           duration: const Duration(milliseconds: 120),
           child: Container(
-            width: 24,
-            height: 24,
+            width: size,
+            height: size,
             decoration: BoxDecoration(
               color: c.surface,
               shape: BoxShape.circle,
               boxShadow: c.shadowSm,
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 14, color: c.text),
+            child: Icon(icon, size: size * 0.58, color: c.text),
           ),
         ),
       ),
@@ -284,6 +295,7 @@ class _CalmPinFieldState extends State<CalmPinField> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final text = _ctrl.text;
     final activeIdx = text.length.clamp(0, widget.length - 1);
 
@@ -323,8 +335,8 @@ class _CalmPinFieldState extends State<CalmPinField> {
                 if (i > 0) const SizedBox(width: 8),
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 140),
-                  width: 40,
-                  height: 44,
+                  width: m.pinBoxWidth,
+                  height: m.pinBoxHeight,
                   decoration: BoxDecoration(
                     color: c.surface2,
                     borderRadius: BorderRadius.circular(12),
@@ -341,8 +353,8 @@ class _CalmPinFieldState extends State<CalmPinField> {
                   child: i < text.length
                       ? widget.obscure
                             ? Container(
-                                width: 8,
-                                height: 8,
+                                width: m.isPhone ? 9 : 8,
+                                height: m.isPhone ? 9 : 8,
                                 decoration: BoxDecoration(
                                   color: c.text,
                                   shape: BoxShape.circle,
@@ -351,9 +363,9 @@ class _CalmPinFieldState extends State<CalmPinField> {
                             : Text(
                                 text[i],
                                 textHeightBehavior: kCalmTextHeightBehavior,
-                                strutStyle: calmStrut(16),
+                                strutStyle: calmStrut(m.pinDigit),
                                 style: TextStyle(
-                                  fontSize: 16,
+                                  fontSize: m.pinDigit,
                                   fontWeight: FontWeight.w600,
                                   color: c.text,
                                   height: 1.2,
@@ -391,6 +403,7 @@ Future<Set<T>?> showCalmMultiChoiceDialog<T>(
     subtitle: subtitle,
     bodyBuilder: (ctx) => StatefulBuilder(
       builder: (ctx, setState) {
+        final m = ctx.calmMetrics;
         final allSelected =
             options.isNotEmpty && selected.length == options.length;
         return Column(
@@ -403,7 +416,7 @@ Future<Set<T>?> showCalmMultiChoiceDialog<T>(
                 Text(
                   '已选 ${selected.length} / ${options.length} 项',
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: m.label,
                     color: ctx.calm.text3,
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),

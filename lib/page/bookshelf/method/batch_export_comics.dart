@@ -113,7 +113,7 @@ Future<ExportType?> _pickBatchExportType(BuildContext context) async {
         CalmListTile(
           leading: Icon(
             Icons.folder_outlined,
-            size: 17,
+            size: dialogContext.calmMetrics.iconButtonIconSize,
             color: dialogContext.calm.accent,
           ),
           title: t.comicInfo.folder,
@@ -122,7 +122,7 @@ Future<ExportType?> _pickBatchExportType(BuildContext context) async {
         CalmListTile(
           leading: Icon(
             Icons.folder_zip_outlined,
-            size: 17,
+            size: dialogContext.calmMetrics.iconButtonIconSize,
             color: dialogContext.calm.accent,
           ),
           title: t.comicInfo.zip,

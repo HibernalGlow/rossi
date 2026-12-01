@@ -185,6 +185,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
   /// 顶部信息卡：头像 + 插件名 + 版本/来源徽章 + 版本/标识元信息。
   Widget _buildHeaderCard(BuildContext context, PluginDetail detail) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmCard(
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -196,8 +197,8 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
               ClipRRect(
                 borderRadius: BorderRadius.circular(18),
                 child: SizedBox(
-                  width: 72,
-                  height: 72,
+                  width: m.isMobile ? 76 : 72,
+                  height: m.isMobile ? 76 : 72,
                   child: PluginIcon(
                     url: _iconUrl,
                     placeholder: Container(
@@ -205,7 +206,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
                       alignment: Alignment.center,
                       child: Icon(
                         Icons.extension_outlined,
-                        size: 30,
+                        size: m.isMobile ? 34 : 30,
                         color: c.text3,
                       ),
                     ),
@@ -223,7 +224,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 14.5,
+                        fontSize: m.titleMedium,
                         fontWeight: FontWeight.w600,
                         color: c.text,
                         height: 1.3,
@@ -263,6 +264,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
 
   Widget _buildMetaRow(BuildContext context, String label, String value) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Padding(
       padding: const EdgeInsets.only(top: 8),
       child: Row(
@@ -274,7 +276,11 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
               label,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11, color: c.text3, height: 1.35),
+              style: TextStyle(
+                fontSize: m.caption,
+                color: c.text3,
+                height: 1.35,
+              ),
             ),
           ),
           Expanded(
@@ -282,7 +288,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
               text: value,
               maxLines: 2,
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: m.label,
                 color: c.text2,
                 height: 1.45,
                 fontFeatures: const [FontFeature.tabularFigures()],
@@ -297,6 +303,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
   /// 作者区：独立卡片，简介走可折叠文本，与插件长文视觉分离。
   Widget _buildAuthorCard(BuildContext context, PluginDetail detail) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmCard(
       padding: const EdgeInsets.all(14),
       child: Row(
@@ -319,7 +326,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 13,
+                          fontSize: m.sectionTitle,
                           fontWeight: FontWeight.w600,
                           color: c.text,
                           height: 1.3,
@@ -339,7 +346,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
                     text: detail.creatorDescribe,
                     maxLines: 3,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: m.label,
                       color: c.text2,
                       height: 1.5,
                     ),
@@ -357,6 +364,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
   /// 渲染（保留链接与标题层级），两者都不丢内容。
   Widget _buildDescriptionCard(MarkdownConfig markdownConfig, String raw) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final text = raw.trim();
     return CalmCard(
       padding: const EdgeInsets.all(14),
@@ -381,7 +389,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
             CalmExpandableText(
               text: text,
               maxLines: 5,
-              style: TextStyle(fontSize: 11.5, color: c.text2, height: 1.55),
+              style: TextStyle(fontSize: m.label, color: c.text2, height: 1.55),
             ),
         ],
       ),

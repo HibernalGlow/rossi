@@ -64,7 +64,11 @@ class PluginSettingsFieldRow extends StatelessWidget {
           trailing ??
           (onTap == null
               ? null
-              : Icon(Icons.chevron_right_rounded, size: 18, color: c.text3)),
+              : Icon(
+                  Icons.chevron_right_rounded,
+                  size: context.calmMetrics.isMobile ? 20 : 18,
+                  color: c.text3,
+                )),
     );
   }
 }

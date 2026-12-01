@@ -1119,6 +1119,7 @@ class _FluentDropdownState<T> extends State<FluentDropdown<T>>
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final textStyle = Theme.of(context).textTheme.bodyMedium;
 
     return PopScope(
@@ -1163,7 +1164,10 @@ class _FluentDropdownState<T> extends State<FluentDropdown<T>>
             child: AnimatedContainer(
               duration: _kItemAnimationDuration,
               curve: Curves.easeOut,
-              constraints: const BoxConstraints(maxWidth: 180, minHeight: 36),
+              constraints: BoxConstraints(
+                maxWidth: 180,
+                minHeight: m.isMobile ? m.inputHeight : 36,
+              ),
               padding: const EdgeInsetsDirectional.fromSTEB(14, 8, 12, 8),
               decoration: BoxDecoration(
                 color: _triggerFill(c),
@@ -1179,9 +1183,9 @@ class _FluentDropdownState<T> extends State<FluentDropdown<T>>
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(12.5),
+                      strutStyle: calmStrut(m.body),
                       style: textStyle?.copyWith(
-                        fontSize: 12.5,
+                        fontSize: m.body,
                         fontWeight: FontWeight.w500,
                         color: _enabled ? c.text : c.text3,
                         height: 1.2,
@@ -1195,7 +1199,7 @@ class _FluentDropdownState<T> extends State<FluentDropdown<T>>
                     duration: const Duration(milliseconds: 200),
                     child: Icon(
                       Icons.keyboard_arrow_down_rounded,
-                      size: 16,
+                      size: m.isMobile ? 20 : 16,
                       color: _enabled
                           ? c.text3
                           : c.text3.withValues(alpha: 0.5),

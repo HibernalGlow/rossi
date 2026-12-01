@@ -22,6 +22,7 @@ class CalmProgressBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final fill = color ?? c.accent;
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -37,7 +38,7 @@ class CalmProgressBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: m.label,
                       fontWeight: FontWeight.w500,
                       color: c.text2,
                     ),
@@ -47,7 +48,7 @@ class CalmProgressBar extends StatelessWidget {
                 Text(
                   trailingText!,
                   style: TextStyle(
-                    fontSize: 11,
+                    fontSize: m.caption,
                     fontWeight: FontWeight.w600,
                     color: fill,
                     fontFeatures: const [FontFeature.tabularFigures()],
@@ -114,8 +115,11 @@ class CalmAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final bg = backgroundColor ?? c.accentSoft;
     final fg = foregroundColor ?? c.accent;
+    final badgeFontSize = m.isMobile ? m.navBadge : 8.5;
+    final badgeHeight = m.isMobile ? 18.0 : 16.0;
 
     return Stack(
       clipBehavior: Clip.none,
@@ -153,8 +157,8 @@ class CalmAvatar extends StatelessWidget {
             right: -3,
             bottom: -2,
             child: Container(
-              height: 16,
-              padding: const EdgeInsets.symmetric(horizontal: 5),
+              constraints: BoxConstraints(minHeight: badgeHeight),
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(
                 color: c.accent,
                 borderRadius: BorderRadius.circular(999),
@@ -164,9 +168,9 @@ class CalmAvatar extends StatelessWidget {
               child: Text(
                 badge!,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(8.5),
+                strutStyle: calmStrut(badgeFontSize),
                 style: TextStyle(
-                  fontSize: 8.5,
+                  fontSize: badgeFontSize,
                   fontWeight: FontWeight.w700,
                   color: c.accentFg,
                   height: 1.2,
@@ -190,6 +194,7 @@ class CalmDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     if (label == null || label!.isEmpty) {
       return Divider(height: 1, color: c.border);
     }
@@ -198,7 +203,10 @@ class CalmDivider extends StatelessWidget {
         Expanded(child: Divider(height: 1, color: c.borderStrong)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
-          child: Text(label!, style: TextStyle(fontSize: 11, color: c.text3)),
+          child: Text(
+            label!,
+            style: TextStyle(fontSize: m.caption, color: c.text3),
+          ),
         ),
         Expanded(child: Divider(height: 1, color: c.borderStrong)),
       ],

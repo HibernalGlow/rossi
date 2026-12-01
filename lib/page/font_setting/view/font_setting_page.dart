@@ -121,10 +121,11 @@ class _FontWeightTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final fontWeight = _toFontWeight(weight);
     // 实时预览：直接用当前字重加载的自定义字体渲染示例文本。
     final previewStyle = FontProfileController.instance.applyStyleForWeight(
-      TextStyle(fontWeight: fontWeight, fontSize: 13.5, color: c.text),
+      TextStyle(fontWeight: fontWeight, fontSize: m.titleSmall, color: c.text),
       weight,
     );
 
@@ -134,7 +135,7 @@ class _FontWeightTile extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           SizedBox(
-            width: 44,
+            width: m.isMobile ? 52 : 44,
             child: Center(child: CalmBadge(label: 'w$weight')),
           ),
           const SizedBox(width: 11),
@@ -153,7 +154,7 @@ class _FontWeightTile extends StatelessWidget {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12.5,
+                          fontSize: m.bodyLarge,
                           fontWeight: FontWeight.w500,
                           color: c.text,
                           height: 1.3,
@@ -163,7 +164,7 @@ class _FontWeightTile extends StatelessWidget {
                     const SizedBox(width: 8),
                     Text(
                       label,
-                      style: TextStyle(fontSize: 10.5, color: c.text3),
+                      style: TextStyle(fontSize: m.micro, color: c.text3),
                     ),
                   ],
                 ),
@@ -180,7 +181,7 @@ class _FontWeightTile extends StatelessWidget {
                     filePath,
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 10, color: c.text3),
+                    style: TextStyle(fontSize: m.micro, color: c.text3),
                   ),
                 ],
               ],
@@ -192,8 +193,8 @@ class _FontWeightTile extends StatelessWidget {
               icon: Icons.close_rounded,
               tooltip: t.fontSetting.clearFile,
               onPressed: onClear,
-              size: 28,
-              iconSize: 14,
+              size: m.isMobile ? 34 : 28,
+              iconSize: m.isMobile ? 18 : 14,
             ),
           const SizedBox(width: 4),
           CalmIconButton(
@@ -201,8 +202,8 @@ class _FontWeightTile extends StatelessWidget {
             tooltip: t.fontSetting.selectFile,
             selected: filePath.isNotEmpty,
             onPressed: onPick,
-            size: 28,
-            iconSize: 15,
+            size: m.isMobile ? 34 : 28,
+            iconSize: m.isMobile ? 18 : 15,
           ),
         ],
       ),

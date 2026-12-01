@@ -66,6 +66,7 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
                 width: itemWidth,
                 height: itemHeight,
                 child: _buildCoverWithTitle(
+                  context,
                   info,
                   itemWidth,
                   itemHeight,
@@ -82,11 +83,13 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
   }
 
   Widget _buildCoverWithTitle(
+    BuildContext context,
     ComicSimplifyEntryInfo info,
     double width,
     double height,
     Key coverKey,
   ) {
+    final m = context.calmMetrics;
     final circular = roundedCorner ? kComicCardBorderRadius : 0.0;
     final titleText = info.title.let(convertChineseForDisplay);
     return Stack(
@@ -129,12 +132,12 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(6.0, 22.0, 6.0, 6.0),
             child: Text(
               titleText,
-              style: const TextStyle(
+              style: TextStyle(
                 color: Colors.white,
-                fontSize: 11.5,
+                fontSize: m.caption,
                 fontWeight: FontWeight.w500,
                 height: 1.3,
-                shadows: [
+                shadows: const [
                   Shadow(
                     offset: Offset(0, 1),
                     blurRadius: 2,
@@ -281,6 +284,7 @@ class ComicSimplifyEntry extends StatelessWidget {
     double height,
   ) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final circular = roundedCorner ? kComicCardBorderRadius : 0.0;
     final selected = (isSelected && selectionMode) || isHighlighted;
     final badgeVisible = selectionMode || isHighlighted;
@@ -344,12 +348,12 @@ class ComicSimplifyEntry extends StatelessWidget {
                 padding: const EdgeInsets.fromLTRB(6.0, 22.0, 6.0, 6.0),
                 child: Text(
                   titleText,
-                  style: const TextStyle(
+                  style: TextStyle(
                     color: Colors.white,
-                    fontSize: 11.5,
+                    fontSize: m.caption,
                     fontWeight: FontWeight.w500,
                     height: 1.3,
-                    shadows: [
+                    shadows: const [
                       Shadow(
                         offset: Offset(0, 1),
                         blurRadius: 2,
@@ -380,8 +384,8 @@ class ComicSimplifyEntry extends StatelessWidget {
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 160),
                     curve: Curves.easeOutCubic,
-                    width: 28,
-                    height: 28,
+                    width: m.isMobile ? 32 : 28,
+                    height: m.isMobile ? 32 : 28,
                     decoration: BoxDecoration(
                       color: selected
                           ? c.accent
@@ -401,7 +405,7 @@ class ComicSimplifyEntry extends StatelessWidget {
                             : Icons.radio_button_unchecked,
                         key: ValueKey(isSelected),
                         color: selected ? c.accentFg : c.text3,
-                        size: 17,
+                        size: m.isMobile ? 20 : 17,
                       ),
                     ),
                   ),
@@ -443,7 +447,7 @@ class ComicSimplifyEntry extends StatelessWidget {
       bodyBuilder: (dialogContext) => Text(
         content,
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),
@@ -564,6 +568,7 @@ class _DetailedRowBody extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final selected = (isSelected && selectionMode) || isHighlighted;
     // Venera 式简洁风：透明底、无边框；hover 只给一层极淡底色。
     final pills = info.metadata
@@ -619,7 +624,7 @@ class _DetailedRowBody extends StatelessWidget {
                     Text(
                       info.title.let(convertChineseForDisplay),
                       style: TextStyle(
-                        fontSize: 13,
+                        fontSize: m.sectionTitle,
                         fontWeight: FontWeight.w600,
                         color: c.text,
                         height: 1.3,
@@ -632,7 +637,7 @@ class _DetailedRowBody extends StatelessWidget {
                       Text(
                         info.author.let(convertChineseForDisplay),
                         style: TextStyle(
-                          fontSize: 11.5,
+                          fontSize: m.label,
                           color: c.text2,
                           height: 1.4,
                         ),
@@ -670,6 +675,7 @@ class _DetailPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
       decoration: BoxDecoration(
@@ -681,9 +687,9 @@ class _DetailPill extends StatelessWidget {
         maxLines: 1,
         overflow: TextOverflow.ellipsis,
         textHeightBehavior: kCalmTextHeightBehavior,
-        strutStyle: calmStrut(10.5),
+        strutStyle: calmStrut(m.micro),
         style: TextStyle(
-          fontSize: 10.5,
+          fontSize: m.micro,
           fontWeight: FontWeight.w500,
           color: c.text2,
           height: 1.2,

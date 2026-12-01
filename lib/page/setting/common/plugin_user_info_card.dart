@@ -21,6 +21,7 @@ class PluginUserInfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final displayLines = lines
         .map((item) => item.trim())
         .where((item) => item.isNotEmpty)
@@ -55,7 +56,7 @@ class PluginUserInfoCard extends StatelessWidget {
                       maxLines: 2,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: i == 0 ? 12.5 : 11.5,
+                        fontSize: i == 0 ? m.bodyLarge : m.label,
                         fontWeight: i == 0 ? FontWeight.w600 : FontWeight.w400,
                         color: i == 0 ? c.text : c.text2,
                         height: 1.35,
