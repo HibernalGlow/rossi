@@ -369,11 +369,10 @@ class _ComicReadPageState extends State<_ComicReadPage>
       // 在切页那一两帧里完全可能什么都没画上去 —— 漏出来的正是这层底色。
       // 设成阅读背景色之后，即使漏，漏出来的也是用户本来就该看到的颜色，
       // 而不是一道白闪。
-      backgroundColor: context
-          .watch<GlobalSettingCubit>()
-          .state
-          .readSetting
-          .resolveReaderBackgroundColor(Theme.of(context).brightness),
+      backgroundColor: context.select(
+        (GlobalSettingCubit c) => c.state.readSetting
+            .resolveReaderBackgroundColor(Theme.of(context).brightness),
+      ),
       body: BlocListener<ReaderSeamlessCubit, ReaderSeamlessState>(
         listener: (context, seamlessState) {
           final order = seamlessState.currentChapterOrder;

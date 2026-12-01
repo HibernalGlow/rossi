@@ -87,6 +87,9 @@ class _NavigationBarState extends State<NavigationBar> {
 
   /// 系统右键菜单递来的路径（见 `lib/service/open_intent/`）。
   StreamSubscription<List<String>>? _openIntentSubscription;
+  Timer? _autoSyncTimer;
+  StreamSubscription<NoticeSync>? _noticeSyncSubscription;
+  StreamSubscription<NeedLogin>? _needLoginSubscription;
 
   static bool _notificationsInitialized = false; // ← 使用静态变量，跨实例共享
   bool _isInitializingNotifications = false;
@@ -130,16 +133,19 @@ class _NavigationBarState extends State<NavigationBar> {
 
     // 每隔 5 分钟执行一次
     const duration = Duration(minutes: 5);
-    Timer.periodic(duration, (Timer timer) async {
+    _autoSyncTimer = Timer.periodic(duration, (Timer timer) async {
+      if (!mounted) return;
       await _autoSync();
     });
 
     // 用来手动触发同步
-    eventBus.on<NoticeSync>().listen((event) {
+    _noticeSyncSubscription = eventBus.on<NoticeSync>().listen((event) {
+      if (!mounted) return;
       _autoSync(force: event.force);
     });
 
-    eventBus.on<NeedLogin>().listen((event) {
+    _needLoginSubscription = eventBus.on<NeedLogin>().listen((event) {
+      if (!mounted) return;
       _goToLoginPage(event.from, message: event.message);
     });
 
@@ -148,6 +154,9 @@ class _NavigationBarState extends State<NavigationBar> {
 
   @override
   void dispose() {
+    _autoSyncTimer?.cancel();
+    _noticeSyncSubscription?.cancel();
+    _needLoginSubscription?.cancel();
     _openIntentSubscription?.cancel();
     _controller.dispose();
     super.dispose();
@@ -310,23 +319,33 @@ class _NavigationBarState extends State<NavigationBar> {
     // 工作台内嵌的页面在别的路由子树里，拿不到它，不会跟着变灰。
     return ListenableBuilder(
       listenable: WorkspacePresence.present,
-      child: IndexedStack(
-        index: selectedIndex,
-        sizing: StackFit.expand,
-        children: [
-          for (final id in entries)
-            KeyedSubtree(
-              key: ValueKey(id),
-              child: _visitedPages.contains(id)
-                  ? id.build()
-                  : const SizedBox.shrink(),
-            ),
-        ],
-      ),
-      builder: (context, pageStack) => WorkspaceImageSleepScope(
-        asleep: WorkspacePresence.present.value,
-        child: pageStack!,
-      ),
+      builder: (context, _) {
+        final workspacePresent = WorkspacePresence.present.value;
+        return WorkspaceImageSleepScope(
+          asleep: workspacePresent,
+          child: IndexedStack(
+            index: selectedIndex,
+            sizing: StackFit.expand,
+            children: [
+              for (final (index, id) in entries.indexed)
+                KeyedSubtree(
+                  key: ValueKey(id),
+                  child: TickerMode(
+                    enabled: !workspacePresent && index == selectedIndex,
+                    child: ExcludeFocus(
+                      excluding: workspacePresent || index != selectedIndex,
+                      child: RepaintBoundary(
+                        child: _visitedPages.contains(id)
+                            ? id.build()
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 

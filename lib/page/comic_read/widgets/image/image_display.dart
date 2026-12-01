@@ -82,6 +82,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
 
   double? _rawWidth;
   double? _rawHeight;
+  double? _lastReportedWidth;
   bool _einkDelayFinished = true;
   bool _wasRowActive = false;
 
@@ -109,6 +110,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
       _imageRevision++;
       _rawWidth = null;
       _rawHeight = null;
+      _lastReportedWidth = null;
       _trimRect = null;
       _trimRequestRevision = -1;
       _resolveImageMeta();
@@ -381,13 +383,13 @@ class _ImageDisplayState extends State<ImageDisplay> {
     );
     final progressColor = foregroundColor.withValues(alpha: 0.3);
     final readMode = context.watchEffectiveReadMode();
-    final currentPageIndex = context.select(
-      (ReaderCubit c) => c.state.currentSlot,
-    );
     final canUseEinkMask =
         !isColumn && readMode != 0 && readSetting.einkOptimization;
     final isActiveRowImage =
-        !isColumn && currentPageIndex == widget.pageSlotIndex;
+        canUseEinkMask &&
+        context.select(
+          (ReaderCubit c) => c.state.currentSlot == widget.pageSlotIndex,
+        );
 
     if (canUseEinkMask && isActiveRowImage && !_wasRowActive) {
       _wasRowActive = true;
@@ -408,7 +410,11 @@ class _ImageDisplayState extends State<ImageDisplay> {
         final width = paintSize?.width ?? constraints.maxWidth;
         final cacheWidth = width.isFinite && width >= 1 ? width.round() : null;
 
-        if (_rawWidth != null && paintSize == null) {
+        if (_rawWidth != null &&
+            paintSize == null &&
+            (_lastReportedWidth == null ||
+                (_lastReportedWidth! - width).abs() > 0.5)) {
+          _lastReportedWidth = width;
           // 有 paintSize 时**不**回写尺寸缓存：那时 width 是缩放后的显示尺寸，
           // 拖一下滑条就把宽高比缓存洗一遍，下一本书的首帧比例就错了。
           WidgetsBinding.instance.addPostFrameCallback((_) {

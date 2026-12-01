@@ -53,6 +53,30 @@ class ColumnModeWidget extends StatefulWidget {
 class _ColumnModeWidgetState extends State<ColumnModeWidget> {
   bool get _isDoublePage => widget.enableDoublePage;
 
+  List<ReadModeEntry>? _cachedEntries;
+  bool? _cachedDoublePage;
+  bool? _cachedLeadingBlank;
+  List<ReadModeDoublePageSlot> _cachedDoublePageSlots =
+      const <ReadModeDoublePageSlot>[];
+  int? _lastObservedSlot;
+
+  List<ReadModeDoublePageSlot> _resolveDoublePageSlots(bool leadingBlank) {
+    if (!_isDoublePage) return const <ReadModeDoublePageSlot>[];
+    if (identical(_cachedEntries, widget.entries) &&
+        _cachedDoublePage == _isDoublePage &&
+        _cachedLeadingBlank == leadingBlank) {
+      return _cachedDoublePageSlots;
+    }
+    _cachedEntries = widget.entries;
+    _cachedDoublePage = _isDoublePage;
+    _cachedLeadingBlank = leadingBlank;
+    _cachedDoublePageSlots = buildReadModeDoublePageSlots(
+      widget.entries,
+      insertLeadingBlank: leadingBlank,
+    );
+    return _cachedDoublePageSlots;
+  }
+
   @override
   Widget build(BuildContext context) {
     final basePhysics = widget.parentPhysics != null
@@ -62,27 +86,33 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
         ? const NeverScrollableScrollPhysics()
         : basePhysics;
 
+    final readSetting = context.watchEffectiveReadSetting();
+    final hideTop = !readSetting.comicReadTopContainer;
+    final padding = MediaQuery.paddingOf(context);
+    final viewPadding = MediaQuery.viewPaddingOf(context);
+    final screenHeight = MediaQuery.sizeOf(context).height;
+    final backgroundColor = readSetting.resolveReaderBackgroundColor(
+      Theme.of(context).brightness,
+    );
+    final sidePaddingEnabled = readSetting.sidePaddingEnabled;
+    final sidePaddingPercent = readSetting.sidePaddingPercent;
+    final topInset = padding.top > 0 ? padding.top : viewPadding.top;
+    final bottomInset = padding.bottom > 0
+        ? padding.bottom
+        : viewPadding.bottom;
+
+    final double topPadding = hideTop ? 0 : topInset;
+    final double bottomPadding = bottomInset + 50;
+    final presentation = context.select((ReaderPresentationCubit c) => c.state);
+    final doublePageSlots = _resolveDoublePageSlots(
+      readSetting.doublePageLeadingBlank,
+    );
+    final slotCount = _isDoublePage
+        ? doublePageSlots.length
+        : widget.entries.length;
+
     return LayoutBuilder(
       builder: (context, constraints) {
-        final hideTop = !context
-            .watchEffectiveReadSetting()
-            .comicReadTopContainer;
-        final padding = MediaQuery.paddingOf(context);
-        final viewPadding = MediaQuery.viewPaddingOf(context);
-        final readSetting = context.watchEffectiveReadSetting();
-        final backgroundColor = readSetting.resolveReaderBackgroundColor(
-          Theme.of(context).brightness,
-        );
-        final sidePaddingEnabled = readSetting.sidePaddingEnabled;
-        final sidePaddingPercent = readSetting.sidePaddingPercent;
-        final topInset = padding.top > 0 ? padding.top : viewPadding.top;
-        final bottomInset = padding.bottom > 0
-            ? padding.bottom
-            : viewPadding.bottom;
-
-        final double topPadding = hideTop ? 0 : topInset;
-        final double bottomPadding = bottomInset + 50;
-
         final containerWidth = constraints.maxWidth;
         final contentWidth = getConstrainedImageWidth(
           containerWidth: containerWidth,
@@ -92,24 +122,8 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
         // 条漫里视口高度只喂给 `fit-height` 那一档；其余模式的固定轴是宽度。
         final viewportHeight = constraints.maxHeight > 0
             ? constraints.maxHeight
-            : MediaQuery.of(context).size.height;
-        final presentation = context.select(
-          (ReaderPresentationCubit c) => c.state,
-        );
-        final viewportShortEdge = math.min(
-          contentWidth,
-          MediaQuery.sizeOf(context).height,
-        );
-
-        final doublePageSlots = _isDoublePage
-            ? buildReadModeDoublePageSlots(
-                widget.entries,
-                insertLeadingBlank: readSetting.doublePageLeadingBlank,
-              )
-            : const <ReadModeDoublePageSlot>[];
-        final slotCount = _isDoublePage
-            ? doublePageSlots.length
-            : widget.entries.length;
+            : screenHeight;
+        final viewportShortEdge = math.min(contentWidth, screenHeight);
 
         final transitionStyle = ReadModeTransitionStyle.column(
           shortEdge: viewportShortEdge,
@@ -141,9 +155,9 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
             onTransitionAction: widget.onTransitionAction,
             transitionStyle: transitionStyle,
           ),
-          scrollCacheExtent: ScrollCacheExtent.pixels(context.screenHeight * 2),
+          scrollCacheExtent: ScrollCacheExtent.pixels(screenHeight * 2),
           controller: widget.scrollController,
-          addRepaintBoundaries: false,
+          addRepaintBoundaries: true,
         );
 
         // 维护"用户正在滚动"标记：仅由真实拖拽（dragDetails 非空）开始，
@@ -162,17 +176,18 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
             controller: widget.observerController,
             onObserve: (resultMap) {
               final all = resultMap.displayingChildIndexList;
-              if (all.isEmpty) return;
+              if (all.isEmpty || slotCount <= 0) return;
 
               final int middleValue = all[all.length ~/ 2];
-              if (slotCount <= 0) return;
-
               final clampedPageIndex = middleValue.clamp(0, slotCount - 1);
-              widget.onGlobalSlotChanged(clampedPageIndex);
-
               final cubit = context.read<ReaderCubit>();
-              if (cubit.state.currentSlot != clampedPageIndex) {
-                cubit.updateCurrentSlot(clampedPageIndex);
+
+              if (_lastObservedSlot != clampedPageIndex) {
+                _lastObservedSlot = clampedPageIndex;
+                widget.onGlobalSlotChanged(clampedPageIndex);
+                if (cubit.state.currentSlot != clampedPageIndex) {
+                  cubit.updateCurrentSlot(clampedPageIndex);
+                }
               }
 
               if (cubit.state.isMenuVisible) {

@@ -216,10 +216,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     // 「当前页」的判据与 GPU 那条路同源：用 localIndex 比 currentSlot。
     // 双页模式下一个槽位会同时挂两页，两页都开播放器就是两条音频；
     // 非当前页只解码不发声，与纹理独占 Owner 是同一个约束的两种表现。
-    final int currentSlot = context.select(
-      (ReaderCubit c) => c.state.currentSlot,
-    );
-    final bool isActive = widget.slotIsCurrent ?? (localIndex == currentSlot);
+    final bool isActive =
+        widget.slotIsCurrent ??
+        context.select((ReaderCubit c) => c.state.currentSlot == localIndex);
 
     return FutureBuilder<VideoSettings>(
       future: VideoSettingsStore.instance.load(),
@@ -322,11 +321,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
       // 判「当前页」必须用 localIndex（真正要显示的那一页），不能用 widget.index：
       // 两者在卷/章偏移下会不同，拿 widget.index 比会把当前页判成非当前页，
       // 结果是**谁都不上屏** —— 一片空白，而且看起来像“GPU 瘫了”。
-      final int currentSlot = context.select(
-        (ReaderCubit c) => c.state.currentSlot,
-      );
       final bool isActiveSlot =
-          widget.slotIsCurrent ?? (localIndex == currentSlot);
+          widget.slotIsCurrent ??
+          context.select((ReaderCubit c) => c.state.currentSlot == localIndex);
 
       // 本地页没有磁盘可抄，取样走字节那一条；路径那一位必须清掉，
       // 否则同一个 State 复用时会拿着上一页的文件路径去解字节。
@@ -454,7 +451,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         key: _magnifierBoxKey,
         // 呈现层给了尺寸就照它，别再写死 screenWidth —— 侧边留白开着时
         // screenWidth 比父容器给的 contentWidth 宽，那是一条溢出红条。
-        width: widget.paintSize?.width ?? context.screenWidth,
+        width: widget.paintSize?.width ?? MediaQuery.sizeOf(context).width,
         height: widget.paintSize?.height,
         child: BlocBuilder<PictureBloc, PictureLoadState>(
           builder: (context, state) {

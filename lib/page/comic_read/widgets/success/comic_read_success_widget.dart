@@ -89,13 +89,12 @@ class _ComicReadSuccessWidgetState extends State<ComicReadSuccessWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final width = context.screenWidth;
     // 持久化尺寸不在这儿等。`persistedCache` 留空即让 `ImageSizeCubit` 走
     // 它本来就有的异步水合（`hydrateOnInit`），阅读器主体第一帧就能建起来；
     // 盘还是只读那一次，只是不再挡在正文前面。
     return BlocProvider(
-      create: (_) => ImageSizeCubit.create(
-        defaultWidth: width,
+      create: (ctx) => ImageSizeCubit.create(
+        defaultWidth: MediaQuery.sizeOf(ctx).width,
         count: widget.epInfo.length,
         sourceTag: widget.from,
         pageKeys: _pageKeys,
@@ -186,7 +185,9 @@ class _ComicReadSuccessWidgetState extends State<ComicReadSuccessWidget> {
                           ),
                         ),
                         Positioned.fill(
-                          child: widget.buildInteractiveViewer(innerContext),
+                          child: RepaintBoundary(
+                            child: widget.buildInteractiveViewer(innerContext),
+                          ),
                         ),
                         if (enableReaderFilter)
                           Positioned.fill(

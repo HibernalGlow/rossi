@@ -109,6 +109,42 @@ class AppRouter extends RootStackRouter with WorkspaceBackInterceptor {
       page: DataBackupRoute.page,
       customRouteBuilder: settingAutoRoute,
     ),
+    CustomRoute(
+      page: WorkspaceLayoutSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: SwimlanePanelSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: ToastSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: NotifySettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: ContextMenuSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: FileManagerSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: FavoriteArtistSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: FavoriteTagSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
+    CustomRoute(
+      page: FontSettingRoute.page,
+      customRouteBuilder: settingAutoRoute,
+    ),
     AutoRoute(page: ComicFollowRoute.page),
     AutoRoute(page: SearchBookmarkRoute.page),
   ];

@@ -68,6 +68,51 @@ class _RowModeWidgetState extends State<RowModeWidget> {
   Timer? _pageChangedTimer;
   bool isJumping = false;
 
+  List<ReadModeEntry>? _cachedEntries;
+  bool? _cachedDoublePage;
+  bool? _cachedLeadingBlank;
+  LandscapeSplitPlan? _cachedSplitPlan;
+  List<ReadModeDoublePageSlot> _cachedDoublePageSlots =
+      const <ReadModeDoublePageSlot>[];
+  List<ReadModeSlotItem> _cachedSinglePageItems = const <ReadModeSlotItem>[];
+
+  void _ensureSlotCache({
+    required bool isDoublePage,
+    required bool leadingBlank,
+    required LandscapeSplitPlan split,
+  }) {
+    if (identical(_cachedEntries, widget.entries) &&
+        _cachedDoublePage == isDoublePage &&
+        _cachedLeadingBlank == leadingBlank &&
+        identical(_cachedSplitPlan, split)) {
+      return;
+    }
+    _cachedEntries = widget.entries;
+    _cachedDoublePage = isDoublePage;
+    _cachedLeadingBlank = leadingBlank;
+    _cachedSplitPlan = split;
+    // 判据为空时连列表展开都不做：`isLandscape: null` 让遍历走原来那条条目序列。
+    final isLandscape = split.isEmpty ? null : split.isSplitAt;
+    if (isDoublePage) {
+      _cachedDoublePageSlots = buildReadModeDoublePageSlots(
+        widget.entries,
+        insertLeadingBlank: leadingBlank,
+        splitLandscapePages: split.enabled,
+        direction: split.direction,
+        isLandscape: isLandscape,
+      );
+      _cachedSinglePageItems = const <ReadModeSlotItem>[];
+    } else {
+      _cachedDoublePageSlots = const <ReadModeDoublePageSlot>[];
+      _cachedSinglePageItems = buildReadModeSinglePageSlots(
+        widget.entries,
+        splitLandscapePages: split.enabled,
+        direction: split.direction,
+        isLandscape: isLandscape,
+      );
+    }
+  }
+
   @override
   void dispose() {
     _pageChangedTimer?.cancel();
@@ -82,25 +127,13 @@ class _RowModeWidgetState extends State<RowModeWidget> {
     final presentation = context.select((ReaderPresentationCubit c) => c.state);
     final isDoublePage = readSetting.doublePageMode;
     final split = widget.splitPlan;
-    // 判据为空时连列表展开都不做：`isLandscape: null` 让遍历走原来那条条目序列。
-    final isLandscape = split.isEmpty ? null : split.isSplitAt;
-    final doublePageSlots = isDoublePage
-        ? buildReadModeDoublePageSlots(
-            widget.entries,
-            insertLeadingBlank: readSetting.doublePageLeadingBlank,
-            splitLandscapePages: split.enabled,
-            direction: split.direction,
-            isLandscape: isLandscape,
-          )
-        : const <ReadModeDoublePageSlot>[];
-    final singlePageItems = isDoublePage
-        ? const <ReadModeSlotItem>[]
-        : buildReadModeSinglePageSlots(
-            widget.entries,
-            splitLandscapePages: split.enabled,
-            direction: split.direction,
-            isLandscape: isLandscape,
-          );
+    _ensureSlotCache(
+      isDoublePage: isDoublePage,
+      leadingBlank: readSetting.doublePageLeadingBlank,
+      split: split,
+    );
+    final doublePageSlots = _cachedDoublePageSlots;
+    final singlePageItems = _cachedSinglePageItems;
     // 单页原先直接拿 `entries.length` 当槽位数 —— 拆分后一页占两格，
     // 那个写法会让最后一格越界，也会让进度条分母与画面不一致。
     final slotCount = isDoublePage
@@ -166,16 +199,16 @@ class _RowModeWidgetState extends State<RowModeWidget> {
           final metrics = notification.metrics;
           final currentPixels = metrics.pixels;
           final maxPixels = metrics.maxScrollExtent;
+          final threshold = MediaQuery.sizeOf(context).width / offset;
 
           if (currentPixels < 0) {
-            if (currentPixels < -context.screenWidth / offset &&
-                widget.havePrev) {
+            if (currentPixels < -threshold && widget.havePrev) {
               jumpToPrev();
             }
           }
 
           if (currentPixels > maxPixels) {
-            if (currentPixels > maxPixels + context.screenWidth / offset) {
+            if (currentPixels > maxPixels + threshold) {
               if (widget.haveNext) {
                 jumpToNext();
               } else {
@@ -237,7 +270,7 @@ class _RowModeWidgetState extends State<RowModeWidget> {
             );
           },
           childCount: slotCount,
-          addAutomaticKeepAlives: true,
+          addAutomaticKeepAlives: false,
           addRepaintBoundaries: true,
         ),
         scrollDirection: Axis.horizontal,

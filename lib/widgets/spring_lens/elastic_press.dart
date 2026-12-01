@@ -91,12 +91,18 @@ class _ElasticPressState extends State<ElasticPress>
 
   void _handlePointerMove(PointerMoveEvent event) {
     if (event.pointer != _pointer) return;
+    final pull = event.localPosition - _origin;
+    // 触控滑动超过触摸阈值时立刻让位给滚动手势，避免列表滑动时条目被拉扯卡顿。
+    if (event.kind == PointerDeviceKind.touch &&
+        pull.distanceSquared > kTouchSlop * kTouchSlop) {
+      _handlePointerEnd(event);
+      return;
+    }
     final size = context.size;
     if (size == null || size.isEmpty) return;
     // 越界量按「最短边的一档」收 —— 按钮都很小，用绝对像素当上限会让大按钮
     // 拽不动、小按钮一下就脱手。
     final limit = size.shortestSide * LensMetrics.pullLimit;
-    final pull = event.localPosition - _origin;
     _pullX.springTo(rubberBand(pull.dx, limit), LensMetrics.track);
     _pullY.springTo(rubberBand(pull.dy, limit), LensMetrics.track);
   }
@@ -111,6 +117,9 @@ class _ElasticPressState extends State<ElasticPress>
 
   @override
   Widget build(BuildContext context) {
+    if (!widget.enabled) {
+      return widget.child;
+    }
     return Listener(
       behavior: HitTestBehavior.deferToChild,
       onPointerDown: _handlePointerDown,

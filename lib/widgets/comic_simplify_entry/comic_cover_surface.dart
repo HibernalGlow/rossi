@@ -49,18 +49,22 @@ class ComicCoverSurface extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final settings = context.watch<GlobalSettingCubit>().state;
+    final (comicCardSetting, artistSettings, tagSettings) = context.select(
+      (GlobalSettingCubit c) => (
+        c.state.comicCardSetting,
+        c.state.favoriteArtistSetting,
+        c.state.favoriteTagSetting,
+      ),
+    );
     final scheme = Theme.of(context).colorScheme;
     final source = (info.source.trim().isEmpty ? info.from : info.source)
         .trim();
     final policy = ComicCardBadgePolicy(
-      downloadBadgeEnabled: settings.comicCardSetting.downloadBadgeEnabled,
-      translationBadgeEnabled:
-          settings.comicCardSetting.translationBadgeEnabled,
-      readButtonEnabled: settings.comicCardSetting.readButtonEnabled,
-      favoriteTagBadgeEnabled:
-          settings.comicCardSetting.favoriteTagBadgeEnabled,
-      unreadIndicatorEnabled: settings.comicCardSetting.unreadIndicatorEnabled,
+      downloadBadgeEnabled: comicCardSetting.downloadBadgeEnabled,
+      translationBadgeEnabled: comicCardSetting.translationBadgeEnabled,
+      readButtonEnabled: comicCardSetting.readButtonEnabled,
+      favoriteTagBadgeEnabled: comicCardSetting.favoriteTagBadgeEnabled,
+      unreadIndicatorEnabled: comicCardSetting.unreadIndicatorEnabled,
     );
     final download = policy.showDownloadBadge(
       pluginId: source,
@@ -74,7 +78,6 @@ class ComicCoverSurface extends StatelessWidget {
       cardEnabled: showReadAction,
       selectionMode: selectionMode,
     );
-    final artistSettings = settings.favoriteArtistSetting;
     final artist = artistSettings.highlightEnabled
         ? FavoriteArtistMatcher.match(
             title: info.title,
@@ -84,7 +87,6 @@ class ComicCoverSurface extends StatelessWidget {
             circleMode: artistSettings.circleMode,
           )
         : null;
-    final tagSettings = settings.favoriteTagSetting;
     final tag =
         policy.showFavoriteTagBadge(
           highlightEnabled: tagSettings.highlightEnabled,
@@ -182,7 +184,7 @@ class ComicCoverSurface extends StatelessWidget {
                 top: download ? 50 : 6,
                 right: 6,
                 child: ComicUnreadIndicator(
-                  style: settings.comicCardSetting.unreadIndicatorStyle,
+                  style: comicCardSetting.unreadIndicatorStyle,
                   compact: width < 110,
                 ),
               ),

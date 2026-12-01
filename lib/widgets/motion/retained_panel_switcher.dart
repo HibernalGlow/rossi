@@ -54,6 +54,17 @@ class _RetainedPanelSwitcherState extends State<RetainedPanelSwitcher>
     }
   }
 
+  static final SpringDescription _panelSlideSpring =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 320),
+        bounce: 0.05,
+      );
+
+  static final SpringDescription _panelFadeSpring =
+      SpringDescription.withDurationAndBounce(
+        duration: const Duration(milliseconds: 180),
+      );
+
   @override
   void didUpdateWidget(RetainedPanelSwitcher oldWidget) {
     super.didUpdateWidget(oldWidget);
@@ -72,13 +83,13 @@ class _RetainedPanelSwitcherState extends State<RetainedPanelSwitcher>
         panel.offset.jumpTo(0);
         continue;
       }
-      if (selected && panel.alpha.value == 0) {
-        panel.offset.jumpTo(.045 * direction);
+      if (selected && panel.alpha.value <= 0.005) {
+        panel.offset.jumpTo(0.028 * direction);
       }
-      panel.alpha.springTo(selected ? 1 : 0, LensMetrics.fade);
+      panel.alpha.springTo(selected ? 1 : 0, _panelFadeSpring);
       panel.offset.springTo(
-        selected ? 0 : -.025 * direction,
-        LensMetrics.settle,
+        selected ? 0 : -0.018 * direction,
+        _panelSlideSpring,
       );
     }
   }
@@ -90,12 +101,15 @@ class _RetainedPanelSwitcherState extends State<RetainedPanelSwitcher>
         _panels.entries.any(
           (entry) =>
               entry.key != widget.selectedId &&
-              entry.value.alpha.value == 0 &&
+              entry.value.alpha.target == 0 &&
+              entry.value.alpha.value <= 0.005 &&
               entry.value.visible,
         )) {
       setState(() {
         for (final entry in _panels.entries) {
-          if (entry.key != widget.selectedId && entry.value.alpha.value == 0) {
+          if (entry.key != widget.selectedId &&
+              entry.value.alpha.target == 0 &&
+              entry.value.alpha.value <= 0.005) {
             entry.value.visible = false;
           }
         }
@@ -160,13 +174,15 @@ class _PanelMotion {
     alpha,
     transformer: (value) => value.clamp(0, 1),
   );
+  late final _offsetAnimation = Animation<double>.fromValueListenable(offset);
+  late final _horizontalPosition = _offsetAnimation.drive(
+    Tween<Offset>(begin: Offset.zero, end: const Offset(1, 0)),
+  );
+  late final _verticalPosition = _offsetAnimation.drive(
+    Tween<Offset>(begin: Offset.zero, end: const Offset(0, 1)),
+  );
   Animation<Offset> position(Axis axis) =>
-      Animation<double>.fromValueListenable(offset).drive(
-        Tween<Offset>(
-          begin: Offset.zero,
-          end: axis == Axis.vertical ? const Offset(0, 1) : const Offset(1, 0),
-        ),
-      );
+      axis == Axis.vertical ? _verticalPosition : _horizontalPosition;
   void dispose() {
     alpha.dispose();
     offset.dispose();

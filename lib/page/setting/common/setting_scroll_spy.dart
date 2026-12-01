@@ -176,7 +176,6 @@ class SettingPageScrollSpyController extends ChangeNotifier {
     if ((_scrollProgress.value - snap.scrollProgress).abs() > 0.005) {
       _scrollProgress.value = snap.scrollProgress;
     }
-    _scheduleSectionSync();
   }
 
   void _setActiveSection(String? id) {
@@ -517,9 +516,16 @@ class SettingStickyOutlineBar extends StatefulWidget {
 class _SettingStickyOutlineBarState extends State<SettingStickyOutlineBar> {
   final OverlayPortalController _portalController = OverlayPortalController();
   final LayerLink _layerLink = LayerLink();
+  Timer? _hideOverlayTimer;
   bool _expanded = false;
   bool _pressed = false;
   double _triggerWidth = 320.0;
+
+  @override
+  void dispose() {
+    _hideOverlayTimer?.cancel();
+    super.dispose();
+  }
 
   void _toggle() {
     HapticFeedback.selectionClick();
@@ -527,21 +533,33 @@ class _SettingStickyOutlineBarState extends State<SettingStickyOutlineBar> {
     if (box is RenderBox && box.hasSize) {
       _triggerWidth = box.size.width;
     }
+    if (_expanded) {
+      _close();
+      return;
+    }
+    _hideOverlayTimer?.cancel();
     setState(() {
-      _expanded = !_expanded;
-      if (_expanded) {
-        _portalController.show();
-      } else {
-        _portalController.hide();
-      }
+      _expanded = true;
+      _portalController.show();
     });
   }
 
   void _close() {
     if (!_expanded) return;
-    setState(() {
-      _expanded = false;
+    _hideOverlayTimer?.cancel();
+    setState(() => _expanded = false);
+    final delay = ExpressiveMotion.duration(
+      context,
+      ExpressiveMotion.exitDuration,
+    );
+    if (delay == Duration.zero) {
       _portalController.hide();
+      return;
+    }
+    _hideOverlayTimer = Timer(delay, () {
+      if (mounted && !_expanded) {
+        _portalController.hide();
+      }
     });
   }
 
@@ -678,6 +696,23 @@ class _SettingStickyOutlineBarState extends State<SettingStickyOutlineBar> {
                                         context,
                                         ExpressiveMotion.effectDuration,
                                       ),
+                                      transitionBuilder: (child, animation) =>
+                                          FadeTransition(
+                                            opacity: animation,
+                                            child: SlideTransition(
+                                              position: animation.drive(
+                                                Tween<Offset>(
+                                                  begin: const Offset(0, 0.22),
+                                                  end: Offset.zero,
+                                                ).chain(
+                                                  CurveTween(
+                                                    curve: Curves.easeOutCubic,
+                                                  ),
+                                                ),
+                                              ),
+                                              child: child,
+                                            ),
+                                          ),
                                       layoutBuilder: (current, previous) =>
                                           Stack(
                                             alignment: Alignment.centerLeft,

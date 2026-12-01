@@ -83,6 +83,7 @@ class BaseComicGridSliver extends StatelessWidget {
               delegate: SliverChildBuilderDelegate(
                 (context, index) => _buildEntry(context, index),
                 childCount: entries.length,
+                addAutomaticKeepAlives: false,
               ),
             ),
     );
@@ -250,6 +251,7 @@ class DetailColumnsSliver extends StatelessWidget {
         itemBuilder: itemBuilder,
         separatorBuilder: (context, index) =>
             const SizedBox(height: kDetailRowSpacing),
+        addAutomaticKeepAlives: false,
       );
     }
     return SliverCrossAxisGroup(
@@ -264,6 +266,7 @@ class DetailColumnsSliver extends StatelessWidget {
                   itemBuilder(context, row * columns + c),
               separatorBuilder: (context, index) =>
                   const SizedBox(height: kDetailRowSpacing),
+              addAutomaticKeepAlives: false,
             ),
           ),
         ],

@@ -11,6 +11,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_cubit.dart';
 import 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_state.dart';
 import 'package:zephyr/page/comic_list/view/plugin_comic_grid_sliver.dart';
+import 'package:zephyr/widgets/comic_entry/models/unified_comic_list_item.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
@@ -111,6 +113,19 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
     with AutomaticKeepAliveClientMixin {
   final ScrollController scrollController = ScrollController();
   final _viewport = LibraryViewportRegistry();
+  List<UnifiedComicListItem>? _mappedSourceList;
+  List<ComicSimplifyEntryInfo>? _cachedMappedEntries;
+
+  List<ComicSimplifyEntryInfo> _mappedEntriesOf(
+    List<UnifiedComicListItem> source,
+  ) {
+    if (identical(_mappedSourceList, source) && _cachedMappedEntries != null) {
+      return _cachedMappedEntries!;
+    }
+    _mappedSourceList = source;
+    _cachedMappedEntries = mapToUnifiedComicSimplifyEntryInfoList(source);
+    return _cachedMappedEntries!;
+  }
 
   @override
   bool get wantKeepAlive => true;
@@ -156,7 +171,7 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
               !widget.shrinkWrap &&
               !widget.detailed) {
             final settings = context.watch<GlobalSettingCubit>().state;
-            final comics = mapToUnifiedComicSimplifyEntryInfoList(state.list)
+            final comics = _mappedEntriesOf(state.list)
                 .where((info) => info.title != '无数据')
                 .toList();
             return DiscoverLibraryView(
@@ -280,7 +295,7 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
       );
     }
 
-    final list = mapToUnifiedComicSimplifyEntryInfoList(state.list);
+    final list = _mappedEntriesOf(state.list);
 
     return PluginComicGridSliver(
       controller: scrollController,

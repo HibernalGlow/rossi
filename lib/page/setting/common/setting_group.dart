@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scroll_spy/scroll_spy.dart';
@@ -126,34 +127,47 @@ class SettingGroup extends StatelessWidget {
                   width: highlighted ? 1.5 : 0,
                 ),
               ),
-              child: ActionBubbleRegion(
-                child: M3EList(
-                  itemCount: children.length,
-                  // Material ListTile 的水波纹必须画在分组表面的上方。
-                  itemBuilder: (_, index) => Material(
-                    type: MaterialType.transparency,
-                    child: ActionBubbleTarget(
-                      enabled: !eInkInstantRoutes,
-                      corner: 20,
-                      child: ElasticPress(
-                        enabled:
-                            !eInkInstantRoutes &&
-                            !MediaQuery.disableAnimationsOf(context),
-                        child: children[index],
-                      ),
-                    ),
-                  ),
-                  padding: EdgeInsets.zero,
-                  outerRadius: 24,
-                  innerRadius: 4,
-                  gap: 2,
-                  color: highlighted
-                      ? Color.alphaBlend(
-                          theme.colorScheme.primary.withValues(alpha: 0.08),
-                          theme.colorScheme.surfaceContainerLow,
-                        )
-                      : theme.colorScheme.surfaceContainerLow,
-                ),
+              child: Builder(
+                builder: (context) {
+                  // 移动端触控列表关闭悬停气泡与按压拉扯形变，避免与滚动手势冲突和掉帧。
+                  final isTouchMobile =
+                      defaultTargetPlatform == TargetPlatform.android ||
+                      defaultTargetPlatform == TargetPlatform.iOS;
+                  final enableDesktopMotion =
+                      !isTouchMobile &&
+                      !eInkInstantRoutes &&
+                      !MediaQuery.disableAnimationsOf(context);
+                  final list = M3EList(
+                    itemCount: children.length,
+                    // Material ListTile 的水波纹必须画在分组表面的上方。
+                    itemBuilder: (_, index) {
+                      final row = children[index];
+                      return Material(
+                        type: MaterialType.transparency,
+                        child: enableDesktopMotion
+                            ? ActionBubbleTarget(
+                                enabled: true,
+                                corner: 20,
+                                child: ElasticPress(enabled: true, child: row),
+                              )
+                            : row,
+                      );
+                    },
+                    padding: EdgeInsets.zero,
+                    outerRadius: 24,
+                    innerRadius: 4,
+                    gap: 2,
+                    color: highlighted
+                        ? Color.alphaBlend(
+                            theme.colorScheme.primary.withValues(alpha: 0.08),
+                            theme.colorScheme.surfaceContainerLow,
+                          )
+                        : theme.colorScheme.surfaceContainerLow,
+                  );
+                  return enableDesktopMotion
+                      ? ActionBubbleRegion(child: list)
+                      : list;
+                },
               ),
             ),
           ],

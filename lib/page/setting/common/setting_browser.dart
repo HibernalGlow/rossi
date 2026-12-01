@@ -227,6 +227,7 @@ class _SettingBrowserState extends State<SettingBrowser> {
                     color: theme.colorScheme.surface,
                     child: RetainedPanelSwitcher(
                       selectedId: selected.id,
+                      axis: Axis.vertical,
                       children: {
                         for (final entry in details)
                           if (_visited.contains(entry.id))
@@ -545,25 +546,30 @@ class _SettingBrowserState extends State<SettingBrowser> {
               )
             : trailingIcon;
 
+        final isTouchMobile =
+            defaultTargetPlatform == TargetPlatform.android ||
+            defaultTargetPlatform == TargetPlatform.iOS;
+        final enableRowMotion =
+            !isTouchMobile &&
+            !eInkInstantRoutes &&
+            !MediaQuery.disableAnimationsOf(context);
+        final itemTile = M3EListItem(
+          headline: entry.title,
+          supportingText: entry.subtitle,
+          selected: selected,
+          leading: SettingIconBadge(icon: entry.icon, selected: selected),
+          trailing: trailing,
+        );
         final rowTile = Semantics(
           selected: wide && entry.detailBuilder != null ? selected : null,
-          child: ActionBubbleTarget(
-            corner: 24,
-            observeFocus: false,
-            enabled: !eInkInstantRoutes,
-            child: ElasticPress(
-              enabled:
-                  !eInkInstantRoutes &&
-                  !MediaQuery.disableAnimationsOf(context),
-              child: M3EListItem(
-                headline: entry.title,
-                supportingText: entry.subtitle,
-                selected: selected,
-                leading: SettingIconBadge(icon: entry.icon, selected: selected),
-                trailing: trailing,
-              ),
-            ),
-          ),
+          child: enableRowMotion
+              ? ActionBubbleTarget(
+                  corner: 24,
+                  observeFocus: false,
+                  enabled: true,
+                  child: ElasticPress(enabled: true, child: itemTile),
+                )
+              : itemTile,
         );
 
         if (!hasSubtree) {
@@ -743,6 +749,13 @@ class _SettingSubtreeNodeState extends State<_SettingSubtreeNode> {
           : 12,
     );
 
+    final isTouchMobile =
+        defaultTargetPlatform == TargetPlatform.android ||
+        defaultTargetPlatform == TargetPlatform.iOS;
+    final enableNodeMotion =
+        !isTouchMobile &&
+        !eInkInstantRoutes &&
+        !MediaQuery.disableAnimationsOf(context);
     return Semantics(
       selected: isActive,
       button: true,
@@ -750,10 +763,9 @@ class _SettingSubtreeNodeState extends State<_SettingSubtreeNode> {
       child: ActionBubbleTarget(
         corner: 16,
         observeFocus: false,
-        enabled: !eInkInstantRoutes,
+        enabled: enableNodeMotion,
         child: ElasticPress(
-          enabled:
-              !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context),
+          enabled: enableNodeMotion,
           child: AnimatedContainer(
             duration: ExpressiveMotion.duration(
               context,
@@ -785,8 +797,9 @@ class _SettingSubtreeNodeState extends State<_SettingSubtreeNode> {
                       AnimatedContainer(
                         duration: ExpressiveMotion.duration(
                           context,
-                          ExpressiveMotion.effectDuration,
+                          ExpressiveMotion.spatialDuration,
                         ),
+                        curve: ExpressiveMotion.spatialCurve,
                         width: isActive ? 6 : 4,
                         height: isActive ? 16 : 4,
                         decoration: BoxDecoration(
@@ -875,8 +888,9 @@ class SettingIconBadge extends StatelessWidget {
     return AnimatedContainer(
       duration: ExpressiveMotion.duration(
         context,
-        ExpressiveMotion.effectDuration,
+        const Duration(milliseconds: 240),
       ),
+      curve: ExpressiveMotion.spatialCurve,
       width: 44,
       height: 44,
       decoration: BoxDecoration(

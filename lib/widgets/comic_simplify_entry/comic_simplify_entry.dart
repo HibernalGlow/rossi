@@ -389,55 +389,39 @@ class ComicSimplifyEntry extends StatelessWidget {
                 ),
               ),
             ),
-            // 徽章常驻，用缩放+淡出控制显隐：进入多选模式时所有徽章
-            // 同时淡入，比凭空 if 出来少一次整表闪。
-            Positioned(
-              top: 8,
-              right: 8,
-              child: AnimatedScale(
-                scale: selectionMode || isHighlighted ? 1.0 : 0.0,
-                duration: const Duration(milliseconds: 160),
-                curve: Curves.easeOutCubic,
-                child: AnimatedOpacity(
-                  opacity: selectionMode || isHighlighted ? 1.0 : 0.0,
+            // 仅在多选或书签高亮时挂载选中徽章，避免日常浏览每张封面卡片常驻 4 个隐式动画控制器。
+            if (selectionMode || isHighlighted)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
                   curve: Curves.easeOutCubic,
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 160),
-                    curve: Curves.easeOutCubic,
-                    width: 30,
-                    height: 30,
-                    decoration: BoxDecoration(
-                      color: isSelected || isHighlighted
-                          ? primary
-                          : Colors.white,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: Colors.white, width: 2.5),
-                      boxShadow: const [
-                        BoxShadow(
-                          color: Colors.black87,
-                          blurRadius: 6,
-                          offset: Offset(0, 2),
-                        ),
-                      ],
-                    ),
-                    child: AnimatedSwitcher(
-                      duration: const Duration(milliseconds: 160),
-                      child: Icon(
-                        isSelected || isHighlighted
-                            ? Icons.check
-                            : Icons.radio_button_unchecked,
-                        key: ValueKey(isSelected),
-                        color: isSelected || isHighlighted
-                            ? Colors.white
-                            : Colors.black54,
-                        size: 20,
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: isSelected || isHighlighted ? primary : Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2.5),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black87,
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
                       ),
-                    ),
+                    ],
+                  ),
+                  child: Icon(
+                    isSelected || isHighlighted
+                        ? Icons.check
+                        : Icons.radio_button_unchecked,
+                    color: isSelected || isHighlighted
+                        ? Colors.white
+                        : Colors.black54,
+                    size: 20,
                   ),
                 ),
               ),
-            ),
           ],
         ),
       ),

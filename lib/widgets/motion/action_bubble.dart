@@ -160,7 +160,8 @@ class ActionBubblePainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(ActionBubblePainter oldDelegate) => true;
+  bool shouldRepaint(ActionBubblePainter oldDelegate) =>
+      oldDelegate.color != color;
 }
 
 class ActionBubbleTarget extends StatefulWidget {
@@ -228,7 +229,11 @@ class _ActionBubbleTargetState extends State<ActionBubbleTarget> {
 
   Widget _pointerFeedback() => Listener(
     onPointerDown: widget.enabled
-        ? (event) => _region?.show(this, point: event.position)
+        ? (event) {
+            // 触控滚动不触发悬停气泡弹簧，避免列表滑动时频繁唤醒多根 Ticker。
+            if (event.kind == PointerDeviceKind.touch) return;
+            _region?.show(this, point: event.position);
+          }
         : null,
     onPointerUp: (event) {
       if (event.kind != PointerDeviceKind.mouse) _region?.hide(this);

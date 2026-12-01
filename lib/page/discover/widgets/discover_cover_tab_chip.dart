@@ -564,65 +564,141 @@ class DiscoverCoverTabChip extends StatelessWidget {
   }
 }
 
-/// 封面图片加载与展示组件
-class _CoverImage extends StatelessWidget {
+/// 封面图片加载与展示组件（限制解码尺寸，避免小标签芯片解码全尺寸原图）
+class _CoverImage extends StatefulWidget {
   const _CoverImage({required this.cover, required this.source});
 
   final DiscoverCoverData cover;
   final String source;
 
   @override
-  Widget build(BuildContext context) {
-    // 若本地文件路径有效且已存在，直接加载本地文件
-    if (cover.path != null && cover.path!.isNotEmpty) {
-      final file = File(cover.path!);
-      if (file.existsSync()) {
-        return Image.file(
-          file,
-          fit: BoxFit.cover,
-          errorBuilder: (_, _, _) => _networkCover(context),
-        );
-      }
-    }
+  State<_CoverImage> createState() => _CoverImageState();
+}
 
-    return _networkCover(context);
+class _CoverImageState extends State<_CoverImage> {
+  PictureBloc? _bloc;
+  bool _localFileFailed = false;
+
+  bool get _hasLocalPath =>
+      !_localFileFailed &&
+      widget.cover.path != null &&
+      widget.cover.path!.isNotEmpty;
+
+  @override
+  void initState() {
+    super.initState();
+    if (!_hasLocalPath) {
+      _ensureBloc();
+    }
   }
 
-  Widget _networkCover(BuildContext context) {
-    final pictureInfo = PictureInfo(
-      from: cover.from?.isNotEmpty == true ? cover.from! : source,
-      url: cover.url,
-      path: cover.path ?? '',
-      cartoonId: cover.cartoonId ?? '',
+  @override
+  void didUpdateWidget(covariant _CoverImage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.cover.path != widget.cover.path ||
+        oldWidget.cover.url != widget.cover.url ||
+        oldWidget.cover.from != widget.cover.from ||
+        oldWidget.cover.cartoonId != widget.cover.cartoonId ||
+        oldWidget.source != widget.source) {
+      _localFileFailed = false;
+      if (!_hasLocalPath) {
+        _ensureBloc(reload: true);
+      }
+    }
+  }
+
+  void _ensureBloc({bool reload = false}) {
+    final info = PictureInfo(
+      from: widget.cover.from?.isNotEmpty == true
+          ? widget.cover.from!
+          : widget.source,
+      url: widget.cover.url,
+      path: widget.cover.path ?? '',
+      cartoonId: widget.cover.cartoonId ?? '',
       pictureType: PictureType.cover,
     );
+    if (_bloc == null) {
+      _bloc = PictureBloc()..add(GetPicture(info));
+    } else if (reload) {
+      _bloc!.add(GetPicture(info));
+    }
+  }
 
-    return BlocProvider(
-      create: (_) => PictureBloc()..add(GetPicture(pictureInfo)),
+  @override
+  void dispose() {
+    _bloc?.close();
+    super.dispose();
+  }
+
+  Widget _buildResizedFileImage(
+    BuildContext context,
+    String path, {
+    Widget Function(BuildContext, Object, StackTrace?)? errorBuilder,
+  }) {
+    final dpr = MediaQuery.devicePixelRatioOf(context);
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        final logicalW =
+            constraints.maxWidth.isFinite && constraints.maxWidth > 0
+            ? constraints.maxWidth
+            : 120.0;
+        final cacheWidth = (logicalW * dpr).round().clamp(32, 360);
+        return Image.file(
+          File(path),
+          fit: BoxFit.cover,
+          cacheWidth: cacheWidth,
+          filterQuality: FilterQuality.medium,
+          gaplessPlayback: true,
+          errorBuilder: errorBuilder,
+        );
+      },
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_hasLocalPath) {
+      return _buildResizedFileImage(
+        context,
+        widget.cover.path!,
+        errorBuilder: (_, _, _) {
+          WidgetsBinding.instance.addPostFrameCallback((_) {
+            if (!mounted || _localFileFailed) return;
+            setState(() {
+              _localFileFailed = true;
+              _ensureBloc(reload: true);
+            });
+          });
+          return _loadingPlaceholder(context);
+        },
+      );
+    }
+
+    _ensureBloc();
+    return BlocProvider.value(
+      value: _bloc!,
       child: BlocBuilder<PictureBloc, PictureLoadState>(
+        buildWhen: (prev, curr) =>
+            prev.status != curr.status || prev.imagePath != curr.imagePath,
         builder: (context, state) {
           if (state.status == PictureLoadStatus.success &&
               state.imagePath != null) {
-            final file = File(state.imagePath!);
-            if (file.existsSync()) {
-              return Image.file(file, fit: BoxFit.cover);
-            }
+            return _buildResizedFileImage(
+              context,
+              state.imagePath!,
+              errorBuilder: (_, _, _) => _loadingPlaceholder(context),
+            );
           }
-
-          // 加载中或失败：展示深色底板带微光
-          return Container(
-            color: Theme.of(context).colorScheme.surfaceContainerHighest
-                .withValues(alpha: 0.4),
-            child: const Center(
-              child: SizedBox(
-                width: 18,
-                height: 18,
-                child: CircularProgressIndicator(strokeWidth: 2),
-              ),
-            ),
-          );
+          return _loadingPlaceholder(context);
         },
       ),
+    );
+  }
+
+  Widget _loadingPlaceholder(BuildContext context) {
+    return ColoredBox(
+      color: Theme.of(context).colorScheme.surfaceContainerHighest
+          .withValues(alpha: 0.4),
     );
   }
 }
