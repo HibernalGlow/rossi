@@ -156,3 +156,6 @@ native/generated/ir.json
 # （两者都叫 "Sentry"），触发 SPM 解析崩溃：
 #   insertObjects:atIndexes:]: count of array (16) differs from count of index set (15)
 **/xcshareddata/swiftpm/Package.resolved
+
+# 本地参考上游源码目录（如 FlClash / prism_ui），不入库
+ref/
