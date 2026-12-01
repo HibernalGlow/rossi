@@ -189,6 +189,81 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
     return textureSampleLevel(source_texture, source_sampler, uv, 0.0);
 }
 
+/// 2-Pass 可分离 Lanczos3（Pass 1：水平 1D 重采样 → Rgba16Float 中间纹理）。
+///
+/// 数学上与 2D 变宽 Lanczos3 严格等价，但把 13×13 = 169 次采样降为 13 + 13 = 26 次（~6.5× 提速）。
+/// 中间纹理使用 Rgba16Float，保留 Lanczos 负瓣不截断，确保与原 2D 滤波零画质损失。
+@fragment
+fn fs_lanczos_h(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let local_x = clamp(frag_pos.x / uniforms.render_width, 0.0, 1.0);
+    let r = clamp(uniforms.residual_scale, 0.05, 1.0);
+    let radius = i32(min(ceil(LANCZOS_A / r), f32(MAX_LANCZOS_RADIUS)));
+
+    let src_x = local_x * uniforms.src_width - 0.5;
+    let base_x = i32(floor(src_x));
+    let max_w = i32(uniforms.src_width) - 1;
+    let sample_y = clamp(i32(frag_pos.y), 0, i32(uniforms.src_height) - 1);
+    let lod = i32(uniforms.sample_lod);
+
+    var total_weight: f32 = 0.0;
+    var accumulated_color: vec4<f32> = vec4<f32>(0.0);
+
+    for (var dx: i32 = -radius; dx <= radius; dx = dx + 1) {
+        let sample_x = clamp(base_x + dx, 0, max_w);
+        let wx = lanczos_n((f32(dx) - (src_x - f32(base_x))) * r, LANCZOS_A);
+        let color = textureLoad(source_texture, vec2<i32>(sample_x, sample_y), lod);
+        accumulated_color = accumulated_color + color * wx;
+        total_weight = total_weight + wx;
+    }
+
+    if total_weight > 0.0001 {
+        return accumulated_color / total_weight;
+    }
+    return vec4<f32>(0.0);
+}
+
+/// 2-Pass 可分离 Lanczos3（Pass 2：垂直 1D 重采样 + Letterbox 透明留白 → 目标视口纹理）。
+@fragment
+fn fs_lanczos_v(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {
+    let px = frag_pos.x;
+    let py = frag_pos.y;
+
+    let min_x = uniforms.render_offset_x;
+    let max_x = uniforms.render_offset_x + uniforms.render_width;
+    let min_y = uniforms.render_offset_y;
+    let max_y = uniforms.render_offset_y + uniforms.render_height;
+
+    if px < min_x || px >= max_x || py < min_y || py >= max_y {
+        return BG_COLOR;
+    }
+
+    let sample_x = clamp(i32(px - min_x), 0, i32(uniforms.render_width) - 1);
+    let local_y = clamp((py - min_y) / uniforms.render_height, 0.0, 1.0);
+
+    let r = clamp(uniforms.residual_scale, 0.05, 1.0);
+    let radius = i32(min(ceil(LANCZOS_A / r), f32(MAX_LANCZOS_RADIUS)));
+
+    let src_y = local_y * uniforms.src_height - 0.5;
+    let base_y = i32(floor(src_y));
+    let max_h = i32(uniforms.src_height) - 1;
+
+    var total_weight: f32 = 0.0;
+    var accumulated_color: vec4<f32> = vec4<f32>(0.0);
+
+    for (var dy: i32 = -radius; dy <= radius; dy = dy + 1) {
+        let sample_y = clamp(base_y + dy, 0, max_h);
+        let wy = lanczos_n((f32(dy) - (src_y - f32(base_y))) * r, LANCZOS_A);
+        let color = textureLoad(source_texture, vec2<i32>(sample_x, sample_y), 0);
+        accumulated_color = accumulated_color + color * wy;
+        total_weight = total_weight + wy;
+    }
+
+    if total_weight > 0.0001 {
+        return clamp(accumulated_color / total_weight, vec4<f32>(0.0), vec4<f32>(1.0));
+    }
+    return BG_COLOR;
+}
+
 /// Mip 生成用的片元入口：对上一级做 2×2 盒式降采样。
 ///
 /// # 为什么单独一个入口，而且用盒式

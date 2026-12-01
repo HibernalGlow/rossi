@@ -78,6 +78,10 @@ pub struct WgpuResampler {
     pub device: Arc<wgpu::Device>,
     pub queue: Arc<wgpu::Queue>,
     pipeline: wgpu::RenderPipeline,
+    /// 2-Pass 可分离 Lanczos3：水平通道（输出到 Rgba16Float 中间纹理）。
+    lanczos_h_pipeline: wgpu::RenderPipeline,
+    /// 2-Pass 可分离 Lanczos3：垂直通道（输出到目标视口纹理并填充 Letterbox 透明边）。
+    lanczos_v_pipeline: wgpu::RenderPipeline,
     /// 只用来生成 mip 链（片元入口 `fs_mip`）。
     mip_pipeline: wgpu::RenderPipeline,
     bind_group_layout: wgpu::BindGroupLayout,
@@ -85,8 +89,16 @@ pub struct WgpuResampler {
 
     // 缓存的目标纹理与读取缓冲（按 target_w x target_h 复用）
     target_cache: Option<CachedTarget>,
+    // 2-Pass 可分离 Lanczos3 的中间 Rgba16Float 纹理（按 render_w x mip_h 复用）
+    intermediate_cache: Option<CachedIntermediate>,
     // 源纹理复用已有 mip 容量，只在尺寸变化或需要更深的 mip 时重建。
     source_cache: Option<CachedSource>,
+}
+
+struct CachedIntermediate {
+    width: u32,
+    height: u32,
+    texture: wgpu::Texture,
 }
 
 struct CachedTarget {
@@ -228,6 +240,20 @@ impl WgpuResampler {
 
         let pipeline =
             create_pipeline(&device, &pipeline_layout, &shader, target_format, "fs_main");
+        let lanczos_h_pipeline = create_pipeline(
+            &device,
+            &pipeline_layout,
+            &shader,
+            wgpu::TextureFormat::Rgba16Float,
+            "fs_lanczos_h",
+        );
+        let lanczos_v_pipeline = create_pipeline(
+            &device,
+            &pipeline_layout,
+            &shader,
+            target_format,
+            "fs_lanczos_v",
+        );
         // Mip 生成那一趟与主渲染**共用同一套 bind group 布局**（纹理 / 采样器 / uniform），
         // 只是换一个片元入口 —— 于是它可以直接复用主渲染建好的 bind group，
         // 不需要第二套布局，也不需要第二份 uniform 结构。
@@ -256,12 +282,53 @@ impl WgpuResampler {
             device,
             queue,
             pipeline,
+            lanczos_h_pipeline,
+            lanczos_v_pipeline,
             mip_pipeline,
             bind_group_layout,
             sampler,
             target_cache: None,
+            intermediate_cache: None,
             source_cache: None,
         })
+    }
+
+    /// 系统内存压力触发时主动释放 GPU 源纹理、中间纹理和回读 Staging Buffer。
+    pub fn release_caches(&mut self) {
+        self.source_cache = None;
+        self.intermediate_cache = None;
+        self.target_cache = None;
+    }
+
+    /// 获取或创建 2-Pass 可分离 Lanczos3 的 Rgba16Float 中间纹理（render_w x mip_h）。
+    fn get_or_create_intermediate(&mut self, width: u32, height: u32) -> &CachedIntermediate {
+        let need_recreate = match &self.intermediate_cache {
+            Some(c) => c.width != width || c.height != height,
+            None => true,
+        };
+        if need_recreate {
+            let texture = self.device.create_texture(&wgpu::TextureDescriptor {
+                label: Some("rossi_lanczos_intermediate_texture"),
+                size: wgpu::Extent3d {
+                    width: width.max(1),
+                    height: height.max(1),
+                    depth_or_array_layers: 1,
+                },
+                mip_level_count: 1,
+                sample_count: 1,
+                dimension: wgpu::TextureDimension::D2,
+                format: wgpu::TextureFormat::Rgba16Float,
+                usage: wgpu::TextureUsages::RENDER_ATTACHMENT
+                    | wgpu::TextureUsages::TEXTURE_BINDING,
+                view_formats: &[],
+            });
+            self.intermediate_cache = Some(CachedIntermediate {
+                width,
+                height,
+                texture,
+            });
+        }
+        self.intermediate_cache.as_ref().unwrap()
     }
 
     /// 获取或创建匹配目标视口尺寸的 Target 纹理和读取 Staging Buffer

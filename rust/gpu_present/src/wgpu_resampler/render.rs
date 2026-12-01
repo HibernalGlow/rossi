@@ -139,12 +139,66 @@ impl WgpuResampler {
         timings.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
         self.upload_source(source_input, src_w, src_h, &mut timings);
 
-        let mip = self.generate_mipmaps(src_w, src_h, last_sampled_level);
-        timings.mipmap_encode_ms = mip.0;
-        timings.mipmap_submit_ms = mip.1;
-        timings.mipmap_generated_levels = mip.2;
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                label: Some("rossi_resample_fused_encoder"),
+            });
+
+        // 将 Mip 生成与主渲染合并进同一个 CommandEncoder，减少 queue.submit 次数。
+        let (mip_encode_ms, mip_levels_gen) =
+            self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);
+        timings.mipmap_encode_ms = mip_encode_ms;
+        timings.mipmap_submit_ms = 0.0;
+        timings.mipmap_generated_levels = mip_levels_gen;
 
         let render_encode = Instant::now();
+        self.encode_render_passes(
+            &mut encoder,
+            target_view,
+            mip_w,
+            mip_h,
+            offset_x,
+            offset_y,
+            render_w,
+            render_h,
+            target_w,
+            target_h,
+            scale,
+            filter_mode,
+            sample_lod,
+            residual_scale,
+            force_anime4k,
+        );
+        let command_buffer = encoder.finish();
+        timings.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
+        let render_submit = Instant::now();
+        self.queue.submit(std::iter::once(command_buffer));
+        timings.render_submit_ms = render_submit.elapsed().as_secs_f64() * 1000.0;
+        Ok(timings)
+    }
+
+    /// 编码主渲染 Pass：Anime4K 走单 Pass `fs_main`；Lanczos3 走 2-Pass 可分离滤波
+    /// (`fs_lanczos_h` → `Rgba16Float` 中间纹理 → `fs_lanczos_v`)。
+    #[allow(clippy::too_many_arguments)]
+    fn encode_render_passes(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        target_view: &wgpu::TextureView,
+        mip_w: u32,
+        mip_h: u32,
+        offset_x: u32,
+        offset_y: u32,
+        render_w: u32,
+        render_h: u32,
+        target_w: u32,
+        target_h: u32,
+        scale: f32,
+        filter_mode: u32,
+        sample_lod: f32,
+        residual_scale: f32,
+        force_anime4k: bool,
+    ) {
         let src_view = self
             .source_cache
             .as_ref()
@@ -152,7 +206,6 @@ impl WgpuResampler {
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
-        // ② 准备 Uniforms
         let uniforms = ResampleUniforms {
             src_width: mip_w as f32,
             src_height: mip_h as f32,
@@ -172,16 +225,16 @@ impl WgpuResampler {
             _pad5: 0.0,
         };
 
-        let uniform_buffer = self
-            .device
-            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                label: Some("rossi_resample_uniform_buf"),
-                contents: bytemuck::bytes_of(&uniforms),
-                usage: wgpu::BufferUsages::UNIFORM,
-            });
+        let uniform_buffer =
+            self.device
+                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                    label: Some("rossi_resample_uniform_buf"),
+                    contents: bytemuck::bytes_of(&uniforms),
+                    usage: wgpu::BufferUsages::UNIFORM,
+                });
 
-        let bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
-            label: Some("rossi_resample_bg"),
+        let src_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("rossi_resample_src_bg"),
             layout: &self.bind_group_layout,
             entries: &[
                 wgpu::BindGroupEntry {
@@ -199,16 +252,9 @@ impl WgpuResampler {
             ],
         });
 
-        // ③ 执行 GPU RenderPass，输出到传入的 target_view
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("rossi_resample_encoder"),
-            });
-
-        {
+        if force_anime4k {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("rossi_resample_render_pass"),
+                label: Some("rossi_anime4k_render_pass"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target_view,
                     resolve_target: None,
@@ -222,18 +268,78 @@ impl WgpuResampler {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
-
             pass.set_pipeline(&self.pipeline);
-            pass.set_bind_group(0, &bind_group, &[]);
-            pass.draw(0..3, 0..1); // 绘制全屏三角形
+            pass.set_bind_group(0, &src_bind_group, &[]);
+            pass.draw(0..3, 0..1);
+            return;
         }
 
-        let command_buffer = encoder.finish();
-        timings.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
-        let render_submit = Instant::now();
-        self.queue.submit(std::iter::once(command_buffer));
-        timings.render_submit_ms = render_submit.elapsed().as_secs_f64() * 1000.0;
-        Ok(timings)
+        // 2-Pass 可分离 Lanczos3：水平 1D → Rgba16Float 中间纹理 → 垂直 1D + Letterbox
+        let mid_view = self
+            .get_or_create_intermediate(render_w, mip_h)
+            .texture
+            .create_view(&wgpu::TextureViewDescriptor::default());
+
+        {
+            let mut pass_h = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rossi_lanczos_h_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: &mid_view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass_h.set_pipeline(&self.lanczos_h_pipeline);
+            pass_h.set_bind_group(0, &src_bind_group, &[]);
+            pass_h.draw(0..3, 0..1);
+        }
+
+        let mid_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
+            label: Some("rossi_lanczos_v_bg"),
+            layout: &self.bind_group_layout,
+            entries: &[
+                wgpu::BindGroupEntry {
+                    binding: 0,
+                    resource: wgpu::BindingResource::TextureView(&mid_view),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 1,
+                    resource: wgpu::BindingResource::Sampler(&self.sampler),
+                },
+                wgpu::BindGroupEntry {
+                    binding: 2,
+                    resource: uniform_buffer.as_entire_binding(),
+                },
+            ],
+        });
+
+        {
+            let mut pass_v = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+                label: Some("rossi_lanczos_v_pass"),
+                color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                    view: target_view,
+                    resolve_target: None,
+                    depth_slice: None,
+                    ops: wgpu::Operations {
+                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        store: wgpu::StoreOp::Store,
+                    },
+                })],
+                depth_stencil_attachment: None,
+                timestamp_writes: None,
+                occlusion_query_set: None,
+            });
+            pass_v.set_pipeline(&self.lanczos_v_pipeline);
+            pass_v.set_bind_group(0, &mid_bind_group, &[]);
+            pass_v.draw(0..3, 0..1);
+        }
     }
 
     /// 离屏重采样：在 GPU 上渲染完成后，将结果写出到内存缓冲区（如 CVPixelBuffer / 共享内存）
@@ -321,30 +427,93 @@ impl WgpuResampler {
             return Ok(ResampleTimings::default());
         }
 
+        let (src_w, src_h) = source_input.dimensions();
+        let src_w = src_w.max(1);
+        let src_h = src_h.max(1);
+        let max_dim = self.device.limits().max_texture_dimension_2d;
+        if src_w > max_dim || src_h > max_dim {
+            return Err(anyhow!(
+                "源图尺寸 {}x{} 超出 GPU 纹理上限 {}（这张页请走 CPU 兜底路径）",
+                src_w,
+                src_h,
+                max_dim
+            ));
+        }
+
         let target_setup = Instant::now();
-        let target = self.get_or_create_target(target_w, target_h);
-        let target_view = target
+        let target_view = self
+            .get_or_create_target(target_w, target_h)
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
         let target_setup_ms = target_setup.elapsed().as_secs_f64() * 1000.0;
 
-        let mut timings = self.render_to_view_timed(
-            source_input,
-            &target_view,
-            target_w,
-            target_h,
-            force_anime4k,
-        )?;
-        timings.target_setup_ms = target_setup_ms;
+        let scale_x = target_w as f32 / src_w as f32;
+        let scale_y = target_h as f32 / src_h as f32;
+        let scale = scale_x.min(scale_y);
+        let render_w = ((src_w as f32 * scale).round() as u32).clamp(1, target_w);
+        let render_h = ((src_h as f32 * scale).round() as u32).clamp(1, target_h);
+        let offset_x = (target_w.saturating_sub(render_w)) / 2;
+        let offset_y = (target_h.saturating_sub(render_h)) / 2;
+        let mip_lod = if scale < 1.0 {
+            (1.0 / scale).log2().floor().max(0.0)
+        } else {
+            0.0
+        };
+        let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
+        let sample_lod = mip_lod.min(max_lod);
+        let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
+        let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+        let mip_shift = sample_lod.max(0.0) as u32;
+        let mip_w = (src_w >> mip_shift).max(1);
+        let mip_h = (src_h >> mip_shift).max(1);
+        let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
 
-        // ④ 从 GPU target_texture 拷入 staging_buffer
-        let target = self.target_cache.as_ref().unwrap();
-        let readback_encode = Instant::now();
+        let mut timings = ResampleTimings {
+            target_setup_ms,
+            ..Default::default()
+        };
+
+        let source_setup = Instant::now();
+        self.get_or_create_source_texture(src_w, src_h, last_sampled_level + 1);
+        timings.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
+        self.upload_source(source_input, src_w, src_h, &mut timings);
+
+        // 单次 CommandEncoder 合并：Mip 生成 + 2-Pass 可分离 Lanczos3 + Staging 拷贝 → 单次 queue.submit！
         let mut encoder = self
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("rossi_staging_copy_encoder"),
+                label: Some("rossi_fused_offscreen_encoder"),
             });
+
+        let (mip_encode_ms, mip_levels_gen) =
+            self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);
+        timings.mipmap_encode_ms = mip_encode_ms;
+        timings.mipmap_submit_ms = 0.0;
+        timings.mipmap_generated_levels = mip_levels_gen;
+
+        let render_encode = Instant::now();
+        self.encode_render_passes(
+            &mut encoder,
+            &target_view,
+            mip_w,
+            mip_h,
+            offset_x,
+            offset_y,
+            render_w,
+            render_h,
+            target_w,
+            target_h,
+            scale,
+            filter_mode,
+            sample_lod,
+            residual_scale,
+            force_anime4k,
+        );
+        timings.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
+
+        // ④ 在同一个 encoder 中直接把 target_texture 拷入 staging_buffer
+        let target = self.target_cache.as_ref().unwrap();
+        let readback_encode = Instant::now();
         encoder.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &target.texture,

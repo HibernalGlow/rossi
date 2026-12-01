@@ -81,17 +81,21 @@ pub fn enumerate(path: &Path) -> Result<Vec<PageEntry>> {
             CompressionMethod::Deflated => ZipCompression::Deflated,
             _ => ZipCompression::Other,
         };
-        let locator = if entry.encrypted() || compression == ZipCompression::Other {
-            Locator::ZipIndex(index)
-        } else {
-            Locator::ZipOffset(ZipEntryOffset {
-                index,
-                data_start: entry.data_start(),
-                compressed_size: entry.compressed_size(),
-                uncompressed_size: entry.size(),
-                compression,
-            })
-        };
+        // 新版 zip 的 `data_start()` 返回 Option：加密 / 无法提供偏移时必须回退到
+        // 按索引直读（`ZipIndex`），不能拿 None 当 0 偏移去 seek。
+        let data_start = entry.data_start();
+        let locator =
+            if entry.encrypted() || compression == ZipCompression::Other || data_start.is_none() {
+                Locator::ZipIndex(index)
+            } else {
+                Locator::ZipOffset(ZipEntryOffset {
+                    index,
+                    data_start: data_start.expect("checked is_none above"),
+                    compressed_size: entry.compressed_size(),
+                    uncompressed_size: entry.size(),
+                    compression,
+                })
+            };
         pages.push(PageEntry {
             name: display,
             size: entry.size(),
@@ -233,7 +237,10 @@ mod tests {
             };
             let direct_bytes = read_entry_direct(&path, offset).unwrap();
             let fallback_bytes = read_entry(&path, offset.index).unwrap();
-            assert_eq!(direct_bytes, fallback_bytes, "偏移直读必须与 ZipArchive 逐字节一致");
+            assert_eq!(
+                direct_bytes, fallback_bytes,
+                "偏移直读必须与 ZipArchive 逐字节一致"
+            );
             let decoded = crate::decode::decode_rgba(&direct_bytes).unwrap();
             assert_eq!((decoded.width, decoded.height), (4, 4));
         }

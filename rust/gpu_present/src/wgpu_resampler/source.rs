@@ -188,28 +188,24 @@ impl WgpuResampler {
     /// 再由该级上的 Lanczos 重建，减少大幅缩小时所需的采样量。
     ///
     /// 每级的输入仍是前一级，保持原有 2×2 盒式预滤与重建结果。
-    pub(super) fn generate_mipmaps(
+    /// 将未生成的 mip 级编码进调用方提供的 CommandEncoder，与主渲染合并为单次 GPU submit。
+    pub(super) fn encode_mipmaps(
         &mut self,
+        encoder: &mut wgpu::CommandEncoder,
         width: u32,
         height: u32,
         last_level: u32,
-    ) -> (f64, f64, u32) {
+    ) -> (f64, u32) {
         let Some(source) = self.source_cache.as_ref() else {
-            return (0.0, 0.0, 0);
+            return (0.0, 0);
         };
         let last_level = last_level.min(source.mip_levels.saturating_sub(1));
         let first_level = source.generated_mip_levels.max(1);
         if first_level > last_level {
-            return (0.0, 0.0, 0);
+            return (0.0, 0);
         }
 
         let encode = Instant::now();
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("rossi_mipgen_encoder"),
-            });
-
         let mut level = first_level;
         while level <= last_level {
             let src_view = source.texture.create_view(&wgpu::TextureViewDescriptor {
@@ -297,12 +293,8 @@ impl WgpuResampler {
             level += 1;
         }
 
-        let command_buffer = encoder.finish();
         let encode_ms = encode.elapsed().as_secs_f64() * 1000.0;
-        let submit = Instant::now();
-        self.queue.submit(std::iter::once(command_buffer));
-        let submit_ms = submit.elapsed().as_secs_f64() * 1000.0;
         self.source_cache.as_mut().unwrap().generated_mip_levels = last_level + 1;
-        (encode_ms, submit_ms, last_level - first_level + 1)
+        (encode_ms, last_level - first_level + 1)
     }
 }

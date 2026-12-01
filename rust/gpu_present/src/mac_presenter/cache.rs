@@ -308,6 +308,35 @@ impl PageCache {
         self.pinned = None;
     }
 
+    /// 响应系统内存压力：安全释放非当前页的解码像素与多余缓存条目，绝不丢弃当前页（pinned）。
+    pub(super) fn trim_memory(&mut self, critical: bool) {
+        if critical {
+            let pinned = self.pinned;
+            let before = self.entries.len();
+            self.entries.retain(|e| Some((e.index, e.epoch)) == pinned);
+            self.evicted += before.saturating_sub(self.entries.len()) as u64;
+            return;
+        }
+        // warning 级别：丢弃非当前页已拥有预渲染帧的原图像素，并把条目数压到最多 4 页。
+        for entry in &mut self.entries {
+            if Some((entry.index, entry.epoch)) != self.pinned && !entry.pre_rendered_raw.is_empty()
+            {
+                entry.raw_pixels = None;
+            }
+        }
+        while self.entries.len() > 4 {
+            let Some(at) = self
+                .entries
+                .iter()
+                .position(|e| Some((e.index, e.epoch)) != self.pinned)
+            else {
+                break;
+            };
+            self.entries.remove(at);
+            self.evicted += 1;
+        }
+    }
+
     #[cfg(test)]
     pub(super) fn set_test_budget(&mut self, bytes: usize) {
         self.limits.bytes = bytes;

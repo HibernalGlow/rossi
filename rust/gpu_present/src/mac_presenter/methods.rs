@@ -279,7 +279,11 @@ impl MacPresenter {
         // 同一件事了（见 `prefers_enhanced` 的注释）。
         let mut used_enhanced = false;
         let (pixels_opt, pre_rendered_opt) = {
-            let mut c = self.shared_cache.cache.lock().unwrap();
+            let mut c = self
+                .shared_cache
+                .cache
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
             c.pin(index, self.source_epoch);
             // 先尝试从缓存直接拿（对齐 mImageViewer 级联规则）
             if let Some((p, r)) = c.get(
@@ -298,7 +302,11 @@ impl MacPresenter {
                 while c.in_flight.contains(&(index, self.source_epoch)) && Instant::now() < deadline
                 {
                     let timeout = deadline.saturating_duration_since(Instant::now());
-                    let (guard, _) = self.shared_cache.cv.wait_timeout(c, timeout).unwrap();
+                    let (guard, _) = self
+                        .shared_cache
+                        .cv
+                        .wait_timeout(c, timeout)
+                        .unwrap_or_else(|p| p.into_inner());
                     c = guard;
                 }
                 if let Some((p, r)) = c.get(
@@ -589,6 +597,158 @@ impl MacPresenter {
             index, image_path, pixels.width, pixels.height
         );
         self.set_enhanced_pixels(index, Arc::new(pixels), target_width, target_height)
+    }
+
+    /// 响应 macOS 系统内存压力（level: 1 = warning, 2 = critical），释放非当前页缓存与多余 GPU 资源。
+    pub fn trim_memory(&mut self, level: i32) {
+        let critical = level >= 2;
+        let mut c = self
+            .shared_cache
+            .cache
+            .lock()
+            .unwrap_or_else(|p| p.into_inner());
+        c.trim_memory(critical);
+        drop(c);
+        if critical {
+            let mut r = self.resampler.lock().unwrap_or_else(|p| p.into_inner());
+            r.release_caches();
+        }
+    }
+
+    /// 为 macOS 原生 Swift/Metal 零拷贝呈现路径借出全分辨率无损解码像素（跳过 wgpu 回读与 CPU 拷贝）。
+    pub fn acquire_page_pixels(
+        &mut self,
+        index: usize,
+        target_width: u32,
+        target_height: u32,
+        mark_current: bool,
+    ) -> Result<(Arc<PagePixels>, u64, bool, bool, f64)> {
+        let t_decode = Instant::now();
+        let _foreground = if mark_current {
+            Some(self.hub.foreground())
+        } else {
+            None
+        };
+        let _interactive_budget = if mark_current {
+            Some(rossi_local_core::compute_budget::begin_interactive_decode())
+        } else {
+            None
+        };
+        let source = self.source.clone().ok_or_else(|| anyhow!("尚未打开来源"))?;
+        if index >= self.page_count {
+            return Err(anyhow!("页索引越界: {} >= {}", index, self.page_count));
+        }
+        if mark_current {
+            self.resize(target_width, target_height)?;
+        } else {
+            self.hub
+                .update_dimensions(target_width.max(1), target_height.max(1));
+        }
+
+        let bypass_enhanced = self.is_original_preview();
+        let mut decode_hit = false;
+        let mut used_enhanced = false;
+
+        let pixels_opt = {
+            let mut c = self
+                .shared_cache
+                .cache
+                .lock()
+                .unwrap_or_else(|p| p.into_inner());
+            if mark_current {
+                c.pin(index, self.source_epoch);
+            }
+            if let Some((p, _)) = c.get(
+                index,
+                self.source_epoch,
+                target_width,
+                target_height,
+                bypass_enhanced,
+            ) {
+                decode_hit = true;
+                used_enhanced = c.prefers_enhanced(index, self.source_epoch, bypass_enhanced);
+                p
+            } else if c.in_flight.contains(&(index, self.source_epoch)) {
+                let deadline = Instant::now() + Duration::from_millis(3000);
+                while c.in_flight.contains(&(index, self.source_epoch)) && Instant::now() < deadline
+                {
+                    let timeout = deadline.saturating_duration_since(Instant::now());
+                    let (guard, _) = self
+                        .shared_cache
+                        .cv
+                        .wait_timeout(c, timeout)
+                        .unwrap_or_else(|p| p.into_inner());
+                    c = guard;
+                }
+                if let Some((p, _)) = c.get(
+                    index,
+                    self.source_epoch,
+                    target_width,
+                    target_height,
+                    bypass_enhanced,
+                ) {
+                    decode_hit = true;
+                    used_enhanced = c.prefers_enhanced(index, self.source_epoch, bypass_enhanced);
+                    p
+                } else {
+                    c.misses += 1;
+                    None
+                }
+            } else {
+                c.misses += 1;
+                None
+            }
+        };
+
+        let pixels = match pixels_opt {
+            Some(p) => p,
+            None => {
+                used_enhanced = false;
+                let p = Arc::new(source.page_pixels(index)?);
+                let mut c = self
+                    .shared_cache
+                    .cache
+                    .lock()
+                    .unwrap_or_else(|p| p.into_inner());
+                c.insert(CachedPage::new_raw(index, self.source_epoch, Some(p.clone())));
+                p
+            }
+        };
+
+        let decode_ms = t_decode.elapsed().as_secs_f64() * 1000.0;
+        if mark_current {
+            self.last_cache_hit = decode_hit;
+            self.last_prerender_hit = false;
+            self.last_used_enhanced = used_enhanced;
+            self.last_source_width = pixels.source_width;
+            self.last_source_height = pixels.source_height;
+            self.last_decoded_width = pixels.width;
+            self.last_decoded_height = pixels.height;
+            self.last_ambient = self
+                .shared_cache
+                .cache
+                .lock()
+                .ok()
+                .and_then(|c| c.palette_for(index, self.source_epoch));
+            self.current_index = Some(index);
+            self.generation = self.generation.wrapping_add(1);
+            self.presents += 1;
+            self.last = PresentTimings {
+                decode_ms,
+                ..Default::default()
+            };
+            self.hub.set_anchor(
+                index,
+                self.page_count,
+                self.source_epoch,
+                target_width.max(1),
+                target_height.max(1),
+                Some(source),
+            );
+            self.evict_final_pipeline_cache_for_keep_set(index);
+        }
+
+        Ok((pixels, self.source_epoch, used_enhanced, decode_hit, decode_ms))
     }
 
     /// 淘汰超出保留集的超分大图（对齐 mImageViewer evict_final_pipeline_cache_for_keep_set 原版函数）
