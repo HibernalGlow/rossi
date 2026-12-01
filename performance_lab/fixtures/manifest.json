@@ -1,0 +1,14 @@
+{
+  "seed": 20261128,
+  "json": {
+    "payload_1kb.json": 1235,
+    "payload_100kb.json": 116198,
+    "payload_2mb.json": 2334958
+  },
+  "collections": {
+    "ints_100k.json": 688825
+  },
+  "images": {
+    "rgba_512x512.bin": 1048576
+  }
+}

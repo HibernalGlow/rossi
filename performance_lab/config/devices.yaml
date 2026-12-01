@@ -1,0 +1,18 @@
+macos:
+  name: apple_silicon_local
+  mode: release
+  official_benchmark: true
+
+android_emulator:
+  name: android_emulator
+  mode: debug
+  official_benchmark: false
+  purpose: functional_and_synthetic_pipeline
+
+android_devices:
+  - name: snapdragon_8_elite
+    mode: profile
+    official_benchmark: true
+  - name: snapdragon_8_plus_gen1
+    mode: profile
+    official_benchmark: true

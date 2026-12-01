@@ -1,0 +1,18 @@
+{
+  "suite": "rust_bench",
+  "platform": "macos",
+  "benchmarks": [
+    {"name": "rust.json_scan_1kb", "module": "rust", "unit": "us", "iterations": 400, "mean_us": 3.17, "p50_us": 3.13, "p95_us": 3.21, "p99_us": 3.29, "min_us": 2.83, "max_us": 11.54, "stddev_us": 0.56, "sink": 2250},
+    {"name": "rust.json_scan_100kb", "module": "rust", "unit": "us", "iterations": 100, "mean_us": 278.71, "p50_us": 264.92, "p95_us": 312.17, "p99_us": 317.04, "min_us": 257.50, "max_us": 327.38, "stddev_us": 22.12, "sink": 52800},
+    {"name": "rust.json_scan_2mb", "module": "rust", "unit": "us", "iterations": 25, "mean_us": 5329.22, "p50_us": 5284.04, "p95_us": 5556.58, "p99_us": 5772.33, "min_us": 5219.13, "max_us": 5772.33, "stddev_us": 125.73, "sink": 6656},
+    {"name": "rust.list_sort_filter_10k", "module": "rust", "unit": "us", "iterations": 80, "mean_us": 26.07, "p50_us": 25.92, "p95_us": 27.00, "p99_us": 28.50, "min_us": 25.63, "max_us": 28.50, "stddev_us": 0.49, "sink": 3880},
+    {"name": "rust.list_sort_filter_100k", "module": "rust", "unit": "us", "iterations": 30, "mean_us": 467.13, "p50_us": 456.08, "p95_us": 551.67, "p99_us": 560.63, "min_us": 435.13, "max_us": 560.63, "stddev_us": 32.93, "sink": 61156},
+    {"name": "rust.map_lookup_10k_in_100k", "module": "rust", "unit": "us", "iterations": 100, "mean_us": 38.54, "p50_us": 38.54, "p95_us": 40.29, "p99_us": 46.13, "min_us": 36.54, "max_us": 48.92, "stddev_us": 1.67, "sink": 29090},
+    {"name": "rust.image_rgba_luma_512x512", "module": "rust", "unit": "us", "iterations": 100, "mean_us": 82.41, "p50_us": 81.00, "p95_us": 84.04, "p99_us": 111.67, "min_us": 80.88, "max_us": 116.54, "stddev_us": 5.34, "sink": 46688},
+    {"name": "rust.vector_sum_100k", "module": "rust", "unit": "us", "iterations": 200, "mean_us": 3.83, "p50_us": 3.83, "p95_us": 3.92, "p99_us": 4.04, "min_us": 3.75, "max_us": 5.79, "stddev_us": 0.15, "sink": 55280},
+    {"name": "rossi.cbz_500p_reopen_parse_cd", "module": "rossi_reader", "unit": "us", "iterations": 100, "mean_us": 18.86, "p50_us": 18.83, "p95_us": 19.96, "p99_us": 21.58, "min_us": 17.50, "max_us": 22.08, "stddev_us": 0.71, "sink": 48071},
+    {"name": "rossi.cbz_500p_offset_direct", "module": "rossi_reader", "unit": "us", "iterations": 100, "mean_us": 13.12, "p50_us": 13.13, "p95_us": 13.54, "p99_us": 15.17, "min_us": 12.29, "max_us": 15.46, "stddev_us": 0.48, "sink": 48795},
+    {"name": "rossi.sr_tile_merge_768_scalar", "module": "rossi_reader", "unit": "us", "iterations": 20, "mean_us": 786.28, "p50_us": 783.75, "p95_us": 808.33, "p99_us": 832.29, "min_us": 776.04, "max_us": 832.29, "stddev_us": 12.67, "sink": 5865},
+    {"name": "rossi.sr_tile_merge_768_parallel_4t", "module": "rossi_reader", "unit": "us", "iterations": 20, "mean_us": 828.29, "p50_us": 788.96, "p95_us": 1020.92, "p99_us": 1051.13, "min_us": 729.79, "max_us": 1051.13, "stddev_us": 96.05, "sink": 5865}
+  ]
+}

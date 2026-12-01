@@ -1,0 +1,37 @@
+seed: 20261128
+
+json_payload_kb:
+  - 1
+  - 100
+  - 2048
+
+collection_sizes:
+  - 1000
+  - 10000
+  - 100000
+
+image_resolutions:
+  - 512
+  - 1080
+
+frb_vector_sizes:
+  - 100
+  - 1000
+  - 10000
+  - 100000
+
+frb_payload_mb:
+  - 1
+  - 10
+
+frb_batch_total: 10000
+frb_concurrency_levels:
+  - 1
+  - 4
+  - 8
+  - 16
+
+ui_list_counts:
+  - 1000
+  - 5000
+  - 10000
