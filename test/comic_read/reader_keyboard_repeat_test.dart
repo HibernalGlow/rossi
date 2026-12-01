@@ -446,6 +446,17 @@ void main() {
     expect(reader.slot, 33);
   });
 
+  testWidgets('左开下左方向键翻下一页：首拍定时器到期但抬起先于下一帧到达时不会连翻两页', (tester) async {
+    final reader = await _mount(tester, readMode: 2, delay: 350);
+    await tester.sendKeyDownEvent(LogicalKeyboardKey.arrowLeft);
+    // 模拟主线程卡顿超过 holdDelay，计时器先于 KeyUpEvent 触发；
+    // 抬起事件在下一帧回调前送达时应取消首拍连发，只翻一页。
+    tester.binding.delayed(const Duration(milliseconds: 400));
+    await tester.sendKeyUpEvent(LogicalKeyboardKey.arrowLeft);
+    await tester.pumpAndSettle();
+    expect(reader.slot, 31);
+  });
+
   test('旧设置默认值、同步 JSON 与单本 patch 往返不丢失', () {
     final old = ReadSettingState.fromJson({'readMode': 2});
     expect(old.keyboardPageTurnPagesPerSecond, 4);
