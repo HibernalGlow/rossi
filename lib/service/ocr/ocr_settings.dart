@@ -36,11 +36,19 @@ class OcrSettings {
 
   static const defaultTargetLanguage = 'zh-Hans';
 
-  /// 译文引擎。**默认仍是端点**：端侧那一档没有术语表，且要用户自己在系统里装语言包，
-  /// 把它设成默认等于悄悄拿走了「专名翻对」这件事（实测 Apple 把「危機契約」翻成「危机合同」、
-  /// 「かえして」翻成「换一下」）。所以它是一档**可主动选择的省钱/离线**路。
-  static const defaultEngine = OcrTranslateEngine.endpoint;
+  /// 译文引擎默认档：
+  /// - **macOS 默认优先 Apple 系统翻译**：端侧离线、0 额外进程常驻内存（适配 16 GB Mac
+  ///   高内存占用下与超分共存），且已补齐输出端术语表后处理替换；
+  /// - 其他平台默认 API 端点。
+  static OcrTranslateEngine get defaultEngine =>
+      (!kIsWeb && Platform.isMacOS)
+      ? OcrTranslateEngine.appleOnDevice
+      : OcrTranslateEngine.endpoint;
   static const engineChoices = <(OcrTranslateEngine, String)>[
+    (
+      OcrTranslateEngine.appleOnDevice,
+      'Apple 系统翻译（Mac 默认；端侧离线、0 额外内存、支持术语表后处理）',
+    ),
     (OcrTranslateEngine.endpoint, 'API 端点（云端，或本机 Ollama / Foundry Local）'),
     (
       OcrTranslateEngine.hyMt2Local,
@@ -53,7 +61,6 @@ class OcrSettings {
       OcrTranslateEngine.indexLocal,
       'Index-Translate（本机 llama-server；一条一次，术语表实测负收益故不接）',
     ),
-    (OcrTranslateEngine.appleOnDevice, 'Apple 系统翻译（端侧离线、免费；不支持术语表）'),
   ];
 
   /// 推理后端。默认 **auto = 按「平台 + 哪一段模型」选**，不是一个固定值。
@@ -134,8 +141,12 @@ class OcrSettings {
   }
 
   static OcrTranslateEngine _engineOf(SharedPreferences prefs) {
-    final e = OcrTranslateEngine.fromId(prefs.getString(_keyEngine));
-    // 存了个这台机器上没有的引擎（比如在 Windows 上从 Mac 同步过来的配置）→ 回落到端点，
+    final saved = prefs.getString(_keyEngine);
+    if (saved == null || saved.trim().isEmpty) {
+      return defaultEngine;
+    }
+    final e = OcrTranslateEngine.fromId(saved);
+    // 存了个这台机器上没有的引擎（比如在 Windows 上从 Mac 同步过来的配置）→ 回落到默认引擎，
     // 而不是让整条链路去调一个不存在的桥。
     return e.availableHere ? e : defaultEngine;
   }

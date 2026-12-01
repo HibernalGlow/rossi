@@ -135,11 +135,21 @@ class _ReaderAutoTranslatePageState extends State<ReaderAutoTranslatePage> {
     _lastTriedIndex = index;
     _running = true;
     try {
-      await controller.toggle(
+      final ok = await controller.toggle(
         source: source,
         presenter: TranslatedPagePresenter.of(presenter),
         index: index,
       );
+      // 当前页翻译就绪后，自动按单通道串行预热后 2 页（+1 -> +2），翻到下一页直接秒出。
+      if (ok && mounted && _auto) {
+        unawaited(
+          controller.schedulePrefetch(
+            source: source,
+            currentIndex: index,
+            lookahead: 2,
+          ),
+        );
+      }
     } finally {
       _running = false;
     }

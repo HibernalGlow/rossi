@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `coreml_cache_dir`, `decode_input`, `ensure_session_sweeper`, `init_ort`, `model_kind_file`, `model_output_scale`
+// These functions are ignored because they are not marked as `pub`: `coreml_cache_dir`, `decode_input`, `ensure_session_sweeper`, `init_ort`, `model_kind_file`, `model_output_scale`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedSession`
 
 /// Run one mImage ONNX model and write a PNG. Upscalers output 4x; RealPLKSR
@@ -24,6 +24,55 @@ Future<String> mimageOnnxUpscale({
   modelPath: modelPath,
   modelId: modelId,
   tileSize: tileSize,
+);
+
+/// 统一内存直通增强管线（本地会话直读版）：
+/// `LocalSource` 偏移直读 → 原生解码（含 JXL/AVIF/CBZ/CBR）→ 内存内可选降噪 → 内存内可选超分 → 快速 PNG 落盘。
+///
+/// 彻底消除：
+/// 1. JXL/AVIF 页跨 FRB 拷贝 RGBA 到 Dart Heap 再纯 Dart `package:image` 编码 PNG；
+/// 2. 降噪 + 超分两段链之间的 `denoised_*.png` 中间落盘与重读解码。
+Future<String> mimageOnnxEnhanceLocalPage({
+  required BigInt sessionId,
+  required int pageIndex,
+  required String outputPath,
+  String? denoiseModelPath,
+  required int denoiseTileSize,
+  required bool denoiseJpegOnly,
+  String? upscaleModelPath,
+  String? upscaleModelId,
+  required int upscaleTileSize,
+}) => RustLib.instance.api.crateApiMimageOnnxMimageOnnxEnhanceLocalPage(
+  sessionId: sessionId,
+  pageIndex: pageIndex,
+  outputPath: outputPath,
+  denoiseModelPath: denoiseModelPath,
+  denoiseTileSize: denoiseTileSize,
+  denoiseJpegOnly: denoiseJpegOnly,
+  upscaleModelPath: upscaleModelPath,
+  upscaleModelId: upscaleModelId,
+  upscaleTileSize: upscaleTileSize,
+);
+
+/// 统一内存直通增强管线（文件路径版）：用于散图或在线缓存文件，降噪 + 超分全程内存串联不落中间 PNG。
+Future<String> mimageOnnxEnhanceFile({
+  required String inputPath,
+  required String outputPath,
+  String? denoiseModelPath,
+  required int denoiseTileSize,
+  required bool denoiseJpegOnly,
+  String? upscaleModelPath,
+  String? upscaleModelId,
+  required int upscaleTileSize,
+}) => RustLib.instance.api.crateApiMimageOnnxMimageOnnxEnhanceFile(
+  inputPath: inputPath,
+  outputPath: outputPath,
+  denoiseModelPath: denoiseModelPath,
+  denoiseTileSize: denoiseTileSize,
+  denoiseJpegOnly: denoiseJpegOnly,
+  upscaleModelPath: upscaleModelPath,
+  upscaleModelId: upscaleModelId,
+  upscaleTileSize: upscaleTileSize,
 );
 
 /// 主动交还全部 mImage ONNX 会话（含正在被后台清扫线程盯着的那份表）。

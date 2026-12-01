@@ -215,6 +215,11 @@ pub fn build_session(model: &Path, ep: Ep, stage: Stage, intra_threads: usize) -
     let builder = builder
         .with_intra_threads(intra_threads.max(1))
         .map_err(|e| anyhow!("设置 intra 线程数失败：{e:?}"))?;
+    // macOS 低内存环境下每次 Run 后主动收缩 CPU Arena，避免峰值激活张量常驻不还。
+    #[cfg(target_os = "macos")]
+    let builder = builder
+        .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
+        .map_err(|e| anyhow!("设置 ORT 内存收缩策略失败：{e:?}"))?;
     let mut builder = apply_accelerator(builder, ep, model)?;
     builder
         .commit_from_file(model)

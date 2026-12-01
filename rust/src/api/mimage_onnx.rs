@@ -30,50 +30,74 @@ struct CachedSession {
     last_used: Instant,
 }
 
-/// 会话空闲多久后释放。超分是逐页就地替换，翻页密集期重建会把每页多付一次
-/// 模型加载（OCR 那边实测复用 15–103 ms vs 每页重建 1793–2381 ms，同一个理），
-/// 所以阈值取 10 分钟：一卷读完歇下来的空档足够长，连续翻页又不会踩到重建。
+/// 会话空闲多久后释放：macOS/iOS 内存预算偏紧，90 秒空闲即释放（CoreML 编译产物
+/// 落在 `.coreml_cache`，重载无需重编译）；其他平台保留 10 分钟。
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const SESSION_IDLE_TTL: Duration = Duration::from_secs(90);
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
 const SESSION_IDLE_TTL: Duration = Duration::from_secs(10 * 60);
 
-/// 周期清扫线程：每次驱逐只做一件事 —— 把空闲超时的会话从表里摘掉，
-/// `Session` 一 drop，CoreML/DirectML 的模型资源就还给系统。
-///
-/// 为什么不能只靠「下次推理进锁时顺路清」：用户退出阅读器后可能再也不推理，
-/// 那条路没人触发，几百 MB 就一直挂着（2026-10-10 用户反馈的正是这个）。
-/// 线程在表空时退出，下一次建会话时重新拉起。
+static EVICTION_HOOK_REGISTERED: OnceLock<()> = OnceLock::new();
+static SWEEPER_RUNNING: Mutex<bool> = Mutex::new(false);
+
+fn evict_all_sessions_sync() {
+    let Some(sessions) = SESSIONS.get() else {
+        return;
+    };
+    if let Ok(mut guard) = sessions.lock() {
+        if !guard.is_empty() {
+            let freed: u64 = guard.values().map(|c| c.model_bytes).sum();
+            log::info!(
+                "mImage ONNX: evicted {} session(s) ({freed} bytes) for memory budget",
+                guard.len()
+            );
+            guard.clear();
+        }
+    }
+}
+
+fn ensure_eviction_hook() {
+    EVICTION_HOOK_REGISTERED.get_or_init(|| {
+        rossi_local_core::compute_budget::register_eviction_hook(
+            rossi_local_core::compute_budget::AiWorkload::SuperResolution,
+            evict_all_sessions_sync,
+        );
+    });
+}
+
+/// 周期清扫线程：把空闲超时的会话从表里摘掉，表空时退出并在下次建会话时重新拉起。
 fn ensure_session_sweeper() {
-    static SWEEPER_RUNNING: OnceLock<()> = OnceLock::new();
-    if SWEEPER_RUNNING.set(()).is_err() {
+    let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    if *running {
         return;
     }
-    std::thread::Builder::new()
+    *running = true;
+    drop(running);
+    let _ = std::thread::Builder::new()
         .name("mimage-onnx-session-sweeper".to_string())
-        .spawn(|| {
-            loop {
-                std::thread::sleep(Duration::from_secs(60));
-                let Some(sessions) = SESSIONS.get() else {
-                    continue;
-                };
-                let mut guard = match sessions.lock() {
-                    Ok(guard) => guard,
-                    Err(_) => continue,
-                };
-                let before = guard.len();
-                guard.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
-                if guard.is_empty() {
-                    if before > 0 {
-                        log::info!(
-                            "mImage ONNX: released {before} idle session(s) after {:?}",
-                            SESSION_IDLE_TTL
-                        );
-                    }
-                    // 表空了就不空转：让下一次建会话重新拉起清扫线程。
-                    break;
+        .spawn(|| loop {
+            std::thread::sleep(Duration::from_secs(30));
+            let Some(sessions) = SESSIONS.get() else {
+                continue;
+            };
+            let mut guard = match sessions.lock() {
+                Ok(guard) => guard,
+                Err(_) => continue,
+            };
+            let before = guard.len();
+            guard.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
+            if guard.is_empty() {
+                if before > 0 {
+                    log::info!(
+                        "mImage ONNX: released {before} idle session(s) after {:?}",
+                        SESSION_IDLE_TTL
+                    );
                 }
+                let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+                *running = false;
+                break;
             }
-        })
-        .map(|_| ())
-        .ok();
+        });
 }
 const TILE_OVERLAP: u32 = 32;
 
@@ -193,6 +217,11 @@ fn run_model_on_rgb(
         ));
     }
     let (iw, ih) = rgb.dimensions();
+    ensure_eviction_hook();
+    // 低内存预算环境下先驱逐常驻 OCR 会话，避免超分与 OCR 同时驻留。
+    rossi_local_core::compute_budget::claim_ai_workload(
+        rossi_local_core::compute_budget::AiWorkload::SuperResolution,
+    );
     let session_start = Instant::now();
     let session_key = format!("{model_path}:{}:{:?}", meta.len(), meta.modified()?);
     let sessions = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
@@ -201,14 +230,25 @@ fn run_model_on_rgb(
         .map_err(|_| anyhow!("mImage ONNX session cache poisoned"))?;
     sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
     let session_created = if !sessions.contains_key(&session_key) {
-        let prefix = format!("{model_path}:");
-        sessions.retain(|key, _| !key.starts_with(&prefix));
-        let mut builder = Session::builder()
+        if rossi_local_core::compute_budget::is_low_memory_budget() {
+            // 单槽 LRU：低内存 Mac 上降噪与超分不同时常驻，先清旧会话再建新的。
+            sessions.clear();
+        } else {
+            let prefix = format!("{model_path}:");
+            sessions.retain(|key, _| !key.starts_with(&prefix));
+        }
+        let builder = Session::builder()
             .map_err(|e| anyhow!("session builder: {e:?}"))?
             .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
             .map_err(|e| anyhow!("session optimization: {e:?}"))?
             .with_intra_threads(1)
             .map_err(|e| anyhow!("session threads: {e:?}"))?;
+        #[cfg(target_os = "macos")]
+        let mut builder = builder
+            .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
+            .map_err(|e| anyhow!("session arena shrinkage: {e:?}"))?;
+        #[cfg(not(target_os = "macos"))]
+        let mut builder = builder;
         let session = builder
             .commit_from_file(model_path)
             .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))?;
@@ -257,8 +297,9 @@ fn run_model_on_rgb(
     let mut scale = None;
     let out_w = iw.saturating_mul(expected_scale);
     let out_h = ih.saturating_mul(expected_scale);
+    // 去掉全图 `Vec<f32>` 权重缓冲（1600×2400 4x 图可立省 ~246 MB 峰值堆内存），
+    // 改为按行序 tile 左/上重叠带就地线性融合。
     let mut out = ImageBuffer::<Rgb<u8>, Vec<u8>>::new(out_w, out_h);
-    let mut weights = vec![0.0f32; (out_w as usize).saturating_mul(out_h as usize)];
     let tiles = compute_tiles(iw, ih, tile as u32, TILE_OVERLAP);
     let tile_count = tiles.len();
 
@@ -328,20 +369,17 @@ fn run_model_on_rgb(
                 crop_h
             ));
         }
-        let ramp = (TILE_OVERLAP * s).max(1) as f32;
-        let first_x = x == 0;
-        let first_y = y == 0;
-        let last_x = x + tile_rect.w >= iw;
-        let last_y = y + tile_rect.h >= ih;
+        let overlap_s = (TILE_OVERLAP * s).max(1) as usize;
+        let ramp = overlap_s as f32;
+        let has_left = x > 0;
+        let has_top = y > 0;
         let horizontal: Vec<f32> = (0..crop_w)
             .map(|dx| {
-                let left = if first_x { ramp } else { dx as f32 };
-                let right = if last_x {
-                    ramp
+                if has_left && dx < overlap_s {
+                    ((dx as f32 + 0.5) / ramp).clamp(0.0, 1.0)
                 } else {
-                    (crop_w - 1 - dx) as f32
-                };
-                (left.min(right) / ramp).clamp(1e-4, 1.0)
+                    1.0
+                }
             })
             .collect();
         let out_w_usize = out_w as usize;
@@ -350,50 +388,44 @@ fn run_model_on_rgb(
         let output_data = out.as_mut();
         let row_bytes = out_w_usize * 3;
         let out_slice = &mut output_data[y_offset * row_bytes..(y_offset + crop_h) * row_bytes];
-        let weight_slice =
-            &mut weights[y_offset * out_w_usize..(y_offset + crop_h) * out_w_usize];
         let plane = sh * sw;
 
-        // 按行并行融合：各行互不重叠，充分利用多核降低超分大图 merge_ms。
+        // 按行并行就地融合：非重叠区直接写入，左/上重叠带按距离线性过渡，零全图 weights 缓冲。
         out_slice
             .par_chunks_exact_mut(row_bytes)
-            .zip(weight_slice.par_chunks_exact_mut(out_w_usize))
             .enumerate()
-            .for_each(|(dy, (out_row_full, weight_row_full))| {
-                let top = if first_y { ramp } else { dy as f32 };
-                let bottom = if last_y {
-                    ramp
+            .for_each(|(dy, out_row_full)| {
+                let wy = if has_top && dy < overlap_s {
+                    ((dy as f32 + 0.5) / ramp).clamp(0.0, 1.0)
                 } else {
-                    (crop_h - 1 - dy) as f32
+                    1.0
                 };
-                let wy = (top.min(bottom) / ramp).clamp(1e-4, 1.0);
-                let weight_row = &mut weight_row_full[x_offset..x_offset + crop_w];
                 let output_row = &mut out_row_full[x_offset * 3..(x_offset + crop_w) * 3];
                 let offset = dy * sw;
                 let red = &raw[offset..offset + crop_w];
                 let green = &raw[plane + offset..plane + offset + crop_w];
-                let blue = &raw[2 * plane + offset..2 * plane + offset + crop_w];
+                let blue = &raw[2 * plane + offset..2 * plane + crop_w];
                 for (dx, pixel) in output_row.chunks_exact_mut(3).enumerate() {
-                    let weight = wy * horizontal[dx];
-                    let old_weight = weight_row[dx];
-                    let new_weight = old_weight + weight;
-                    let inv_new = 1.0 / new_weight;
-                    pixel[0] = ((pixel[0] as f32 * old_weight
-                        + red[dx].clamp(0.0, 1.0) * 255.0 * weight)
-                        * inv_new)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
-                    pixel[1] = ((pixel[1] as f32 * old_weight
-                        + green[dx].clamp(0.0, 1.0) * 255.0 * weight)
-                        * inv_new)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
-                    pixel[2] = ((pixel[2] as f32 * old_weight
-                        + blue[dx].clamp(0.0, 1.0) * 255.0 * weight)
-                        * inv_new)
-                        .round()
-                        .clamp(0.0, 255.0) as u8;
-                    weight_row[dx] = new_weight;
+                    let alpha = wy * horizontal[dx];
+                    let r = red[dx].clamp(0.0, 1.0) * 255.0;
+                    let g = green[dx].clamp(0.0, 1.0) * 255.0;
+                    let b = blue[dx].clamp(0.0, 1.0) * 255.0;
+                    if alpha >= 0.9999 {
+                        pixel[0] = r.round() as u8;
+                        pixel[1] = g.round() as u8;
+                        pixel[2] = b.round() as u8;
+                    } else {
+                        let inv = 1.0 - alpha;
+                        pixel[0] = (pixel[0] as f32 * inv + r * alpha)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        pixel[1] = (pixel[1] as f32 * inv + g * alpha)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                        pixel[2] = (pixel[2] as f32 * inv + b * alpha)
+                            .round()
+                            .clamp(0.0, 255.0) as u8;
+                    }
                 }
             });
         merge_time += merge_start.elapsed();
@@ -416,8 +448,8 @@ fn run_model_on_rgb(
 
 fn save_rgb_fast_png(img: &image::RgbImage, output_path: &str) -> Result<()> {
     use image::ImageEncoder;
-    let file =
-        std::fs::File::create(output_path).with_context(|| format!("create output: {output_path}"))?;
+    let file = std::fs::File::create(output_path)
+        .with_context(|| format!("create output: {output_path}"))?;
     let writer = std::io::BufWriter::new(file);
     let encoder = image::codecs::png::PngEncoder::new_with_quality(
         writer,
@@ -439,8 +471,13 @@ fn rgba_pixels_to_rgb(pixels: rossi_local_core::PagePixels) -> Result<image::Rgb
     for px in pixels.rgba.chunks_exact(4) {
         rgb.extend_from_slice(&px[..3]);
     }
-    image::RgbImage::from_raw(pixels.width, pixels.height, rgb)
-        .ok_or_else(|| anyhow!("RGBA→RGB 转换尺寸不匹配: {}x{}", pixels.width, pixels.height))
+    image::RgbImage::from_raw(pixels.width, pixels.height, rgb).ok_or_else(|| {
+        anyhow!(
+            "RGBA→RGB 转换尺寸不匹配: {}x{}",
+            pixels.width,
+            pixels.height
+        )
+    })
 }
 
 /// Run one mImage ONNX model and write a PNG. Upscalers output 4x; RealPLKSR

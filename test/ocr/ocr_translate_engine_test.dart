@@ -128,17 +128,17 @@ void main() {
       expect(b.fingerprint, contains('engine=apple'));
     });
 
-    test('端点档改术语表要失效；端侧档改术语表**不该**失效', () async {
+    test('端点档与 Apple 端侧档改术语表都要让指纹失效（Apple 侧走输出端后处理）', () async {
       final epA = await fp(_endpoint);
       final epB = await fp(_endpoint.copyWith(glossary: '危機契約=危机合同'));
       expect(epA.fingerprint, isNot(epB.fingerprint));
 
       final apA = await fp(_apple);
-      final apB = await fp(_apple.copyWith(glossary: '完全不同的一份'));
+      final apB = await fp(_apple.copyWith(glossary: '危机合同=危机契约'));
       expect(
         apA.fingerprint,
-        apB.fingerprint,
-        reason: '端侧没有术语表接口，让它去失效一份「本来就没用术语表」的产物是多算',
+        isNot(apB.fingerprint),
+        reason: 'Apple 端侧已接入输出端术语表后处理，改术语表必须触发缓存更新',
       );
     });
 

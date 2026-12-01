@@ -50,9 +50,7 @@ enum OcrTranslateEngine {
   /// 不挂时 ヤモリ→壁虎 本来就对，挂上后两次被别的条目串味带成「野良波」，
   /// 中位延迟还 380 → 433 ms）。
   /// 分开写，将来加「Apple + 输出端替换」那一档时才不会拿错条件把它一起判成不用。
-  bool get glossaryApplies =>
-      this != OcrTranslateEngine.appleOnDevice &&
-      this != OcrTranslateEngine.indexLocal;
+  bool get glossaryApplies => this != OcrTranslateEngine.indexLocal;
 
   /// 这一档**要不要用户填 baseUrl / model**。与 [glossaryApplies] 是两回事，
   /// 只是眼下恰好同真同假 —— 分开写，加下一档时才不会拿错条件（比如「Apple + 输出端替换」
@@ -115,16 +113,65 @@ class AppleTranslateBackend {
     required OcrTranslationConfig config,
   }) async {
     try {
-      return await translate(
+      final translated = await translate(
         texts: texts,
         target: config.targetLanguage,
         source: defaultSource,
+      );
+      return applyGlossary(
+        translated,
+        glossary: config.glossary,
       );
     } on OcrTranslationException {
       rethrow;
     } catch (e) {
       throw OcrTranslationException('Apple 系统翻译不可用：$e');
     }
+  }
+
+  /// 解析术语表并对 Apple 系统翻译的译文做输出端后处理替换。
+  ///
+  /// 支持 `原词=目标词`、`原词＝目标词`、`原词=>目标词`、`原词→目标词` 四种写法，
+  /// 按键长降序匹配，避免短词抢先替换掉长专名的一部分。
+  /// 既可用于修正 Apple 固定直译（如 `危机合同=危机契约`），也可兜底未被翻出的日文专名。
+  static List<String> applyGlossary(
+    List<String> translated, {
+    required String glossary,
+  }) {
+    if (translated.isEmpty || glossary.trim().isEmpty) return translated;
+    final rules = parseGlossaryRules(glossary);
+    if (rules.isEmpty) return translated;
+    return [
+      for (final line in translated) _applyRules(line, rules),
+    ];
+  }
+
+  /// 解析输出端替换规则并按键长降序排序。
+  static List<(String, String)> parseGlossaryRules(String raw) {
+    final sep = RegExp(r'=>|→|[=＝]');
+    final out = <(String, String)>[];
+    for (final line in raw.split('\n')) {
+      final t = line.trim();
+      if (t.isEmpty || t.startsWith('#')) continue;
+      final match = sep.firstMatch(t);
+      if (match == null || match.start <= 0 || match.end >= t.length) continue;
+      final from = t.substring(0, match.start).trim();
+      final to = t.substring(match.end).trim();
+      if (from.isEmpty || to.isEmpty || from == to) continue;
+      out.add((from, to));
+    }
+    out.sort((a, b) => b.$1.length.compareTo(a.$1.length));
+    return out;
+  }
+
+  static String _applyRules(String text, List<(String, String)> rules) {
+    var current = text;
+    for (final (from, to) in rules) {
+      if (current.contains(from)) {
+        current = current.replaceAll(from, to);
+      }
+    }
+    return current;
   }
 
   /// 整批翻。返回顺序与 [texts] 一一对应 —— 上层按块下标回填，错位就是**串行**，

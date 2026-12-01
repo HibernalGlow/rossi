@@ -10,6 +10,7 @@
 //! - 擦字：LaMa 的 manga 导出（apache-2.0）
 //! `comic-text-detector` / `manga-image-translator` / Yakuyomi 的权重**一律不得**进来。
 
+pub mod ctc_recognize;
 pub mod detect;
 pub mod group;
 pub mod inpaint;
@@ -18,6 +19,7 @@ pub mod recognize;
 pub mod session;
 pub mod types;
 
+pub use ctc_recognize::{CtcConfig, CtcRecognizer};
 pub use detect::{Detection, Detector};
 pub use group::{GroupParams, TextBlock, group_boxes};
 pub use inpaint::{CropPolicy, Inpainted, Inpainter, mask_from_blocks};

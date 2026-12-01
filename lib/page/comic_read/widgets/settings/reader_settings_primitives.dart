@@ -282,25 +282,23 @@ class SettingsChoiceChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.theme.colorScheme;
-    final seed = expressiveBlobSeed(title);
-
     return ChoiceChip(
       label: Text(title),
       selected: selected,
       showCheckmark: false,
       materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       visualDensity: VisualDensity.compact,
-      shape: ExpressiveBlobBorder(
-        seed: seed,
-        progress: selected ? 1.0 : 0.2,
-        safeInset: 8,
-        side: BorderSide(
-          color: selected
-              ? colorScheme.primary
-              : colorScheme.outlineVariant.withValues(alpha: 0.7),
-          width: selected ? 1.4 : 1,
-        ),
-      ),
+      shape: selected
+          ? StadiumBorder(
+              side: BorderSide(color: colorScheme.primary, width: 1.2),
+            )
+          : RoundedRectangleBorder(
+              borderRadius: ExpressiveShapeTokens.radiusSm,
+              side: BorderSide(
+                color: colorScheme.outlineVariant.withValues(alpha: 0.65),
+                width: 1,
+              ),
+            ),
       backgroundColor: colorScheme.surfaceContainerHighest.withValues(
         alpha: 0.45,
       ),
@@ -464,18 +462,15 @@ class SettingsDropdownTile<T> extends StatelessWidget {
     final seed = expressiveBlobSeed(title);
     final effectiveIcon = icon ?? inferSettingsGlyph(title);
     final effectiveTone = badgeTone ?? expressiveAccentToneForSeed(seed);
-    final tones = expressiveToneColors(colorScheme, effectiveTone);
 
     final dropdownPill = Container(
       decoration: ShapeDecoration(
-        color: tones.container.withValues(alpha: 0.72),
-        shape: ExpressiveBlobBorder(
-          seed: seed ^ 0x13579bdf,
-          progress: 0.65,
-          safeInset: 6,
+        color: colorScheme.surfaceContainerHighest.withValues(alpha: 0.75),
+        shape: RoundedRectangleBorder(
+          borderRadius: ExpressiveShapeTokens.radiusSm,
           side: BorderSide(
-            color: tones.onContainer.withValues(alpha: 0.24),
-            width: 1,
+            color: colorScheme.outlineVariant.withValues(alpha: 0.45),
+            width: 0.8,
           ),
         ),
       ),
@@ -588,11 +583,7 @@ class SettingsSliderCard extends StatelessWidget {
                   color: enabled
                       ? colorScheme.secondaryContainer
                       : colorScheme.surfaceContainerHighest,
-                  shape: ExpressiveBlobBorder(
-                    seed: seed,
-                    progress: 0.55,
-                    safeInset: 5,
-                  ),
+                  shape: const StadiumBorder(),
                 ),
                 child: Text(
                   '$value $suffix',
