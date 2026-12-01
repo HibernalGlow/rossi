@@ -13,6 +13,7 @@ impl Presenter {
     /// 引擎才会来取这一帧（这个函数**不**碰 Flutter，只管把像素放好）。
     pub fn show(&mut self, index: usize) -> Result<PresentTimings> {
         let t_total = Instant::now();
+        let _interactive_budget = rossi_local_core::compute_budget::begin_interactive_decode();
         let target = self
             .target
             .as_ref()

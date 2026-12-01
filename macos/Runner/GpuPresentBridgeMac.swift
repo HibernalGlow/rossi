@@ -517,7 +517,12 @@ class GpuPresentBridgeMac: NSObject, FlutterTexture {
             result(false)
             return
         }
-        workerQueue.async(kind: .prepare) { [weak self] _ in
+        let dedupKey = "\(index):\(width)x\(height)"
+        workerQueue.async(
+            kind: .prepare,
+            dedupKey: dedupKey,
+            onDropped: { result(false) }
+        ) { [weak self] _ in
             guard let self = self, !self.isDisposed else { return }
             var err = [UInt8](repeating: 0, count: 512)
             let rc = prepare(pres, index, UInt32(width), UInt32(height), &err, err.count)
