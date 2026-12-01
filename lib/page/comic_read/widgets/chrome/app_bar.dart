@@ -78,6 +78,18 @@ class ComicReadAppBar extends StatelessWidget {
                         height: 50,
                         child: Row(
                           children: [
+                            if (Navigator.of(context).canPop()) ...[
+                              const SizedBox(width: 6),
+                              CalmIconButton(
+                                icon: Icons.arrow_back_rounded,
+                                tooltip: t.common.back,
+                                onPressed: () =>
+                                    Navigator.of(context).maybePop(),
+                                size: 34,
+                                iconSize: 18,
+                              ),
+                              const SizedBox(width: 6),
+                            ],
                             Expanded(
                               child: _ScrollableReaderTitle(text: title),
                             ),
