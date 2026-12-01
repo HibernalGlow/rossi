@@ -1005,18 +1005,19 @@
         "src/ai/mod.rs"
       ],
       "repository": "mimageviewer",
-      "reviewed_at": "08cca1eca184892f0256e5ec281d520c75941291",
-      "reason": "tile 布局及 NCHW/零填充直接编译上游；blend/会话和 EP 仍为本地 CoreML/DirectML/CPU 适配。上游 blend 使用整图 float 累积，本地使用 u8 增量合并，内存与取整契约不同",
+      "reviewed_at": "54d5f510204b6654ab1cfd5d137e677dec95953c",
+      "reason": "tile 布局及 NCHW/零填充直接编译上游；v5.10.0 对齐导入 §1.926 RawBufferPool(上限 4)、有界 sync_channel(4) 推理/合成线程解耦、独立 AI_CPU_POOL 按行区间(16 行)并行合成，以及 §1.925 MangaJaNai fp16 输入输出与 PCA 黑白判定/高度档位模型选择。本地仍保留 u8 增量合并契约（无整图 float 权重缓冲区），并修复旧版蓝色通道 slice 漏加 offset 的越界 bug",
       "owner": "推理/平台维护者",
       "tests": [
-        "local_core ai_tiles/ai_size_limit 回归",
-        "windcore 编译检查"
+        "windcore mimage_onnx 8 项单测与 onnx_pipeline_bench",
+        "rossi_ocr_core 35 项单测（ort half feature 对齐）",
+        "local_core ai_tiles/ai_size_limit 回归"
       ],
       "parity_gaps": [
-        "固定 tensor shape/零填充、alpha、重叠 seam、倍率和像素容差；内存/取消/CPU 与 CoreML/DirectML 模型端到端对照"
+        "固定 tensor shape/零填充、alpha、重叠 seam、倍率和像素容差；DirectML/Windows 实机与 MangaJaNai 在线下载模型包实跑仍待端到端验证"
       ],
-      "parity": "未证明与上游完整链路等价",
-      "action": "下一步先固定模型黄金样本与内存预算，再接上游 build_tile_output/blend 及会话纯策略"
+      "parity": "核心流水线与 fp16/MangaJaNai 选择逻辑对齐 v5.10.0，u8 增量合并保持本地实现",
+      "action": "后续补全 DirectML 与真实 MangaJaNai fp16 模型包的端到端像素对照"
     },
     {
       "id": "gpu_present",

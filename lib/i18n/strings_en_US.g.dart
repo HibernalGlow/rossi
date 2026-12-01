@@ -2452,6 +2452,23 @@ class _Translations$realSr$en_US extends Translations$realSr$zh_CN {
 	@override String get qnnRetry => 'Retry';
 	@override String missingQnnModel({required Object file}) => 'Missing NPU model file ${file}';
 	@override String get missingQnnManifest => 'Missing NPU model manifest.json';
+	@override String get mangaOverlayTitle => 'B&W Manga Overlay (MangaJaNai V1)';
+	@override String get mangaOverlaySubtitle => 'Downloaded on demand (not bundled); falls back to the base model above when missing or on color pages';
+	@override String get mangaOverlayOff => 'Off';
+	@override String get mangaOverlayMonoOnly => 'Monochrome pages only';
+	@override String get mangaOverlayAllPages => 'All pages';
+	@override String get mangaScaleAuto => 'Auto (2× when height ≥ 1080, else 4×)';
+	@override String get mangaScale2x => '2×';
+	@override String get mangaScale4x => '4×';
+	@override String get mangaScaleLabel => 'Target scale';
+	@override String mangaMonoTolerance({required Object value}) => 'Monochrome tolerance: ${value}';
+	@override String get mangaMonoToleranceHint => 'PCA p95 chroma residual threshold (1–64, default 12); tolerates warm/tinted paper';
+	@override String get mangaPackInstalled => 'MangaJaNai V1 pack installed (14 FP16 models)';
+	@override String get mangaPackNotInstalled => 'MangaJaNai V1 pack not downloaded (~420 MB)';
+	@override String get downloadMangaPack => 'Download MangaJaNai pack';
+	@override String get redownloadMangaPack => 'Redownload MangaJaNai pack';
+	@override String get deleteMangaPack => 'Delete MangaJaNai pack';
+	@override String get mangaAttribution => 'By the-database · CC BY-NC 4.0 / CC BY-NC-SA 4.0 (non-commercial, downloaded on demand)';
 }
 
 // Path: about
@@ -6459,6 +6476,23 @@ extension on TranslationsEnUs {
 			'realSr.qnnRetry' => 'Retry',
 			'realSr.missingQnnModel' => ({required Object file}) => 'Missing NPU model file ${file}',
 			'realSr.missingQnnManifest' => 'Missing NPU model manifest.json',
+			'realSr.mangaOverlayTitle' => 'B&W Manga Overlay (MangaJaNai V1)',
+			'realSr.mangaOverlaySubtitle' => 'Downloaded on demand (not bundled); falls back to the base model above when missing or on color pages',
+			'realSr.mangaOverlayOff' => 'Off',
+			'realSr.mangaOverlayMonoOnly' => 'Monochrome pages only',
+			'realSr.mangaOverlayAllPages' => 'All pages',
+			'realSr.mangaScaleAuto' => 'Auto (2× when height ≥ 1080, else 4×)',
+			'realSr.mangaScale2x' => '2×',
+			'realSr.mangaScale4x' => '4×',
+			'realSr.mangaScaleLabel' => 'Target scale',
+			'realSr.mangaMonoTolerance' => ({required Object value}) => 'Monochrome tolerance: ${value}',
+			'realSr.mangaMonoToleranceHint' => 'PCA p95 chroma residual threshold (1–64, default 12); tolerates warm/tinted paper',
+			'realSr.mangaPackInstalled' => 'MangaJaNai V1 pack installed (14 FP16 models)',
+			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 pack not downloaded (~420 MB)',
+			'realSr.downloadMangaPack' => 'Download MangaJaNai pack',
+			'realSr.redownloadMangaPack' => 'Redownload MangaJaNai pack',
+			'realSr.deleteMangaPack' => 'Delete MangaJaNai pack',
+			'realSr.mangaAttribution' => 'By the-database · CC BY-NC 4.0 / CC BY-NC-SA 4.0 (non-commercial, downloaded on demand)',
 			'about.title' => 'About app',
 			'about.version' => ({required Object version}) => 'Version: ${version}',
 			'about.loading' => 'Loading...',
@@ -6787,6 +6821,8 @@ extension on TranslationsEnUs {
 			'fontSetting.familyEmpty' => 'No matching fonts',
 			'fontSetting.familyLoading' => 'Reading system fonts…',
 			'fontSetting.defaultFont' => 'Default font',
+			_ => null,
+		} ?? switch (path) {
 			'fontSetting.defaultFontHint' => 'One file for the whole app; bolder weights are synthesized by the system.',
 			'fontSetting.overrides' => 'Weight overrides',
 			'fontSetting.overridesHint' => 'Optional: assign different files to specific weights; uncovered weights fall back to the nearest configured one.',
@@ -6804,8 +6840,6 @@ extension on TranslationsEnUs {
 			'download.cancelTask' => 'Cancel Task',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => 'Cancel download of ${comicName}?',
 			'download.paused' => 'Paused',
-			_ => null,
-		} ?? switch (path) {
 			'download.completed' => 'Completed',
 			'download.failed' => 'Failed',
 			'download.startAll' => 'Start all',
@@ -7301,6 +7335,8 @@ extension on TranslationsEnUs {
 			'workspace.collapseSearch' => 'Collapse search',
 			'workspace.collapseChildren' => 'Collapse children',
 			'workspace.collapseSubfolders' => 'Collapse subfolders',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.collapseInformation' => 'Collapse info',
 			'workspace.favouriteTime' => 'Favourited at',
 			'workspace.favouriteList' => 'Favourites',
@@ -7318,8 +7354,6 @@ extension on TranslationsEnUs {
 			'workspace.keepReading' => 'Continue reading',
 			'workspace.sortingTimelineFixed' => 'Sorting (the timeline always sorts by time)',
 			'workspace.sortMode' => 'Sort mode',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.emphasiseByTagWeights' => 'Emphasises content using your custom tag weights.',
 			'workspace.areaByDiskUsage' => 'Allocates display area by how much disk space each entry takes.',
 			'workspace.timelineByDay' => 'Timeline by day',
@@ -7815,6 +7849,8 @@ extension on TranslationsEnUs {
 			'video.brightness' => 'Brightness',
 			'video.contrast' => 'Contrast',
 			'video.saturation' => 'Saturation',
+			_ => null,
+		} ?? switch (path) {
 			'video.abLoop' => 'A-B loop',
 			'video.abClear' => 'Clear A-B',
 			'video.screenshot' => 'Screenshot',
@@ -7832,8 +7868,6 @@ extension on TranslationsEnUs {
 			'video.hwDecode' => 'Hardware decoding',
 			'video.hwDecodeDesc' => 'Turn off to work around green/torn frames, at the cost of CPU',
 			'video.deinterlace' => 'Deinterlace',
-			_ => null,
-		} ?? switch (path) {
 			'video.deinterlaceDesc' => 'Enable for interlaced DVD / tape sources with combing',
 			'video.integrateBottomBar' => 'Integrate video controls into bottom bar',
 			'video.integrateBottomBarDesc' => 'Show playback progress and video controls inside the reader bottom bar',

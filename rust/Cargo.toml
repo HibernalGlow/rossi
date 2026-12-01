@@ -114,6 +114,7 @@ xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 # Neural Engine + GPU），其他平台回退到 ONNX Runtime CPU。
 # `coreml` 的按目标拆分见下方两个 `[target.*]` 段。
 ndarray = "0.17"
+half = "2.7"
 rayon = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -149,6 +150,7 @@ oslog = "0.2.0"
 ort = { version = "2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
+    "half",
     "coreml",
     "download-binaries",
     "tls-rustls",
@@ -169,6 +171,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 ort = { version = "2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
+    "half",
     "download-binaries",
     "tls-rustls",
 ] }
@@ -178,6 +181,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 ort = { version = "2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
+    "half",
     "directml",
     "download-binaries",
     "tls-rustls",
