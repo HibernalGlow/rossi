@@ -1,9 +1,7 @@
 import 'dart:async';
 
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_new_shapes/material_new_shapes.dart';
-import 'package:material_ui/material_ui.dart'
-    hide RoundedPolygon, CornerRounding, MaterialShapes, Morph;
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -14,7 +12,6 @@ import 'package:zephyr/workspace/model/card_menu_definition.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
@@ -154,12 +151,7 @@ class CollapsibleCard extends StatelessWidget {
           color: theme.colorScheme.surfaceContainerHigh,
           shape: RoundedRectangleBorder(
             borderRadius: expressive
-                ? const BorderRadius.only(
-                    topLeft: Radius.circular(28),
-                    topRight: Radius.circular(28),
-                    bottomLeft: Radius.circular(12),
-                    bottomRight: Radius.circular(28),
-                  )
+                ? ExpressiveShapeTokens.radiusXl
                 : BorderRadius.circular(radius),
             side: layout?.resizing == true || layout?.dragging == true
                 ? BorderSide(color: theme.colorScheme.primary, width: 2)
@@ -175,23 +167,6 @@ class CollapsibleCard extends StatelessWidget {
           child: Stack(
             fit: StackFit.passthrough,
             children: [
-              if (expressive)
-                Positioned(
-                  top: 0,
-                  right: 0,
-                  width: 196,
-                  height: 82,
-                  child: IgnorePointer(
-                    child: CustomPaint(
-                      painter: _CardHeaderPatchPainter(
-                        seed: cardSeed,
-                        shape: headerShape,
-                        scheme: theme.colorScheme,
-                        isExpanded: isExpanded,
-                      ),
-                    ),
-                  ),
-                ),
               LayoutBuilder(
                 builder: (context, bounds) => Column(
                   mainAxisSize: MainAxisSize.min,
@@ -272,18 +247,9 @@ class CollapsibleCard extends StatelessWidget {
                             ),
                           );
                           final header = expressive
-                              ? ActionBubbleRegion(
-                                  child: ActionBubbleTarget(
-                                    enabled: !eInkInstantRoutes,
-                                    child: ElasticPress(
-                                      enabled:
-                                          !eInkInstantRoutes &&
-                                          !MediaQuery.disableAnimationsOf(
-                                            context,
-                                          ),
-                                      child: titleRegion,
-                                    ),
-                                  ),
+                              ? ElasticPress(
+                                  enabled: !eInkInstantRoutes,
+                                  child: titleRegion,
                                 )
                               : titleRegion;
                           final titleRow = Row(
@@ -384,7 +350,7 @@ class CollapsibleCard extends StatelessWidget {
                               ),
                         firstCurve: Curves.easeOut,
                         secondCurve: Curves.easeOut,
-                        sizeCurve: ExpressiveMotion.spatialCurve,
+                        sizeCurve: ExpressiveMotion.spatialCurveOf(context),
                       ),
                     if (isExpanded && layout?.resizeHandle != null)
                       SizedBox(
@@ -442,12 +408,7 @@ class CollapsibleCard extends StatelessWidget {
     required Widget content,
   }) {
     final borderRadius = expressive
-        ? const BorderRadius.only(
-            topLeft: Radius.circular(22),
-            topRight: Radius.circular(22),
-            bottomLeft: Radius.circular(10),
-            bottomRight: Radius.circular(22),
-          )
+        ? ExpressiveShapeTokens.radiusLg
         : BorderRadius.circular(radius);
 
     return CardHeaderActionsHost(
@@ -903,102 +864,6 @@ class CollapsibleCard extends StatelessWidget {
   }
 }
 
-/// 卡片标题栏右上角的 **M3E 撞色几何贴片群**。
-class _CardHeaderPatchPainter extends CustomPainter {
-  const _CardHeaderPatchPainter({
-    required this.seed,
-    required this.shape,
-    required this.scheme,
-    required this.isExpanded,
-  });
-
-  final int seed;
-  final ExpressiveButtonShape shape;
-  final ColorScheme scheme;
-  final bool isExpanded;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    if (size.isEmpty) return;
-    final s = seed.abs();
-    final isDark = scheme.brightness == Brightness.dark;
-    final colors = [
-      scheme.primaryContainer,
-      scheme.tertiaryContainer,
-      scheme.secondaryContainer,
-    ];
-    final firstColor = colors[s % colors.length].withValues(
-      alpha: isDark ? 0.36 : 0.55,
-    );
-    final secondColor = colors[(s + 1) % colors.length].withValues(
-      alpha: isDark ? 0.28 : 0.45,
-    );
-
-    // 1. 右上主几何贴片
-    _drawPolygon(
-      canvas,
-      polygon: shape.polygon,
-      center: Offset(size.width - 20, 14),
-      diameter: 66,
-      angle: ((s % 9) - 4) * 0.14 + (isExpanded ? 0.15 : 0.0),
-      paint: Paint()..color = firstColor,
-    );
-
-    // 2. 左侧错位次级撞色多边形贴片
-    final secondShape = expressiveShapeForSeed(s >> 5);
-    _drawPolygon(
-      canvas,
-      polygon: secondShape.polygon,
-      center: Offset(size.width - 76, 8),
-      diameter: 40,
-      angle: -((s % 7) * 0.18),
-      paint: Paint()..color = secondColor,
-    );
-
-    // 3. 种子驱动的不规则 Blob 描边环
-    final blobPath = ExpressiveBlob.ofSeed(s ^ 0x27d4eb2d).path(
-      rect: Rect.fromCenter(
-        center: Offset(size.width - 48, 28),
-        width: 48,
-        height: 32,
-      ),
-      progress: isExpanded ? 0.2 : 0.8,
-      safeInset: 4,
-    );
-    canvas.drawPath(
-      blobPath,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.4
-        ..color = scheme.primary.withValues(alpha: isDark ? 0.32 : 0.42),
-    );
-  }
-
-  void _drawPolygon(
-    Canvas canvas, {
-    required RoundedPolygon polygon,
-    required Offset center,
-    required double diameter,
-    required double angle,
-    required Paint paint,
-  }) {
-    var path = polygon.toPath();
-    final matrix = Matrix4.identity()
-      ..translateByDouble(center.dx, center.dy, 0, 1)
-      ..rotateZ(angle)
-      ..scaleByDouble(diameter, diameter, 1, 1)
-      ..translateByDouble(-.5, -.5, 0, 1);
-    path = path.transform(matrix.storage);
-    canvas.drawPath(path, paint);
-  }
-
-  @override
-  bool shouldRepaint(covariant _CardHeaderPatchPainter oldDelegate) =>
-      oldDelegate.seed != seed ||
-      oldDelegate.shape != shape ||
-      oldDelegate.scheme != scheme ||
-      oldDelegate.isExpanded != isExpanded;
-}
 
 /// 标题行上那颗「这台机器做不到」的小标签。
 class _DisabledTag extends StatelessWidget {

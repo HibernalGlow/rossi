@@ -61,6 +61,9 @@ import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/config/global/global_setting.dart'
+    show eInkInstantRoutes;
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/navigation/navigation_context.dart';
 import 'package:zephyr/widgets/control_shape.dart';
 import 'package:zephyr/widgets/navigation/spring_curve.dart';
@@ -173,16 +176,18 @@ Rect _lensRect({
 /// reads no elapsed time, so retargeting it on every pointer move holds the
 /// value still for as long as the finger keeps moving.
 class _Spring extends ChangeNotifier implements ValueListenable<double> {
-  _Spring(TickerProvider vsync, this._value) {
-    _ticker = vsync.createTicker(_tick);
-  }
+  _Spring(this._vsync, this._value);
 
-  late final Ticker _ticker;
+  final TickerProvider _vsync;
+  Ticker? _ticker;
   double _value;
   double _target = 0;
   SpringSimulation? _simulation;
   double _now = 0;
   double _start = 0;
+
+  static final SpringDescription _reducedSpring =
+      SpringDescription.withDampingRatio(mass: 1, stiffness: 700, ratio: 1.0);
 
   @override
   double get value => _value;
@@ -192,31 +197,49 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
   double get velocity => _simulation?.dx(_now - _start) ?? 0;
 
   void springTo(double target, SpringDescription spring) {
-    _simulation = SpringSimulation(spring, _value, target, velocity);
+    if (eInkInstantRoutes || activeMotionLevel.isOff) {
+      jumpTo(target);
+      return;
+    }
+    if ((_value - target).abs() < 1e-4 && _simulation == null) {
+      return;
+    }
+    final desc = activeMotionLevel == MotionLevel.reduced
+        ? _reducedSpring
+        : spring;
+    _simulation = SpringSimulation(desc, _value, target, velocity);
     _target = target;
-    if (_ticker.isActive) {
+    final ticker = _ticker ??= _vsync.createTicker(_tick);
+    if (ticker.isActive) {
       _start = _now;
       return;
     }
     _now = _start = 0;
-    _ticker.start();
+    ticker.start();
   }
 
   void jumpTo(double value) {
+    final changed = _value != value || _simulation != null;
     _simulation = null;
-    _ticker.stop();
+    _ticker?.stop();
     _value = value;
-    notifyListeners();
+    if (changed) {
+      notifyListeners();
+    }
   }
 
   void _tick(Duration elapsed) {
     _now = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
-    final simulation = _simulation!;
+    final simulation = _simulation;
+    if (simulation == null) {
+      _ticker?.stop();
+      return;
+    }
     final time = _now - _start;
     if (simulation.isDone(time)) {
       _value = _target;
       _simulation = null;
-      _ticker.stop();
+      _ticker?.stop();
     } else {
       _value = simulation.x(time);
     }
@@ -225,7 +248,8 @@ class _Spring extends ChangeNotifier implements ValueListenable<double> {
 
   @override
   void dispose() {
-    _ticker.dispose();
+    _ticker?.dispose();
+    _ticker = null;
     super.dispose();
   }
 }
@@ -508,29 +532,38 @@ class _SlotMaterialize extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final level = ExpressiveMotion.levelOf(context);
+    if (level.isOff) return child;
+    final allowBlur = level.allowsBlurTransitions;
     return AnimatedBuilder(
       animation: animation,
       builder: (context, child) {
         final t = animation.value;
         final entering = animation.status != AnimationStatus.reverse;
         final scale = entering
-            ? lerpDouble(_slotEnterScale, 1, _slotPopCurve.transform(t))!
+            ? lerpDouble(
+                _slotEnterScale,
+                1,
+                level.allowsSpring
+                    ? _slotPopCurve.transform(t)
+                    : Curves.easeOutCubic.transform(t),
+              )!
             : lerpDouble(_slotExitScale, 1, Curves.easeOutCubic.transform(t))!;
         final reveal = entering
             ? _slotRevealCurve.transform(t)
             : Curves.easeOut.transform(t);
-        final blur = _slotBlur * (1 - reveal);
-        return Opacity(
+        final blur = allowBlur ? _slotBlur * (1 - reveal) : 0.0;
+        Widget result = Opacity(
           opacity: reveal,
-          child: Transform.scale(
-            scale: scale,
-            child: ImageFiltered(
-              enabled: blur > 0.05,
-              imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
-              child: child,
-            ),
-          ),
+          child: Transform.scale(scale: scale, child: child),
         );
+        if (blur > 0.05) {
+          result = ImageFiltered(
+            imageFilter: ImageFilter.blur(sigmaX: blur, sigmaY: blur),
+            child: result,
+          );
+        }
+        return result;
       },
       child: child,
     );

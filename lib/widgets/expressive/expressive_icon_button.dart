@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
@@ -38,7 +39,6 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
   @override
   void initState() {
     super.initState();
-    // 预置禁用态，避免 IconButton 挂载期间向已监听的祖先同步发通知。
     _states = WidgetStatesController({
       if (widget.onPressed == null) WidgetState.disabled,
     });
@@ -62,6 +62,9 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final elasticEnabled =
+        widget.onPressed != null &&
+        ExpressiveMotion.isElasticPressEnabled(context);
     return ValueListenableBuilder<Set<WidgetState>>(
       valueListenable: _states,
       builder: (context, states, child) {
@@ -70,81 +73,89 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
           scheme,
           states.contains(WidgetState.pressed),
         );
-        return MediaQuery.disableAnimationsOf(context)
-            ? button
-            : ElasticButton(enabled: widget.onPressed != null, child: button);
+        return elasticEnabled
+            ? ElasticButton(enabled: true, child: button)
+            : button;
       },
     );
   }
 
   Widget _buildButton(BuildContext context, ColorScheme scheme, bool pressed) {
-    final button = TweenAnimationBuilder<double>(
-      tween: Tween(
-        end: widget.active
-            ? 2
-            : pressed
-            ? 1
-            : 0,
+    final style = themeShapeStyle(context);
+    final effectiveShape = style == ExpressiveShapeStyle.minimal
+        ? ExpressiveButtonShape.roundedSquare
+        : widget.shape;
+    final targetPhase = widget.active
+        ? 2.0
+        : pressed
+        ? 1.0
+        : 0.0;
+
+    Widget buildIconButton(double value) => IconButton(
+      statesController: _states,
+      tooltip: widget.tooltip,
+      onPressed: widget.onPressed,
+      style: ButtonStyle(
+        fixedSize: WidgetStatePropertyAll(Size.square(widget.size)),
+        minimumSize: WidgetStatePropertyAll(Size.square(widget.size)),
+        padding: const WidgetStatePropertyAll(EdgeInsets.zero),
+        visualDensity: VisualDensity.standard,
+        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+        animationDuration: Duration.zero,
+        shape: WidgetStatePropertyAll(
+          expressiveButtonBorder(effectiveShape, value, widget.size),
+        ),
+        backgroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return scheme.surfaceContainerHighest;
+          }
+          if (widget.active || states.contains(WidgetState.pressed)) {
+            return scheme.primary;
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return scheme.secondaryContainer;
+          }
+          return scheme.primaryContainer;
+        }),
+        foregroundColor: WidgetStateProperty.resolveWith((states) {
+          if (states.contains(WidgetState.disabled)) {
+            return scheme.onSurface.withValues(alpha: .38);
+          }
+          if (widget.active || states.contains(WidgetState.pressed)) {
+            return scheme.onPrimary;
+          }
+          if (states.contains(WidgetState.hovered) ||
+              states.contains(WidgetState.focused)) {
+            return scheme.onSecondaryContainer;
+          }
+          return scheme.onPrimaryContainer;
+        }),
+      ).merge(ElasticPress.buttonStyle),
+      icon: Transform.rotate(
+        angle:
+            ((value - 1).clamp(0.0, 1.0)) * widget.activeTurns * 6.283185307,
+        child: GlyphIcon(
+          widget.active && widget.activeGlyph != null
+              ? widget.activeGlyph!
+              : widget.glyph,
+          size: widget.size >= 56 ? 24 : 20,
+        ),
       ),
+    );
+
+    if (!ExpressiveMotion.isShapeMorphEnabled(context)) {
+      return buildIconButton(targetPhase);
+    }
+
+    return TweenAnimationBuilder<double>(
+      tween: Tween(end: targetPhase),
       duration: ExpressiveMotion.duration(
         context,
         ExpressiveMotion.spatialDuration,
       ),
-      curve: ExpressiveMotion.spatialCurve,
-      builder: (context, value, child) => IconButton(
-        statesController: _states,
-        tooltip: widget.tooltip,
-        onPressed: widget.onPressed,
-        style: ButtonStyle(
-          fixedSize: WidgetStatePropertyAll(Size.square(widget.size)),
-          minimumSize: WidgetStatePropertyAll(Size.square(widget.size)),
-          padding: const WidgetStatePropertyAll(EdgeInsets.zero),
-          visualDensity: VisualDensity.standard,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          // 路径进度由同一条动画控制，避免 ButtonStyle 再叠一层形状插值。
-          animationDuration: Duration.zero,
-          shape: WidgetStatePropertyAll(
-            expressiveButtonBorder(widget.shape, value, widget.size),
-          ),
-          backgroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return scheme.surfaceContainerHighest;
-            }
-            if (widget.active || states.contains(WidgetState.pressed)) {
-              return scheme.primary;
-            }
-            if (states.contains(WidgetState.hovered) ||
-                states.contains(WidgetState.focused)) {
-              return scheme.secondaryContainer;
-            }
-            return scheme.primaryContainer;
-          }),
-          foregroundColor: WidgetStateProperty.resolveWith((states) {
-            if (states.contains(WidgetState.disabled)) {
-              return scheme.onSurface.withValues(alpha: .38);
-            }
-            if (widget.active || states.contains(WidgetState.pressed)) {
-              return scheme.onPrimary;
-            }
-            if (states.contains(WidgetState.hovered) ||
-                states.contains(WidgetState.focused)) {
-              return scheme.onSecondaryContainer;
-            }
-            return scheme.onPrimaryContainer;
-          }),
-        ).merge(ElasticPress.buttonStyle),
-        icon: Transform.rotate(
-          angle:
-              ((value - 1).clamp(0.0, 1.0)) * widget.activeTurns * 6.283185307,
-          child: GlyphIcon(
-            widget.active && widget.activeGlyph != null
-                ? widget.activeGlyph!
-                : widget.glyph,
-            size: widget.size >= 56 ? 24 : 20,
-          ),
-        ),
-      ),
+      curve: ExpressiveMotion.spatialCurveOf(context),
+      builder: (context, value, child) => buildIconButton(value),
     );
-    return button;
   }
 }

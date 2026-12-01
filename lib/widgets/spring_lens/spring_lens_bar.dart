@@ -37,6 +37,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/widgets/control_shape.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
@@ -285,8 +286,9 @@ class SpringLensBarState extends State<SpringLensBar>
 
   void _handleHover(PointerHoverEvent event) {
     // 引擎会在触摸落下前合成一次 hover，而那只触摸指针会一直留着 ——
-    // 于是点一下之后高亮会赖着不走。触摸这一支整个不接。
-    if (event.kind == PointerDeviceKind.touch) {
+    // 于是点一下之后高亮会赖着不走。触摸这一支与非完整动效档位整个不接。
+    if (event.kind == PointerDeviceKind.touch ||
+        !ExpressiveMotion.isHoverMotionEnabled(context)) {
       return;
     }
     final slots = _lastSlots;

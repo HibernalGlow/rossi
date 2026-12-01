@@ -1,51 +1,26 @@
 // 按下时**跟着手指走**的物理形变 —— 全应用按钮共用的那一份。
 //
-// # 是什么
-//
-// 按住一颗按钮：它先鼓一下（`lift`），手指按住继续拖，它就朝手指方向被**拽**
-// 一点并沿那一轴拉长（`pull`），松手弹回。越拽越沉 —— 越界部分走橡皮筋，
-// 所以拽过头有阻尼，不会脱手。
-//
-// 弹簧与橡皮筋都取自 `spring_lens_value.dart`（与 Dock 的 lens 同一份内核），
-// 所以「按钮的手感」与「tab 切换的手感」出自同一条曲线。
-//
-// # 为什么形变只在 paint 层
-//
-// [ElasticPress] 内部是 [Listener] + 一个自绘的 `Matrix4` 变换，**不改布局**。
-// 于是锚在这颗按钮上的 tooltip / popup menu 看到的一直是静止位置的按钮，
-// 不会在按下的过程中飘走或跳位 —— 这与 lens 那条约束是同一条。
-//
-// # 谁在用
-//
-// - `navigation_dock.dart` 的 `ElasticPress` / `ElasticButton`（已改成本文件的
-//   公开实现，Dock 那份不再自带一份）；
-// - `widgets/action_group.dart` 的 `ActionIconButton` / `ActionToggleButton`
-//   —— 工具条上每颗图标钮（书架右上角的搜索/筛选、Dock 旁那颗「更多」、
-//   文件管理器工具栏、侧栏底部动作区…）都经它，于是**全应用按钮的手感统一**。
-//
-// 官方 `IconButton` 只有一层 `overlayColor` 水波纹：按下时那颗圈会淡一下，
-// 但图形本身不动。所以这里把 `IconButton` 的水波纹关掉（[ElasticPress.buttonStyle]），
-// 由形变来承担「被按下了」这个反馈 —— 两者叠加会显得脏。
+// 性能优化：
+// 1. 接入全局 [ExpressiveMotion.isElasticPressEnabled]：`reduced` / `off` 档位下直接
+//    透传 child，不挂载 Listener / AnimatedBuilder / RenderPressTransform；
+// 2. 即使在 `standard` / `full` 档位下，也将原先每颗按钮急切分配的 3 根 Ticker 合并为
+//    **单根懒创建 Ticker**，未按下时零 Ticker 分配，按下时单次回调同时步进 lift/pullX/pullY。
 
 import 'dart:math' as math;
 
 import 'package:flutter/gestures.dart';
+import 'package:flutter/physics.dart';
 import 'package:flutter/rendering.dart';
+import 'package:flutter/scheduler.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 
 /// 按下时鼓起来、跟着手指被拽走、松手弹回。
-///
-/// 包在按钮外面即可。**关掉按钮自己的水波纹**（[buttonStyle]），
-/// 否则两套反馈会叠在一起。
 class ElasticPress extends StatefulWidget {
   const ElasticPress({super.key, this.enabled = true, required this.child});
 
   /// 关掉 `IconButton` / `FilledButton` 的水波纹与按压高亮。
-  ///
-  /// 「按下了」这件事已经由形变本身表达（鼓 + 被拽），再叠一层圆形水波纹会
-  /// 让按钮看起来脏。两处合成一份 `ButtonStyle`，各调用点直接
-  /// `.merge(...)` 进去。
   static const buttonStyle = ButtonStyle(
     splashFactory: NoSplash.splashFactory,
     overlayColor: WidgetStateMapper<Color?>({
@@ -60,21 +35,79 @@ class ElasticPress extends StatefulWidget {
   State<ElasticPress> createState() => _ElasticPressState();
 }
 
-class _ElasticPressState extends State<ElasticPress>
-    with TickerProviderStateMixin {
-  late final SpringLensValue _lift = SpringLensValue(this, 0);
-  late final SpringLensValue _pullX = SpringLensValue(this, 0);
-  late final SpringLensValue _pullY = SpringLensValue(this, 0);
-  late final Listenable _motion = Listenable.merge([_lift, _pullX, _pullY]);
+/// 轻量单轴弹簧状态，由 [_ElasticPressState] 的单根 Ticker 统一驱动。
+class _AxisSpring {
+  double value = 0;
+  double _target = 0;
+  SpringSimulation? _sim;
+  double _start = 0;
 
+  bool get isActive => _sim != null;
+
+  void springTo(double target, SpringDescription desc, double now) {
+    if ((value - target).abs() < 1e-4 && _sim == null) return;
+    final velocity = _sim?.dx(now - _start) ?? 0;
+    _sim = SpringSimulation(desc, value, target, velocity);
+    _target = target;
+    _start = now;
+  }
+
+  void step(double now) {
+    final sim = _sim;
+    if (sim == null) return;
+    final t = now - _start;
+    if (sim.isDone(t)) {
+      value = _target;
+      _sim = null;
+    } else {
+      value = sim.x(t);
+    }
+  }
+
+  void reset() {
+    _sim = null;
+    value = 0;
+    _target = 0;
+  }
+}
+
+class _ElasticPressState extends State<ElasticPress>
+    with SingleTickerProviderStateMixin {
+  Ticker? _ticker;
+  final _AxisSpring _lift = _AxisSpring();
+  final _AxisSpring _pullX = _AxisSpring();
+  final _AxisSpring _pullY = _AxisSpring();
+  final ChangeNotifier _repaint = ChangeNotifier();
+
+  double _now = 0;
   int? _pointer;
   Offset _origin = Offset.zero;
+  bool _allowPull = true;
+
+  void _ensureTicker() {
+    final ticker = _ticker ??= createTicker(_onTick);
+    if (!ticker.isActive) {
+      _now = 0;
+      ticker.start();
+    }
+  }
+
+  void _onTick(Duration elapsed) {
+    _now = elapsed.inMicroseconds / Duration.microsecondsPerSecond;
+    _lift.step(_now);
+    _pullX.step(_now);
+    _pullY.step(_now);
+    if (!_lift.isActive && !_pullX.isActive && !_pullY.isActive) {
+      _ticker?.stop();
+    }
+    // ignore: invalid_use_of_protected_member, invalid_use_of_visible_for_testing_member
+    _repaint.notifyListeners();
+  }
 
   @override
   void dispose() {
-    _lift.dispose();
-    _pullX.dispose();
-    _pullY.dispose();
+    _ticker?.dispose();
+    _repaint.dispose();
     super.dispose();
   }
 
@@ -86,11 +119,12 @@ class _ElasticPressState extends State<ElasticPress>
     }
     _pointer = event.pointer;
     _origin = event.localPosition;
-    _lift.springTo(1, LensMetrics.press);
+    _ensureTicker();
+    _lift.springTo(1, LensMetrics.press, _now);
   }
 
   void _handlePointerMove(PointerMoveEvent event) {
-    if (event.pointer != _pointer) return;
+    if (event.pointer != _pointer || !_allowPull) return;
     final pull = event.localPosition - _origin;
     // 触控滑动超过触摸阈值时立刻让位给滚动手势，避免列表滑动时条目被拉扯卡顿。
     if (event.kind == PointerDeviceKind.touch &&
@@ -100,34 +134,47 @@ class _ElasticPressState extends State<ElasticPress>
     }
     final size = context.size;
     if (size == null || size.isEmpty) return;
-    // 越界量按「最短边的一档」收 —— 按钮都很小，用绝对像素当上限会让大按钮
-    // 拽不动、小按钮一下就脱手。
     final limit = size.shortestSide * LensMetrics.pullLimit;
-    _pullX.springTo(rubberBand(pull.dx, limit), LensMetrics.track);
-    _pullY.springTo(rubberBand(pull.dy, limit), LensMetrics.track);
+    _ensureTicker();
+    _pullX.springTo(rubberBand(pull.dx, limit), LensMetrics.track, _now);
+    _pullY.springTo(rubberBand(pull.dy, limit), LensMetrics.track, _now);
   }
 
   void _handlePointerEnd(PointerEvent event) {
     if (event.pointer != _pointer) return;
     _pointer = null;
-    _lift.springTo(0, LensMetrics.settle);
-    _pullX.springTo(0, LensMetrics.settle);
-    _pullY.springTo(0, LensMetrics.settle);
+    _ensureTicker();
+    _lift.springTo(0, LensMetrics.settle, _now);
+    if (_pullX.value != 0 || _pullX.isActive) {
+      _pullX.springTo(0, LensMetrics.settle, _now);
+    }
+    if (_pullY.value != 0 || _pullY.isActive) {
+      _pullY.springTo(0, LensMetrics.settle, _now);
+    }
   }
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled) {
+    final level = ExpressiveMotion.levelOf(context);
+    final active = widget.enabled && level.allowsElasticPress;
+    _allowPull = level == MotionLevel.full;
+    if (!active) {
+      if (_ticker?.isActive == true) {
+        _ticker?.stop();
+        _lift.reset();
+        _pullX.reset();
+        _pullY.reset();
+      }
       return widget.child;
     }
     return Listener(
       behavior: HitTestBehavior.deferToChild,
       onPointerDown: _handlePointerDown,
-      onPointerMove: _handlePointerMove,
+      onPointerMove: _allowPull ? _handlePointerMove : null,
       onPointerUp: _handlePointerEnd,
       onPointerCancel: _handlePointerEnd,
       child: AnimatedBuilder(
-        animation: _motion,
+        animation: _repaint,
         builder: (_, child) => PressTransform(
           lift: _lift.value,
           pull: Offset(_pullX.value, _pullY.value),
@@ -140,9 +187,6 @@ class _ElasticPressState extends State<ElasticPress>
 }
 
 /// 把 [ElasticPress] 的形变套给子树，并在这一层把按钮自己的水波纹关掉。
-///
-/// 与 `navigation_dock.dart` 里原先那个 `ElasticButton` 同一份实现；Dock 那边的
-/// `ElasticPress` / `ElasticButton` 现在是本文件的转发。
 class ElasticButton extends StatelessWidget {
   const ElasticButton({super.key, this.enabled = true, required this.child});
 
@@ -151,9 +195,11 @@ class ElasticButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final active = enabled && ExpressiveMotion.isElasticPressEnabled(context);
+    if (!active) return child;
     final theme = Theme.of(context);
     return ElasticPress(
-      enabled: enabled,
+      enabled: true,
       child: Theme(
         data: theme.copyWith(
           splashFactory: NoSplash.splashFactory,
@@ -232,11 +278,6 @@ class RenderPressTransform extends RenderProxyBox {
     markNeedsPaint();
   }
 
-  /// 鼓起 + 沿被拽方向拉长 + 朝被拽方向平移。
-  ///
-  /// 平移那两项 `center.dx * (1 - scaleX)` 是为了**绕中心缩放**：少了它们，
-  /// 形变会把按钮朝左上角拽（缩放的原点在左上），而形变过程中按钮看起来就在
-  /// 原地膨胀 —— 这正是我们不想要的「跟着手指走」。
   Matrix4 get _transform {
     final swell =
         1 +

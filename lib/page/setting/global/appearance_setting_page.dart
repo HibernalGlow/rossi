@@ -16,6 +16,7 @@ import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart'
 import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/widgets/motion/motion_level.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
@@ -67,6 +68,14 @@ class AppearanceSettingPage extends StatelessWidget {
               _showPluginHome(state, cubit),
               _showPluginCloudFavorite(state, cubit),
               _showSearchBookmark(state, cubit),
+            ],
+          ),
+          SettingGroup(
+            title: '动效与形状',
+            icon: AppGlyphs.motion,
+            children: [
+              _motionLevelTile(context, state, cubit),
+              _expressiveShapeStyleTile(context, state, cubit),
             ],
           ),
           // 导入保留独立表单分组，避免在主题分组里再次套容器。
@@ -150,6 +159,141 @@ class AppearanceSettingPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 32),
+        ],
+      ),
+    );
+  }
+
+  Widget _motionLevelTile(
+    BuildContext context,
+    GlobalSettingState state,
+    GlobalSettingCubit cubit,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final einkOverrides = state.eInkSetting.shouldRemoveRouteTransition;
+    final effective = einkOverrides ? MotionLevel.off : state.motionLevel;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const GlyphIcon(AppGlyphs.motion, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      '动效等级',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      einkOverrides
+                          ? '当前已由墨水屏模式强制关闭全部动效'
+                          : effective.description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final level in MotionLevel.values)
+                ChoiceChip(
+                  label: Text(level.label),
+                  selected: effective == level,
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  onSelected: einkOverrides
+                      ? null
+                      : (selected) {
+                          if (!selected || state.motionLevel == level) return;
+                          cubit.updateState(
+                            (current) => current.copyWith(motionLevel: level),
+                          );
+                        },
+                ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _expressiveShapeStyleTile(
+    BuildContext context,
+    GlobalSettingState state,
+    GlobalSettingCubit cubit,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              const GlyphIcon(AppGlyphs.sparkle, size: 20),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Expressive 形状风格',
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      state.expressiveShapeStyle.description,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              for (final style in ExpressiveShapeStyle.values)
+                ChoiceChip(
+                  label: Text(style.label),
+                  selected: state.expressiveShapeStyle == style,
+                  showCheckmark: false,
+                  shape: const StadiumBorder(),
+                  onSelected: (selected) {
+                    if (!selected || state.expressiveShapeStyle == style) {
+                      return;
+                    }
+                    cubit.updateState(
+                      (current) =>
+                          current.copyWith(expressiveShapeStyle: style),
+                    );
+                  },
+                ),
+            ],
+          ),
         ],
       ),
     );
