@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
+import 'package:zephyr/page/bookshelf/service/bookshelf_grid_preference.dart';
 import 'package:zephyr/ui/ui.dart';
 
 /// 书架筛选弹窗的返回值。
@@ -10,11 +11,15 @@ class BookshelfFilterResult {
     required this.sort,
     required Set<String> sources,
     required this.hideFolders,
+    this.gridColumns = 0,
   }) : sources = Set<String>.from(sources);
 
   final String sort;
   final Set<String> sources;
   final bool hideFolders;
+
+  /// 手机书架每行封面数；0 表示自适应。平板与桌面始终为 0。
+  final int gridColumns;
 }
 
 /// 书架筛选弹窗里可勾选的漫画源。
@@ -42,12 +47,17 @@ Future<BookshelfFilterResult?> showBookshelfFilterSheet(
   required List<String> availableSources,
   required List<BookshelfFilterSourceOption> sourceOptions,
   required bool initialHideFolders,
+  int initialGridColumns = 0,
 }) {
   // availableSources 为空表示调用方不做限制，退回可勾选列表，
   // 保证计数分母与可勾选项数量始终一致。
   final availableSourceSet = availableSources.isEmpty
       ? sourceOptions.map((option) => option.pluginId).toSet()
       : availableSources.toSet();
+
+  // 网格列数是手机独有设置：平板与桌面本来每行就多，不提供改列数。
+  // CalmMetrics.isPhone 同样覆盖鸿蒙：按目标平台与显示器短边判定。
+  final supportsGridColumns = context.calmMetrics.isPhone;
 
   // 草稿放在 ValueNotifier 里：正文与底部「重置 / 应用」分处两棵子树，
   // 只有共享同一个可监听草稿，禁用态与计数才能随勾选即时刷新。
@@ -60,6 +70,8 @@ Future<BookshelfFilterResult?> showBookshelfFilterSheet(
       availableSources: availableSourceSet,
       // 历史没有文件夹体系，也没有按观看时间排序。
       supportsFolders: mode != ShelfPageMode.history,
+      gridColumns: BookshelfGridPreference.normalize(initialGridColumns),
+      supportsGridColumns: supportsGridColumns,
     ),
   );
 
@@ -111,6 +123,8 @@ class _FilterDraft {
     required this.hideFolders,
     required this.availableSources,
     required this.supportsFolders,
+    required this.gridColumns,
+    required this.supportsGridColumns,
   }) : sources = Set<String>.from(sources);
 
   static const String defaultSort = 'dd';
@@ -121,6 +135,12 @@ class _FilterDraft {
   final Set<String> availableSources;
   final bool supportsFolders;
 
+  /// 手机书架每行封面数；0 表示自适应。
+  final int gridColumns;
+
+  /// 当前设备是否提供网格列数设置（仅手机）。
+  final bool supportsGridColumns;
+
   bool get canApply => availableSources.isEmpty || sources.isNotEmpty;
 
   bool get isAllSourcesSelected =>
@@ -129,6 +149,7 @@ class _FilterDraft {
   bool get isDirtyFromDefault =>
       sort != defaultSort ||
       (supportsFolders && hideFolders) ||
+      (supportsGridColumns && gridColumns != 0) ||
       (availableSources.isNotEmpty &&
           !_hasSameSources(sources, availableSources));
 
@@ -136,6 +157,7 @@ class _FilterDraft {
     String? sort,
     Set<String>? sources,
     bool? hideFolders,
+    int? gridColumns,
   }) {
     return _FilterDraft(
       sort: sort ?? this.sort,
@@ -143,12 +165,15 @@ class _FilterDraft {
       hideFolders: hideFolders ?? this.hideFolders,
       availableSources: availableSources,
       supportsFolders: supportsFolders,
+      gridColumns: gridColumns ?? this.gridColumns,
+      supportsGridColumns: supportsGridColumns,
     );
   }
 
   _FilterDraft resetToDefault() => copyWith(
     sort: defaultSort,
     hideFolders: false,
+    gridColumns: 0,
     sources: availableSources,
   );
 
@@ -156,6 +181,7 @@ class _FilterDraft {
     sort: sort,
     sources: sources,
     hideFolders: hideFolders,
+    gridColumns: supportsGridColumns ? gridColumns : 0,
   );
 
   static bool _hasSameSources(Set<String> current, Set<String> target) {
@@ -180,6 +206,11 @@ class _BookshelfFilterBody extends StatelessWidget {
   void _setHideFolders(bool value) {
     HapticFeedback.selectionClick();
     draft.value = draft.value.copyWith(hideFolders: value);
+  }
+
+  void _setGridColumns(int value) {
+    HapticFeedback.selectionClick();
+    draft.value = draft.value.copyWith(gridColumns: value);
   }
 
   void _toggleAllSources() {
@@ -220,6 +251,13 @@ class _BookshelfFilterBody extends StatelessWidget {
               const SizedBox(height: 8),
               _buildHideFolders(context, value),
             ],
+            if (value.supportsGridColumns) ...[
+              const SizedBox(height: 18),
+              CalmSectionHeader(title: t.bookshelf.gridColumns),
+              // 与漫画源 chips 一致：标题下留 10，而不是普通分区的 8。
+              const SizedBox(height: 10),
+              _buildGridColumns(value),
+            ],
             const SizedBox(height: 18),
             _buildSourceSection(context, value),
           ],
@@ -249,6 +287,26 @@ class _BookshelfFilterBody extends StatelessWidget {
               groupValue: value.sort,
               onChanged: _selectSort,
             ),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildGridColumns(_FilterDraft value) {
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      children: [
+        CalmFilterChip(
+          label: t.bookshelf.gridColumnsAuto,
+          selected: value.gridColumns == 0,
+          onSelected: (_) => _setGridColumns(0),
+        ),
+        for (final count in const <int>[2, 3, 4, 5])
+          CalmFilterChip(
+            label: t.bookshelf.gridColumnsCount(count: count),
+            selected: value.gridColumns == count,
+            onSelected: (_) => _setGridColumns(count),
           ),
       ],
     );

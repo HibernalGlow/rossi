@@ -38,6 +38,7 @@ import 'package:zephyr/database/database.dart';
 import 'package:zephyr/database/app_database.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
+import 'package:zephyr/page/bookshelf/service/bookshelf_grid_preference.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/platform/desktop/system_tray.dart';
 import 'package:zephyr/platform/desktop/window_logic.dart';
@@ -410,6 +411,11 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices() async {
   // 写入 Rust 侧缓存后，后台 isolate 也能同步读到同一个值。
   _startupStage = '同步设备 ID';
   await ensureSyncDeviceId();
+
+  // 书架网格列数只存本机 SharedPreferences（不进 SQLite、不参与同步），
+  // 启动时读一次，书架与筛选弹窗直接共享 ValueNotifier。
+  _startupStage = '初始化书架偏好';
+  await BookshelfGridPreference.ensureLoaded();
 
   // 初始化 i18n：先设置默认中文，待 GlobalSettingCubit 加载后再根据用户设置或系统语言切换。
   _startupStage = '初始化国际化';
