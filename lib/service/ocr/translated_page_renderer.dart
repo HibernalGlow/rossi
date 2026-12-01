@@ -299,7 +299,9 @@ class TranslatedPageRenderer {
         );
       }
     }
-    return (mode: LayoutMode.vertical, fontSize: minFontSize, columns: 1);
+    // 竖排下限字号也装不下时退回横排，复用 `_fitHorizontal` 的截行 + 省略号兜底，
+    // 避免竖排单列直冲出框外导致小气泡内墨点数为 0。
+    return (mode: LayoutMode.horizontal, fontSize: minFontSize, columns: 1);
   }
 
   /// 这串字能不能「一字一行」地竖着堆。
@@ -337,25 +339,31 @@ class TranslatedPageRenderer {
       scale: scale,
     );
 
-    if (layout.mode == LayoutMode.horizontal) {
-      final chosen = _fitHorizontal(
-        text,
-        maxWidth,
-        maxHeight,
-        layout.fontSize,
-        minFontSize,
-        scale,
-      );
-      canvas.drawParagraph(
-        chosen,
-        ui.Offset(
-          rect.left + (rect.width - chosen.width) / 2,
-          rect.top + (rect.height - chosen.height) / 2,
-        ),
-      );
-      return;
+    canvas.save();
+    canvas.clipRect(rect);
+    try {
+      if (layout.mode == LayoutMode.horizontal) {
+        final chosen = _fitHorizontal(
+          text,
+          maxWidth,
+          maxHeight,
+          layout.fontSize,
+          minFontSize,
+          scale,
+        );
+        canvas.drawParagraph(
+          chosen,
+          ui.Offset(
+            rect.left + (rect.width - chosen.width) / 2,
+            rect.top + (rect.height - chosen.height) / 2,
+          ),
+        );
+        return;
+      }
+      _paintVerticalColumns(canvas, rect, text, layout, padding, maxHeight);
+    } finally {
+      canvas.restore();
     }
-    _paintVerticalColumns(canvas, rect, text, layout, padding, maxHeight);
   }
 
   /// 横排：从决策字号起一路试到下限；连下限都装不下就限行数截断（宁可截断也不许越框）。
