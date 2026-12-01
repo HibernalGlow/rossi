@@ -82,6 +82,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
             return CalmPageScaffold(
               title: widget.comicTitle,
               maxContentWidth: 768,
+              bottomSafeArea: false,
               actions: [
                 CalmIconButton(
                   icon: Icons.refresh_rounded,
@@ -143,7 +144,12 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
     return ListView.builder(
       controller: _scrollController,
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(12, 12, 12, 12),
+      padding: EdgeInsets.fromLTRB(
+        12,
+        12,
+        12,
+        12 + (state.canCommentComic ? 0 : MediaQuery.paddingOf(context).bottom),
+      ),
       itemCount: merged.length + 1,
       itemBuilder: (context, index) {
         if (index >= merged.length) {
@@ -465,10 +471,15 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
         border: Border(top: BorderSide(color: c.border)),
       ),
       padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
-      child: Row(
-        children: isLeftHand
-            ? [send, const SizedBox(width: 8), field]
-            : [field, const SizedBox(width: 8), send],
+      child: SafeArea(
+        top: false,
+        left: false,
+        right: false,
+        child: Row(
+          children: isLeftHand
+              ? [send, const SizedBox(width: 8), field]
+              : [field, const SizedBox(width: 8), send],
+        ),
       ),
     );
   }

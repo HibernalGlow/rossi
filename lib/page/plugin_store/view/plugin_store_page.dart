@@ -19,20 +19,19 @@ class PluginStorePage extends StatelessWidget {
   Widget build(BuildContext context) {
     return BlocProvider(
       create: (_) => PluginStoreCubit()..loadCloudPlugins(),
-      child: const _PluginStorePageContent(),
+      child: const PluginStorePageContent(),
     );
   }
 }
 
-class _PluginStorePageContent extends StatefulWidget {
-  const _PluginStorePageContent();
+class PluginStorePageContent extends StatefulWidget {
+  const PluginStorePageContent({super.key});
 
   @override
-  State<_PluginStorePageContent> createState() =>
-      _PluginStorePageContentState();
+  State<PluginStorePageContent> createState() => _PluginStorePageContentState();
 }
 
-class _PluginStorePageContentState extends State<_PluginStorePageContent> {
+class _PluginStorePageContentState extends State<PluginStorePageContent> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -59,6 +58,7 @@ class _PluginStorePageContentState extends State<_PluginStorePageContent> {
         return CalmPageScaffold(
           title: t.plugin.store,
           maxContentWidth: 840,
+          bottomSafeArea: false,
           actions: [
             CalmIconButton(
               icon: Icons.refresh_rounded,
@@ -69,7 +69,12 @@ class _PluginStorePageContentState extends State<_PluginStorePageContent> {
             ),
           ],
           body: ListView(
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
+            padding: EdgeInsets.fromLTRB(
+              16,
+              12,
+              16,
+              32 + MediaQuery.paddingOf(context).bottom,
+            ),
             children: [
               CalmTextField(
                 controller: _searchController,
