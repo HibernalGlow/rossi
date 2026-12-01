@@ -315,18 +315,25 @@ class _PanelTabStripState extends State<PanelTabStrip> {
             ),
             decoration: BoxDecoration(
               color: _foreignHover
-                  ? theme.colorScheme.primary.withValues(alpha: 0.18)
+                  ? theme.colorScheme.primaryContainer.withValues(alpha: 0.65)
                   : widget.floating
                   ? theme.colorScheme.surfaceContainerHigh
-                  : theme.colorScheme.surfaceContainerHighest.withValues(
-                      alpha: 0.45,
+                  : theme.colorScheme.surfaceContainerHigh.withValues(
+                      alpha: 0.85,
                     ),
-              borderRadius: BorderRadius.circular(7),
+              borderRadius: BorderRadius.circular(999),
+              border: Border.all(
+                color: _foreignHover
+                    ? theme.colorScheme.primary
+                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+                width: _foreignHover ? 1.2 : 0.5,
+              ),
               boxShadow: widget.floating
                   ? [
                       BoxShadow(
                         color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 12,
+                        blurRadius: 14,
+                        offset: const Offset(0, 4),
                       ),
                     ]
                   : null,
@@ -688,9 +695,9 @@ class _PanelTabStripState extends State<PanelTabStrip> {
         ),
         child: Material(
           color: active ? theme.colorScheme.primary : Colors.transparent,
-          borderRadius: BorderRadius.circular(6),
+          borderRadius: BorderRadius.circular(999),
           child: InkWell(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(999),
             onTap: () => cubit.setActivePanel(widget.side.laneId, panel.id),
             onSecondaryTap: canHideByRightClick
                 ? () => _hide(cubit, panel)
@@ -776,10 +783,10 @@ class _DragChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
       decoration: BoxDecoration(
         color: theme.colorScheme.primaryContainer,
-        borderRadius: BorderRadius.circular(6),
+        borderRadius: BorderRadius.circular(999),
         boxShadow: [
           BoxShadow(color: Colors.black.withValues(alpha: 0.2), blurRadius: 10),
         ],

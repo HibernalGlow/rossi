@@ -7,6 +7,8 @@ import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/model/workspace_reveal_zones.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 /// 工作台顶栏的**两种形态** —— 区别不在长相，在**它占不占地方**。
 ///
@@ -111,11 +113,11 @@ class WorkspaceTopChrome extends StatelessWidget {
         padding: EdgeInsets.only(top: topInset),
         decoration: BoxDecoration(
           // 不透明：揭示形态正好叠在泳道栏头那一行上，
-          // 半透明会让下面那行字透出来变成鬼影。
-          color: theme.colorScheme.surface,
+          // 采用 MD3E surfaceContainerLow 色彩分层而非扁平纯底。
+          color: theme.colorScheme.surfaceContainerLow,
           border: Border(
             bottom: BorderSide(
-              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
+              color: theme.colorScheme.outlineVariant.withValues(alpha: 0.25),
             ),
           ),
           boxShadow: floating
@@ -151,34 +153,36 @@ class WorkspaceTopChrome extends StatelessWidget {
             visualDensity: VisualDensity.compact,
             onPressed: onExit,
           ),
-          const SizedBox(width: 4),
-          GlyphIcon(
-            AppGlyphs.gridPlus,
-            size: 16,
-            color: theme.colorScheme.primary,
+          const SizedBox(width: 6),
+          const ExpressiveShapeBadge(
+            icon: AppGlyphs.gridPlus,
+            seed: 42,
+            role: ExpressiveShapeRole.heroDecor,
+            size: 28,
+            glyphSize: 15,
+            tone: ExpressiveTone.primary,
           ),
           const SizedBox(width: 8),
           Text(
             '工作台',
             style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.bold,
+              fontWeight: FontWeight.w800,
             ),
           ),
           const SizedBox(width: 8),
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-            decoration: BoxDecoration(
-              color: theme.colorScheme.surfaceContainerHighest.withValues(
-                alpha: 0.6,
-              ),
-              borderRadius: BorderRadius.circular(6),
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
+            decoration: ShapeDecoration(
+              color: theme.colorScheme.secondaryContainer,
+              shape: const StadiumBorder(),
             ),
             child: Text(
               isSwimlane
                   ? t.workspace.multiColumnLanes
                   : t.workspace.immersiveWorkhole,
               style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSurfaceVariant,
+                color: theme.colorScheme.onSecondaryContainer,
+                fontWeight: FontWeight.w700,
               ),
             ),
           ),
