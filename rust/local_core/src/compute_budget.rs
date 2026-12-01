@@ -328,16 +328,28 @@ fn macos_memory_snapshot() -> Option<MemorySnapshot> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::{Mutex, MutexGuard};
     use std::thread;
+
+    /// 「交互式解码进行中」是进程级的全局状态，下面两个用例都会读写它。
+    /// 不串行的话，并行跑测试时 `begin_interactive_decode` 会串进另一个用例，
+    /// 让 `fast_path_does_not_yield_when_idle` 偶发失败（实测并行必挂、单线程全过）。
+    static INTERACTIVE_FLAG_LOCK: Mutex<()> = Mutex::new(());
+
+    fn lock_interactive_flag() -> MutexGuard<'static, ()> {
+        INTERACTIVE_FLAG_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+    }
 
     #[test]
     fn fast_path_does_not_yield_when_idle() {
+        let _serial = lock_interactive_flag();
         assert!(!interactive_decode_active());
         assert!(!yield_if_interactive_busy(Duration::from_millis(20)));
     }
 
     #[test]
     fn background_yields_until_interactive_guard_drops() {
+        let _serial = lock_interactive_flag();
         let guard = begin_interactive_decode();
         assert!(interactive_decode_active());
 

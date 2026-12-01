@@ -18,6 +18,7 @@ impl WgpuResampler {
                 rgba: src_rgba,
                 width: src_w,
                 height: src_h,
+                is_luma8: false,
             },
             target_view,
             target_w,
@@ -43,24 +44,22 @@ impl WgpuResampler {
         let (src_w, src_h) = source_input.dimensions();
         let src_w = src_w.max(1);
         let src_h = src_h.max(1);
+        let is_luma8 = source_input.is_luma8();
 
-        // ── 源图尺寸必须先自己校验（这一步是在防 Abort）──
-        //
-        // 超上限时 wgpu 的 `create_texture` 会走它的**默认错误处理器**，而那个
-        // 处理器是 `panic!`；panic 穿过 `extern "C"` 的结果是整个 App `abort`。
-        // 换句话说：一张超宽的扫描件本来只应该“这页走 CPU 兜底”，却会把进程带走。
-        // 所以这里先自己算，超了就返回一个普通错误 —— 让 Dart 侧平稳回落。
+        // 超出单张 GPU 纹理上限（如 >16384 的超长条漫或 4x 超分大图）自动切入无损分块渲染，
+        // 避免 panic/abort 也无需降级回 CPU 路径。
         let max_dim = self.device.limits().max_texture_dimension_2d;
         if src_w > max_dim || src_h > max_dim {
-            return Err(anyhow!(
-                "源图尺寸 {}x{} 超出 GPU 纹理上限 {}（这张页请走 CPU 兜底路径）",
-                src_w,
-                src_h,
-                max_dim
-            ));
+            return self.render_tiled_to_view(
+                source_input,
+                target_view,
+                target_w,
+                target_h,
+                force_anime4k,
+                max_dim,
+            );
         }
 
-        // 计算等比居中 (Letterbox / Contain) 坐标与尺寸
         let scale_x = target_w as f32 / src_w as f32;
         let scale_y = target_h as f32 / src_h as f32;
         let scale = scale_x.min(scale_y);
@@ -71,71 +70,22 @@ impl WgpuResampler {
         let offset_x = (target_w.saturating_sub(render_w)) / 2;
         let offset_y = (target_h.saturating_sub(render_h)) / 2;
 
-        // 滤波模式：强制 Anime4K 时为 2，其余为 mip 预滤后的 Lanczos3（1）。
-        // ── 缩小重建：先把采样率降到合适档位，再做重建 ──
-        //
-        // 这里以前是 `scale < 0.35 → 单点双线性`，而那是欠采样：一个输出像素只读源上
-        // 一个点，被它盖住的其余像素直接丢掉。9504 px 宽的扫描件缩到 3200（ratio ≈ 0.34）
-        // 正好落进那条分支，结果就是肉眼可见的锯齿。
-        //
-        // 现在：`lod = floor(log2(1/scale))` 先把倍率压到 [0.5, 1)，这一步由 mip 链
-        // 用面积平均完成（正确的抗锯齿）；剩下的 [0.5, 1) 再交给 mip 采样器插值。
-        // 放大（scale ≥ 1）时 lod = 0，走原来的 Lanczos3，画质不变。
-        // 取 `floor(log2(1/scale))`：残余倍率因此恒在 [0.5, 1)，重建核宽度被钉在
-        // `≤ ceil(3/0.5) = 6`（13×13）。
-        //
-        // # 这个数试过改，被实测否掉了，别再来一遍
-        //
-        // 曾经想过「能单级做就单级做」—— 直接在原级上用 `3/scale` 宽的核（最清晰的
-        // 直觉），只在核宽超上限时才降 mip。理由是 mip 那一级的 2× 盒式平均在输出
-        // Nyquist 处有 0.707 的衰减（`cos(π f)`）。方向听着对，实测相反：
-        //
-        // ```text
-        // 9504×6336 → 2940×1608（scale 0.254）    渲染耗时     边缘跳变
-        // 单级宽核（25×25 = 625 抽头）             221.9 ms     215
-        // mip（残余 [0.5,1)，13×13 = 169 抽头）    100.5 ms     220   ← 又快又更锐
-        // ```
-        //
-        // 两个原因：核窄了振铃少、边缘反而立得住；而盒式预滤丢的那点高频本来也在
-        // 输出 Nyquist 附近、堆在 Lanczos 自己的滚降里看不出来。**2.2 倍速度换来
-        // 0.5% 的锐度**（方向还是反的），所以维持在 floor。
         let mip_lod = if scale < 1.0 {
             (1.0 / scale).log2().floor().max(0.0)
         } else {
             0.0
         };
-        // 上限**按尺寸直接算**，不要去读 `source_cache`：
-        // 那段「取或建源纹理」在本函数里发生在这之后，首次渲染时缓存还是空的，
-        // 于是 max_lod 会被算成 0、lod 被夹成 0，缩小又退回单点采样 ——
-        // 而且只在第一张图上错，最难查的那种。
         let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
         let sample_lod = mip_lod.min(max_lod);
-        // 取完这一级之后还剩多少倍率 —— 重建核的宽度按它算，不按原始 scale 算。
         let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
-
-        // 只有 Anime4K 是特殊路径；其余（放大、缩小）**都走 Lanczos3**，
-        // 区别只在于它在哪一级 mip 上做（见 `sample_lod`）。
-        //
-        // 中间曾经有过一条「缩小走 mip 三线性」的分支：它确实抗锯齿，但明显比别的
-        // 软件糊 —— 面积平均没有重建核，高频被抹平。所以撤掉了：抗锯齿交给 mip，
-        // 锐度交给 Lanczos，两件事不能由同一个滤波器兼任。
         let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
-
-        // 采样几何必须与**实际读取的那一级**一致：
-        // Lanczos 的 tap 间距、`max_w/max_h` 的钳制、anime4k 的 texel 步长
-        // 全都按 `src_width/src_height` 算。传原始尺寸而读半尺寸的那一级，
-        // 结果会是整幅画错位放大 —— 所以这里先按 lod 折算出该级的尺寸。
         let mip_shift = sample_lod.max(0.0) as u32;
         let mip_w = (src_w >> mip_shift).max(1);
         let mip_h = (src_h >> mip_shift).max(1);
-
-        // Anime4K 在 shader 中只取第 0 级；Lanczos 的 textureLoad 只读整数 mip_shift。
-        // 保留原有采样几何与滤波，不分配或生成采样级之后的 mip。
         let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
 
-        // ① 上传源图像到 GPU 纹理
         let source_setup = Instant::now();
-        self.get_or_create_source_texture(src_w, src_h, last_sampled_level + 1);
+        self.get_or_create_source_texture_with_format(src_w, src_h, last_sampled_level + 1, is_luma8);
         timings.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
         self.upload_source(source_input, src_w, src_h, &mut timings);
 
@@ -145,7 +95,6 @@ impl WgpuResampler {
                 label: Some("rossi_resample_fused_encoder"),
             });
 
-        // 将 Mip 生成与主渲染合并进同一个 CommandEncoder，减少 queue.submit 次数。
         let (mip_encode_ms, mip_levels_gen) =
             self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);
         timings.mipmap_encode_ms = mip_encode_ms;
@@ -158,23 +107,210 @@ impl WgpuResampler {
             target_view,
             mip_w,
             mip_h,
-            offset_x,
-            offset_y,
+            offset_x as f32,
+            offset_y as f32,
+            render_w as f32,
+            render_h as f32,
             render_w,
-            render_h,
             target_w,
             target_h,
             scale,
             filter_mode,
+            is_luma8,
+            0.0,
             sample_lod,
             residual_scale,
             force_anime4k,
+            None,
+            true,
         );
         let command_buffer = encoder.finish();
         timings.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
         let render_submit = Instant::now();
         self.queue.submit(std::iter::once(command_buffer));
         timings.render_submit_ms = render_submit.elapsed().as_secs_f64() * 1000.0;
+        Ok(timings)
+    }
+
+    /// 超大图按需无损分块渲染（Tiled Rendering）：
+    /// 将超出纹理尺寸上限的超大原图按 `4096×4096` 块（含 Lanczos3 边界 Halo 与 Mip 相位对齐）
+    /// 逐块上传并配合 Scissor Rect 无缝拼合到目标视口，突破 16384 纹理硬上限且把显存峰值锁定在单块内。
+    fn render_tiled_to_view(
+        &mut self,
+        source_input: SourceInput<'_>,
+        target_view: &wgpu::TextureView,
+        target_w: u32,
+        target_h: u32,
+        force_anime4k: bool,
+        max_dim: u32,
+    ) -> Result<ResampleTimings> {
+        let mut timings = ResampleTimings::default();
+        let (src_w, src_h) = source_input.dimensions();
+        let is_luma8 = source_input.is_luma8();
+        let bpp = source_input.bytes_per_pixel() as usize;
+        let raw = source_input.raw_bytes();
+        let src_row_bytes = src_w as usize * bpp;
+
+        let scale_x = target_w as f32 / src_w as f32;
+        let scale_y = target_h as f32 / src_h as f32;
+        let scale = scale_x.min(scale_y);
+        let render_w = ((src_w as f32 * scale).round() as u32).clamp(1, target_w);
+        let render_h = ((src_h as f32 * scale).round() as u32).clamp(1, target_h);
+        let offset_x = (target_w.saturating_sub(render_w)) / 2;
+        let offset_y = (target_h.saturating_sub(render_h)) / 2;
+
+        // 先清零整张目标画布以保证 Letterbox 留白透明
+        {
+            let mut clear_enc =
+                self.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("rossi_tiled_clear_encoder"),
+                    });
+            {
+                let _pass = clear_enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+                    label: Some("rossi_tiled_clear_pass"),
+                    color_attachments: &[Some(wgpu::RenderPassColorAttachment {
+                        view: target_view,
+                        resolve_target: None,
+                        depth_slice: None,
+                        ops: wgpu::Operations {
+                            load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                            store: wgpu::StoreOp::Store,
+                        },
+                    })],
+                    depth_stencil_attachment: None,
+                    timestamp_writes: None,
+                    occlusion_query_set: None,
+                });
+            }
+            self.queue.submit(std::iter::once(clear_enc.finish()));
+        }
+
+        let mip_lod = if scale < 1.0 {
+            (1.0 / scale).log2().floor().max(0.0)
+        } else {
+            0.0
+        };
+        let tile_limit = max_dim.min(4096).max(512);
+        let max_tile_lod = full_mip_levels(tile_limit, tile_limit).saturating_sub(1) as f32;
+        let sample_lod = mip_lod.min(max_tile_lod);
+        let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
+        let mip_shift = sample_lod.max(0.0) as u32;
+        let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
+        let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+
+        let align = 1u32 << mip_shift.min(10);
+        let halo_mip = ((3.0 / residual_scale).ceil() as u32 + 2).min(12);
+        let halo_src = (halo_mip << mip_shift.min(10)).min(tile_limit / 4);
+        let max_inner_src = tile_limit.saturating_sub(halo_src * 2).max(256);
+        let dst_step = ((max_inner_src as f32 * scale).floor() as u32).max(1);
+
+        let mut tile_buf: Vec<u8> = Vec::new();
+        let mut dy0 = 0u32;
+        while dy0 < render_h {
+            let dh = (render_h - dy0).min(dst_step);
+            let mut dx0 = 0u32;
+            while dx0 < render_w {
+                let dw = (render_w - dx0).min(dst_step);
+
+                let raw_sx0 = ((dx0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
+                let raw_sy0 = ((dy0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
+                let sx0 = raw_sx0 & !(align - 1);
+                let sy0 = raw_sy0 & !(align - 1);
+                let sx1 = ((((dx0 + dw) as f32 / scale).ceil() as u32) + halo_src)
+                    .min(src_w)
+                    .min(sx0 + tile_limit);
+                let sy1 = ((((dy0 + dh) as f32 / scale).ceil() as u32) + halo_src)
+                    .min(src_h)
+                    .min(sy0 + tile_limit);
+
+                let tile_sw = sx1.saturating_sub(sx0).max(1);
+                let tile_sh = sy1.saturating_sub(sy0).max(1);
+                let tile_row_bytes = tile_sw as usize * bpp;
+                tile_buf.resize(tile_row_bytes * tile_sh as usize, 0);
+
+                for row in 0..tile_sh as usize {
+                    let src_start = (sy0 as usize + row) * src_row_bytes + sx0 as usize * bpp;
+                    let src_end = (src_start + tile_row_bytes).min(raw.len());
+                    if src_start < src_end {
+                        let copy_len = src_end - src_start;
+                        let dst_start = row * tile_row_bytes;
+                        tile_buf[dst_start..dst_start + copy_len]
+                            .copy_from_slice(&raw[src_start..src_end]);
+                    }
+                }
+
+                let tile_max_lod = full_mip_levels(tile_sw, tile_sh).saturating_sub(1);
+                let tile_mip_shift = mip_shift.min(tile_max_lod);
+                let tile_last_level = if force_anime4k { 0 } else { tile_mip_shift };
+                let tile_mip_w = (tile_sw >> tile_mip_shift).max(1);
+                let tile_mip_h = (tile_sh >> tile_mip_shift).max(1);
+                let tile_residual = (scale * (2.0f32).powf(tile_mip_shift as f32)).min(1.0);
+
+                self.get_or_create_source_texture_with_format(
+                    tile_sw,
+                    tile_sh,
+                    tile_last_level + 1,
+                    is_luma8,
+                );
+                let tile_input = SourceInput::Slice {
+                    rgba: &tile_buf,
+                    width: tile_sw,
+                    height: tile_sh,
+                    is_luma8,
+                };
+                self.upload_source(tile_input, tile_sw, tile_sh, &mut timings);
+
+                let mut encoder =
+                    self.device
+                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                            label: Some("rossi_tiled_pass_encoder"),
+                        });
+                let (mip_enc_ms, mip_gen) =
+                    self.encode_mipmaps(&mut encoder, tile_sw, tile_sh, tile_last_level);
+                timings.mipmap_encode_ms += mip_enc_ms;
+                timings.mipmap_generated_levels += mip_gen;
+
+                let tile_render_w_f = (tile_sw as f32 * scale).max(1.0);
+                let tile_render_h_f = (tile_sh as f32 * scale).max(1.0);
+                let tile_offset_x = offset_x as f32 + sx0 as f32 * scale;
+                let tile_offset_y = offset_y as f32 + sy0 as f32 * scale;
+                let h_offset_x = (offset_x + dx0) as f32 - tile_offset_x;
+                let tile_mid_w = dw.max(1);
+
+                let render_encode = Instant::now();
+                self.encode_render_passes(
+                    &mut encoder,
+                    target_view,
+                    tile_mip_w,
+                    tile_mip_h,
+                    tile_offset_x,
+                    tile_offset_y,
+                    tile_render_w_f,
+                    tile_render_h_f,
+                    tile_mid_w,
+                    target_w,
+                    target_h,
+                    scale,
+                    filter_mode,
+                    is_luma8,
+                    h_offset_x,
+                    tile_mip_shift as f32,
+                    tile_residual,
+                    force_anime4k,
+                    Some((offset_x + dx0, offset_y + dy0, dw, dh)),
+                    false,
+                );
+                timings.render_encode_ms += render_encode.elapsed().as_secs_f64() * 1000.0;
+
+                let render_submit = Instant::now();
+                self.queue.submit(std::iter::once(encoder.finish()));
+                timings.render_submit_ms += render_submit.elapsed().as_secs_f64() * 1000.0;
+
+                dx0 += dst_step;
+            }
+            dy0 += dst_step;
+        }
         Ok(timings)
     }
 
@@ -187,17 +323,22 @@ impl WgpuResampler {
         target_view: &wgpu::TextureView,
         mip_w: u32,
         mip_h: u32,
-        offset_x: u32,
-        offset_y: u32,
-        render_w: u32,
-        render_h: u32,
+        offset_x: f32,
+        offset_y: f32,
+        render_w: f32,
+        render_h: f32,
+        intermediate_w: u32,
         target_w: u32,
         target_h: u32,
         scale: f32,
         filter_mode: u32,
+        is_luma8: bool,
+        h_offset_x: f32,
         sample_lod: f32,
         residual_scale: f32,
         force_anime4k: bool,
+        scissor: Option<(u32, u32, u32, u32)>,
+        clear_target: bool,
     ) {
         let src_view = self
             .source_cache
@@ -209,16 +350,16 @@ impl WgpuResampler {
         let uniforms = ResampleUniforms {
             src_width: mip_w as f32,
             src_height: mip_h as f32,
-            render_offset_x: offset_x as f32,
-            render_offset_y: offset_y as f32,
-            render_width: render_w as f32,
-            render_height: render_h as f32,
+            render_offset_x: offset_x,
+            render_offset_y: offset_y,
+            render_width: render_w,
+            render_height: render_h,
             target_width: target_w as f32,
             target_height: target_h as f32,
             scale,
             filter_mode,
-            _pad1: 0.0,
-            _pad2: 0.0,
+            is_luma8: if is_luma8 { 1 } else { 0 },
+            h_offset_x,
             sample_lod,
             residual_scale,
             _pad3: 0.0,
@@ -252,6 +393,12 @@ impl WgpuResampler {
             ],
         });
 
+        let target_load = if clear_target {
+            wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT)
+        } else {
+            wgpu::LoadOp::Load
+        };
+
         if force_anime4k {
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("rossi_anime4k_render_pass"),
@@ -260,7 +407,7 @@ impl WgpuResampler {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: target_load,
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -268,6 +415,9 @@ impl WgpuResampler {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            if let Some((sx, sy, sw, sh)) = scissor {
+                pass.set_scissor_rect(sx, sy, sw, sh);
+            }
             pass.set_pipeline(&self.pipeline);
             pass.set_bind_group(0, &src_bind_group, &[]);
             pass.draw(0..3, 0..1);
@@ -276,7 +426,7 @@ impl WgpuResampler {
 
         // 2-Pass 可分离 Lanczos3：水平 1D → Rgba16Float 中间纹理 → 垂直 1D + Letterbox
         let mid_view = self
-            .get_or_create_intermediate(render_w, mip_h)
+            .get_or_create_intermediate(intermediate_w.max(1), mip_h)
             .texture
             .create_view(&wgpu::TextureViewDescriptor::default());
 
@@ -328,7 +478,7 @@ impl WgpuResampler {
                     resolve_target: None,
                     depth_slice: None,
                     ops: wgpu::Operations {
-                        load: wgpu::LoadOp::Clear(wgpu::Color::TRANSPARENT),
+                        load: target_load,
                         store: wgpu::StoreOp::Store,
                     },
                 })],
@@ -336,6 +486,9 @@ impl WgpuResampler {
                 timestamp_writes: None,
                 occlusion_query_set: None,
             });
+            if let Some((sx, sy, sw, sh)) = scissor {
+                pass_v.set_scissor_rect(sx, sy, sw, sh);
+            }
             pass_v.set_pipeline(&self.lanczos_v_pipeline);
             pass_v.set_bind_group(0, &mid_bind_group, &[]);
             pass_v.draw(0..3, 0..1);
@@ -383,6 +536,7 @@ impl WgpuResampler {
                 rgba: src_rgba,
                 width: src_w,
                 height: src_h,
+                is_luma8: false,
             },
             target_w,
             target_h,
@@ -430,15 +584,8 @@ impl WgpuResampler {
         let (src_w, src_h) = source_input.dimensions();
         let src_w = src_w.max(1);
         let src_h = src_h.max(1);
+        let is_luma8 = source_input.is_luma8();
         let max_dim = self.device.limits().max_texture_dimension_2d;
-        if src_w > max_dim || src_h > max_dim {
-            return Err(anyhow!(
-                "源图尺寸 {}x{} 超出 GPU 纹理上限 {}（这张页请走 CPU 兜底路径）",
-                src_w,
-                src_h,
-                max_dim
-            ));
-        }
 
         let target_setup = Instant::now();
         let target_view = self
@@ -447,102 +594,159 @@ impl WgpuResampler {
             .create_view(&wgpu::TextureViewDescriptor::default());
         let target_setup_ms = target_setup.elapsed().as_secs_f64() * 1000.0;
 
-        let scale_x = target_w as f32 / src_w as f32;
-        let scale_y = target_h as f32 / src_h as f32;
-        let scale = scale_x.min(scale_y);
-        let render_w = ((src_w as f32 * scale).round() as u32).clamp(1, target_w);
-        let render_h = ((src_h as f32 * scale).round() as u32).clamp(1, target_h);
-        let offset_x = (target_w.saturating_sub(render_w)) / 2;
-        let offset_y = (target_h.saturating_sub(render_h)) / 2;
-        let mip_lod = if scale < 1.0 {
-            (1.0 / scale).log2().floor().max(0.0)
-        } else {
-            0.0
-        };
-        let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
-        let sample_lod = mip_lod.min(max_lod);
-        let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
-        let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
-        let mip_shift = sample_lod.max(0.0) as u32;
-        let mip_w = (src_w >> mip_shift).max(1);
-        let mip_h = (src_h >> mip_shift).max(1);
-        let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
+        let mut timings = if src_w > max_dim || src_h > max_dim {
+            let mut t = self.render_tiled_to_view(
+                source_input,
+                &target_view,
+                target_w,
+                target_h,
+                force_anime4k,
+                max_dim,
+            )?;
+            t.target_setup_ms = target_setup_ms;
 
-        let mut timings = ResampleTimings {
-            target_setup_ms,
-            ..Default::default()
-        };
-
-        let source_setup = Instant::now();
-        self.get_or_create_source_texture(src_w, src_h, last_sampled_level + 1);
-        timings.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
-        self.upload_source(source_input, src_w, src_h, &mut timings);
-
-        // 单次 CommandEncoder 合并：Mip 生成 + 2-Pass 可分离 Lanczos3 + Staging 拷贝 → 单次 queue.submit！
-        let mut encoder = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                label: Some("rossi_fused_offscreen_encoder"),
-            });
-
-        let (mip_encode_ms, mip_levels_gen) =
-            self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);
-        timings.mipmap_encode_ms = mip_encode_ms;
-        timings.mipmap_submit_ms = 0.0;
-        timings.mipmap_generated_levels = mip_levels_gen;
-
-        let render_encode = Instant::now();
-        self.encode_render_passes(
-            &mut encoder,
-            &target_view,
-            mip_w,
-            mip_h,
-            offset_x,
-            offset_y,
-            render_w,
-            render_h,
-            target_w,
-            target_h,
-            scale,
-            filter_mode,
-            sample_lod,
-            residual_scale,
-            force_anime4k,
-        );
-        timings.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
-
-        // ④ 在同一个 encoder 中直接把 target_texture 拷入 staging_buffer
-        let target = self.target_cache.as_ref().unwrap();
-        let readback_encode = Instant::now();
-        encoder.copy_texture_to_buffer(
-            wgpu::TexelCopyTextureInfo {
-                texture: &target.texture,
-                mip_level: 0,
-                origin: wgpu::Origin3d::ZERO,
-                aspect: wgpu::TextureAspect::All,
-            },
-            wgpu::TexelCopyBufferInfo {
-                buffer: &target.staging_buffer,
-                layout: wgpu::TexelCopyBufferLayout {
-                    offset: 0,
-                    bytes_per_row: Some(target.padded_bytes_per_row),
-                    rows_per_image: Some(target_h),
+            let target = self.target_cache.as_ref().unwrap();
+            let readback_encode = Instant::now();
+            let mut encoder =
+                self.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("rossi_tiled_readback_encoder"),
+                    });
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &target.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
                 },
-            },
-            wgpu::Extent3d {
-                width: target_w,
-                height: target_h,
-                depth_or_array_layers: 1,
-            },
-        );
-        let command_buffer = encoder.finish();
-        timings.readback_encode_ms = readback_encode.elapsed().as_secs_f64() * 1000.0;
-        let readback_submit = Instant::now();
-        self.queue.submit(std::iter::once(command_buffer));
-        timings.readback_submit_ms = readback_submit.elapsed().as_secs_f64() * 1000.0;
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &target.staging_buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(target.padded_bytes_per_row),
+                        rows_per_image: Some(target_h),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: target_w,
+                    height: target_h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let cmd = encoder.finish();
+            t.readback_encode_ms = readback_encode.elapsed().as_secs_f64() * 1000.0;
+            let readback_submit = Instant::now();
+            self.queue.submit(std::iter::once(cmd));
+            t.readback_submit_ms = readback_submit.elapsed().as_secs_f64() * 1000.0;
+            t
+        } else {
+            let scale_x = target_w as f32 / src_w as f32;
+            let scale_y = target_h as f32 / src_h as f32;
+            let scale = scale_x.min(scale_y);
+            let render_w = ((src_w as f32 * scale).round() as u32).clamp(1, target_w);
+            let render_h = ((src_h as f32 * scale).round() as u32).clamp(1, target_h);
+            let offset_x = (target_w.saturating_sub(render_w)) / 2;
+            let offset_y = (target_h.saturating_sub(render_h)) / 2;
+            let mip_lod = if scale < 1.0 {
+                (1.0 / scale).log2().floor().max(0.0)
+            } else {
+                0.0
+            };
+            let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
+            let sample_lod = mip_lod.min(max_lod);
+            let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
+            let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+            let mip_shift = sample_lod.max(0.0) as u32;
+            let mip_w = (src_w >> mip_shift).max(1);
+            let mip_h = (src_h >> mip_shift).max(1);
+            let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
+
+            let mut t = ResampleTimings {
+                target_setup_ms,
+                ..Default::default()
+            };
+
+            let source_setup = Instant::now();
+            self.get_or_create_source_texture_with_format(
+                src_w,
+                src_h,
+                last_sampled_level + 1,
+                is_luma8,
+            );
+            t.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
+            self.upload_source(source_input, src_w, src_h, &mut t);
+
+            // 单次 CommandEncoder 合并：Mip 生成 + 2-Pass 可分离 Lanczos3 + Staging 拷贝 → 单次 queue.submit
+            let mut encoder =
+                self.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("rossi_fused_offscreen_encoder"),
+                    });
+
+            let (mip_encode_ms, mip_levels_gen) =
+                self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);
+            t.mipmap_encode_ms = mip_encode_ms;
+            t.mipmap_submit_ms = 0.0;
+            t.mipmap_generated_levels = mip_levels_gen;
+
+            let render_encode = Instant::now();
+            self.encode_render_passes(
+                &mut encoder,
+                &target_view,
+                mip_w,
+                mip_h,
+                offset_x as f32,
+                offset_y as f32,
+                render_w as f32,
+                render_h as f32,
+                render_w,
+                target_w,
+                target_h,
+                scale,
+                filter_mode,
+                is_luma8,
+                0.0,
+                sample_lod,
+                residual_scale,
+                force_anime4k,
+                None,
+                true,
+            );
+            t.render_encode_ms = render_encode.elapsed().as_secs_f64() * 1000.0;
+
+            let target = self.target_cache.as_ref().unwrap();
+            let readback_encode = Instant::now();
+            encoder.copy_texture_to_buffer(
+                wgpu::TexelCopyTextureInfo {
+                    texture: &target.texture,
+                    mip_level: 0,
+                    origin: wgpu::Origin3d::ZERO,
+                    aspect: wgpu::TextureAspect::All,
+                },
+                wgpu::TexelCopyBufferInfo {
+                    buffer: &target.staging_buffer,
+                    layout: wgpu::TexelCopyBufferLayout {
+                        offset: 0,
+                        bytes_per_row: Some(target.padded_bytes_per_row),
+                        rows_per_image: Some(target_h),
+                    },
+                },
+                wgpu::Extent3d {
+                    width: target_w,
+                    height: target_h,
+                    depth_or_array_layers: 1,
+                },
+            );
+            let command_buffer = encoder.finish();
+            t.readback_encode_ms = readback_encode.elapsed().as_secs_f64() * 1000.0;
+            let readback_submit = Instant::now();
+            self.queue.submit(std::iter::once(command_buffer));
+            t.readback_submit_ms = readback_submit.elapsed().as_secs_f64() * 1000.0;
+            t
+        };
 
         // ⑤ 同步等待 staging_buffer 可读，再由 CPU 复制到目标 CVPixelBuffer。
-        // UMA 也仍然有 GPU 完成等待与逐行 CPU 复制，不能视为零拷贝。
+        let target = self.target_cache.as_ref().unwrap();
         let buffer_slice = target.staging_buffer.slice(..);
         let wait = Instant::now();
         let (tx, rx) = std::sync::mpsc::channel();
@@ -569,10 +773,6 @@ impl WgpuResampler {
                     let dst_row = dst_ptr.add(y * dst_stride);
                     std::ptr::copy_nonoverlapping(src_row.as_ptr(), dst_row, row_bytes);
 
-                    // ── 行跨步 Padding 安全填充（对齐 mimageviewer Stride Safety）──
-                    // macOS CVPixelBuffer 常要求 64 字节行对齐，dst_stride > row_bytes
-                    // 时行尾会有未写入的 Padding。Metal 双线性采样器在边缘可能渗入
-                    // 这些未初始化的脏显存，表现为红黄绿假彩色块。统一清零为透明。
                     if dst_stride > row_bytes {
                         let pad_start = dst_row.add(row_bytes);
                         let pad_len = dst_stride - row_bytes;

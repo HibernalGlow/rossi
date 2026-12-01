@@ -14,8 +14,8 @@ struct ResampleUniforms {
     target_height: f32,
     scale: f32,
     filter_mode: u32, // 1: Lanczos3（在 sample_lod 那一级上）, 2: Anime4K
-    _pad1: f32,
-    _pad2: f32,
+    is_luma8: u32,    // 1: 源纹理为 R8Unorm 灰阶，需按 (r, r, r, 1) 还原
+    h_offset_x: f32,  // 分块渲染时的水平子像素相位偏移（整图模式为 0.0）
     /// 重建所用的 mip 等级，由 Rust 侧按 `log2(1/scale)` 算好。
     ///
     /// `src_width`/`src_height` 传的也是**这一级**的尺寸 —— 采样几何必须与
@@ -87,6 +87,13 @@ fn lanczos_n(x: f32, a: f32) -> f32 {
 /// 但滚降更缓 → 抗锯齿弱一点）。这个数是「锐度 ↔ 干净」那个旋钮。
 const LANCZOS_A: f32 = 3.0;
 
+fn expand_source(c: vec4<f32>) -> vec4<f32> {
+    if uniforms.is_luma8 != 0u {
+        return vec4<f32>(c.r, c.r, c.r, 1.0);
+    }
+    return c;
+}
+
 @fragment
 fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {    let px = frag_pos.x;
     let py = frag_pos.y;
@@ -108,14 +115,14 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
 
     // 模式 2：动漫/二次元线条边缘增强 (Anime4K 简化轻量核)
     if uniforms.filter_mode == 2u {
-        let center_color = textureSampleLevel(source_texture, source_sampler, uv, 0.0);
+        let center_color = expand_source(textureSampleLevel(source_texture, source_sampler, uv, 0.0));
         let tex_el = vec2<f32>(1.0 / uniforms.src_width, 1.0 / uniforms.src_height);
 
         // 采样 4 邻域做拉普拉斯边缘检测与自适应锐化
-        let north = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(0.0, -tex_el.y), 0.0);
-        let south = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(0.0, tex_el.y), 0.0);
-        let west  = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(-tex_el.x, 0.0), 0.0);
-        let east  = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(tex_el.x, 0.0), 0.0);
+        let north = expand_source(textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(0.0, -tex_el.y), 0.0));
+        let south = expand_source(textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(0.0, tex_el.y), 0.0));
+        let west  = expand_source(textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(-tex_el.x, 0.0), 0.0));
+        let east  = expand_source(textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(tex_el.x, 0.0), 0.0));
 
         let laplacian = (north + south + west + east) * 0.25;
         let diff = center_color - laplacian;
@@ -172,11 +179,11 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
             let wx = lanczos_n((f32(dx) - (src_x - f32(base_x))) * r, LANCZOS_A);
             let w = wx * wy;
 
-            let color = textureLoad(
+            let color = expand_source(textureLoad(
                 source_texture,
                 vec2<i32>(sample_x, sample_y),
                 i32(uniforms.sample_lod),
-            );
+            ));
             accumulated_color = accumulated_color + color * w;
             total_weight = total_weight + w;
         }
@@ -186,7 +193,7 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
         return clamp(accumulated_color / total_weight, vec4<f32>(0.0), vec4<f32>(1.0));
     }
 
-    return textureSampleLevel(source_texture, source_sampler, uv, 0.0);
+    return expand_source(textureSampleLevel(source_texture, source_sampler, uv, 0.0));
 }
 
 /// 2-Pass 可分离 Lanczos3（Pass 1：水平 1D 重采样 → Rgba16Float 中间纹理）。
@@ -195,7 +202,7 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
 /// 中间纹理使用 Rgba16Float，保留 Lanczos 负瓣不截断，确保与原 2D 滤波零画质损失。
 @fragment
 fn fs_lanczos_h(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {
-    let local_x = clamp(frag_pos.x / uniforms.render_width, 0.0, 1.0);
+    let local_x = clamp((frag_pos.x + uniforms.h_offset_x) / uniforms.render_width, 0.0, 1.0);
     let r = clamp(uniforms.residual_scale, 0.05, 1.0);
     let radius = i32(min(ceil(LANCZOS_A / r), f32(MAX_LANCZOS_RADIUS)));
 
@@ -211,7 +218,7 @@ fn fs_lanczos_h(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32
     for (var dx: i32 = -radius; dx <= radius; dx = dx + 1) {
         let sample_x = clamp(base_x + dx, 0, max_w);
         let wx = lanczos_n((f32(dx) - (src_x - f32(base_x))) * r, LANCZOS_A);
-        let color = textureLoad(source_texture, vec2<i32>(sample_x, sample_y), lod);
+        let color = expand_source(textureLoad(source_texture, vec2<i32>(sample_x, sample_y), lod));
         accumulated_color = accumulated_color + color * wx;
         total_weight = total_weight + wx;
     }
@@ -237,7 +244,8 @@ fn fs_lanczos_v(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32
         return BG_COLOR;
     }
 
-    let sample_x = clamp(i32(px - min_x), 0, i32(uniforms.render_width) - 1);
+    let mid_origin_x = min_x + uniforms.h_offset_x;
+    let sample_x = max(i32(px - mid_origin_x), 0);
     let local_y = clamp((py - min_y) / uniforms.render_height, 0.0, 1.0);
 
     let r = clamp(uniforms.residual_scale, 0.05, 1.0);

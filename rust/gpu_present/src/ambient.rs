@@ -84,9 +84,62 @@ impl Default for AmbientPalette {
     }
 }
 
-/// 从已解码的一页采出调色板。
+/// 从已解码的一页采出调色板（自动兼容 1 通道 Luma8 灰阶与 4 通道 RGBA8）。
 pub fn sample_edge_palette(pixels: &PagePixels) -> AmbientPalette {
+    if pixels.is_luma8() {
+        return sample_luma8(&pixels.rgba, pixels.width, pixels.height);
+    }
     sample_rgba(&pixels.rgba, pixels.width, pixels.height)
+}
+
+/// 1 通道灰阶页（Luma8）边缘采样，与展开为 RGBA8 后的采样结果完全等价。
+pub fn sample_luma8(luma: &[u8], width: u32, height: u32) -> AmbientPalette {
+    if width == 0 || height == 0 || luma.is_empty() {
+        return AmbientPalette::default();
+    }
+    let depth = DEPTH.min(width).min(height).max(1);
+    let stops = STOPS;
+    let xs = axis_positions(width, stops);
+    let ys = axis_positions(height, stops);
+
+    let block_luma = |cx: u32, cy: u32, bw: u32, bh: u32| -> [u8; 3] {
+        let x0 = cx.saturating_sub(bw / 2);
+        let y0 = cy.saturating_sub(bh / 2);
+        let x1 = (x0 + bw).min(width);
+        let y1 = (y0 + bh).min(height);
+        let mut sum = 0u64;
+        let mut count = 0u64;
+        for y in y0..y1 {
+            for x in x0..x1 {
+                if let Some(&v) = luma.get((y as usize) * (width as usize) + (x as usize)) {
+                    sum += v as u64;
+                    count += 1;
+                }
+            }
+        }
+        let avg = if count == 0 { 0 } else { (sum / count) as u8 };
+        [avg, avg, avg]
+    };
+
+    let top: Vec<[u8; 3]> = xs.iter().map(|&x| block_luma(x, 0, WINDOW, depth)).collect();
+    let bottom: Vec<[u8; 3]> = xs
+        .iter()
+        .map(|&x| block_luma(x, height - depth, WINDOW, depth))
+        .collect();
+    let left: Vec<[u8; 3]> = ys.iter().map(|&y| block_luma(0, y, depth, WINDOW)).collect();
+    let right: Vec<[u8; 3]> = ys
+        .iter()
+        .map(|&y| block_luma(width - depth, y, depth, WINDOW))
+        .collect();
+    let average = mean_of_edges(&top, &right, &bottom, &left);
+
+    AmbientPalette {
+        average,
+        top,
+        right,
+        bottom,
+        left,
+    }
 }
 
 /// 采样核心（直接吃原始 RGBA，不依赖 [`PagePixels`] 的构造方式 —— 单测因此不用拼结构体）。

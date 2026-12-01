@@ -184,7 +184,7 @@ impl MacPresenter {
             };
             match cached {
                 Some(p) => Ok(p),
-                None => source.page_pixels(index).map(Arc::new),
+                None => source.page_pixels_native(index).map(Arc::new),
             }
         };
 
@@ -322,7 +322,7 @@ impl MacPresenter {
                 } else {
                     c.misses += 1;
                     drop(c);
-                    let pixels = Arc::new(source.page_pixels(index)?);
+                    let pixels = Arc::new(source.page_pixels_native(index)?);
                     if let Ok(mut c2) = self.shared_cache.cache.lock() {
                         c2.insert(CachedPage::new_raw(
                             index,
@@ -335,7 +335,7 @@ impl MacPresenter {
             } else {
                 c.misses += 1;
                 drop(c);
-                let pixels = Arc::new(source.page_pixels(index)?);
+                let pixels = Arc::new(source.page_pixels_native(index)?);
                 if let Ok(mut c2) = self.shared_cache.cache.lock() {
                     c2.insert(CachedPage::new_raw(
                         index,
@@ -386,7 +386,7 @@ impl MacPresenter {
             let pixels = match pixels_opt {
                 Some(p) => p,
                 None => {
-                    let p = Arc::new(source.page_pixels(index)?);
+                    let p = Arc::new(source.page_pixels_native(index)?);
                     if let Ok(mut c) = self.shared_cache.cache.lock() {
                         c.set_pixels(index, self.source_epoch, p.clone());
                     }
@@ -704,7 +704,10 @@ impl MacPresenter {
             Some(p) => p,
             None => {
                 used_enhanced = false;
-                let p = Arc::new(source.page_pixels(index)?);
+                // 必须走 native：这条是**冷缓存第一次**取页，每本书的第 1 页都落在这里。
+                // 用 `page_pixels`（RGBA）会把灰阶页展开成 4 通道，R8 直通对它等于没生效 ——
+                // 而首屏那页正是最该省内存的一页。缓存本来就能存 luma（预取那边早就在存）。
+                let p = Arc::new(source.page_pixels_native(index)?);
                 let mut c = self
                     .shared_cache
                     .cache
