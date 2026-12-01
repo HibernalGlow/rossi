@@ -26,6 +26,7 @@ class ReaderKeyboardController with WidgetsBindingObserver {
     WidgetsBinding.instance.addObserver(this);
     FocusManager.instance.addListener(cancel);
     ReaderInputBridge.instance.addListener(_cancelIfBlocked);
+    HardwareKeyboard.instance.addHandler(_onHardwareKeyEvent);
   }
 
   final BuildContext context;
@@ -38,6 +39,7 @@ class ReaderKeyboardController with WidgetsBindingObserver {
   final _managedKeys = <PhysicalKeyboardKey>{};
   PhysicalKeyboardKey? _activeKey;
   Timer? _repeatTimer;
+  int _repeatGeneration = 0;
 
   bool get _allowed =>
       context.mounted &&
@@ -194,7 +196,11 @@ class ReaderKeyboardController with WidgetsBindingObserver {
       );
       if (binding['ignoreRepeat'] != true && _allowed) {
         _activeKey = event.physicalKey;
-        _repeatTimer = Timer(_timing.holdDelay, () => _repeat(event));
+        final generation = _repeatGeneration;
+        _repeatTimer = Timer(
+          _timing.holdDelay,
+          () => _confirmFirstRepeat(event, generation),
+        );
       }
       return KeyEventResult.handled;
     }
@@ -203,8 +209,29 @@ class ReaderKeyboardController with WidgetsBindingObserver {
         : KeyEventResult.ignored;
   }
 
-  void _repeat(KeyEvent event) {
-    if (!_allowed ||
+  /// 首拍连发前让出一次帧循环：若翻到下一页时主线程因解码/构建短暂卡顿超过
+  /// holdDelay，系统队列里已松手的 KeyUpEvent 会先于下一帧送达并递增代数，
+  /// 防止单次轻按被误判为长按而连翻两页。
+  void _confirmFirstRepeat(KeyEvent event, int generation) {
+    if (generation != _repeatGeneration ||
+        !_allowed ||
+        _activeKey != event.physicalKey ||
+        !HardwareKeyboard.instance.physicalKeysPressed.contains(
+          event.physicalKey,
+        )) {
+      _stopRepeat();
+      return;
+    }
+    WidgetsBinding.instance.scheduleFrame();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (generation != _repeatGeneration) return;
+      _repeat(event, generation);
+    });
+  }
+
+  void _repeat(KeyEvent event, int generation) {
+    if (generation != _repeatGeneration ||
+        !_allowed ||
         _activeKey != event.physicalKey ||
         !HardwareKeyboard.instance.physicalKeysPressed.contains(
           event.physicalKey,
@@ -223,13 +250,24 @@ class ReaderKeyboardController with WidgetsBindingObserver {
       timing.animationDuration,
       () => _dispatch(binding, event, repeat: true),
     );
-    if (_activeKey == event.physicalKey && _allowed) {
+    if (generation == _repeatGeneration &&
+        _activeKey == event.physicalKey &&
+        _allowed) {
       // 单次计时器不补发错过的 tick，卡帧后不会积压翻页。
-      _repeatTimer = Timer(timing.interval, () => _repeat(event));
+      _repeatTimer = Timer(timing.interval, () => _repeat(event, generation));
     }
   }
 
+  bool _onHardwareKeyEvent(KeyEvent event) {
+    if (event is KeyUpEvent) {
+      _customHolds.remove(event.physicalKey)?.cancel();
+      if (_activeKey == event.physicalKey) _stopRepeat();
+    }
+    return false;
+  }
+
   void _stopRepeat() {
+    _repeatGeneration++;
     _repeatTimer?.cancel();
     _repeatTimer = null;
     _activeKey = null;
@@ -260,6 +298,7 @@ class ReaderKeyboardController with WidgetsBindingObserver {
   void dispose() {
     cancel();
     _managedKeys.clear();
+    HardwareKeyboard.instance.removeHandler(_onHardwareKeyEvent);
     WidgetsBinding.instance.removeObserver(this);
     FocusManager.instance.removeListener(cancel);
     ReaderInputBridge.instance.removeListener(_cancelIfBlocked);
