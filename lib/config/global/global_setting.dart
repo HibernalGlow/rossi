@@ -455,8 +455,13 @@ abstract class EInkSettingState with _$EInkSettingState {
   int get autoRefreshTurns => autoRefreshEveryNTurns.clamp(0, 50);
 }
 
+/// 书架网格封面尺寸档位。
+enum BookshelfCoverSize { compact, standard, large }
+
 @freezed
 abstract class BookshelfSettingState with _$BookshelfSettingState {
+  const BookshelfSettingState._();
+
   const factory BookshelfSettingState({
     @Default(0) int homePageIndex,
     @Default(false) bool rememberFavoriteSort,
@@ -469,10 +474,18 @@ abstract class BookshelfSettingState with _$BookshelfSettingState {
     @Default(false) bool hideDownloadFolders,
     @Default(false) bool detailLayout,
     @Default(false) bool reverseChapters,
+    @Default(BookshelfCoverSize.standard) BookshelfCoverSize coverSize,
   }) = _BookshelfSettingState;
 
   factory BookshelfSettingState.fromJson(Map<String, dynamic> json) =>
       _$BookshelfSettingStateFromJson(json);
+
+  /// 网格封面相对默认尺寸的缩放；小于 1 时每行显示更多列。
+  double get coverScale => switch (coverSize) {
+    BookshelfCoverSize.compact => 0.7,
+    BookshelfCoverSize.standard => 1,
+    BookshelfCoverSize.large => 1.3,
+  };
 }
 
 /// 漫画详情页显示样式。

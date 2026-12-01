@@ -39,6 +39,7 @@ class _BookshelfSettingPageState extends State<BookshelfSettingPage> {
           ),
           settingCardGroup([
             _homePageTile(state, cubit),
+            _coverSizeTile(state, cubit),
             _rememberSortTile(
               icon: Icons.favorite_outline,
               title: t.settings.bookshelfRememberFavoriteSort,
@@ -91,6 +92,32 @@ class _BookshelfSettingPageState extends State<BookshelfSettingPage> {
           if (value == index) return;
           cubit.updateBookshelfSetting(
             (current) => current.copyWith(homePageIndex: value),
+          );
+          showSuccessToast(t.common.settingSaved);
+        },
+      ),
+    );
+  }
+
+  Widget _coverSizeTile(BookshelfSettingState state, GlobalSettingCubit cubit) {
+    final labels = <BookshelfCoverSize, String>{
+      BookshelfCoverSize.compact: t.settings.bookshelfCoverSizeCompact,
+      BookshelfCoverSize.standard: t.settings.bookshelfCoverSizeStandard,
+      BookshelfCoverSize.large: t.settings.bookshelfCoverSizeLarge,
+    };
+
+    return CalmListTile(
+      leading: settingTileIcon(Icons.grid_view_outlined),
+      title: t.settings.bookshelfCoverSize,
+      subtitle: t.settings.bookshelfCoverSizeSubtitle,
+      trailing: FluentDropdown<BookshelfCoverSize>(
+        value: state.coverSize,
+        displayValue: labels[state.coverSize]!,
+        items: labels,
+        onChanged: (BookshelfCoverSize value) {
+          if (value == state.coverSize) return;
+          cubit.updateBookshelfSetting(
+            (current) => current.copyWith(coverSize: value),
           );
           showSuccessToast(t.common.settingSaved);
         },

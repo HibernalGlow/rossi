@@ -6,13 +6,19 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.da
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/type/enum.dart';
 
+/// 漫画网格 delegate。
+///
+/// [coverScale] 只用于按书架「封面大小」设置缩放列宽：小于 1 时列宽更窄、
+/// 每行显示更多列；其余页面保持默认值。
 SliverGridDelegate buildComicSimplifyEntryGridDelegate({
   double mainAxisSpacing = 15,
   double crossAxisSpacing = 15,
   double childAspectRatio = 0.75,
+  double coverScale = 1,
 }) {
+  final baseExtent = isTabletWithOutContext() ? 200.0 : 150.0;
   return SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: isTabletWithOutContext() ? 200.0 : 150.0,
+    maxCrossAxisExtent: baseExtent * coverScale,
     mainAxisSpacing: mainAxisSpacing,
     crossAxisSpacing: crossAxisSpacing,
     childAspectRatio: childAspectRatio,

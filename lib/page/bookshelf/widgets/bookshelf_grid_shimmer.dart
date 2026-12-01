@@ -6,15 +6,22 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.da
 
 /// 书架首屏骨架屏：与真实网格同列宽/同间距的轻盈骨架块，逐块呼吸淡入淡出。
 class BookshelfGridShimmer extends StatelessWidget {
-  const BookshelfGridShimmer({super.key, this.itemCount = 12});
+  const BookshelfGridShimmer({
+    super.key,
+    this.itemCount = 12,
+    this.coverScale = 1,
+  });
 
   final int itemCount;
+
+  /// 与真实网格一致的封面缩放，避免加载完成瞬间列数跳变。
+  final double coverScale;
 
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
       padding: const EdgeInsets.all(10),
-      gridDelegate: buildComicSimplifyEntryGridDelegate(),
+      gridDelegate: buildComicSimplifyEntryGridDelegate(coverScale: coverScale),
       itemCount: itemCount,
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
