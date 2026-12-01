@@ -18,7 +18,8 @@ void main(List<String> args) async {
       input.packageRoot.toFilePath(),
     );
 
-    await useSharedCargoTargetDirectory(input);
+    final targetDir = await useSharedCargoTargetDirectory(input);
+    _serializeOnFuse(targetDir, extraCargoEnvironmentVariables);
 
     await RustBuilder(
       buildMode: input.config.linkingEnabled
@@ -55,6 +56,19 @@ List<String> _cargoFeatures() {
     return const [];
   }
   return const ['host-fronting'];
+}
+
+/// macFUSE 卷上 cargo 并行写产物会偶发丢 rlib，编译到某个 crate 时才炸
+/// `E0463: can't find crate`（红的是确实存在的依赖，别去清缓存）。这里做串行兜底：
+/// 只在用户没显式设 `CARGO_BUILD_JOBS` 时注入 `1`。
+void _serializeOnFuse(String targetDir, Map<String, String> env) {
+  if (!isTargetOnFuseVolume(targetDir)) return;
+  final explicit = Platform.environment['CARGO_BUILD_JOBS'];
+  if (explicit != null && explicit.isNotEmpty) return;
+  env['CARGO_BUILD_JOBS'] = '1';
+  stderr.writeln(
+    '[rossi-hook] target 在 macFUSE 卷上（$targetDir），注入 CARGO_BUILD_JOBS=1 串行编译以避免丢 rlib',
+  );
 }
 
 Map<String, String> _extraCargoEnvironmentVariables(
