@@ -1350,6 +1350,17 @@ class _RenderLensTint extends RenderProxyBox {
       _paintMoved(context, offset, motion, _outsideMotion);
       return;
     }
+    // 静止态下透镜完全覆盖当前项时，跳过双层 evenOdd ClipPath 与重复绘制。
+    if (lensBounds.left <= content.left &&
+        lensBounds.top <= content.top &&
+        lensBounds.right >= content.right &&
+        lensBounds.bottom >= content.bottom) {
+      _outside.layer = null;
+      _inside.layer = null;
+      _outsideMotion.layer = null;
+      _paintTinted(context, offset, lensBounds, motion);
+      return;
+    }
     final reach = content.expandToInclude(bounds).inflate(_labelInset);
     final lens = ControlShape.rounded.getOuterPath(lensBounds);
     _outside.layer = context.pushClipPath(

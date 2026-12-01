@@ -63,17 +63,21 @@ class _CoverWidgetState extends State<CoverWidget> {
   @override
   void didUpdateWidget(covariant CoverWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (oldWidget.fileServer != widget.fileServer ||
+    final sourceChanged =
+        oldWidget.fileServer != widget.fileServer ||
         oldWidget.path != widget.path ||
         oldWidget.id != widget.id ||
         oldWidget.pictureType != widget.pictureType ||
-        oldWidget.from != widget.from ||
-        oldWidget.width != widget.width ||
-        oldWidget.height != widget.height) {
+        oldWidget.from != widget.from;
+    final sizeChanged =
+        oldWidget.width != widget.width || oldWidget.height != widget.height;
+    if (sourceChanged) {
       _pictureInfo = _buildPictureInfo();
-      // 尺寸/图源变了，旧的解码图失效，重新拉图。
       _imageProvider = null;
       _bloc.add(GetPicture(_pictureInfo));
+    } else if (sizeChanged) {
+      // 仅尺寸变化时只重建 ResizeImage，不重新触发磁盘/网络 PictureBloc 请求。
+      _imageProvider = null;
     }
   }
 
@@ -95,8 +99,11 @@ class _CoverWidgetState extends State<CoverWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final width = widget.width ?? context.screenWidth * 0.3;
-    final height = widget.height ?? (context.screenWidth * 0.3) / 0.75;
+    final fallbackWidth = widget.width == null || widget.height == null
+        ? MediaQuery.sizeOf(context).width * 0.3
+        : 0.0;
+    final width = widget.width ?? fallbackWidth;
+    final height = widget.height ?? fallbackWidth / 0.75;
     final devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     final decodeWidth = ((width * devicePixelRatio) * 1.2).round();
     final decodeHeight = ((height * devicePixelRatio) * 1.2).round();
@@ -156,24 +163,26 @@ class _CoverWidgetState extends State<CoverWidget> {
                   // 用解析后的绝对文件路径做 key：路径一变，图片元素强制
                   // 重建，不依赖 Flutter 复用旧 State。
                   key: ValueKey(state.imagePath),
-                  child: Container(
-                    width: width,
-                    height: height,
-                    decoration: BoxDecoration(
-                      color: Colors.grey[300],
-                      borderRadius: BorderRadius.circular(
-                        widget.roundedCorner ? 5.0 : 0.0,
-                      ),
-                      image: DecorationImage(
-                        fit: BoxFit.cover,
-                        image: _imageProvider!,
-                        onError: (error, stackTrace) {
-                          logger.d(
-                            '图片解码失败: ${state.imagePath}',
-                            error: error,
-                            stackTrace: stackTrace,
-                          );
-                        },
+                  child: ImageSleep(
+                    child: Container(
+                      width: width,
+                      height: height,
+                      decoration: BoxDecoration(
+                        color: Colors.grey[300],
+                        borderRadius: BorderRadius.circular(
+                          widget.roundedCorner ? 5.0 : 0.0,
+                        ),
+                        image: DecorationImage(
+                          fit: BoxFit.cover,
+                          image: _imageProvider!,
+                          onError: (error, stackTrace) {
+                            logger.d(
+                              '图片解码失败: ${state.imagePath}',
+                              error: error,
+                              stackTrace: stackTrace,
+                            );
+                          },
+                        ),
                       ),
                     ),
                   ),

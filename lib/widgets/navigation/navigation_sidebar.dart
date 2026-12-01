@@ -197,22 +197,24 @@ class _NavigationSidebarState extends State<NavigationSidebar>
           ),
         );
       },
-      child: SafeArea(
-        child: TweenAnimationBuilder<double>(
-          tween: Tween(end: widget.expanded ? 1.0 : 0.0),
-          duration: _expandDuration,
-          curve: Easing.standard,
-          builder: (context, progress, _) => _SidebarPane(
-            progress: progress,
-            windowControls: widget.windowControls,
-            expanded: widget.expanded,
-            destinations: widget.destinations,
-            selectedIndex: widget.selectedIndex,
-            onSelected: widget.onSelected,
-            onToggle: _handleToggle,
-            actions: widget.actions,
-            onCustomize: widget.onCustomize,
-            customizeLabel: widget.customizeLabel,
+      child: RepaintBoundary(
+        child: SafeArea(
+          child: TweenAnimationBuilder<double>(
+            tween: Tween(end: widget.expanded ? 1.0 : 0.0),
+            duration: _expandDuration,
+            curve: Easing.standard,
+            builder: (context, progress, _) => _SidebarPane(
+              progress: progress,
+              windowControls: widget.windowControls,
+              expanded: widget.expanded,
+              destinations: widget.destinations,
+              selectedIndex: widget.selectedIndex,
+              onSelected: widget.onSelected,
+              onToggle: _handleToggle,
+              actions: widget.actions,
+              onCustomize: widget.onCustomize,
+              customizeLabel: widget.customizeLabel,
+            ),
           ),
         ),
       ),
