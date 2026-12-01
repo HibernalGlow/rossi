@@ -67,16 +67,31 @@ class _BottomNavCell extends StatelessWidget {
     required this.item,
     required this.active,
     required this.onTap,
+    this.compact = false,
   });
 
   final CalmNavItem item;
   final bool active;
   final VoidCallback onTap;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final badge = item.badgeCount;
+    final useExpandedPhone = m.isPhone && !compact;
+    final pillWidth = useExpandedPhone ? 56.0 : 46.0;
+    final pillHeight = useExpandedPhone
+        ? 32.0
+        : (m.mode == CalmLayoutMode.tablet ? 30.0 : 26.0);
+    final iconSize = useExpandedPhone
+        ? 22.0
+        : (m.mode == CalmLayoutMode.tablet ? 20.0 : 18.0);
+    final labelFontSize = compact && m.isMobile ? 11.5 : m.navLabel;
+    final badgeFontSize = m.navBadge;
+    final badgeHeight = m.isMobile ? 18.0 : 15.0;
+
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -90,8 +105,8 @@ class _BottomNavCell extends StatelessWidget {
               children: [
                 AnimatedContainer(
                   duration: const Duration(milliseconds: 160),
-                  width: 46,
-                  height: 26,
+                  width: pillWidth,
+                  height: pillHeight,
                   decoration: BoxDecoration(
                     color: active ? c.accentSoft : Colors.transparent,
                     borderRadius: BorderRadius.circular(999),
@@ -99,7 +114,7 @@ class _BottomNavCell extends StatelessWidget {
                   alignment: Alignment.center,
                   child: Icon(
                     active ? (item.activeIcon ?? item.icon) : item.icon,
-                    size: 18,
+                    size: iconSize,
                     color: active ? c.accent : c.text3,
                   ),
                 ),
@@ -108,9 +123,14 @@ class _BottomNavCell extends StatelessWidget {
                     right: -2,
                     top: -3,
                     child: Container(
-                      height: 15,
-                      constraints: const BoxConstraints(minWidth: 15),
-                      padding: const EdgeInsets.symmetric(horizontal: 4),
+                      constraints: BoxConstraints(
+                        minWidth: badgeHeight,
+                        minHeight: badgeHeight,
+                      ),
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 4,
+                        vertical: 1,
+                      ),
                       decoration: BoxDecoration(
                         color: c.accent,
                         borderRadius: BorderRadius.circular(999),
@@ -119,9 +139,9 @@ class _BottomNavCell extends StatelessWidget {
                       child: Text(
                         badge > 99 ? '99+' : '$badge',
                         textHeightBehavior: kCalmTextHeightBehavior,
-                        strutStyle: calmStrut(9),
+                        strutStyle: calmStrut(badgeFontSize),
                         style: TextStyle(
-                          fontSize: 9,
+                          fontSize: badgeFontSize,
                           fontWeight: FontWeight.w700,
                           color: c.accentFg,
                           height: 1.2,
@@ -136,10 +156,12 @@ class _BottomNavCell extends StatelessWidget {
             const SizedBox(height: 3),
             Text(
               item.label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(10),
+              strutStyle: calmStrut(labelFontSize),
               style: TextStyle(
-                fontSize: 10,
+                fontSize: labelFontSize,
                 fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                 color: active ? c.accent : c.text3,
                 height: 1.2,
@@ -197,6 +219,7 @@ class CalmNavRail extends StatelessWidget {
         _BottomNavCell(
           item: items[i],
           active: i == currentIndex,
+          compact: true,
           onTap: () => onChanged(i),
         ),
       ],
@@ -267,6 +290,7 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final badge = widget.item.badgeCount;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -276,8 +300,8 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
         onTap: widget.onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          constraints: BoxConstraints(minHeight: m.inputHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
           decoration: BoxDecoration(
             color: widget.active
                 ? c.accentSoft
@@ -293,7 +317,9 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
                 widget.active
                     ? (widget.item.activeIcon ?? widget.item.icon)
                     : widget.item.icon,
-                size: 16.5,
+                size: m.isPhone
+                    ? 19
+                    : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16.5),
                 color: widget.active ? c.accent : c.text2,
               ),
               const SizedBox(width: 10),
@@ -303,9 +329,9 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(12.5),
+                  strutStyle: calmStrut(m.bodyLarge),
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: m.bodyLarge,
                     fontWeight: widget.active
                         ? FontWeight.w600
                         : FontWeight.w400,
@@ -325,7 +351,7 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
               else if (widget.item.shortcut != null)
                 Text(
                   widget.item.shortcut!,
-                  style: TextStyle(fontSize: 10.5, color: c.text3),
+                  style: TextStyle(fontSize: m.micro, color: c.text3),
                 ),
             ],
           ),
@@ -389,6 +415,7 @@ class _UnderlineTabCell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -398,14 +425,17 @@ class _UnderlineTabCell extends StatelessWidget {
           mainAxisSize: MainAxisSize.min,
           children: [
             Padding(
-              padding: const EdgeInsets.only(top: 6, bottom: 8),
+              padding: EdgeInsets.only(
+                top: m.isPhone ? 8 : 6,
+                bottom: m.isPhone ? 10 : 8,
+              ),
               child: Text.rich(
                 TextSpan(
                   children: [
                     TextSpan(
                       text: label,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.body,
                         fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                         color: active ? c.accent : c.text2,
                         height: 1.2,
@@ -416,7 +446,7 @@ class _UnderlineTabCell extends StatelessWidget {
                       TextSpan(
                         text: '  $count',
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: m.badge,
                           color: (active ? c.accent : c.text3).withValues(
                             alpha: 0.85,
                           ),
@@ -428,7 +458,7 @@ class _UnderlineTabCell extends StatelessWidget {
                   ],
                 ),
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(12.5),
+                strutStyle: calmStrut(m.body),
               ),
             ),
             AnimatedContainer(
@@ -458,6 +488,7 @@ class CalmBreadcrumb extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Wrap(
       crossAxisAlignment: WrapCrossAlignment.center,
       spacing: 4,
@@ -465,7 +496,11 @@ class CalmBreadcrumb extends StatelessWidget {
       children: [
         for (var i = 0; i < segments.length; i++) ...[
           if (i > 0)
-            Icon(Icons.chevron_right_rounded, size: 14, color: c.text3),
+            Icon(
+              Icons.chevron_right_rounded,
+              size: m.bodyCompact + 2,
+              color: c.text3,
+            ),
           MouseRegion(
             cursor: i < segments.length - 1 && onTapSegment != null
                 ? SystemMouseCursors.click
@@ -477,9 +512,9 @@ class CalmBreadcrumb extends StatelessWidget {
               child: Text(
                 segments[i],
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(12),
+                strutStyle: calmStrut(m.bodyCompact),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: m.bodyCompact,
                   fontWeight: i == segments.length - 1
                       ? FontWeight.w600
                       : FontWeight.w400,

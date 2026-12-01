@@ -49,6 +49,7 @@ class _CreatorLinkCardState extends State<CreatorLinkCard> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final pictureInfo = PictureInfo(
       from: widget.from,
       url: widget.avatarUrl,
@@ -98,9 +99,9 @@ class _CreatorLinkCardState extends State<CreatorLinkCard> {
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           textHeightBehavior: kCalmTextHeightBehavior,
-                          strutStyle: calmStrut(12.5),
+                          strutStyle: calmStrut(m.bodyLarge),
                           style: TextStyle(
-                            fontSize: 12.5,
+                            fontSize: m.bodyLarge,
                             fontWeight: FontWeight.w600,
                             color: c.text,
                             height: 1.25,
@@ -117,8 +118,8 @@ class _CreatorLinkCardState extends State<CreatorLinkCard> {
                   if (tappable) ...[
                     const SizedBox(width: 8),
                     Container(
-                      width: 22,
-                      height: 22,
+                      width: m.isMobile ? 26 : 22,
+                      height: m.isMobile ? 26 : 22,
                       decoration: BoxDecoration(
                         color: _hovered ? c.accentSoft : c.surface2,
                         shape: BoxShape.circle,
@@ -126,7 +127,7 @@ class _CreatorLinkCardState extends State<CreatorLinkCard> {
                       alignment: Alignment.center,
                       child: Icon(
                         Icons.chevron_right_rounded,
-                        size: 15,
+                        size: m.isMobile ? 18 : 15,
                         color: _hovered ? c.accent : c.text3,
                       ),
                     ),
@@ -155,6 +156,7 @@ class _CreatorAvatarImage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final hasRemoteOrLocalSource =
         pictureInfo.url.trim().isNotEmpty || pictureInfo.path.trim().isNotEmpty;
 
@@ -225,7 +227,7 @@ class _CreatorAvatarImage extends StatelessWidget {
                           alignment: Alignment.center,
                           child: Icon(
                             Icons.refresh_rounded,
-                            size: 18,
+                            size: m.isMobile ? 20 : 18,
                             color: c.danger,
                           ),
                         ),

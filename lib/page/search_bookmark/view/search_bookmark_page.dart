@@ -234,7 +234,11 @@ class _BookmarkFilterBody extends StatelessWidget {
         const SizedBox(height: 4),
         Text(
           t.searchBookmark.probePagesSubtitle,
-          style: TextStyle(fontSize: 11, color: c.text3, height: 1.4),
+          style: TextStyle(
+            fontSize: context.calmMetrics.caption,
+            color: c.text3,
+            height: 1.4,
+          ),
         ),
         const SizedBox(height: 8),
         Wrap(
@@ -365,6 +369,7 @@ class _BookmarkRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final cover = _resolveBookmarkCover(item);
     final timeText = DateFormat('yyyy-MM-dd HH:mm:ss')
         .format(item.createdAt.toLocal());
@@ -407,7 +412,7 @@ class _BookmarkRow extends StatelessWidget {
                       item.keyword,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: TextStyle(fontSize: 11, color: c.text3),
+                      style: TextStyle(fontSize: m.caption, color: c.text3),
                     ),
                     const SizedBox(height: 2),
                     Text(
@@ -415,7 +420,7 @@ class _BookmarkRow extends StatelessWidget {
                       maxLines: 3,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         fontWeight: FontWeight.w600,
                         color: c.text,
                         height: 1.35,
@@ -425,9 +430,9 @@ class _BookmarkRow extends StatelessWidget {
                     Text(
                       timeText,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(10.5),
+                      strutStyle: calmStrut(m.micro),
                       style: TextStyle(
-                        fontSize: 10.5,
+                        fontSize: m.micro,
                         color: c.text3,
                         height: 1.2,
                         leadingDistribution: TextLeadingDistribution.even,
@@ -443,8 +448,8 @@ class _BookmarkRow extends StatelessWidget {
               child: CalmIconButton(
                 icon: Icons.delete_outline_rounded,
                 tooltip: t.common.delete,
-                size: 30,
-                iconSize: 15,
+                size: m.isMobile ? 34 : 30,
+                iconSize: m.isMobile ? 18 : 15,
                 onPressed: () => _confirmDelete(context),
               ),
             ),
@@ -464,7 +469,11 @@ class _BookmarkRow extends StatelessWidget {
       tone: CalmTone.danger,
       bodyBuilder: (_) => Text(
         '${t.common.delete}？',
-        style: TextStyle(fontSize: 12, color: context.calm.text2, height: 1.5),
+        style: TextStyle(
+          fontSize: context.calmMetrics.bodyCompact,
+          color: context.calm.text2,
+          height: 1.5,
+        ),
       ),
       actionsBuilder: (ctx) => [
         CalmButton(

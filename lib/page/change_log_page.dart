@@ -270,6 +270,7 @@ class _ReleaseCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final dateStr = DateFormat('yyyy-MM-dd HH:mm')
         .format(release.publishedAt.toLocal());
 
@@ -321,7 +322,7 @@ class _ReleaseCard extends StatelessWidget {
                       Text(
                         t.changelog.publishedAt(date: dateStr),
                         style: TextStyle(
-                          fontSize: 11,
+                          fontSize: m.caption,
                           color: c.text3,
                           fontFeatures: const [FontFeature.tabularFigures()],
                         ),
@@ -347,7 +348,7 @@ class _ReleaseCard extends StatelessWidget {
                   configs: [
                     PConfig(
                       textStyle: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         height: 1.65,
                         color: c.text,
                       ),
@@ -441,6 +442,7 @@ class _AttachmentChipState extends State<_AttachmentChip> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final bg = _pressed
         ? c.accentSoft
         : _hovered
@@ -478,7 +480,11 @@ class _AttachmentChipState extends State<_AttachmentChip> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(Icons.download_rounded, size: 13.5, color: c.accent),
+                  Icon(
+                    Icons.download_rounded,
+                    size: m.isMobile ? 18 : 13.5,
+                    color: c.accent,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -486,9 +492,9 @@ class _AttachmentChipState extends State<_AttachmentChip> {
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(11.5),
+                      strutStyle: calmStrut(m.label),
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: m.label,
                         fontWeight: FontWeight.w500,
                         color: _hovered ? c.accent : c.text,
                         height: 1.2,
@@ -500,9 +506,9 @@ class _AttachmentChipState extends State<_AttachmentChip> {
                   Text(
                     _sizeLabel,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(10.5),
+                    strutStyle: calmStrut(m.micro),
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: m.micro,
                       color: c.text3,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,

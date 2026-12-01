@@ -489,6 +489,7 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
 
   Widget _buildImage(double width, double height) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final challenge = _challenge;
     final radius = BorderRadius.circular(12);
     // 宽不定死：跟 content 可用宽走（实测值），窄屏弹窗内边距压缩时不错位。
@@ -512,11 +513,15 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.broken_image_outlined, size: 22, color: c.danger),
+            Icon(
+              Icons.broken_image_outlined,
+              size: m.isMobile ? 26 : 22,
+              color: c.danger,
+            ),
             const SizedBox(height: 6),
             Text(
               t.login.sliderLoadFailed,
-              style: TextStyle(fontSize: 11.5, color: c.danger),
+              style: TextStyle(fontSize: m.label, color: c.danger),
             ),
           ],
         ),
@@ -553,6 +558,7 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
   }
 
   Widget _buildBar(CalmColors c, {required bool busy, required bool ready}) {
+    final m = context.calmMetrics;
     return Container(
       height: _barHeight,
       decoration: BoxDecoration(
@@ -573,9 +579,9 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
             child: Text(
               busy ? t.login.sliderVerifying : t.login.sliderHint,
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(11.5),
+              strutStyle: calmStrut(m.label),
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: m.label,
                 color: c.text2,
                 height: 1.2,
                 leadingDistribution: TextLeadingDistribution.even,

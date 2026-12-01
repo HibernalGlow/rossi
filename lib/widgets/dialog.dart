@@ -11,7 +11,11 @@ Future<void> nothingDialog(BuildContext context) async {
     barrierDismissible: false, // user must tap button!
     bodyBuilder: (ctx) => Text(
       t.common.comingSoon,
-      style: TextStyle(fontSize: 12.5, color: ctx.calm.text2, height: 1.45),
+      style: TextStyle(
+        fontSize: ctx.calmMetrics.body,
+        color: ctx.calm.text2,
+        height: 1.45,
+      ),
     ),
     actionsBuilder: (ctx) => [
       CalmButton(
@@ -36,7 +40,11 @@ Future<void> commonDialog(
     barrierDismissible: false, // user must tap button!
     bodyBuilder: (ctx) => SelectableText(
       content,
-      style: TextStyle(fontSize: 12.5, color: ctx.calm.text2, height: 1.45),
+      style: TextStyle(
+        fontSize: ctx.calmMetrics.body,
+        color: ctx.calm.text2,
+        height: 1.45,
+      ),
     ),
     actionsBuilder: (ctx) => [
       CalmButton(

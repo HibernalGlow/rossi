@@ -193,7 +193,6 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
                   icon: Icons.tune_rounded,
                   tooltip: t.bookshelf.filter,
                   selected: hasActiveFilter,
-                  iconSize: 17,
                   onPressed: onPressed,
                 ),
                 // 筛选生效时右上角挂个小圆点：收起弹窗后仍能一眼看到状态。
@@ -308,7 +307,6 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
           CalmIconButton(
             icon: Icons.arrow_back_rounded,
             tooltip: t.common.back,
-            iconSize: 17,
             onPressed: _exitSearch,
           ),
           const SizedBox(width: 4),
@@ -326,7 +324,6 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent>
         CalmIconButton(
           icon: Icons.search_rounded,
           tooltip: t.common.search,
-          iconSize: 17,
           onPressed: _expandSearch,
         ),
         const SizedBox(width: 6),

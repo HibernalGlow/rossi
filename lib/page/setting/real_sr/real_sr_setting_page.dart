@@ -199,7 +199,10 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
       tone: CalmTone.danger,
       bodyBuilder: (dialogContext) => Text(
         t.realSr.deleteModelConfirm,
-        style: TextStyle(fontSize: 12, color: dialogContext.calm.text2),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.bodyCompact,
+          color: dialogContext.calm.text2,
+        ),
       ),
       actionsBuilder: (dialogContext) => [
         CalmButton(
@@ -324,7 +327,7 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
             message: t.realSr.blockInfoTooltip,
             child: Icon(
               Icons.help_outline_rounded,
-              size: 16,
+              size: context.calmMetrics.isMobile ? 20 : 16,
               color: context.calm.text3,
             ),
           ),

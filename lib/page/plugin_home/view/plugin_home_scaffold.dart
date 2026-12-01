@@ -323,8 +323,9 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
     required bool useFloatingSwitcher,
   }) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
-      height: 52,
+      constraints: BoxConstraints(minHeight: m.appBarHeight),
       padding: const EdgeInsets.symmetric(horizontal: 10),
       decoration: BoxDecoration(
         color: c.bg,
@@ -358,7 +359,7 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: m.appBarTitle,
                     fontWeight: FontWeight.w600,
                     color: c.text,
                     height: 1.25,
@@ -392,15 +393,16 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
   /// 轻盈横滑分类标签：主色下划线 + 文字色分层，保留 TabController 的手势与联动。
   Widget _buildTabBar(BuildContext context, List<PluginHomeTab> tabs) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final labelStyle = TextStyle(
-      fontSize: 12.5,
+      fontSize: m.bodyLarge,
       fontWeight: FontWeight.w600,
       color: c.text,
       height: 1.2,
       leadingDistribution: TextLeadingDistribution.even,
     );
     final unselectedStyle = TextStyle(
-      fontSize: 12.5,
+      fontSize: m.bodyLarge,
       fontWeight: FontWeight.w500,
       color: c.text3,
       height: 1.2,
@@ -435,7 +437,7 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(12.5),
+                strutStyle: calmStrut(m.bodyLarge),
               ),
             ),
         ],
@@ -736,14 +738,17 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final pill = AnimatedScale(
       scale: _pressed ? 0.97 : 1.0,
       duration: const Duration(milliseconds: 110),
       curve: Curves.easeOut,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
-        height: 32,
-        constraints: BoxConstraints(maxWidth: widget.maxWidth),
+        constraints: BoxConstraints(
+          maxWidth: widget.maxWidth,
+          minHeight: m.isMobile ? 38 : 32,
+        ),
         padding: const EdgeInsets.fromLTRB(6, 0, 9, 0),
         decoration: BoxDecoration(
           color: _hovered ? c.surfaceHover : c.surface2,
@@ -756,8 +761,8 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
             _PluginMiniAvatar(
               iconUrl: widget.iconUrl,
               label: widget.label,
-              size: 20,
-              radius: 10,
+              size: m.isMobile ? 24 : 20,
+              radius: m.isMobile ? 12 : 10,
             ),
             const SizedBox(width: 6),
             Flexible(
@@ -766,9 +771,9 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(12),
+                strutStyle: calmStrut(m.bodyCompact),
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: m.bodyCompact,
                   fontWeight: FontWeight.w500,
                   color: c.text,
                   height: 1.2,
@@ -777,7 +782,11 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(Icons.expand_more_rounded, size: 15, color: c.text3),
+            Icon(
+              Icons.expand_more_rounded,
+              size: m.isMobile ? 18 : 15,
+              color: c.text3,
+            ),
           ],
         ),
       ),
@@ -868,6 +877,7 @@ class _FloatingPluginSwitcherPillState
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final visualShiftX = (_dragDx * 0.22).clamp(-12.0, 12.0);
     final bg = _hovered
         ? Color.alphaBlend(c.accent.withValues(alpha: 0.05), c.surface)
@@ -885,8 +895,10 @@ class _FloatingPluginSwitcherPillState
         curve: Curves.easeOut,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 40,
-          constraints: const BoxConstraints(maxWidth: 210),
+          constraints: BoxConstraints(
+            maxWidth: 210,
+            minHeight: m.isPhone ? 44 : 40,
+          ),
           padding: const EdgeInsets.fromLTRB(7, 0, 11, 0),
           decoration: BoxDecoration(
             color: bg,
@@ -904,8 +916,8 @@ class _FloatingPluginSwitcherPillState
               _PluginMiniAvatar(
                 iconUrl: widget.iconUrl,
                 label: widget.label,
-                size: 26,
-                radius: 13,
+                size: m.isPhone ? 28 : 26,
+                radius: m.isPhone ? 14 : 13,
               ),
               const SizedBox(width: 7),
               Flexible(
@@ -919,9 +931,9 @@ class _FloatingPluginSwitcherPillState
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(12.5),
+                    strutStyle: calmStrut(m.bodyLarge),
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: m.bodyLarge,
                       fontWeight: FontWeight.w600,
                       color: c.text,
                       height: 1.2,
@@ -931,7 +943,11 @@ class _FloatingPluginSwitcherPillState
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(Icons.unfold_more_rounded, size: 15, color: c.text3),
+              Icon(
+                Icons.unfold_more_rounded,
+                size: m.isPhone ? 18 : 15,
+                color: c.text3,
+              ),
             ],
           ),
         ),

@@ -74,6 +74,7 @@ class _CoverState extends State<Cover> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final width = widget.height / 4 * 3;
     final radius = BorderRadius.circular(widget.borderRadius);
     final staticPlaceholder = _removeLoadingAnimation();
@@ -152,8 +153,8 @@ class _CoverState extends State<Cover> {
                       ),
                       alignment: Alignment.center,
                       child: Container(
-                        width: 34,
-                        height: 34,
+                        width: m.isMobile ? 40 : 34,
+                        height: m.isMobile ? 40 : 34,
                         decoration: BoxDecoration(
                           color: c.surface,
                           shape: BoxShape.circle,
@@ -162,7 +163,7 @@ class _CoverState extends State<Cover> {
                         alignment: Alignment.center,
                         child: Icon(
                           Icons.refresh_rounded,
-                          size: 17,
+                          size: m.isMobile ? 20 : 17,
                           color: c.text2,
                         ),
                       ),

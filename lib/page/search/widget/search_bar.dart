@@ -362,6 +362,7 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
 
   Widget _buildField(BuildContext context, Map<String, dynamic> field) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final key = field['key']?.toString() ?? '';
     final label = field['label']?.toString() ?? key;
     final kind = field['kind']?.toString() ?? 'choice';
@@ -377,7 +378,11 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
             Expanded(
               child: Text(
                 label,
-                style: TextStyle(fontSize: 12, color: c.text, height: 1.3),
+                style: TextStyle(
+                  fontSize: m.bodyCompact,
+                  color: c.text,
+                  height: 1.3,
+                ),
               ),
             ),
             const SizedBox(width: 12),
@@ -439,7 +444,7 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
                         : t.search.selectedCount(count: selected.length),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11.5, color: c.text2),
+                    style: TextStyle(fontSize: m.label, color: c.text2),
                   ),
                 ),
                 const SizedBox(width: 10),
@@ -525,7 +530,7 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
     return Text(
       label,
       style: TextStyle(
-        fontSize: 12,
+        fontSize: context.calmMetrics.bodyCompact,
         fontWeight: FontWeight.w600,
         color: context.calm.text2,
       ),

@@ -52,6 +52,7 @@ Widget _buildTipCard(
   required CalmTone tone,
 }) {
   final c = context.calm;
+  final m = context.calmMetrics;
   final (bg, fg) = switch (tone) {
     CalmTone.info => (c.accentSoft, c.accent),
     CalmTone.success => (c.successSoft, c.success),
@@ -71,13 +72,13 @@ Widget _buildTipCard(
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Icon(icon, size: 15, color: fg),
+            Icon(icon, size: m.isMobile ? 18 : 15, color: fg),
             const SizedBox(width: 6),
             Expanded(
               child: Text(
                 title,
                 style: TextStyle(
-                  fontSize: 12,
+                  fontSize: m.bodyCompact,
                   fontWeight: FontWeight.w600,
                   color: fg,
                   height: 1.3,
@@ -96,9 +97,9 @@ Widget _buildTipCard(
           child: Text(
             example,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11.5),
+            strutStyle: calmStrut(m.label),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: m.label,
               fontWeight: FontWeight.w500,
               color: c.text,
               height: 1.2,
@@ -109,7 +110,7 @@ Widget _buildTipCard(
         const SizedBox(height: 6),
         Text(
           desc,
-          style: TextStyle(fontSize: 11.5, color: c.text2, height: 1.45),
+          style: TextStyle(fontSize: m.label, color: c.text2, height: 1.45),
         ),
       ],
     ),

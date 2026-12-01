@@ -92,6 +92,7 @@ class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
   }
 
   Widget _buildField(BuildContext context, PluginChoiceField field) {
+    final m = context.calmMetrics;
     final selectedPath =
         field.findPathByValue(_selections[field.key]) ?? const [];
     final visibleLevelOptionSets = field.buildVisibleLevels(
@@ -164,7 +165,7 @@ class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
                       child: Text(
                         levelLabel,
                         style: TextStyle(
-                          fontSize: 10.5,
+                          fontSize: m.micro,
                           height: 1.2,
                           color: context.calm.text3,
                         ),
@@ -209,12 +210,13 @@ class _FieldLabel extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Container(
           width: 3,
-          height: 12,
+          height: m.isMobile ? 16 : 12,
           decoration: BoxDecoration(
             color: c.accent,
             borderRadius: BorderRadius.circular(999),
@@ -227,9 +229,9 @@ class _FieldLabel extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(12),
+            strutStyle: calmStrut(m.bodyCompact),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: m.bodyCompact,
               fontWeight: FontWeight.w600,
               color: c.text2,
               height: 1.2,

@@ -137,6 +137,7 @@ class _SummaryBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final unread = state.updateCount;
     final title = unread == 1
         ? t.comicFollow.updatedComicsSingle
@@ -151,8 +152,8 @@ class _SummaryBar extends StatelessWidget {
         child: Row(
           children: [
             Container(
-              width: 34,
-              height: 34,
+              width: m.isMobile ? 40 : 34,
+              height: m.isMobile ? 40 : 34,
               decoration: BoxDecoration(
                 color: unread > 0 ? c.accentSoft : c.surface2,
                 shape: BoxShape.circle,
@@ -162,7 +163,7 @@ class _SummaryBar extends StatelessWidget {
                 unread > 0
                     ? Icons.notifications_active_outlined
                     : Icons.notifications_none_outlined,
-                size: 17,
+                size: m.isMobile ? 20 : 17,
                 color: unread > 0 ? c.accent : c.text3,
               ),
             ),
@@ -177,9 +178,9 @@ class _SummaryBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(12.5),
+                    strutStyle: calmStrut(m.bodyLarge),
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: m.bodyLarge,
                       fontWeight: FontWeight.w600,
                       color: c.text,
                       height: 1.2,
@@ -197,9 +198,9 @@ class _SummaryBar extends StatelessWidget {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(10.5),
+                    strutStyle: calmStrut(m.micro),
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: m.micro,
                       color: c.text3,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -214,8 +215,6 @@ class _SummaryBar extends StatelessWidget {
               CalmIconButton(
                 icon: Icons.done_all_rounded,
                 tooltip: t.comicFollow.markAllReadHint,
-                size: 30,
-                iconSize: 16,
                 onPressed: () => _markAllAsRead(context),
               ),
             ],
@@ -223,8 +222,6 @@ class _SummaryBar extends StatelessWidget {
             CalmIconButton(
               icon: Icons.refresh_rounded,
               tooltip: t.common.refresh,
-              size: 30,
-              iconSize: 16,
               onPressed: state.isCheckingUpdates
                   ? null
                   : () => context.read<ComicFollowCubit>().checkUpdates(),
@@ -262,6 +259,7 @@ class _FilterRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final cubit = context.read<ComicFollowCubit>();
     final sortLabel = state.sort == ComicFollowSort.lastRead
         ? t.comicFollow.lastRead
@@ -303,8 +301,10 @@ class _FilterRow extends StatelessWidget {
             ],
             onSelected: cubit.setSort,
             child: Container(
-              height: 28,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
+              constraints: BoxConstraints(
+                minHeight: m.isMobile ? m.pillTabHeight : 28,
+              ),
+              padding: EdgeInsets.symmetric(horizontal: m.isMobile ? 12 : 10),
               decoration: BoxDecoration(
                 color: c.surface2,
                 borderRadius: BorderRadius.circular(999),
@@ -313,14 +313,18 @@ class _FilterRow extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(Icons.sort_rounded, size: 13, color: c.text3),
+                  Icon(
+                    Icons.sort_rounded,
+                    size: m.isMobile ? 18 : 13,
+                    color: c.text3,
+                  ),
                   const SizedBox(width: 5),
                   Text(
                     sortLabel,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(11),
+                    strutStyle: calmStrut(m.caption),
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: m.caption,
                       fontWeight: FontWeight.w500,
                       color: c.text2,
                       height: 1.2,
@@ -497,6 +501,7 @@ class _FollowCard extends StatelessWidget {
 
   Widget _buildTitleRow(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       crossAxisAlignment: CrossAxisAlignment.center,
       children: [
@@ -506,9 +511,9 @@ class _FollowCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(13),
+            strutStyle: calmStrut(m.sectionTitle),
             style: TextStyle(
-              fontSize: 13,
+              fontSize: m.sectionTitle,
               fontWeight: FontWeight.w600,
               color: c.text,
               height: 1.25,
@@ -531,6 +536,7 @@ class _FollowCard extends StatelessWidget {
   /// 来源插件名 + 作者，插件名走全局 cubit 的 infos，热切换。
   Widget _buildSourceLine(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return BlocSelector<PluginRegistryCubit, PluginRegistryState, String>(
       selector: (registry) => registry.pluginName(follow.source),
       builder: (context, pluginLabel) {
@@ -543,7 +549,11 @@ class _FollowCard extends StatelessWidget {
         }
         return Row(
           children: [
-            Icon(Icons.source_outlined, size: 12, color: c.text3),
+            Icon(
+              Icons.source_outlined,
+              size: m.isMobile ? 16 : 12,
+              color: c.text3,
+            ),
             const SizedBox(width: 4),
             Expanded(
               child: Text(
@@ -551,9 +561,9 @@ class _FollowCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(11),
+                strutStyle: calmStrut(m.caption),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: m.caption,
                   color: c.text2,
                   height: 1.2,
                   leadingDistribution: TextLeadingDistribution.even,
@@ -569,6 +579,7 @@ class _FollowCard extends StatelessWidget {
   /// 阅读进度条：读到 order / 最新总数。
   Widget _buildProgress(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final readOrder = history?.chapterOrder ?? 0;
     final total = follow.detectedChapterCount;
     final progress = followReadProgress(
@@ -590,9 +601,9 @@ class _FollowCard extends StatelessWidget {
         Text(
           label,
           textHeightBehavior: kCalmTextHeightBehavior,
-          strutStyle: calmStrut(10.5),
+          strutStyle: calmStrut(m.micro),
           style: TextStyle(
-            fontSize: 10.5,
+            fontSize: m.micro,
             color: c.text3,
             height: 1.2,
             leadingDistribution: TextLeadingDistribution.even,
@@ -605,12 +616,17 @@ class _FollowCard extends StatelessWidget {
 
   Widget _buildLatestLine(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     if (follow.lastCheckFailed) {
       return GestureDetector(
         onTap: () => _retry(context),
         child: Row(
           children: [
-            Icon(Icons.error_outline_rounded, size: 13, color: c.danger),
+            Icon(
+              Icons.error_outline_rounded,
+              size: m.isMobile ? 17 : 13,
+              color: c.danger,
+            ),
             const SizedBox(width: 4),
             Expanded(
               child: Text(
@@ -618,9 +634,9 @@ class _FollowCard extends StatelessWidget {
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(11),
+                strutStyle: calmStrut(m.caption),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: m.caption,
                   color: c.danger,
                   fontWeight: FontWeight.w600,
                   height: 1.2,
@@ -645,7 +661,7 @@ class _FollowCard extends StatelessWidget {
           hasUnreadUpdate
               ? Icons.fiber_new_outlined
               : Icons.check_circle_outline_rounded,
-          size: 13,
+          size: m.isMobile ? 17 : 13,
           color: hasUnreadUpdate ? c.accent : c.text3,
         ),
         const SizedBox(width: 4),
@@ -655,9 +671,9 @@ class _FollowCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11),
+            strutStyle: calmStrut(m.caption),
             style: TextStyle(
-              fontSize: 11,
+              fontSize: m.caption,
               color: hasUnreadUpdate ? c.text : c.text2,
               fontWeight: hasUnreadUpdate ? FontWeight.w600 : FontWeight.normal,
               height: 1.2,
@@ -672,13 +688,14 @@ class _FollowCard extends StatelessWidget {
 
   Widget _buildReadingLine(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final chapter = history?.chapterTitle.trim() ?? '';
     final label = chapter.isEmpty
         ? t.comicFollow.notRead
         : t.comicFollow.lastReadChapter(chapter: chapter);
     return Row(
       children: [
-        Icon(Icons.history_rounded, size: 13, color: c.text3),
+        Icon(Icons.history_rounded, size: m.isMobile ? 17 : 13, color: c.text3),
         const SizedBox(width: 4),
         Expanded(
           child: Text(
@@ -686,9 +703,9 @@ class _FollowCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11),
+            strutStyle: calmStrut(m.caption),
             style: TextStyle(
-              fontSize: 11,
+              fontSize: m.caption,
               color: c.text2,
               height: 1.2,
               leadingDistribution: TextLeadingDistribution.even,
@@ -703,6 +720,7 @@ class _FollowCard extends StatelessWidget {
   /// 需要 context 触发 cubit 单项检测：旧 _retry 是无 context 的空实现。
   Widget _buildBottomRow(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       children: [
         Expanded(
@@ -711,9 +729,9 @@ class _FollowCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(10.5),
+            strutStyle: calmStrut(m.micro),
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: m.micro,
               color: c.text3,
               height: 1.2,
               leadingDistribution: TextLeadingDistribution.even,
@@ -727,9 +745,9 @@ class _FollowCard extends StatelessWidget {
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(10.5),
+            strutStyle: calmStrut(m.micro),
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: m.micro,
               color: c.text3,
               height: 1.2,
               leadingDistribution: TextLeadingDistribution.even,
@@ -811,7 +829,7 @@ class _FollowCard extends StatelessWidget {
       bodyBuilder: (dialogContext) => Text(
         t.comicFollow.unfollowConfirm(title: follow.title),
         style: TextStyle(
-          fontSize: 12.5,
+          fontSize: dialogContext.calmMetrics.body,
           color: dialogContext.calm.text2,
           height: 1.5,
         ),

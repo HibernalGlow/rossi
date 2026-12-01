@@ -17,7 +17,11 @@ Future<bool> buttonDialog(
         barrierDismissible: false, // 不允许点击外部区域关闭对话框
         bodyBuilder: (ctx) => Text(
           content,
-          style: TextStyle(fontSize: 12.5, height: 1.5, color: ctx.calm.text2),
+          style: TextStyle(
+            fontSize: ctx.calmMetrics.body,
+            height: 1.5,
+            color: ctx.calm.text2,
+          ),
         ),
         actionsBuilder: (ctx) => [
           CalmButton(

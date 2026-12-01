@@ -116,7 +116,7 @@ class _ChevronTile extends StatelessWidget {
           ?badge,
           Icon(
             Icons.chevron_right_rounded,
-            size: 18,
+            size: context.calmMetrics.isMobile ? 20 : 18,
             color: context.calm.text3,
           ),
         ],

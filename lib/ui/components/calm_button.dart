@@ -39,12 +39,28 @@ class _CalmButtonState extends State<CalmButton> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final enabled = widget.onPressed != null && !widget.loading;
 
     final (height, hPad, fontSize, iconSize) = switch (widget.size) {
-      CalmButtonSize.xs => (26.0, 10.0, 11.0, 13.0),
-      CalmButtonSize.sm => (30.0, 13.0, 12.0, 14.5),
-      CalmButtonSize.md => (35.0, 16.0, 12.5, 15.5),
+      CalmButtonSize.xs => (
+        m.buttonXsHeight,
+        m.buttonXsHPad,
+        m.buttonXsFont,
+        m.buttonXsIcon,
+      ),
+      CalmButtonSize.sm => (
+        m.buttonSmHeight,
+        m.buttonSmHPad,
+        m.bodyCompact,
+        m.buttonSmIcon,
+      ),
+      CalmButtonSize.md => (
+        m.buttonMdHeight,
+        m.buttonMdHPad,
+        m.buttonMdFont,
+        m.buttonMdIcon,
+      ),
     };
 
     final (bg, fg, shadow) = switch (widget.variant) {
@@ -94,8 +110,8 @@ class _CalmButtonState extends State<CalmButton> {
         duration: const Duration(milliseconds: 140),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: height,
-          padding: EdgeInsets.symmetric(horizontal: hPad),
+          constraints: BoxConstraints(minHeight: height),
+          padding: EdgeInsets.symmetric(horizontal: hPad, vertical: 4),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(999),
@@ -104,6 +120,7 @@ class _CalmButtonState extends State<CalmButton> {
           child: Row(
             mainAxisSize: widget.expand ? MainAxisSize.max : MainAxisSize.min,
             mainAxisAlignment: MainAxisAlignment.center,
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (widget.loading) ...[
                 SizedBox(
@@ -166,8 +183,8 @@ class CalmIconButton extends StatefulWidget {
     this.selected = false,
     this.ghost = false,
     this.tooltip,
-    this.size = 32,
-    this.iconSize = 16,
+    this.size,
+    this.iconSize,
   });
 
   final IconData icon;
@@ -175,8 +192,8 @@ class CalmIconButton extends StatefulWidget {
   final bool selected;
   final bool ghost;
   final String? tooltip;
-  final double size;
-  final double iconSize;
+  final double? size;
+  final double? iconSize;
 
   @override
   State<CalmIconButton> createState() => _CalmIconButtonState();
@@ -189,6 +206,9 @@ class _CalmIconButtonState extends State<CalmIconButton> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final effectiveSize = widget.size ?? m.iconButtonSize;
+    final effectiveIconSize = widget.iconSize ?? m.iconButtonIconSize;
     final enabled = widget.onPressed != null;
 
     final bg = widget.selected
@@ -218,16 +238,16 @@ class _CalmIconButtonState extends State<CalmIconButton> {
           duration: const Duration(milliseconds: 110),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            width: widget.size,
-            height: widget.size,
+            width: effectiveSize,
+            height: effectiveSize,
             decoration: BoxDecoration(
               color: bg,
               borderRadius: BorderRadius.circular(
-                widget.ghost ? 8 : widget.size / 2,
+                widget.ghost ? 8 : effectiveSize / 2,
               ),
             ),
             alignment: Alignment.center,
-            child: Icon(widget.icon, size: widget.iconSize, color: fg),
+            child: Icon(widget.icon, size: effectiveIconSize, color: fg),
           ),
         ),
       ),

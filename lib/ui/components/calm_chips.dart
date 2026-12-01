@@ -21,6 +21,7 @@ class CalmBadge extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final (bg, fg) = switch (tone) {
       CalmBadgeTone.accent => (c.accent, c.accentFg),
       CalmBadgeTone.tonal => (c.accentSoft, c.accent),
@@ -31,8 +32,8 @@ class CalmBadge extends StatelessWidget {
     };
 
     return Container(
-      height: 20,
-      padding: const EdgeInsets.symmetric(horizontal: 8),
+      constraints: BoxConstraints(minHeight: m.badgeHeight),
+      padding: EdgeInsets.symmetric(horizontal: m.isPhone ? 9 : 8, vertical: 2),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(999),
@@ -44,22 +45,22 @@ class CalmBadge extends StatelessWidget {
         children: [
           if (dot) ...[
             Container(
-              width: 6,
-              height: 6,
+              width: m.isPhone ? 6.5 : 6,
+              height: m.isPhone ? 6.5 : 6,
               decoration: BoxDecoration(color: fg, shape: BoxShape.circle),
             ),
             const SizedBox(width: 5),
           ],
           if (icon != null) ...[
-            Icon(icon, size: 11.5, color: fg),
+            Icon(icon, size: m.badge + 1, color: fg),
             const SizedBox(width: 4),
           ],
           Text(
             label,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(10.5),
+            strutStyle: calmStrut(m.badge),
             style: TextStyle(
-              fontSize: 10.5,
+              fontSize: m.badge,
               fontWeight: FontWeight.w600,
               color: fg,
               height: 1.2,
@@ -89,14 +90,18 @@ class CalmFilterChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () => onSelected(!selected),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 11),
+          constraints: BoxConstraints(minHeight: m.chipHeight),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 13 : 11,
+            vertical: 4,
+          ),
           decoration: BoxDecoration(
             color: selected ? c.accentSoft : c.surface2,
             borderRadius: BorderRadius.circular(999),
@@ -106,7 +111,7 @@ class CalmFilterChip extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (selected) ...[
-                Icon(Icons.check_rounded, size: 13, color: c.accent),
+                Icon(Icons.check_rounded, size: m.label + 1.5, color: c.accent),
                 const SizedBox(width: 4),
               ],
               Flexible(
@@ -115,9 +120,9 @@ class CalmFilterChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(11.5),
+                  strutStyle: calmStrut(m.label),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: m.label,
                     fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                     color: selected ? c.accent : c.text2,
                     height: 1.2,
@@ -151,6 +156,8 @@ class CalmInputChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final closeBox = m.isPhone ? 22.0 : 18.0;
     return MouseRegion(
       cursor: onTap != null
           ? SystemMouseCursors.click
@@ -158,8 +165,13 @@ class CalmInputChip extends StatelessWidget {
       child: GestureDetector(
         onTap: onTap,
         child: Container(
-          height: 28,
-          padding: EdgeInsets.only(left: 10, right: onDeleted != null ? 6 : 10),
+          constraints: BoxConstraints(minHeight: m.chipHeight),
+          padding: EdgeInsets.fromLTRB(
+            m.isPhone ? 12 : 10,
+            4,
+            onDeleted != null ? 6 : (m.isPhone ? 12 : 10),
+            4,
+          ),
           decoration: BoxDecoration(
             color: c.surface2,
             borderRadius: BorderRadius.circular(999),
@@ -169,7 +181,7 @@ class CalmInputChip extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 12.5, color: c.text3),
+                Icon(icon, size: m.label + 1, color: c.text3),
                 const SizedBox(width: 5),
               ],
               Flexible(
@@ -178,9 +190,9 @@ class CalmInputChip extends StatelessWidget {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(11.5),
+                  strutStyle: calmStrut(m.label),
                   style: TextStyle(
-                    fontSize: 11.5,
+                    fontSize: m.label,
                     color: c.text,
                     height: 1.2,
                     leadingDistribution: TextLeadingDistribution.even,
@@ -194,8 +206,8 @@ class CalmInputChip extends StatelessWidget {
                   child: GestureDetector(
                     onTap: onDeleted,
                     child: Container(
-                      width: 18,
-                      height: 18,
+                      width: closeBox,
+                      height: closeBox,
                       decoration: BoxDecoration(
                         color: c.surface.withValues(alpha: 0.75),
                         shape: BoxShape.circle,
@@ -203,7 +215,7 @@ class CalmInputChip extends StatelessWidget {
                       alignment: Alignment.center,
                       child: Icon(
                         Icons.close_rounded,
-                        size: 11,
+                        size: m.isPhone ? 13 : 11,
                         color: c.text2,
                       ),
                     ),
@@ -272,6 +284,7 @@ class _SegmentItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
@@ -279,8 +292,11 @@ class _SegmentItem extends StatelessWidget {
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
-          height: 28,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: BoxConstraints(minHeight: m.chipHeight),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 14 : 12,
+            vertical: 4,
+          ),
           decoration: BoxDecoration(
             color: active ? c.surface : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
@@ -291,15 +307,19 @@ class _SegmentItem extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (icon != null) ...[
-                Icon(icon, size: 13.5, color: active ? c.accent : c.text2),
+                Icon(
+                  icon,
+                  size: m.label + 2,
+                  color: active ? c.accent : c.text2,
+                ),
                 const SizedBox(width: 5),
               ],
               Text(
                 label,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(11.5),
+                strutStyle: calmStrut(m.label),
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: m.label,
                   fontWeight: active ? FontWeight.w600 : FontWeight.w400,
                   color: active ? c.text : c.text2,
                   height: 1.2,
@@ -367,6 +387,7 @@ class _PillTabItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final m = context.calmMetrics;
     final labelColor = active ? calm.accent : calm.text2;
     final countColor = (active ? calm.accent : calm.text3).withValues(
       alpha: 0.85,
@@ -377,42 +398,50 @@ class _PillTabItem extends StatelessWidget {
         onTap: onTap,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 30,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
-          alignment: Alignment.center,
+          constraints: BoxConstraints(minHeight: m.pillTabHeight),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 14 : 12,
+            vertical: 4,
+          ),
           decoration: BoxDecoration(
             color: active ? calm.accentSoft : Colors.transparent,
             borderRadius: BorderRadius.circular(999),
           ),
-          child: Text.rich(
-            TextSpan(
-              children: [
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.center,
+            children: [
+              Text.rich(
                 TextSpan(
-                  text: label,
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: active ? FontWeight.w600 : FontWeight.w400,
-                    color: labelColor,
-                    height: 1.2,
-                    leadingDistribution: TextLeadingDistribution.even,
-                  ),
-                ),
-                if (count != null)
-                  TextSpan(
-                    text: '  $count',
-                    style: TextStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w500,
-                      color: countColor,
-                      height: 1.2,
-                      leadingDistribution: TextLeadingDistribution.even,
-                      fontFeatures: const [FontFeature.tabularFigures()],
+                  children: [
+                    TextSpan(
+                      text: label,
+                      style: TextStyle(
+                        fontSize: m.bodyCompact,
+                        fontWeight: active ? FontWeight.w600 : FontWeight.w400,
+                        color: labelColor,
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
+                      ),
                     ),
-                  ),
-              ],
-            ),
-            textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(12),
+                    if (count != null)
+                      TextSpan(
+                        text: '  $count',
+                        style: TextStyle(
+                          fontSize: m.badge,
+                          fontWeight: FontWeight.w500,
+                          color: countColor,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
+                          fontFeatures: const [FontFeature.tabularFigures()],
+                        ),
+                      ),
+                  ],
+                ),
+                textHeightBehavior: kCalmTextHeightBehavior,
+                strutStyle: calmStrut(m.bodyCompact),
+              ),
+            ],
           ),
         ),
       ),

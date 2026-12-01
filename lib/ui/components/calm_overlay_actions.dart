@@ -32,10 +32,13 @@ class CalmPopupMenuEntry<T> {
   final bool isDivider;
 }
 
-double _estimateMenuHeight<T>(List<CalmPopupMenuEntry<T>> entries) {
+double _estimateMenuHeight<T>(
+  List<CalmPopupMenuEntry<T>> entries,
+  CalmMetrics metrics,
+) {
   double height = 14;
   for (final e in entries) {
-    height += e.isDivider ? 9 : 34;
+    height += e.isDivider ? 9 : metrics.menuRowHeight;
   }
   return height;
 }
@@ -50,6 +53,11 @@ double _measureMenuWidth<T>(
   final textDirection = Directionality.of(context);
   final textScaler = MediaQuery.textScalerOf(context);
   final baseStyle = DefaultTextStyle.of(context).style;
+  final m = context.calmMetrics;
+  final iconSize = m.isPhone
+      ? 20.0
+      : (m.mode == CalmLayoutMode.tablet ? 18.0 : 15.0);
+  final shortcutFontSize = m.isMobile ? 12.0 : 10.0;
 
   double maxRowWidth = 0;
   for (final entry in entries) {
@@ -59,7 +67,7 @@ double _measureMenuWidth<T>(
       text: TextSpan(
         text: entry.label ?? '',
         style: baseStyle.copyWith(
-          fontSize: 12,
+          fontSize: m.bodyCompact,
           fontWeight: entry.danger ? FontWeight.w500 : FontWeight.w400,
         ),
       ),
@@ -71,13 +79,13 @@ double _measureMenuWidth<T>(
     // 行内边距(20) + 面板内边距(12) + 面板边框(2) + 右侧呼吸留白(14)
     double rowWidth = 48 + labelPainter.width;
     if (entry.icon != null) {
-      rowWidth += 15 + 9;
+      rowWidth += iconSize + 9;
     }
     if (entry.shortcut != null && entry.shortcut!.isNotEmpty) {
       final shortcutPainter = TextPainter(
         text: TextSpan(
           text: entry.shortcut!,
-          style: baseStyle.copyWith(fontSize: 10),
+          style: baseStyle.copyWith(fontSize: shortcutFontSize),
         ),
         maxLines: 1,
         textDirection: textDirection,
@@ -162,6 +170,7 @@ Future<T?> showCalmContextMenu<T>(
       : globalPosition;
   final padding = MediaQuery.paddingOf(context);
   final c = context.calm;
+  final m = context.calmMetrics;
   final desiredWidth = menuWidth ?? _measureMenuWidth(context, entries);
 
   final geo = _computeMenuGeometry(
@@ -169,7 +178,7 @@ Future<T?> showCalmContextMenu<T>(
     safePadding: padding,
     anchorRect: Rect.fromLTWH(localPos.dx, localPos.dy, 0, 0),
     desiredWidth: desiredWidth,
-    estimatedHeight: _estimateMenuHeight(entries),
+    estimatedHeight: _estimateMenuHeight(entries, m),
     gap: 0,
   );
 
@@ -193,6 +202,7 @@ Future<T?> showCalmContextMenu<T>(
         geo.openUp ? 1.0 : -1.0,
       ),
       calm: c,
+      metrics: m,
       entries: entries,
       onSelected: (value) => finish(value),
       onDismissed: () {
@@ -267,6 +277,7 @@ class _CalmPopupMenuButtonState<T> extends State<CalmPopupMenuButton<T>> {
     final anchorRect = topLeft & box.size;
     final padding = MediaQuery.paddingOf(context);
     final c = context.calm;
+    final m = context.calmMetrics;
 
     final desiredWidth =
         widget.menuWidth ?? _measureMenuWidth(context, widget.entries);
@@ -275,7 +286,7 @@ class _CalmPopupMenuButtonState<T> extends State<CalmPopupMenuButton<T>> {
       safePadding: padding,
       anchorRect: anchorRect,
       desiredWidth: desiredWidth,
-      estimatedHeight: _estimateMenuHeight(widget.entries),
+      estimatedHeight: _estimateMenuHeight(widget.entries, m),
       gap: 6,
     );
 
@@ -291,6 +302,7 @@ class _CalmPopupMenuButtonState<T> extends State<CalmPopupMenuButton<T>> {
           geo.openUp ? 1.0 : -1.0,
         ),
         calm: c,
+        metrics: m,
         entries: widget.entries,
         onSelected: (value) {
           widget.onSelected(value);
@@ -334,6 +346,7 @@ class _CalmMenuPopupOverlay<T> extends StatefulWidget {
     required this.maxHeight,
     required this.scaleAlignment,
     required this.calm,
+    required this.metrics,
     required this.entries,
     required this.onSelected,
     required this.onDismissed,
@@ -345,6 +358,7 @@ class _CalmMenuPopupOverlay<T> extends StatefulWidget {
   final double maxHeight;
   final Alignment scaleAlignment;
   final CalmColors calm;
+  final CalmMetrics metrics;
   final List<CalmPopupMenuEntry<T>> entries;
   final ValueChanged<T> onSelected;
   final VoidCallback onDismissed;
@@ -463,6 +477,7 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
                                   shortcut: entry.shortcut,
                                   danger: entry.danger,
                                   calm: c,
+                                  metrics: widget.metrics,
                                   onTap: () => _handleSelect(entry.value as T),
                                 ),
                           ],
@@ -485,6 +500,7 @@ class _MenuActionRow extends StatefulWidget {
     required this.label,
     required this.danger,
     required this.calm,
+    required this.metrics,
     required this.onTap,
     this.icon,
     this.shortcut,
@@ -495,6 +511,7 @@ class _MenuActionRow extends StatefulWidget {
   final String? shortcut;
   final bool danger;
   final CalmColors calm;
+  final CalmMetrics metrics;
   final VoidCallback onTap;
 
   @override
@@ -507,10 +524,15 @@ class _MenuActionRowState extends State<_MenuActionRow> {
   @override
   Widget build(BuildContext context) {
     final c = widget.calm;
+    final m = widget.metrics;
     final fg = widget.danger ? c.danger : c.text;
     final bg = _hovered
         ? (widget.danger ? c.dangerSoft : c.surface2)
         : Colors.transparent;
+    final iconSize = m.isPhone
+        ? 20.0
+        : (m.mode == CalmLayoutMode.tablet ? 18.0 : 15.0);
+    final shortcutFontSize = m.isMobile ? 12.0 : 10.0;
 
     return MouseRegion(
       cursor: SystemMouseCursors.click,
@@ -519,8 +541,8 @@ class _MenuActionRowState extends State<_MenuActionRow> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 34,
-          padding: const EdgeInsets.symmetric(horizontal: 10),
+          constraints: BoxConstraints(minHeight: m.menuRowHeight),
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
           decoration: BoxDecoration(
             color: bg,
             borderRadius: BorderRadius.circular(10),
@@ -531,7 +553,7 @@ class _MenuActionRowState extends State<_MenuActionRow> {
               if (widget.icon != null) ...[
                 Icon(
                   widget.icon,
-                  size: 15,
+                  size: iconSize,
                   color: widget.danger ? c.danger : c.text2,
                 ),
                 const SizedBox(width: 9),
@@ -542,9 +564,9 @@ class _MenuActionRowState extends State<_MenuActionRow> {
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(12),
+                  strutStyle: calmStrut(m.bodyCompact),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: m.bodyCompact,
                     fontWeight: widget.danger
                         ? FontWeight.w500
                         : FontWeight.w400,
@@ -558,7 +580,7 @@ class _MenuActionRowState extends State<_MenuActionRow> {
                 const SizedBox(width: 8),
                 Text(
                   widget.shortcut!,
-                  style: TextStyle(fontSize: 10, color: c.text3),
+                  style: TextStyle(fontSize: shortcutFontSize, color: c.text3),
                 ),
               ],
             ],
@@ -585,6 +607,7 @@ class CalmBatchActionBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 7),
       decoration: BoxDecoration(
@@ -603,9 +626,9 @@ class CalmBatchActionBar extends StatelessWidget {
             child: Text(
               '已选 $selectedCount 项',
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(12),
+              strutStyle: calmStrut(m.bodyCompact),
               style: TextStyle(
-                fontSize: 12,
+                fontSize: m.bodyCompact,
                 fontWeight: FontWeight.w600,
                 color: c.accent,
                 height: 1.2,
@@ -619,8 +642,8 @@ class CalmBatchActionBar extends StatelessWidget {
           if (onClose != null)
             CalmIconButton(
               icon: Icons.close_rounded,
-              size: 26,
-              iconSize: 14,
+              size: m.isPhone ? 30 : 26,
+              iconSize: m.isPhone ? 16 : 14,
               onPressed: onClose,
             ),
         ],
@@ -662,6 +685,7 @@ class _CalmSpeedDialState extends State<CalmSpeedDial> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final availableMax = math.max(120.0, MediaQuery.sizeOf(context).width - 32);
     final deckWidth = _measureMenuWidth<int>(
       context,
@@ -724,6 +748,7 @@ class _CalmSpeedDialState extends State<CalmSpeedDial> {
                                 icon: a.icon,
                                 danger: false,
                                 calm: c,
+                                metrics: m,
                                 onTap: () {
                                   setState(() => _open = false);
                                   a.onTap();

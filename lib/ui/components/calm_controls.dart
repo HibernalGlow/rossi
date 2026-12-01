@@ -11,6 +11,7 @@ class CalmSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final enabled = onChanged != null;
     return MouseRegion(
       cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
@@ -22,8 +23,8 @@ class CalmSwitch extends StatelessWidget {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 180),
             curve: Curves.easeOutCubic,
-            width: 38,
-            height: 22,
+            width: m.switchWidth,
+            height: m.switchHeight,
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               color: value ? c.accent : c.surfaceHover,
@@ -34,8 +35,8 @@ class CalmSwitch extends StatelessWidget {
               curve: Curves.easeOutCubic,
               alignment: value ? Alignment.centerRight : Alignment.centerLeft,
               child: Container(
-                width: 16,
-                height: 16,
+                width: m.switchThumbSize,
+                height: m.switchThumbSize,
                 decoration: BoxDecoration(
                   color: Colors.white,
                   shape: BoxShape.circle,
@@ -80,6 +81,10 @@ class CalmTriCheckbox extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final boxSize = m.isPhone
+        ? 19.0
+        : (m.mode == CalmLayoutMode.tablet ? 18.0 : 17.0);
     final (boxBg, boxBorder, icon, iconColor, stateLabel) = switch (state) {
       CalmTriState.include => (
         c.accent,
@@ -109,7 +114,10 @@ class CalmTriCheckbox extends StatelessWidget {
       child: GestureDetector(
         onTap: () => onChanged(_next(state)),
         child: Container(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 12 : 10,
+            vertical: m.controlTileVPadding,
+          ),
           decoration: BoxDecoration(
             color: c.bg,
             borderRadius: BorderRadius.circular(10),
@@ -118,8 +126,8 @@ class CalmTriCheckbox extends StatelessWidget {
             children: [
               AnimatedContainer(
                 duration: const Duration(milliseconds: 140),
-                width: 17,
-                height: 17,
+                width: boxSize,
+                height: boxSize,
                 decoration: BoxDecoration(
                   color: boxBg,
                   borderRadius: BorderRadius.circular(5),
@@ -127,20 +135,20 @@ class CalmTriCheckbox extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: icon != null
-                    ? Icon(icon, size: 12, color: iconColor)
+                    ? Icon(icon, size: boxSize * 0.72, color: iconColor)
                     : null,
               ),
               const SizedBox(width: 9),
               Expanded(
                 child: Text(
                   label,
-                  style: TextStyle(fontSize: 12, color: c.text),
+                  style: TextStyle(fontSize: m.bodyCompact, color: c.text),
                 ),
               ),
               Text(
                 stateLabel,
                 style: TextStyle(
-                  fontSize: 10.5,
+                  fontSize: m.micro,
                   color: state == CalmTriState.include
                       ? c.accent
                       : state == CalmTriState.exclude
@@ -177,14 +185,21 @@ class CalmRadioTile<T> extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final selected = value == groupValue;
+    final outerSize = m.isPhone
+        ? 18.0
+        : (m.mode == CalmLayoutMode.tablet ? 17.0 : 16.0);
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: GestureDetector(
         onTap: () => onChanged(value),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 12 : 10,
+            vertical: m.controlTileVPadding,
+          ),
           decoration: BoxDecoration(
             color: selected ? c.accentSoft : c.bg,
             borderRadius: BorderRadius.circular(10),
@@ -192,8 +207,8 @@ class CalmRadioTile<T> extends StatelessWidget {
           child: Row(
             children: [
               Container(
-                width: 16,
-                height: 16,
+                width: outerSize,
+                height: outerSize,
                 decoration: BoxDecoration(
                   shape: BoxShape.circle,
                   border: Border.all(
@@ -206,8 +221,8 @@ class CalmRadioTile<T> extends StatelessWidget {
                   scale: selected ? 1.0 : 0.0,
                   duration: const Duration(milliseconds: 140),
                   child: Container(
-                    width: 8,
-                    height: 8,
+                    width: outerSize * 0.5,
+                    height: outerSize * 0.5,
                     decoration: BoxDecoration(
                       color: c.accent,
                       shape: BoxShape.circle,
@@ -220,7 +235,7 @@ class CalmRadioTile<T> extends StatelessWidget {
                 child: Text(
                   label,
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: m.bodyCompact,
                     fontWeight: selected ? FontWeight.w500 : FontWeight.w400,
                     color: selected ? c.accent : c.text,
                   ),
@@ -296,8 +311,13 @@ class _CalmTextFieldState extends State<CalmTextField> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
     final hasText = _ctrl.text.isNotEmpty;
+    final iconSize = m.isPhone
+        ? 20.0
+        : (m.mode == CalmLayoutMode.tablet ? 18.0 : 15.0);
+    final shortcutFontSize = m.isMobile ? 11.0 : 9.5;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -305,8 +325,11 @@ class _CalmTextFieldState extends State<CalmTextField> {
       children: [
         AnimatedContainer(
           duration: const Duration(milliseconds: 140),
-          height: 36,
-          padding: const EdgeInsets.symmetric(horizontal: 12),
+          constraints: BoxConstraints(minHeight: m.inputHeight),
+          padding: EdgeInsets.symmetric(
+            horizontal: m.isPhone ? 14 : 12,
+            vertical: 6,
+          ),
           decoration: BoxDecoration(
             color: hasError ? c.dangerSoft : c.surface2,
             borderRadius: BorderRadius.circular(999),
@@ -323,7 +346,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (widget.prefixIcon != null) ...[
-                Icon(widget.prefixIcon, size: 15, color: c.text3),
+                Icon(widget.prefixIcon, size: iconSize, color: c.text3),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -334,13 +357,17 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   keyboardType: widget.keyboardType,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
-                  style: TextStyle(fontSize: 12.5, color: c.text, height: 1.2),
+                  style: TextStyle(
+                    fontSize: m.bodyLarge,
+                    color: c.text,
+                    height: 1.2,
+                  ),
                   decoration: InputDecoration(
                     isDense: true,
                     border: InputBorder.none,
                     contentPadding: EdgeInsets.zero,
                     hintText: widget.hintText,
-                    hintStyle: TextStyle(fontSize: 12.5, color: c.text3),
+                    hintStyle: TextStyle(fontSize: m.bodyLarge, color: c.text3),
                   ),
                 ),
               ),
@@ -353,7 +380,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
                       _obscured
                           ? Icons.visibility_off_rounded
                           : Icons.visibility_rounded,
-                      size: 15,
+                      size: iconSize,
                       color: c.text3,
                     ),
                   ),
@@ -366,13 +393,20 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   },
                   child: Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Icon(Icons.close_rounded, size: 15, color: c.text3),
+                    child: Icon(
+                      Icons.close_rounded,
+                      size: iconSize,
+                      color: c.text3,
+                    ),
                   ),
                 )
               else if (widget.shortcutHint != null)
                 Container(
-                  height: 18,
-                  padding: const EdgeInsets.symmetric(horizontal: 7),
+                  constraints: BoxConstraints(minHeight: m.isPhone ? 21 : 18),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
                   decoration: BoxDecoration(
                     color: c.surface,
                     borderRadius: BorderRadius.circular(999),
@@ -380,10 +414,13 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   alignment: Alignment.center,
                   child: Text(
                     widget.shortcutHint!,
+                    textHeightBehavior: kCalmTextHeightBehavior,
+                    strutStyle: calmStrut(shortcutFontSize),
                     style: TextStyle(
-                      fontSize: 9.5,
+                      fontSize: shortcutFontSize,
                       color: c.text3,
-                      height: 1.0,
+                      height: 1.2,
+                      leadingDistribution: TextLeadingDistribution.even,
                       fontWeight: FontWeight.w500,
                     ),
                   ),
@@ -396,7 +433,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
             padding: const EdgeInsets.only(left: 12, top: 4),
             child: Text(
               widget.errorText!,
-              style: TextStyle(fontSize: 10.5, color: c.danger),
+              style: TextStyle(fontSize: m.micro, color: c.danger),
             ),
           ),
       ],
@@ -459,6 +496,7 @@ class _CalmTextAreaState extends State<CalmTextArea> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final hasError = widget.errorText != null && widget.errorText!.isNotEmpty;
     final len = _ctrl.text.characters.length;
     final overLimit = widget.maxLength != null && len > widget.maxLength!;
@@ -488,13 +526,13 @@ class _CalmTextAreaState extends State<CalmTextArea> {
             minLines: widget.minLines,
             maxLines: widget.maxLines,
             onChanged: widget.onChanged,
-            style: TextStyle(fontSize: 12.5, color: c.text, height: 1.5),
+            style: TextStyle(fontSize: m.bodyLarge, color: c.text, height: 1.5),
             decoration: InputDecoration(
               isDense: true,
               border: InputBorder.none,
               contentPadding: EdgeInsets.zero,
               hintText: widget.hintText,
-              hintStyle: TextStyle(fontSize: 12.5, color: c.text3),
+              hintStyle: TextStyle(fontSize: m.bodyLarge, color: c.text3),
             ),
           ),
         ),
@@ -507,7 +545,7 @@ class _CalmTextAreaState extends State<CalmTextArea> {
                   child: hasError
                       ? Text(
                           widget.errorText!,
-                          style: TextStyle(fontSize: 10.5, color: c.danger),
+                          style: TextStyle(fontSize: m.micro, color: c.danger),
                         )
                       : const SizedBox.shrink(),
                 ),
@@ -515,7 +553,7 @@ class _CalmTextAreaState extends State<CalmTextArea> {
                   Text(
                     '$len / ${widget.maxLength}',
                     style: TextStyle(
-                      fontSize: 10.5,
+                      fontSize: m.micro,
                       color: overLimit ? c.danger : c.text3,
                       fontFeatures: const [FontFeature.tabularFigures()],
                     ),
@@ -552,6 +590,7 @@ class CalmSlider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       children: [
@@ -564,13 +603,13 @@ class CalmSlider extends StatelessWidget {
                 if (label != null)
                   Text(
                     label!,
-                    style: TextStyle(fontSize: 11.5, color: c.text2),
+                    style: TextStyle(fontSize: m.label, color: c.text2),
                   ),
                 if (valueText != null)
                   Text(
                     valueText!,
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: m.label,
                       fontWeight: FontWeight.w600,
                       color: c.text,
                       fontFeatures: const [FontFeature.tabularFigures()],
@@ -643,6 +682,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
     final box = context.findRenderObject() as RenderBox?;
     final width = box?.size.width ?? 220;
     final c = context.calm;
+    final m = context.calmMetrics;
 
     _entry = OverlayEntry(
       builder: (ctx) => Stack(
@@ -656,7 +696,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
           CompositedTransformFollower(
             link: _link,
             showWhenUnlinked: false,
-            offset: Offset(0, (box?.size.height ?? 36) + 6),
+            offset: Offset(0, (box?.size.height ?? m.inputHeight) + 6),
             child: Material(
               color: Colors.transparent,
               child: Container(
@@ -677,6 +717,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
                         meta: item.meta,
                         selected: item.value == widget.value,
                         calm: c,
+                        metrics: m,
                         onTap: () {
                           widget.onChanged(item.value);
                           _close();
@@ -703,6 +744,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final current = widget.items.firstWhere(
       (e) => e.value == widget.value,
       orElse: () => widget.items.first,
@@ -716,8 +758,8 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
           onTap: _toggle,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            height: 36,
-            padding: const EdgeInsets.symmetric(horizontal: 14),
+            constraints: BoxConstraints(minHeight: m.inputHeight),
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
             decoration: BoxDecoration(
               color: _open ? c.surfaceHover : c.surface2,
               borderRadius: BorderRadius.circular(999),
@@ -730,7 +772,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 12.5,
+                      fontSize: m.bodyLarge,
                       fontWeight: FontWeight.w500,
                       color: c.text,
                     ),
@@ -742,7 +784,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
                   duration: const Duration(milliseconds: 160),
                   child: Icon(
                     Icons.keyboard_arrow_down_rounded,
-                    size: 16,
+                    size: m.isMobile ? 20 : 16,
                     color: c.text3,
                   ),
                 ),
@@ -760,6 +802,7 @@ class _FluentOptionRow extends StatefulWidget {
     required this.label,
     required this.selected,
     required this.calm,
+    required this.metrics,
     required this.onTap,
     this.meta,
   });
@@ -768,6 +811,7 @@ class _FluentOptionRow extends StatefulWidget {
   final String? meta;
   final bool selected;
   final CalmColors calm;
+  final CalmMetrics metrics;
   final VoidCallback onTap;
 
   @override
@@ -780,6 +824,7 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
   @override
   Widget build(BuildContext context) {
     final c = widget.calm;
+    final m = widget.metrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -787,7 +832,7 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
       child: GestureDetector(
         onTap: widget.onTap,
         child: Container(
-          height: 36,
+          constraints: BoxConstraints(minHeight: m.inputHeight),
           decoration: BoxDecoration(
             color: widget.selected
                 ? c.accentSoft
@@ -804,7 +849,7 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
                   left: 5,
                   child: Container(
                     width: 3,
-                    height: 16,
+                    height: m.isPhone ? 18 : 16,
                     decoration: BoxDecoration(
                       color: c.accent,
                       borderRadius: BorderRadius.circular(999),
@@ -812,7 +857,10 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
                   ),
                 ),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 14),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 6,
+                ),
                 child: Row(
                   children: [
                     Expanded(
@@ -821,7 +869,7 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
-                          fontSize: 12,
+                          fontSize: m.bodyCompact,
                           fontWeight: widget.selected
                               ? FontWeight.w600
                               : FontWeight.w400,
@@ -832,7 +880,7 @@ class _FluentOptionRowState extends State<_FluentOptionRow> {
                     if (widget.meta != null)
                       Text(
                         widget.meta!,
-                        style: TextStyle(fontSize: 10.5, color: c.text3),
+                        style: TextStyle(fontSize: m.micro, color: c.text3),
                       ),
                   ],
                 ),

@@ -114,7 +114,10 @@ class PluginSettingsContent extends StatelessWidget {
         rows.add(
           Text(
             t.plugin.noUserInfo,
-            style: TextStyle(fontSize: 11.5, color: c.text3),
+            style: TextStyle(
+              fontSize: context.calmMetrics.label,
+              color: c.text3,
+            ),
           ),
         );
       }
@@ -184,7 +187,10 @@ class PluginSettingsContent extends StatelessWidget {
             padding: const EdgeInsets.fromLTRB(4, 6, 4, 0),
             child: Text(
               subtitle,
-              style: TextStyle(fontSize: 11, color: c.text3),
+              style: TextStyle(
+                fontSize: context.calmMetrics.caption,
+                color: c.text3,
+              ),
             ),
           ),
       ],
@@ -470,7 +476,11 @@ class PluginSettingsContent extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 4),
             child: Text(
               t.plugin.deletePluginSubtitle,
-              style: TextStyle(fontSize: 11, color: c.text3, height: 1.35),
+              style: TextStyle(
+                fontSize: context.calmMetrics.caption,
+                color: c.text3,
+                height: 1.35,
+              ),
             ),
           ),
         ],
@@ -565,7 +575,11 @@ class PluginSettingsContent extends StatelessWidget {
                   title: option.label,
                   onTap: () => Navigator.of(dialogContext).pop(option),
                   trailing: selected
-                      ? Icon(Icons.check_rounded, size: 16, color: c.accent)
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: dialogContext.calmMetrics.iconButtonIconSize,
+                          color: c.accent,
+                        )
                       : null,
                 ),
               );

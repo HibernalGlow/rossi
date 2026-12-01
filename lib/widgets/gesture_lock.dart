@@ -231,6 +231,7 @@ class _GesturePatternSetupBodyState extends State<_GesturePatternSetupBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final confirming = _firstPattern != null;
     final hint = confirming
         ? t.gestureLock.setupHintConfirm
@@ -247,9 +248,9 @@ class _GesturePatternSetupBodyState extends State<_GesturePatternSetupBody> {
               child: Text(
                 hint,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(11.5),
+                strutStyle: calmStrut(m.label),
                 style: TextStyle(
-                  fontSize: 11.5,
+                  fontSize: m.label,
                   color: c.text2,
                   height: 1.35,
                   leadingDistribution: TextLeadingDistribution.even,
@@ -326,6 +327,7 @@ class _GestureUnlockBodyState extends State<_GestureUnlockBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -334,9 +336,9 @@ class _GestureUnlockBodyState extends State<_GestureUnlockBody> {
           Text(
             widget.hint,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11.5),
+            strutStyle: calmStrut(m.label),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: m.label,
               color: c.text2,
               height: 1.35,
               leadingDistribution: TextLeadingDistribution.even,
@@ -397,6 +399,7 @@ class _PinSetupBodyState extends State<_PinSetupBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -426,7 +429,7 @@ class _PinSetupBodyState extends State<_PinSetupBody> {
         const SizedBox(height: 10),
         Text(
           t.gestureLock.pinDescription,
-          style: TextStyle(fontSize: 11, color: c.text3, height: 1.45),
+          style: TextStyle(fontSize: m.label, color: c.text3, height: 1.45),
         ),
         const SizedBox(height: 8),
         _GestureErrorLine(text: _errorText),
@@ -480,6 +483,7 @@ class _PinVerifyBodyState extends State<_PinVerifyBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -488,9 +492,9 @@ class _PinVerifyBodyState extends State<_PinVerifyBody> {
           Text(
             widget.hint,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(11.5),
+            strutStyle: calmStrut(m.label),
             style: TextStyle(
-              fontSize: 11.5,
+              fontSize: m.label,
               color: c.text2,
               height: 1.35,
               leadingDistribution: TextLeadingDistribution.even,
@@ -528,12 +532,13 @@ class _PinVerifyBodyState extends State<_PinVerifyBody> {
 
 Widget _pinFieldLabel(BuildContext context, String text) {
   final c = context.calm;
+  final m = context.calmMetrics;
   return Text(
     text,
     textHeightBehavior: kCalmTextHeightBehavior,
-    strutStyle: calmStrut(11.5),
+    strutStyle: calmStrut(m.label),
     style: TextStyle(
-      fontSize: 11.5,
+      fontSize: m.label,
       fontWeight: FontWeight.w500,
       color: c.text2,
       height: 1.2,
@@ -551,8 +556,9 @@ class _GestureErrorLine extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return SizedBox(
-      height: 18,
+      height: m.isMobile ? 24 : 18,
       child: Center(
         child: Text(
           text,
@@ -560,9 +566,9 @@ class _GestureErrorLine extends StatelessWidget {
           overflow: TextOverflow.ellipsis,
           textAlign: TextAlign.center,
           textHeightBehavior: kCalmTextHeightBehavior,
-          strutStyle: calmStrut(11.5),
+          strutStyle: calmStrut(m.micro),
           style: TextStyle(
-            fontSize: 11.5,
+            fontSize: m.micro,
             fontWeight: FontWeight.w500,
             color: c.danger,
             height: 1.2,

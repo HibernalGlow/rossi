@@ -10,14 +10,15 @@ class ScrollableTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return SingleChildScrollView(
       scrollDirection: Axis.horizontal,
       child: Text(
         text,
         textHeightBehavior: kCalmTextHeightBehavior,
-        strutStyle: calmStrut(15),
+        strutStyle: calmStrut(m.appBarTitle),
         style: TextStyle(
-          fontSize: 15,
+          fontSize: m.appBarTitle,
           fontWeight: FontWeight.w600,
           color: c.text,
           height: 1.2,

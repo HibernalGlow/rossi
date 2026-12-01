@@ -25,6 +25,7 @@ class CalmStatusBanner extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final (bg, fg, icon) = switch (tone) {
       CalmTone.info => (c.accentSoft, c.accent, Icons.info_outline_rounded),
       CalmTone.success => (
@@ -41,7 +42,10 @@ class CalmStatusBanner extends StatelessWidget {
     };
 
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 13, vertical: 9),
+      padding: EdgeInsets.symmetric(
+        horizontal: 13,
+        vertical: m.isPhone ? 11 : 9,
+      ),
       decoration: BoxDecoration(
         color: bg,
         borderRadius: BorderRadius.circular(13),
@@ -49,13 +53,19 @@ class CalmStatusBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: 16, color: fg),
+          Icon(
+            icon,
+            size: m.isPhone
+                ? 19
+                : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16),
+            color: fg,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               title,
               style: TextStyle(
-                fontSize: 12,
+                fontSize: m.bodyCompact,
                 fontWeight: FontWeight.w500,
                 color: fg,
               ),
@@ -90,6 +100,10 @@ class CalmToastCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final iconBoxSize = m.isPhone
+        ? 36.0
+        : (m.mode == CalmLayoutMode.tablet ? 34.0 : 32.0);
     final (accent, soft, icon) = switch (tone) {
       CalmTone.info => (c.accent, c.accentSoft, Icons.info_outline_rounded),
       CalmTone.success => (
@@ -137,14 +151,18 @@ class CalmToastCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.center,
                     children: [
                       Container(
-                        width: 32,
-                        height: 32,
+                        width: iconBoxSize,
+                        height: iconBoxSize,
                         decoration: BoxDecoration(
                           color: soft,
                           borderRadius: BorderRadius.circular(10),
                         ),
                         alignment: Alignment.center,
-                        child: Icon(icon, size: 17, color: accent),
+                        child: Icon(
+                          icon,
+                          size: iconBoxSize * 0.53,
+                          color: accent,
+                        ),
                       ),
                       const SizedBox(width: 11),
                       Expanded(
@@ -155,7 +173,7 @@ class CalmToastCard extends StatelessWidget {
                             Text(
                               title,
                               style: TextStyle(
-                                fontSize: 12.5,
+                                fontSize: m.bodyLarge,
                                 fontWeight: FontWeight.w600,
                                 color: c.text,
                                 height: 1.3,
@@ -167,7 +185,7 @@ class CalmToastCard extends StatelessWidget {
                               Text(
                                 description!,
                                 style: TextStyle(
-                                  fontSize: 11.5,
+                                  fontSize: m.label,
                                   color: c.text2,
                                   height: 1.35,
                                 ),
@@ -195,15 +213,15 @@ class CalmToastCard extends StatelessWidget {
                           child: GestureDetector(
                             onTap: onDismiss,
                             child: Container(
-                              width: 26,
-                              height: 26,
+                              width: m.isPhone ? 30 : 26,
+                              height: m.isPhone ? 30 : 26,
                               decoration: const BoxDecoration(
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
                               child: Icon(
                                 Icons.close_rounded,
-                                size: 15,
+                                size: m.isPhone ? 17 : 15,
                                 color: c.text3,
                               ),
                             ),
@@ -832,6 +850,8 @@ class CalmDialogSurface extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final badgeFontSize = m.isMobile ? m.badge : 10.0;
     final (iconBg, iconFg) = switch (tone) {
       CalmTone.danger => (c.dangerSoft, c.danger),
       CalmTone.warning => (c.warningSoft, c.warning),
@@ -877,14 +897,14 @@ class CalmDialogSurface extends StatelessWidget {
               children: [
                 if (icon != null) ...[
                   Container(
-                    width: 34,
-                    height: 34,
+                    width: m.isPhone ? 38 : 34,
+                    height: m.isPhone ? 38 : 34,
                     decoration: BoxDecoration(
                       color: iconBg,
                       borderRadius: BorderRadius.circular(11),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, size: 18, color: iconFg),
+                    child: Icon(icon, size: m.isPhone ? 20 : 18, color: iconFg),
                   ),
                   const SizedBox(width: 11),
                 ],
@@ -902,7 +922,7 @@ class CalmDialogSurface extends StatelessWidget {
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
-                                fontSize: 14.5,
+                                fontSize: m.appBarTitle,
                                 fontWeight: FontWeight.w600,
                                 color: c.text,
                                 height: 1.25,
@@ -912,9 +932,12 @@ class CalmDialogSurface extends StatelessWidget {
                           if (badge != null) ...[
                             const SizedBox(width: 8),
                             Container(
-                              height: 18,
+                              constraints: BoxConstraints(
+                                minHeight: m.isPhone ? 22 : 18,
+                              ),
                               padding: const EdgeInsets.symmetric(
                                 horizontal: 7,
+                                vertical: 2,
                               ),
                               decoration: BoxDecoration(
                                 color: c.accentSoft,
@@ -923,11 +946,15 @@ class CalmDialogSurface extends StatelessWidget {
                               alignment: Alignment.center,
                               child: Text(
                                 badge!,
+                                textHeightBehavior: kCalmTextHeightBehavior,
+                                strutStyle: calmStrut(badgeFontSize),
                                 style: TextStyle(
-                                  fontSize: 10,
+                                  fontSize: badgeFontSize,
                                   fontWeight: FontWeight.w600,
                                   color: c.accent,
-                                  height: 1.0,
+                                  height: 1.2,
+                                  leadingDistribution:
+                                      TextLeadingDistribution.even,
                                 ),
                               ),
                             ),
@@ -939,7 +966,7 @@ class CalmDialogSurface extends StatelessWidget {
                         Text(
                           subtitle!,
                           style: TextStyle(
-                            fontSize: 11.5,
+                            fontSize: m.label,
                             color: c.text3,
                             height: 1.3,
                           ),
@@ -950,12 +977,7 @@ class CalmDialogSurface extends StatelessWidget {
                 ),
                 if (onClose != null) ...[
                   const SizedBox(width: 6),
-                  CalmIconButton(
-                    icon: Icons.close_rounded,
-                    size: 28,
-                    iconSize: 15,
-                    onPressed: onClose,
-                  ),
+                  CalmIconButton(icon: Icons.close_rounded, onPressed: onClose),
                 ],
               ],
             ),
@@ -963,7 +985,10 @@ class CalmDialogSurface extends StatelessWidget {
           Flexible(
             child: SingleChildScrollView(
               padding: const EdgeInsets.fromLTRB(18, 4, 18, 16),
-              child: body,
+              child: DefaultTextStyle.merge(
+                style: TextStyle(fontSize: m.body, color: c.text, height: 1.45),
+                child: body,
+              ),
             ),
           ),
           if (actions.isNotEmpty)
@@ -1133,7 +1158,7 @@ Future<T?> showCalmSheet<T>(
                         child: Text(
                           title,
                           style: TextStyle(
-                            fontSize: 14.5,
+                            fontSize: ctx.calmMetrics.appBarTitle,
                             fontWeight: FontWeight.w600,
                             color: ctx.calm.text,
                           ),
@@ -1141,8 +1166,6 @@ Future<T?> showCalmSheet<T>(
                       ),
                       CalmIconButton(
                         icon: Icons.close_rounded,
-                        size: 28,
-                        iconSize: 15,
                         onPressed: () => Navigator.of(ctx).pop(),
                       ),
                     ],
@@ -1152,7 +1175,14 @@ Future<T?> showCalmSheet<T>(
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(18),
-                    child: builder(ctx),
+                    child: DefaultTextStyle.merge(
+                      style: TextStyle(
+                        fontSize: ctx.calmMetrics.body,
+                        color: ctx.calm.text,
+                        height: 1.45,
+                      ),
+                      child: builder(ctx),
+                    ),
                   ),
                 ),
               ],
@@ -1192,6 +1222,10 @@ class CalmEmptyState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final iconCircle = m.isPhone
+        ? 44.0
+        : (m.mode == CalmLayoutMode.tablet ? 42.0 : 38.0);
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 22),
       decoration: BoxDecoration(
@@ -1202,21 +1236,21 @@ class CalmEmptyState extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: iconCircle,
+            height: iconCircle,
             decoration: BoxDecoration(
               color: c.surface,
               shape: BoxShape.circle,
               boxShadow: c.shadowSm,
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: 18, color: c.text3),
+            child: Icon(icon, size: iconCircle * 0.48, color: c.text3),
           ),
           const SizedBox(height: 10),
           Text(
             title,
             style: TextStyle(
-              fontSize: 12.5,
+              fontSize: m.bodyLarge,
               fontWeight: FontWeight.w600,
               color: c.text,
             ),
@@ -1226,7 +1260,7 @@ class CalmEmptyState extends StatelessWidget {
             Text(
               subtitle!,
               textAlign: TextAlign.center,
-              style: TextStyle(fontSize: 11, color: c.text3),
+              style: TextStyle(fontSize: m.caption, color: c.text3),
             ),
           ],
           if (action != null) ...[const SizedBox(height: 12), action!],
@@ -1268,6 +1302,7 @@ class CalmErrorState extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -1281,14 +1316,18 @@ class CalmErrorState extends StatelessWidget {
           Row(
             children: [
               Container(
-                width: 30,
-                height: 30,
+                width: m.isPhone ? 34 : 30,
+                height: m.isPhone ? 34 : 30,
                 decoration: BoxDecoration(
                   color: c.warningSoft,
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: Icon(Icons.wifi_off_rounded, size: 15, color: c.warning),
+                child: Icon(
+                  Icons.wifi_off_rounded,
+                  size: m.isPhone ? 17 : 15,
+                  color: c.warning,
+                ),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -1298,7 +1337,7 @@ class CalmErrorState extends StatelessWidget {
                     Text(
                       title,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         fontWeight: FontWeight.w600,
                         color: c.text,
                       ),
@@ -1306,7 +1345,7 @@ class CalmErrorState extends StatelessWidget {
                     if (subtitle != null)
                       Text(
                         subtitle!,
-                        style: TextStyle(fontSize: 10.5, color: c.text3),
+                        style: TextStyle(fontSize: m.micro, color: c.text3),
                       ),
                   ],
                 ),
@@ -1328,7 +1367,7 @@ class CalmErrorState extends StatelessWidget {
                     maxLines: errorDetailMaxLines,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 11,
+                      fontSize: m.caption,
                       fontFamily: 'monospace',
                       color: c.text2,
                     ),
@@ -1342,7 +1381,11 @@ class CalmErrorState extends StatelessWidget {
                       Clipboard.setData(ClipboardData(text: errorDetail));
                       onCopied?.call();
                     },
-                    child: Icon(Icons.copy_rounded, size: 13.5, color: c.text3),
+                    child: Icon(
+                      Icons.copy_rounded,
+                      size: m.isPhone ? 16 : 13.5,
+                      color: c.text3,
+                    ),
                   ),
                 ),
               ],
@@ -1433,6 +1476,7 @@ class CalmLoading extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.center,
@@ -1452,9 +1496,9 @@ class CalmLoading extends StatelessWidget {
           Text(
             label!,
             textHeightBehavior: kCalmTextHeightBehavior,
-            strutStyle: calmStrut(12),
+            strutStyle: calmStrut(m.bodyCompact),
             style: TextStyle(
-              fontSize: 12,
+              fontSize: m.bodyCompact,
               color: c.text2,
               height: 1.2,
               leadingDistribution: TextLeadingDistribution.even,
@@ -1488,20 +1532,28 @@ class CalmBottomLoader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 14),
       child: Center(
         child: switch (status) {
           CalmBottomLoaderStatus.loading => CalmLoading(
             label: loadingText,
-            size: 16,
+            size: m.isPhone ? 18 : 16,
           ),
           CalmBottomLoaderStatus.error => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(Icons.error_outline_rounded, size: 15, color: c.danger),
+              Icon(
+                Icons.error_outline_rounded,
+                size: m.isPhone ? 17 : 15,
+                color: c.danger,
+              ),
               const SizedBox(width: 6),
-              Text(errorText, style: TextStyle(fontSize: 12, color: c.text2)),
+              Text(
+                errorText,
+                style: TextStyle(fontSize: m.bodyCompact, color: c.text2),
+              ),
               if (onRetry != null) ...[
                 const SizedBox(width: 8),
                 CalmButton(
@@ -1521,7 +1573,7 @@ class CalmBottomLoader extends StatelessWidget {
                 padding: const EdgeInsets.symmetric(horizontal: 10),
                 child: Text(
                   noMoreText,
-                  style: TextStyle(fontSize: 11, color: c.text3),
+                  style: TextStyle(fontSize: m.caption, color: c.text3),
                 ),
               ),
               Container(width: 24, height: 1, color: c.borderStrong),

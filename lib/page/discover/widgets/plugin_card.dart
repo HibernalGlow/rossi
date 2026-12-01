@@ -76,6 +76,7 @@ class PluginCard extends StatelessWidget {
 
   Widget _buildError(BuildContext context, String? error) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmCard(
       radius: 16,
       padding: const EdgeInsets.fromLTRB(12, 11, 10, 11),
@@ -83,14 +84,18 @@ class PluginCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           Container(
-            width: 38,
-            height: 38,
+            width: m.isMobile ? 41 : 38,
+            height: m.isMobile ? 41 : 38,
             decoration: BoxDecoration(
               color: c.dangerSoft,
               borderRadius: BorderRadius.circular(11),
             ),
             alignment: Alignment.center,
-            child: Icon(Icons.error_outline_rounded, size: 19, color: c.danger),
+            child: Icon(
+              Icons.error_outline_rounded,
+              size: m.isMobile ? 21 : 19,
+              color: c.danger,
+            ),
           ),
           const SizedBox(width: 11),
           Expanded(
@@ -98,7 +103,7 @@ class PluginCard extends StatelessWidget {
               t.discover.pluginInfoLoadFailed(error: error ?? ''),
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
-              style: TextStyle(fontSize: 11.5, color: c.text2, height: 1.4),
+              style: TextStyle(fontSize: m.label, color: c.text2, height: 1.4),
             ),
           ),
           const SizedBox(width: 8),
@@ -129,6 +134,7 @@ class PluginCard extends StatelessWidget {
     bool isEnabled,
   ) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final trimmed = title.trim();
     final initial = trimmed.isNotEmpty
         ? trimmed.characters.first.toUpperCase()
@@ -140,9 +146,9 @@ class PluginCard extends StatelessWidget {
             ? Text(
                 initial,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(15),
+                strutStyle: calmStrut(m.titleMedium),
                 style: TextStyle(
-                  fontSize: 15,
+                  fontSize: m.titleMedium,
                   fontWeight: FontWeight.w700,
                   color: isEnabled ? c.accent : c.text3,
                   height: 1.2,
@@ -156,6 +162,7 @@ class PluginCard extends StatelessWidget {
 
   Widget _buildLoaded(BuildContext context, Map<String, dynamic> info) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final isEnabled = pluginState.isEnabled;
 
     final rawFunctions = asJsonList(
@@ -228,7 +235,7 @@ class PluginCard extends StatelessWidget {
                                 overflow: TextOverflow.ellipsis,
                                 textHeightBehavior: kCalmTextHeightBehavior,
                                 style: TextStyle(
-                                  fontSize: 13.5,
+                                  fontSize: m.sectionTitle,
                                   fontWeight: FontWeight.w600,
                                   color: isEnabled ? c.text : c.text2,
                                   height: 1.25,
@@ -254,7 +261,7 @@ class PluginCard extends StatelessWidget {
                             overflow: TextOverflow.ellipsis,
                             textHeightBehavior: kCalmTextHeightBehavior,
                             style: TextStyle(
-                              fontSize: 11,
+                              fontSize: m.caption,
                               color: c.text3,
                               height: 1.25,
                               leadingDistribution: TextLeadingDistribution.even,
@@ -275,8 +282,6 @@ class PluginCard extends StatelessWidget {
                     child: CalmIconButton(
                       icon: Icons.search_rounded,
                       ghost: true,
-                      size: 30,
-                      iconSize: 16,
                       tooltip: t.common.search,
                       onPressed: isEnabled ? onSearch : null,
                     ),
@@ -285,8 +290,6 @@ class PluginCard extends StatelessWidget {
                   CalmIconButton(
                     icon: Icons.settings_outlined,
                     ghost: true,
-                    size: 30,
-                    iconSize: 16,
                     tooltip: t.discover.settings,
                     onPressed: () => onSettings(title),
                   ),
@@ -377,6 +380,7 @@ class _PluginFunctionKeycapState extends State<_PluginFunctionKeycap> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final enabled = widget.onTap != null;
     final bg = !enabled
         ? c.surface2.withValues(alpha: 0.5)
@@ -418,7 +422,7 @@ class _PluginFunctionKeycapState extends State<_PluginFunctionKeycap> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 130),
             curve: Curves.easeOut,
-            height: 28,
+            constraints: BoxConstraints(minHeight: m.isMobile ? 34 : 28),
             padding: EdgeInsets.only(left: 10, right: enabled ? 7 : 10),
             decoration: BoxDecoration(
               color: bg,
@@ -432,9 +436,9 @@ class _PluginFunctionKeycapState extends State<_PluginFunctionKeycap> {
                 Text(
                   widget.label,
                   textHeightBehavior: kCalmTextHeightBehavior,
-                  strutStyle: calmStrut(12),
+                  strutStyle: calmStrut(m.bodyCompact),
                   style: TextStyle(
-                    fontSize: 12,
+                    fontSize: m.bodyCompact,
                     fontWeight: FontWeight.w500,
                     color: fg,
                     height: 1.2,
@@ -445,7 +449,7 @@ class _PluginFunctionKeycapState extends State<_PluginFunctionKeycap> {
                   const SizedBox(width: 2),
                   Icon(
                     Icons.chevron_right_rounded,
-                    size: 13,
+                    size: m.isMobile ? 16 : 13,
                     color: chevronColor,
                   ),
                 ],

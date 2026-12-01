@@ -433,6 +433,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
 
   Widget _buildCollapsedField(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final isEmpty = widget.query.isEmpty;
 
     return Semantics(
@@ -447,7 +448,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
           onTap: widget.onTap ?? _openOverlay,
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            height: 44,
+            constraints: BoxConstraints(minHeight: m.isMobile ? 48 : 44),
             padding: const EdgeInsets.symmetric(horizontal: 14),
             decoration: BoxDecoration(
               color: _hovered ? c.surfaceHover : c.surface2,
@@ -461,7 +462,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
               children: [
                 Icon(
                   Icons.search_rounded,
-                  size: 17,
+                  size: m.isMobile ? 20 : 17,
                   color: isEmpty ? c.text3 : c.text2,
                 ),
                 const SizedBox(width: 9),
@@ -471,9 +472,9 @@ class _SearchQueryFieldState extends State<SearchQueryField>
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(13.5),
+                    strutStyle: calmStrut(m.sectionTitle),
                     style: TextStyle(
-                      fontSize: 13.5,
+                      fontSize: m.sectionTitle,
                       color: isEmpty ? c.text3 : c.text,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,
@@ -490,6 +491,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
 
   Widget _buildExpandedField(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final hasText = _controller.text.isNotEmpty;
 
     return TweenAnimationBuilder<double>(
@@ -522,7 +524,11 @@ class _SearchQueryFieldState extends State<SearchQueryField>
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(Icons.search_rounded, size: 17, color: c.text3),
+                  Icon(
+                    Icons.search_rounded,
+                    size: m.isMobile ? 20 : 17,
+                    color: c.text3,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: TextField(
@@ -552,7 +558,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
                       },
                       onSubmitted: (_) => _submit(),
                       style: TextStyle(
-                        fontSize: 13.5,
+                        fontSize: m.sectionTitle,
                         color: c.text,
                         height: 1.4,
                       ),
@@ -562,7 +568,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
                         isDense: true,
                         contentPadding: const EdgeInsets.symmetric(vertical: 8),
                         hintStyle: TextStyle(
-                          fontSize: 13.5,
+                          fontSize: m.sectionTitle,
                           color: c.text3,
                           height: 1.4,
                         ),
@@ -572,8 +578,6 @@ class _SearchQueryFieldState extends State<SearchQueryField>
                   CalmIconButton(
                     icon: hasText ? Icons.clear_rounded : Icons.close_rounded,
                     tooltip: hasText ? t.common.clear : t.common.close,
-                    size: 30,
-                    iconSize: 16,
                     onPressed: hasText ? _clear : _dismissOverlay,
                   ),
                 ],

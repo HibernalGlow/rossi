@@ -31,6 +31,7 @@ Future<FolderCoverChoice?> showFolderCoverPicker(
     maxWidth: 380,
     bodyBuilder: (dialogContext) {
       final c = dialogContext.calm;
+      final m = dialogContext.calmMetrics;
       // 手机端随视口收敛，桌面端保持 400 上限，长列表在框内滚动。
       final height = math.min(
         400.0,
@@ -60,7 +61,7 @@ Future<FolderCoverChoice?> showFolderCoverPicker(
                   ),
                   child: Icon(
                     Icons.autorenew_rounded,
-                    size: 20,
+                    size: m.isMobile ? 22 : 20,
                     color: c.accent,
                   ),
                 ),
@@ -74,7 +75,11 @@ Future<FolderCoverChoice?> showFolderCoverPicker(
                   child: Text(
                     t.bookshelf.folderCoverEmpty,
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: c.text3, height: 1.4),
+                    style: TextStyle(
+                      fontSize: m.bodyCompact,
+                      color: c.text3,
+                      height: 1.4,
+                    ),
                   ),
                 )
               else
@@ -127,6 +132,7 @@ class _CoverPickerRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       margin: const EdgeInsets.only(bottom: 4),
@@ -139,7 +145,11 @@ class _CoverPickerRow extends StatelessWidget {
         leading: leading,
         onTap: onTap,
         trailing: selected
-            ? Icon(Icons.check_rounded, size: 17, color: c.accent)
+            ? Icon(
+                Icons.check_rounded,
+                size: m.isMobile ? 20 : 17,
+                color: c.accent,
+              )
             : null,
       ),
     );

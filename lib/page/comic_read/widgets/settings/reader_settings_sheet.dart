@@ -188,6 +188,7 @@ class _ReaderSettingsHeader extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -227,21 +228,26 @@ class _ReaderSettingsHeader extends StatelessWidget {
             ),
             labelColor: c.text,
             unselectedLabelColor: c.text3,
-            labelPadding: const EdgeInsets.symmetric(horizontal: 12),
-            labelStyle: const TextStyle(
-              fontSize: 13,
+            labelPadding: EdgeInsets.symmetric(
+              horizontal: m.isMobile ? 14 : 12,
+            ),
+            labelStyle: TextStyle(
+              fontSize: m.titleSmall,
               fontWeight: FontWeight.w600,
             ),
-            unselectedLabelStyle: const TextStyle(
-              fontSize: 13,
+            unselectedLabelStyle: TextStyle(
+              fontSize: m.titleSmall,
               fontWeight: FontWeight.w500,
             ),
             tabs: [
-              Tab(height: 40, text: t.reader.settings),
-              Tab(height: 40, text: t.reader.gesture),
-              Tab(height: 40, text: t.reader.infoBar),
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.settings),
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.gesture),
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.infoBar),
               if (showPerComicTab)
-                Tab(height: 40, text: t.reader.perComicThisComic),
+                Tab(
+                  height: m.isMobile ? 48 : 40,
+                  text: t.reader.perComicThisComic,
+                ),
             ],
           ),
         ),

@@ -295,6 +295,7 @@ class _ResultList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final children = <Widget>[];
     final registry = context.watch<PluginRegistryCubit>().state;
     final selectedIds = state.selectedSources.keys.toSet();
@@ -372,8 +373,8 @@ class _ResultList extends StatelessWidget {
                       : CalmIconButton(
                           icon: Icons.refresh_rounded,
                           tooltip: t.common.refresh,
-                          size: 26,
-                          iconSize: 14,
+                          size: m.isMobile ? 32 : 26,
+                          iconSize: m.isMobile ? 18 : 14,
                           onPressed: () => context
                               .read<AggregateSearchCubit>()
                               .refreshSource(pluginId),
@@ -385,7 +386,7 @@ class _ResultList extends StatelessWidget {
                     error,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
-                    style: TextStyle(fontSize: 11, color: c.text2),
+                    style: TextStyle(fontSize: m.caption, color: c.text2),
                   ),
                 ),
               ],

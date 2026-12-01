@@ -24,6 +24,7 @@ class ColorThemeItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final selected = currentColor.toARGB32() == colorInfo.color.toARGB32();
 
     return MouseRegion(
@@ -76,9 +77,9 @@ class ColorThemeItem extends StatelessWidget {
                 overflow: TextOverflow.ellipsis,
                 textAlign: TextAlign.center,
                 textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(11),
+                strutStyle: calmStrut(m.caption),
                 style: TextStyle(
-                  fontSize: 11,
+                  fontSize: m.caption,
                   fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
                   color: selected ? c.accent : c.text2,
                   height: 1.2,

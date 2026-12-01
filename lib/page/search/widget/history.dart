@@ -199,7 +199,11 @@ class _HistoryWidgetState extends State<HistoryWidget> {
       tone: CalmTone.danger,
       bodyBuilder: (_) => Text(
         '${t.search.clearHistory}？',
-        style: TextStyle(fontSize: 12, color: context.calm.text2, height: 1.5),
+        style: TextStyle(
+          fontSize: context.calmMetrics.bodyCompact,
+          color: context.calm.text2,
+          height: 1.5,
+        ),
       ),
       actionsBuilder: (ctx) => [
         CalmButton(

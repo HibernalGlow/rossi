@@ -281,7 +281,11 @@ class _RootTargetTile extends StatelessWidget {
       ),
       child: CalmListTile(
         title: t.common.root,
-        leading: Icon(Icons.home_outlined, size: 16, color: c.text2),
+        leading: Icon(
+          Icons.home_outlined,
+          size: context.calmMetrics.iconButtonIconSize,
+          color: c.text2,
+        ),
         onTap: enabled ? onTap : null,
         trailing: multiSelect
             ? CalmCheckbox(
@@ -304,13 +308,14 @@ class _CalmRadioDot extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return AnimatedOpacity(
       opacity: enabled ? 1 : 0.45,
       duration: const Duration(milliseconds: 140),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 150),
-        width: 18,
-        height: 18,
+        width: m.checkboxSize,
+        height: m.checkboxSize,
         decoration: BoxDecoration(
           shape: BoxShape.circle,
           color: selected ? c.accent : Colors.transparent,
@@ -393,6 +398,7 @@ Widget buildFolderTreeTile({
   required ValueChanged<String> onSelect,
 }) {
   final c = context.calm;
+  final m = context.calmMetrics;
   final path = pathMap[node.folder.syncId] ?? '/${node.folder.name}';
   final syncId = node.folder.syncId;
   final isExpanded = expandedPaths.contains(path);
@@ -418,13 +424,17 @@ Widget buildFolderTreeTile({
                   icon: isExpanded
                       ? Icons.expand_more_rounded
                       : Icons.chevron_right_rounded,
-                  size: 24,
-                  iconSize: 16,
+                  size: m.isMobile ? 30 : 24,
+                  iconSize: m.isMobile ? 18 : 16,
                   onPressed: () => onToggleExpand(path),
                 )
               : SizedBox(
-                  width: 24,
-                  child: Icon(Icons.folder_outlined, size: 15, color: c.text3),
+                  width: m.isMobile ? 30 : 24,
+                  child: Icon(
+                    Icons.folder_outlined,
+                    size: m.isMobile ? 18 : 15,
+                    color: c.text3,
+                  ),
                 ),
           onTap: isForbidden ? null : () => onSelect(path),
           trailing: Opacity(

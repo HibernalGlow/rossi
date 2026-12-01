@@ -31,9 +31,9 @@ Future<Map<String, bool>?> showSourceSelectDialog(
                   child: Text(
                     '$selectedCount / ${sourceOptions.length}',
                     textHeightBehavior: kCalmTextHeightBehavior,
-                    strutStyle: calmStrut(11.5),
+                    strutStyle: calmStrut(context.calmMetrics.label),
                     style: TextStyle(
-                      fontSize: 11.5,
+                      fontSize: context.calmMetrics.label,
                       color: c.text3,
                       height: 1.2,
                       leadingDistribution: TextLeadingDistribution.even,

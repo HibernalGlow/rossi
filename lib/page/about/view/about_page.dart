@@ -90,6 +90,7 @@ class _AboutPageState extends State<AboutPage> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return SettingPageShell(
       title: t.about.title,
       badge: _appVersion,
@@ -138,9 +139,9 @@ class _AboutPageState extends State<AboutPage> {
             child: Text(
               t.about.version(version: _appVersion),
               textHeightBehavior: kCalmTextHeightBehavior,
-              strutStyle: calmStrut(11.5),
+              strutStyle: calmStrut(m.caption),
               style: TextStyle(
-                fontSize: 11.5,
+                fontSize: m.caption,
                 color: c.text3,
                 height: 1.2,
                 leadingDistribution: TextLeadingDistribution.even,
@@ -231,6 +232,7 @@ class _AboutPageState extends State<AboutPage> {
 
   Widget _buildContributorsSection() {
     final c = context.calm;
+    final m = context.calmMetrics;
     return CalmCard(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -238,13 +240,17 @@ class _AboutPageState extends State<AboutPage> {
         children: [
           Row(
             children: [
-              Icon(Icons.favorite_border_rounded, size: 15, color: c.accent),
+              Icon(
+                Icons.favorite_border_rounded,
+                size: m.isMobile ? 20 : 15,
+                color: c.accent,
+              ),
               const SizedBox(width: 7),
               Expanded(
                 child: Text(
                   t.about.contributors,
                   style: TextStyle(
-                    fontSize: 12.5,
+                    fontSize: m.bodyLarge,
                     fontWeight: FontWeight.w600,
                     color: c.text,
                   ),
@@ -270,7 +276,7 @@ class _AboutPageState extends State<AboutPage> {
               child: Center(
                 child: Text(
                   _contributorsError!,
-                  style: TextStyle(fontSize: 11.5, color: c.text3),
+                  style: TextStyle(fontSize: m.label, color: c.text3),
                 ),
               ),
             )
@@ -320,6 +326,7 @@ class _AboutPageState extends State<AboutPage> {
       maxWidth: 560,
       bodyBuilder: (ctx) {
         final c = ctx.calm;
+        final m = ctx.calmMetrics;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
@@ -364,7 +371,7 @@ class _AboutPageState extends State<AboutPage> {
             const SizedBox(height: 4),
             Text(
               t.about.disclaimerImportant,
-              style: TextStyle(fontSize: 11, color: c.text3),
+              style: TextStyle(fontSize: m.caption, color: c.text3),
             ),
           ],
         );
@@ -413,6 +420,7 @@ class _LinkCardState extends State<_LinkCard> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
@@ -436,14 +444,18 @@ class _LinkCardState extends State<_LinkCard> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Container(
-                width: 32,
-                height: 32,
+                width: m.isMobile ? 38 : 32,
+                height: m.isMobile ? 38 : 32,
                 decoration: BoxDecoration(
                   color: c.accentSoft,
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: BorderRadius.circular(m.isMobile ? 12 : 10),
                 ),
                 alignment: Alignment.center,
-                child: Icon(widget.icon, size: 16, color: c.accent),
+                child: Icon(
+                  widget.icon,
+                  size: m.isMobile ? 20 : 16,
+                  color: c.accent,
+                ),
               ),
               const SizedBox(width: 11),
               Expanded(
@@ -454,7 +466,7 @@ class _LinkCardState extends State<_LinkCard> {
                     Text(
                       widget.title,
                       style: TextStyle(
-                        fontSize: 12.5,
+                        fontSize: m.bodyLarge,
                         fontWeight: FontWeight.w600,
                         color: c.text,
                         height: 1.3,
@@ -464,7 +476,7 @@ class _LinkCardState extends State<_LinkCard> {
                     Text(
                       widget.desc,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: m.label,
                         color: c.text2,
                         height: 1.45,
                       ),
@@ -473,7 +485,7 @@ class _LinkCardState extends State<_LinkCard> {
                     Text(
                       widget.linkText,
                       style: TextStyle(
-                        fontSize: 11.5,
+                        fontSize: m.label,
                         fontWeight: FontWeight.w600,
                         color: c.accent,
                         height: 1.35,
@@ -487,7 +499,7 @@ class _LinkCardState extends State<_LinkCard> {
                 padding: const EdgeInsets.only(top: 3),
                 child: Icon(
                   Icons.open_in_new_rounded,
-                  size: 15,
+                  size: m.isMobile ? 20 : 15,
                   color: c.text3,
                 ),
               ),
@@ -546,6 +558,7 @@ class _DisclaimerItem extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return Padding(
       padding: const EdgeInsets.only(bottom: 12),
       child: Column(
@@ -554,7 +567,7 @@ class _DisclaimerItem extends StatelessWidget {
           Text(
             title,
             style: TextStyle(
-              fontSize: 12,
+              fontSize: m.bodyCompact,
               fontWeight: FontWeight.w600,
               color: c.text,
               height: 1.35,
@@ -563,7 +576,7 @@ class _DisclaimerItem extends StatelessWidget {
           const SizedBox(height: 3),
           Text(
             content,
-            style: TextStyle(fontSize: 11.5, color: c.text2, height: 1.5),
+            style: TextStyle(fontSize: m.label, color: c.text2, height: 1.5),
           ),
         ],
       ),

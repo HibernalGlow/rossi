@@ -185,7 +185,11 @@ class _PluginSelectorListState extends State<_PluginSelectorList> {
               subtitle: uuid,
               leading: _PluginSelectorIcon(url: iconOf(uuid)),
               trailing: selected
-                  ? Icon(Icons.check_rounded, size: 16, color: c.accent)
+                  ? Icon(
+                      Icons.check_rounded,
+                      size: context.calmMetrics.iconButtonIconSize,
+                      color: c.accent,
+                    )
                   : null,
               onTap: () => Navigator.of(context).pop(uuid),
             ),
@@ -205,17 +209,23 @@ class _PluginSelectorIcon extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
+    final size = m.isMobile ? 36.0 : 30.0;
     return ClipRRect(
       borderRadius: BorderRadius.circular(9),
       child: SizedBox(
-        width: 30,
-        height: 30,
+        width: size,
+        height: size,
         child: PluginIcon(
           url: url,
           placeholder: Container(
             color: c.surface2,
             alignment: Alignment.center,
-            child: Icon(Icons.extension_outlined, size: 15, color: c.text3),
+            child: Icon(
+              Icons.extension_outlined,
+              size: m.isMobile ? 18 : 15,
+              color: c.text3,
+            ),
           ),
         ),
       ),

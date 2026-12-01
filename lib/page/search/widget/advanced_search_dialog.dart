@@ -72,7 +72,7 @@ class _AdvancedSearchDialogState extends State<AdvancedSearchDialog> {
     return Text(
       title,
       style: TextStyle(
-        fontSize: 12,
+        fontSize: context.calmMetrics.bodyCompact,
         fontWeight: FontWeight.w600,
         color: context.calm.accent,
       ),

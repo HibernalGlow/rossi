@@ -57,6 +57,7 @@ class _StartupFailureView extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final muted = Theme.of(context).colorScheme.onSurfaceVariant;
     return Scaffold(
       backgroundColor: c.bg,
@@ -78,9 +79,9 @@ class _StartupFailureView extends StatelessWidget {
                   const SizedBox(height: 16),
                   SelectableText(
                     _details,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: 'monospace',
-                      fontSize: 12,
+                      fontSize: m.bodyCompact,
                       height: 1.45,
                     ),
                   ),
@@ -108,7 +109,7 @@ class _StartupFailureView extends StatelessWidget {
                   Text(
                     '该错误已写入日志并上报 Sentry（如果已启用）。',
                     textAlign: TextAlign.center,
-                    style: TextStyle(fontSize: 12, color: muted),
+                    style: TextStyle(fontSize: m.bodyCompact, color: muted),
                   ),
                 ],
               ),

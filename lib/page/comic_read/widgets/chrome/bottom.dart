@@ -347,9 +347,11 @@ class _ChapterPickerDialog extends StatefulWidget {
 
 class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
   // 行高只是估算（章节名可能换行），用于对话框高度与首屏定位；
-  // 精确定位靠 _targetKey + ensureVisible。
-  static const double _estimatedRowHeight = 34.0;
-  static const double _estimatedGroupHeaderHeight = 30.0;
+  // 精确定位靠 _targetKey + ensureVisible。移动端行随字阶变高，估算同步放大，
+  // 否则首屏会停在当前章节上方太远的位置。
+  double get _estimatedRowHeight => context.calmMetrics.isMobile ? 48.0 : 34.0;
+  double get _estimatedGroupHeaderHeight =>
+      context.calmMetrics.isMobile ? 42.0 : 30.0;
   static const int _maxRevealAttempts = 3;
 
   GlobalKey? _targetKey;
@@ -452,6 +454,7 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     // 定高（按估算行高撑，封顶 50% 屏高）：ListView 高度有界，
     // 不用 shrinkWrap 也能懒加载，只建可视行。
     final screenSize = MediaQuery.sizeOf(context);
@@ -496,7 +499,11 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
               title: ref.name,
               onTap: () => widget.onSelected(ref),
               trailing: isCurrent
-                  ? Icon(Icons.check_circle_rounded, size: 16, color: c.accent)
+                  ? Icon(
+                      Icons.check_circle_rounded,
+                      size: m.isMobile ? 20 : 16,
+                      color: c.accent,
+                    )
                   : null,
             ),
           );
@@ -601,6 +608,7 @@ class _CalmCircleIconButtonState extends State<_CalmCircleIconButton> {
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     final enabled = widget.isEnabled;
     final bg = !enabled
         ? Colors.transparent
@@ -633,11 +641,11 @@ class _CalmCircleIconButtonState extends State<_CalmCircleIconButton> {
           duration: const Duration(milliseconds: 100),
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
-            width: 38,
-            height: 36,
+            width: m.isMobile ? 44 : 38,
+            height: m.isMobile ? 42 : 36,
             decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
             alignment: Alignment.center,
-            child: Icon(widget.icon, size: 19, color: fg),
+            child: Icon(widget.icon, size: m.isMobile ? 22 : 19, color: fg),
           ),
         ),
       ),
