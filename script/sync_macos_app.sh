@@ -31,6 +31,16 @@ if [[ -z "${SRC}" ]]; then
   exit 0
 fi
 
+# 更新前留一份旧版：把现有副本挪到 "<名字> Previous.app"，只保留一份。
+# 放在完整性校验之后：空壳产物 / 构建失败不会动现有可用副本。
+# DEST 与 Previous 同目录（同文件系统），mv 是原子重命名，瞬间完成且不额外占空间。
+PREV="${DEST%.app} Previous.app"
+if [[ "${PREV}" != "${DEST}" && -d "${DEST}" ]]; then
+  echo "备份旧版 ${DEST} → ${PREV}"
+  rm -rf "${PREV}"                       # 只留一份，旧的上一版丢掉
+  mv "${DEST}" "${PREV}"
+fi
+
 echo "同步 ${SRC} → ${DEST}"
 # -a 保留可执行文件里内嵌的 ad-hoc 签名与 _CodeSignature，副本可直接启动；
 # --checksum 避免「同尺寸同秒」的改动被 rsync 跳过；--delete 让副本不残留旧 framework。
