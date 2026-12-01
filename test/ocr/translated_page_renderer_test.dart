@@ -344,5 +344,39 @@ void main() {
         0,
       );
     });
+
+    test('极小窄高气泡竖排装不下时退回横排截断，框内有墨且不越框', () async {
+      // 回归 `completed_page_e2e_test` 的真页 block #1（15.3×23.8 px，「〔译〕あ」）：
+      // 窄高比满足竖排条件，但 4 个字在 minFontSize 下竖排装不下；旧实现仍硬走竖排，
+      // 字直接画到框外导致框内墨点数为 0。
+      const w = 120, h = 120;
+      const tinyTall = ui.Rect.fromLTWH(40, 40, 15.3, 25.0);
+      const text = '〔译〕あ';
+
+      final layout = TranslatedPageRenderer.plan(tinyTall, text);
+      expect(
+        layout.mode,
+        LayoutMode.horizontal,
+        reason: '竖排下限字号也装不下时必须退回横排复用截行省略兜底',
+      );
+      expect(layout.fontSize, TranslatedPageRenderer.defaultMinFontSize);
+
+      final filled = await TranslatedPageRenderer.render(
+        erasedPng: await _whitePng(w, h),
+        blocks: [_block(tinyTall)],
+        translations: [text],
+      );
+      final rgba = await _rgba(filled);
+      expect(
+        _darkPixels(rgba, w, tinyTall),
+        greaterThan(0),
+        reason: '极小窄高气泡内必须有可见字形，不能成为空气泡',
+      );
+      expect(
+        _untouchedViolations(rgba, w, const ui.Rect.fromLTWH(0, 68, 120, 52)),
+        0,
+        reason: '画布裁剪兜底后不许向下溢出到框外',
+      );
+    });
   });
 }
