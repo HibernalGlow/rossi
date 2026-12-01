@@ -250,6 +250,7 @@ impl MacPresenter {
         // 新一帧开始就清空上一帧分段，避免本次失败或缓存命中时继续显示旧 GPU 阶段。
         self.last = PresentTimings::default();
         let _foreground = self.hub.foreground();
+        let _interactive_budget = rossi_local_core::compute_budget::begin_interactive_decode();
         if dst_ptr.is_null() {
             return Err(anyhow!("目标像素缓冲区指针为空"));
         }
