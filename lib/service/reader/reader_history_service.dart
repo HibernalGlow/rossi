@@ -11,9 +11,8 @@ import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
-import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
-import 'package:worker_manager/worker_manager.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 
 /// 供 [ReaderHistoryService] 周期性保存时使用的快照。
 class HistorySnapshot {
@@ -183,14 +182,13 @@ class ReaderHistoryService {
         'pageIndex': snapshot.pageIndex,
         'timestamp': timestamp.toIso8601String(),
       };
-      final historyJson = await objectbox.store
-          .runAsync<Map<String, dynamic>, Map<String, dynamic>>(
-            (store, payload) => _upsertUnifiedHistoryOnWorker(
-              ObjectBox.fromStore(store),
-              payload,
-            ),
-            payload,
-          );
+      final storeRef = objectbox.store.reference;
+      final historyJson = await runInWorker(
+        () => withAttachedObjectBox(
+          storeRef,
+          (box) => _upsertUnifiedHistoryOnWorker(box, payload),
+        ),
+      );
       _history = UnifiedComicHistory.fromJson(historyJson);
     } catch (e, s) {
       logger.w('后台写入历史记录失败', error: e);
@@ -216,8 +214,7 @@ class ReaderHistoryService {
       return comicInfo.normalInfo.comicInfo;
     }
     if (comicInfo is UnifiedComicDownload) {
-      final detail = jsonDecode(comicInfo.detailJson) as Map<String, dynamic>;
-      return normal.NormalComicAllInfo.fromJson(detail).comicInfo;
+      return runInIsolate(_parseComicInfoFromDetailJson, comicInfo.detailJson);
     }
 
     if (isLocalComicSource(source, comicId) || comicInfo is String) {
@@ -436,4 +433,9 @@ String _normalizeWorkerFlexListString(List<dynamic> value) {
 String _normalizeWorkerMetadataString(List<dynamic> value) {
   final normalized = _normalizeWorkerFlexList(value);
   return jsonEncode(normalized);
+}
+
+normal.ComicInfo _parseComicInfoFromDetailJson(String detailJson) {
+  final detail = jsonDecode(detailJson) as Map<String, dynamic>;
+  return normal.NormalComicAllInfo.fromJson(detail).comicInfo;
 }

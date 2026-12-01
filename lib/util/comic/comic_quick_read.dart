@@ -66,7 +66,7 @@ Future<void> startComicQuickRead(
 
     final record = _findDownloadRecord(pluginId, id);
     if (record != null) {
-      pushComicReadRoute(
+      await pushComicReadRoute(
         context,
         allInfo: record,
         comicId: id,
@@ -98,7 +98,7 @@ Future<void> startComicQuickRead(
     if (launch != null) {
       // 仍然用插件返回的 id 查历史 —— 阅读器存历史用的就是它，卡片上的 id
       // 可能只是列表给的简写（`pushComicReadRoute` 内部选章也是按这个 id 查的）。
-      pushComicReadRoute(
+      await pushComicReadRoute(
         context,
         allInfo: launch,
         comicId: launch.comicId,
@@ -120,7 +120,7 @@ Future<void> startComicQuickRead(
     if (!context.mounted) return;
     final resolvedId = detail.comicId.trim();
     final readId = resolvedId.isEmpty ? id : resolvedId;
-    pushComicReadRoute(
+    await pushComicReadRoute(
       context,
       allInfo: detail.source,
       comicId: readId,

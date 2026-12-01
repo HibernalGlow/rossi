@@ -343,7 +343,7 @@ class _BottomWidgetState extends State<BottomWidget> {
     );
     if (!result) return;
     if (!mounted) return;
-    jumpChapter.jumpToChapter(context, isPrev);
+    await jumpChapter.jumpToChapter(context, isPrev);
   }
 
   Future<void> _selectJumpChapter() async {

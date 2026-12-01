@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -6,7 +8,6 @@ import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
-import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_download_status_cubit.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_read_mark_cubit.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_selection_cubit.dart';
@@ -203,23 +204,35 @@ class EpButtonWidget extends StatelessWidget {
   }
 
   void _openRead(BuildContext context) {
+    final router = AutoRouter.of(context);
+    final stringSelectCubit = context.read<StringSelectCubit>();
+    unawaited(_openReadAsync(context, router, stringSelectCubit));
+  }
+
+  Future<void> _openReadAsync(
+    BuildContext context,
+    StackRouter router,
+    StringSelectCubit stringSelectCubit,
+  ) async {
     final chapter = const DownloadChapterAdapter().fromEp(doc);
-    final local = const DownloadTaskRepository().findDownloadedChapter(
+    final lookup = await const DownloadTaskRepository().lookupDownloadedChapter(
       from: from,
       comicId: comicId,
-      chapterKey: chapter.id,
+      chapterKeys: <String>[chapter.id],
+      includeRecord:
+          type == ComicEntryType.normal || type == ComicEntryType.history,
     );
+    if (!context.mounted) return;
+    final local = lookup.chapter;
     if (local != null && local.images.isEmpty) {
       showErrorToast(t.comicEdit.emptyChapter);
       return;
     }
     // 在线入口统一查库：该章已下载则直接读本地，不再看来源 type。
     if (type == ComicEntryType.normal || type == ComicEntryType.history) {
-      final record = local == null
-          ? null
-          : const DownloadTaskRepository().findDownloadRecord(from, comicId);
+      final record = lookup.record;
       if (local != null && record != null) {
-        context.pushRoute(
+        router.push(
           ComicReadRoute(
             comicInfo: record,
             comicId: record.comicId,
@@ -232,9 +245,9 @@ class EpButtonWidget extends StatelessWidget {
             storageChapterId: local.effectiveStorageId,
             logicalKey: local.id,
             chapterExtern: ChapterExtern.from(local.extern),
-            epsNumber: resolveStoredDownloadChapters(record).length,
+            epsNumber: lookup.chapterCount,
             from: from,
-            stringSelectCubit: context.read<StringSelectCubit>(),
+            stringSelectCubit: stringSelectCubit,
           ),
         );
         return;
@@ -244,7 +257,7 @@ class EpButtonWidget extends StatelessWidget {
         ? ComicEntryType.normal
         : type;
     final chapterExtern = Map<String, dynamic>.from(doc.extern);
-    context.pushRoute(
+    router.push(
       ComicReadRoute(
         comicInfo: allInfo,
         comicId: comicId,
@@ -257,7 +270,7 @@ class EpButtonWidget extends StatelessWidget {
         chapterExtern: enrichEpisodeChapterExtern(doc, chapterExtern),
         epsNumber: epsLength,
         from: from,
-        stringSelectCubit: context.read<StringSelectCubit>(),
+        stringSelectCubit: stringSelectCubit,
       ),
     );
   }

@@ -10,8 +10,11 @@ import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/object_box/object_box.dart';
 import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
+import 'package:zephyr/util/rust_loader.dart';
 
 const String syncDataVersion = 'v1';
 
@@ -122,23 +125,28 @@ class ComicSyncCore {
     return md5.convert(data).toString();
   }
 
-  static Future<List<int>> buildCompressedPayload() async {
-    final favorites = objectbox.unifiedFavoriteBox.getAll();
+  static Future<List<int>> buildCompressedPayload() {
+    final storeRef = objectbox.store.reference;
+    return runInIsolate(_buildCompressedPayloadInIsolate, storeRef);
+  }
+
+  static Future<List<int>> _buildCompressedPayloadFromBox(ObjectBox box) async {
+    final favorites = box.unifiedFavoriteBox.getAll();
     favorites.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final histories = objectbox.unifiedHistoryBox.getAll();
+    final histories = box.unifiedHistoryBox.getAll();
     histories.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final follows = objectbox.comicFollowBox.getAll();
+    final follows = box.comicFollowBox.getAll();
     follows.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final readPreferences = objectbox.comicReadPreferenceBox.getAll();
+    final readPreferences = box.comicReadPreferenceBox.getAll();
     readPreferences.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final chapterReadMarks = objectbox.comicChapterReadMarkBox.getAll();
+    final chapterReadMarks = box.comicChapterReadMarkBox.getAll();
     chapterReadMarks.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final folders = objectbox.comicFolderBox
+    final folders = box.comicFolderBox
         .getAll()
         .where(
           (f) =>
@@ -146,7 +154,7 @@ class ComicSyncCore {
               f.type == ComicFolderType.history,
         )
         .toList();
-    final links = objectbox.comicLinkBox
+    final links = box.comicLinkBox
         .getAll()
         .where(
           (l) =>
@@ -176,10 +184,11 @@ class ComicSyncCore {
 
   static Future<Map<String, dynamic>> decodeCompressedPayload(
     List<int> encryptedCompressedBytes,
-  ) async {
-    final raw = await decodeEncryptedPayload(encryptedCompressedBytes);
-    final jsonString = utf8.decode(raw);
-    return jsonDecode(jsonString) as Map<String, dynamic>;
+  ) {
+    return runInIsolate(
+      _decodeCompressedPayloadInIsolate,
+      encryptedCompressedBytes,
+    );
   }
 
   static Future<List<int>> encodeEncryptedPayload(List<int> raw) async {
@@ -1365,4 +1374,23 @@ class _RemoteFileData {
 
   final String path;
   final List<int> bytes;
+}
+
+Future<List<int>> _buildCompressedPayloadInIsolate(ByteData storeRef) async {
+  await initRustLib(silent: true);
+  return withAttachedObjectBox(
+    storeRef,
+    ComicSyncCore._buildCompressedPayloadFromBox,
+  );
+}
+
+Future<Map<String, dynamic>> _decodeCompressedPayloadInIsolate(
+  List<int> encryptedCompressedBytes,
+) async {
+  await initRustLib(silent: true);
+  final raw = await ComicSyncCore.decodeEncryptedPayload(
+    encryptedCompressedBytes,
+  );
+  final jsonString = utf8.decode(raw);
+  return jsonDecode(jsonString) as Map<String, dynamic>;
 }

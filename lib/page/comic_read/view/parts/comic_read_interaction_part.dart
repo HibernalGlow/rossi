@@ -32,7 +32,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           }
           return;
         }
-        _jumpChapter.jumpToChapter(context, true);
+        await _jumpChapter.jumpToChapter(context, true);
       },
       onNext: () async {
         if (!mounted) return;
@@ -49,7 +49,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           }
           return;
         }
-        _jumpChapter.jumpToChapter(context, false);
+        await _jumpChapter.jumpToChapter(context, false);
       },
       builder: (context, physics) {
         return ColumnModeWidget(

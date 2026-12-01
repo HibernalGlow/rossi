@@ -1,17 +1,12 @@
-import 'dart:convert';
-
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/comic_info.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
-import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
-import 'package:zephyr/page/download/models/download_chapter.dart';
-import 'package:zephyr/page/download/models/unified_comic_download.dart';
+import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 import 'package:zephyr/util/error_filter.dart';
 
 export 'package:zephyr/page/comic_info/bloc/get_comic_info_event.dart';
@@ -35,14 +30,18 @@ class GetComicInfoBloc extends Bloc<GetComicInfoEvent, GetComicInfoState> {
       dynamic comicInfo;
 
       if (event.type == ComicEntryType.download) {
-        comicInfo = objectbox.unifiedDownloadBox
-            .query(
-              UnifiedComicDownload_.uniqueKey.equals(
-                '${event.from}:${event.comicId}',
-              ),
-            )
-            .build()
-            .findFirst();
+        final loaded = await runInIsolate(
+          loadDownloadComicInfoInIsolate,
+          DownloadComicInfoTask(
+            storeRef: objectbox.store.reference,
+            uniqueKey: '${event.from}:${event.comicId}',
+          ),
+        );
+        if (loaded.record != null && loaded.normalInfo != null) {
+          comicInfo = loaded.record;
+          normalComicInfo = loaded.normalInfo!;
+          resolvedComicId = loaded.record!.comicId;
+        }
       }
 
       if (comicInfo == null) {
@@ -54,19 +53,6 @@ class GetComicInfoBloc extends Bloc<GetComicInfoEvent, GetComicInfoState> {
         comicInfo = pluginResult.source;
         normalComicInfo = pluginResult.normalInfo;
         resolvedComicId = pluginResult.comicId;
-      } else {
-        final download = comicInfo as UnifiedComicDownload;
-        var localized = _localizeDownloadDetail(download);
-        // 下载入口用记录里的目录快照给已下载章节排序（内存里排，不写库）。
-        // 快照缺失的章节缀在最后，保证入口不丢。
-        final catalog = readChapterCatalog(download);
-        if (catalog.isNotEmpty) {
-          localized = localized.copyWith(
-            eps: _sortEpsByCatalog(localized.eps, catalog),
-          );
-        }
-        normalComicInfo = localized;
-        resolvedComicId = download.comicId;
       }
 
       emit(
@@ -86,45 +72,5 @@ class GetComicInfoBloc extends Bloc<GetComicInfoEvent, GetComicInfoState> {
         ),
       );
     }
-  }
-
-  /// 按目录快照顺序排列本地 eps，快照里没有的缀在最后（保持原相对顺序）。
-  List<normal.Ep> _sortEpsByCatalog(
-    List<normal.Ep> localEps,
-    List<DownloadChapter> catalog,
-  ) {
-    if (localEps.isEmpty || catalog.isEmpty) return localEps;
-    const adapter = DownloadChapterAdapter();
-    final chapters = localEps.map(adapter.fromEp).toList();
-    final sorted = sortDownloadChaptersByCatalog(chapters, catalog);
-    if (identical(sorted, chapters)) return localEps;
-    return sorted.map((c) => localEps[chapters.indexOf(c)]).toList();
-  }
-
-  normal.NormalComicAllInfo _localizeDownloadDetail(
-    UnifiedComicDownload comicInfo,
-  ) {
-    var normalComicInfo = normal.NormalComicAllInfo.fromJson(
-      jsonDecode(comicInfo.detailJson) as Map<String, dynamic>,
-    );
-    final localCover = _deepCopyMap(normalComicInfo.comicInfo.cover.toJson());
-
-    final localCreator = _deepCopyMap(
-      normalComicInfo.comicInfo.creator.toJson(),
-    );
-
-    final localComicInfo = _deepCopyMap(normalComicInfo.comicInfo.toJson())
-      ..['cover'] = localCover
-      ..['creator'] = localCreator;
-
-    return normalComicInfo.copyWith(
-      comicInfo: normal.ComicInfo.fromJson(localComicInfo),
-    );
-  }
-
-  Map<String, dynamic> _deepCopyMap(Object value) {
-    final encoded = jsonEncode(value);
-    final decoded = jsonDecode(encoded) as Map;
-    return Map<String, dynamic>.from(decoded);
   }
 }

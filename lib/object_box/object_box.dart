@@ -1,4 +1,6 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
@@ -310,4 +312,30 @@ String _collectObjectBoxDataJson(Store store, bool removeIds) {
   };
 
   return jsonEncode(data);
+}
+
+bool _hasAttachedWorkerStore = false;
+
+/// 在后台 isolate 内通过 [storeRef] 附着同一个原生 [Store] 执行 [fn]。
+///
+/// 期间同步写入 `objectbox` 供依赖全局引用的服务/查询使用；退出时仅释放
+/// Dart 侧引用包装（`Store.fromReference` 的 `_closesNativeStore` 为 false），
+/// 不会关闭主 isolate 的原生数据库。嵌套调用时复用外层已附着的实例。
+Future<R> withAttachedObjectBox<R>(
+  ByteData storeRef,
+  FutureOr<R> Function(ObjectBox box) fn,
+) async {
+  if (_hasAttachedWorkerStore) {
+    return await fn(objectbox);
+  }
+  final store = Store.fromReference(getObjectBoxModel(), storeRef);
+  final box = ObjectBox.fromStore(store);
+  objectbox = box;
+  _hasAttachedWorkerStore = true;
+  try {
+    return await fn(box);
+  } finally {
+    _hasAttachedWorkerStore = false;
+    store.close();
+  }
 }

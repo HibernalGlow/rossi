@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:typed_data';
 
 import 'package:cbor/simple.dart' as cbor;
-import 'package:worker_manager/worker_manager.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_fetch_image_result.dart';
 import 'package:zephyr/network/http/plugin/plugin_init_coordinator.dart';
@@ -13,6 +12,7 @@ import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/qjs.dart';
 import 'package:zephyr/type/pipe.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
 
 final Map<String, Set<String>> _trackedRuntimesByGroup = {};
 
@@ -316,10 +316,8 @@ Future<QjsFetchImageHttpResult> executeQjsFetchImageResult({
     taskGroupKey: taskGroupKey,
     call: qjsFetchImage,
   );
-  // 大图 CBOR 解码会阻塞 UI isolate（Sentry ANR: _readBytes），放到 worker 池。
-  return workerManager.execute<QjsFetchImageHttpResult>(
-    () => _decodeQjsFetchImageResult(encoded),
-  );
+  // 大图 CBOR 解码会阻塞 UI isolate（Sentry ANR: _readBytes），放到后台 isolate。
+  return runInIsolate(_decodeQjsFetchImageResult, encoded);
 }
 
 bool _shouldUseQjsCallOnce(String pluginId) {
