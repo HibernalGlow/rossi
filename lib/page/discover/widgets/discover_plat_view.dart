@@ -18,6 +18,7 @@ import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search/view/search_page.dart';
 import 'package:zephyr/widgets/action_group.dart';
 import 'package:zephyr/widgets/common_popup.dart';
+import 'package:zephyr/widgets/image_sleep.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation_button.dart';
@@ -161,11 +162,16 @@ class _DiscoverPlatViewState extends State<DiscoverPlatView> {
   DiscoverTabBarSide _effectiveSide(double pageWidth) {
     final preferred = setting.tabSide;
     if (preferred == DiscoverTabBarSide.top) return preferred;
+    // 宽度还没定（隐藏/切面板/开标签的过渡帧会给 0 或极小约束）：**保持当前朝向**，
+    // 不要据此判「太窄、应该横过来」。否则 0 宽那一帧会把树 latch 成 top，而树里
+    // 原本是 left/right；下一帧若不再来（静态页不出帧），`transitioning` 就永远
+    // 停在 true，整页被 `Offstage` 藏住。这是防御性兜底（白屏真正根因是
+    // `discover_page.dart` 里 Stack 被 `SizedBox.shrink()` 压成 0，已在那里修掉）。
+    if (!pageWidth.isFinite || pageWidth <= 0) return tabs.tabSide;
     final panes = tabs.groupIds.length;
-    if (!pageWidth.isFinite ||
-        pageWidth <
-            _railWidth +
-                DiscoverPlatView.contentMinWidth * (panes < 1 ? 1 : panes)) {
+    if (pageWidth <
+        _railWidth +
+            DiscoverPlatView.contentMinWidth * (panes < 1 ? 1 : panes)) {
       return DiscoverTabBarSide.top;
     }
     return preferred;
@@ -290,21 +296,25 @@ class _DiscoverPlatViewState extends State<DiscoverPlatView> {
     final spec = DiscoverTabs.specOfLeaf(leaf);
     if (spec == null) return const SizedBox.shrink();
     final groupId = tabs.groupOf(leaf.id);
-    return RossiPlatPaneProbe(
-      // 顺手记下这一格的大小（见 `_paneSizes`）：叶子建在条/轨**之外**的那一格里，
-      // 它的约束就是「这一格能给内容用多少」。
-      onSize: (size) {
-        if (groupId != null) _paneSizes[groupId] = size;
-      },
-      child: DiscoverTabToolbarScope(
-        controller: _toolbarOf(leaf.id),
-        child: DiscoverTabScope(
-          actions: _LeafActions(
-            tabs: tabs,
-            leafId: leaf.id,
-            source: spec.source,
+    return _DiscoverTabActivityGate(
+      tabs: tabs,
+      leafId: leaf.id,
+      child: RossiPlatPaneProbe(
+        // 顺手记下这一格的大小（见 `_paneSizes`）：叶子建在条/轨**之外**的那一格里，
+        // 它的约束就是「这一格能给内容用多少」。
+        onSize: (size) {
+          if (groupId != null) _paneSizes[groupId] = size;
+        },
+        child: DiscoverTabToolbarScope(
+          controller: _toolbarOf(leaf.id),
+          child: DiscoverTabScope(
+            actions: _LeafActions(
+              tabs: tabs,
+              leafId: leaf.id,
+              source: spec.source,
+            ),
+            child: _leafShortcuts(context, spec.content),
           ),
-          child: _leafShortcuts(context, spec.content),
         ),
       ),
     );
@@ -532,7 +542,9 @@ class _DisplayOptionsButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cubit = context.read<GlobalSettingCubit>();
-    final setting = context.watch<GlobalSettingCubit>().state.discoverSetting;
+    final setting = context.select(
+      (GlobalSettingCubit c) => c.state.discoverSetting,
+    );
     void applySide(DiscoverTabBarSide side) {
       cubit.updateDiscoverSetting((current) => current.copyWith(tabSide: side));
       // 朝向是**树**上的状态（plat 把它记在标签组节点里），只改设置
@@ -688,4 +700,53 @@ class _LeafActions implements DiscoverTabActions {
 
   @override
   void goHome() => tabs.goHome();
+}
+
+/// 发现页多页签活跃门控（对齐 FlClash `home.dart` 的 `TickerMode` + `ExcludeFocus`
+/// 并联动本仓 `WorkspaceImageSleepScope`）：
+///
+/// 同时打开 3~4+ 个发现页签时，非当前活跃页签会自动：
+/// 1. 冻结子树 Ticker（停止加载转圈、动效与隐式动画）；
+/// 2. 排除焦点遍历（`ExcludeFocus`）；
+/// 3. 声明图片休眠作用域，让后台页签里的封面位图通过 `ImageSleep` 释放显存/内存；
+/// 4. 用 `RepaintBoundary` 隔离各页签的绘制树。
+class _DiscoverTabActivityGate extends StatelessWidget {
+  const _DiscoverTabActivityGate({
+    required this.tabs,
+    required this.leafId,
+    required this.child,
+  });
+
+  final DiscoverTabs tabs;
+  final String leafId;
+  final Widget child;
+
+  bool _isActive() {
+    final groupId = tabs.groupOf(leafId);
+    if (groupId == null) return false;
+    return tabs.controller.activeTabId(groupId) == leafId;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final parentAsleep =
+        context
+            .dependOnInheritedWidgetOfExactType<WorkspaceImageSleepScope>()
+            ?.asleep ??
+        false;
+    return ListenableBuilder(
+      listenable: tabs.controller,
+      child: RepaintBoundary(child: child),
+      builder: (context, boundaryChild) {
+        final active = _isActive();
+        return WorkspaceImageSleepScope(
+          asleep: parentAsleep || !active,
+          child: TickerMode(
+            enabled: active && !parentAsleep,
+            child: ExcludeFocus(excluding: !active, child: boundaryChild!),
+          ),
+        );
+      },
+    );
+  }
 }

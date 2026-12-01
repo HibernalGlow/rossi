@@ -77,45 +77,53 @@ class _DiscoverTabsHostState extends State<_DiscoverTabsHost> {
           (cubit.state.discoverSetting, cubit.state.leftHandModeEnabled),
     );
 
-    return ListenableBuilder(
-      listenable: _tabs.controller,
-      builder: (context, _) => Scaffold(
-        // 顶栏那一行交给标签条了（用户口径：另起一行会割裂），所以这里
-        // 没有 AppBar；状态栏的内边距由 SafeArea 收在标签条上面。
-        // 竖向档在窄页面上会被 DiscoverPlatView 自己钳回横向 —— 那层才知道
-        // 轨厚吃掉的是谁的宽度。
-        resizeToAvoidBottomInset: false,
-        body: SafeArea(
-          bottom: false,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: DiscoverPlatView(
-                  tabs: _tabs,
-                  setting: setting,
-                  onSearch: () => _openAggregateSearch(context),
-                  onCustomizeOrder: () => showPluginOrderDialog(context),
-                ),
+    return Scaffold(
+      // 顶栏那一行交给标签条了（用户口径：另起一行会割裂），所以这里
+      // 没有 AppBar；状态栏的内边距由 SafeArea 收在标签条上面。
+      // 竖向档在窄页面上会被 DiscoverPlatView 自己钳回横向 —— 那层才知道
+      // 轨厚吃掉的是谁的宽度。
+      resizeToAvoidBottomInset: false,
+      body: SafeArea(
+        bottom: false,
+        child: Stack(
+          children: [
+            Positioned.fill(
+              child: DiscoverPlatView(
+                tabs: _tabs,
+                setting: setting,
+                onSearch: () => _openAggregateSearch(context),
+                onCustomizeOrder: () => showPluginOrderDialog(context),
               ),
-              if (_tabs.onHome)
-                Positioned(
-                  bottom: 16 + MediaQuery.paddingOf(context).bottom,
-                  left: leftHand ? 16 : null,
-                  right: leftHand ? null : 16,
-                  child: ExpressiveIconButton(
-                    key: const ValueKey('discover-aggregate-search-fab'),
-                    glyph: AppGlyphs.search,
-                    tooltip: t.discover.search,
-                    size: 56,
-                    shape: ExpressiveButtonShape.cookie4Sided,
-                    onPressed: () {
-                      HapticFeedback.lightImpact();
-                      _openAggregateSearch(context);
-                    },
-                  ),
-                ),
-            ],
-          ),
+            ),
+            // `Positioned` 必须是 `Stack` 的**直接**子节点：里面只剩一条
+            // `Positioned.fill`（发现页本体）+ 这一条，两条都 Positioned 时 Stack
+            // 会按 `constraints.biggest` 铺满。若把 `ListenableBuilder` 放在 Positioned
+            // 外层、并让它在非首页时返回 `SizedBox.shrink()`，那个 0×0 就会变成
+            // Stack 里唯一的**非** Positioned 子节点，把整条 Stack（连同发现页）
+            // 压成 0×0 —— 工作台里点开「搜索/最新」后白屏就是这么来的。
+            // 所以这里把切换发生在 Positioned **内部**。
+            Positioned(
+              bottom: 16 + MediaQuery.paddingOf(context).bottom,
+              left: leftHand ? 16 : null,
+              right: leftHand ? null : 16,
+              child: ListenableBuilder(
+                listenable: _tabs.controller,
+                builder: (context, _) => _tabs.onHome
+                    ? ExpressiveIconButton(
+                        key: const ValueKey('discover-aggregate-search-fab'),
+                        glyph: AppGlyphs.search,
+                        tooltip: t.discover.search,
+                        size: 56,
+                        shape: ExpressiveButtonShape.cookie4Sided,
+                        onPressed: () {
+                          HapticFeedback.lightImpact();
+                          _openAggregateSearch(context);
+                        },
+                      )
+                    : const SizedBox.shrink(),
+              ),
+            ),
+          ],
         ),
       ),
     );
