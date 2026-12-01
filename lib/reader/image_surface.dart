@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/gpu/gpu_present_bridge.dart';
 import 'package:zephyr/page/comic_read/model/page_split.dart';
 import 'package:zephyr/page/comic_read/model/page_trim.dart';
@@ -501,19 +502,31 @@ class _ImageSurfaceState extends State<ImageSurface> {
       return;
     }
 
+    final int? prevLoadedIndex = _loadedIndex;
     _loadingSource = source;
     _loadingIndex = index;
     _loadingWidth = targetWidth;
     final int token = ++_loadToken;
     try {
+      // P2 快速通道：对于 Flutter 原生解码器支持的常见静态格式（JPG/PNG/WebP），
+      // 直接传输编码字节（几百 KB）并用引擎原生 Codec 按 targetWidth 降采样解码，
+      // 避免 Rust 解成几十 MB 未压缩 RGBA 再跨 FRB 拷贝进 Dart Heap。
+      if (await _tryLoadEncodedCpuImage(source, index, targetWidth, token)) {
+        return;
+      }
+      if (!mounted || token != _loadToken) {
+        return;
+      }
+
+      final bool isJump =
+          prevLoadedIndex != null && (index - prevLoadedIndex).abs() > 1;
       final PageLoadOutcome outcome = await source.load(
         index,
         targetWidth: targetWidth,
-        // 谁来等这一页决定许可等级，不是随手给的：驱动上屏的那一个（当前页）
-        // 是**用户在等**，别让它排在任何预取后面；邻页只是提前把位图备好，
-        // 用 prefetch —— 调度器为此留了许可给交互那一档，见 `PageLoadIntent`。
+        // 跳页（跨度 > 1）走 seek（LatestSeek 立刻作废排队中的旧请求）；
+        // 顺序当前页走 interactive（High 预留许可）；邻页走 prefetch（Normal）。
         intent: widget.drivesPresentation
-            ? PageLoadIntent.interactive
+            ? (isJump ? PageLoadIntent.seek : PageLoadIntent.interactive)
             : PageLoadIntent.prefetch,
       );
       if (!mounted || token != _loadToken) {
@@ -702,6 +715,80 @@ class _ImageSurfaceState extends State<ImageSurface> {
       resolved: _applyDetectedTrim,
       detector: widget.trimDetector,
     );
+  }
+
+  static const Set<String> _nativeEncodedExtensions = {
+    '.jpg',
+    '.jpeg',
+    '.png',
+    '.webp',
+  };
+
+  /// 编码字节快速通道：对 JPEG/PNG/WebP 直接传压缩字节并交由 Flutter 引擎原生
+  /// `ImageDescriptor.encoded` + `instantiateCodec(targetWidth: ...)` 解码上传，
+  /// 省去 Rust RGBA 解码与跨 FRB 大位图拷贝；失败或不支持格式时返回 false 透明回退。
+  Future<bool> _tryLoadEncodedCpuImage(
+    PageSource source,
+    int index,
+    int targetWidth,
+    int token,
+  ) async {
+    if (index < 0 || index >= source.pages.length) return false;
+    final String ext = p.extension(source.pages[index].name).toLowerCase();
+    if (!_nativeEncodedExtensions.contains(ext)) return false;
+
+    final Uint8List? encoded = await source.getPageBytes(index);
+    if (!mounted || token != _loadToken) return true;
+    if (encoded == null || encoded.isEmpty) return false;
+
+    ui.ImmutableBuffer? buffer;
+    ui.ImageDescriptor? descriptor;
+    ui.Codec? codec;
+    try {
+      buffer = await ui.ImmutableBuffer.fromUint8List(encoded);
+      descriptor = await ui.ImageDescriptor.encoded(buffer);
+      final int srcW = descriptor.width;
+      final int srcH = descriptor.height;
+      if (srcW <= 0 || srcH <= 0) return false;
+      final int decodeW = targetWidth < srcW ? targetWidth : srcW;
+      codec = await descriptor.instantiateCodec(targetWidth: decodeW);
+      final ui.FrameInfo frame = await codec.getNextFrame();
+      final ui.Image image = frame.image;
+      if (!mounted || token != _loadToken) {
+        image.dispose();
+        return true;
+      }
+      final ui.Image? stale = _cpuImage;
+      _cancelRetries = 0;
+      _cancelRetry?.cancel();
+      _cancelRetry = null;
+      setState(() {
+        _cpuImage = image;
+        _loadedSource = source;
+        _loadedIndex = index;
+        _loadedWidth = targetWidth;
+        _loadedImageSize = Size(
+          image.width.toDouble(),
+          image.height.toDouble(),
+        );
+        _trimImageSize = Size(srcW.toDouble(), srcH.toDouble());
+        _failureMessage = null;
+      });
+      _reportSize(source, index, Size(srcW.toDouble(), srcH.toDouble()));
+      if (widget.autoTrimMargins && !widget.slice.isHalf) {
+        unawaited(_detectTrimFromSource());
+      }
+      if (stale != null && !identical(stale, image)) {
+        stale.dispose();
+      }
+      return true;
+    } catch (_) {
+      return false;
+    } finally {
+      codec?.dispose();
+      descriptor?.dispose();
+      buffer?.dispose();
+    }
   }
 
   Future<ui.Image> _decodeRgba(Uint8List rgba, int width, int height) {

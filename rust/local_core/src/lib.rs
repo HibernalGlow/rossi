@@ -39,6 +39,7 @@
 
 pub mod book_navigation;
 pub mod catalog;
+pub mod compute_budget;
 pub mod decode;
 pub mod entry_name;
 pub mod exif_orientation;
@@ -183,8 +184,10 @@ impl SourceKind {
 pub enum Locator {
     /// 相对 `root` 的路径，`/` 分隔。
     FolderPath(String),
-    /// `ZipArchive::by_index` 的下标。
+    /// `ZipArchive::by_index` 的下标（回退路径）。
     ZipIndex(usize),
+    /// ZIP 偏移直读句柄（免重复解析中央目录）。
+    ZipOffset(zip_source::ZipEntryOffset),
     /// 归档内条目名（已规范化、去重）。
     RarEntryName(String),
     /// 来源路径本身就是这一页。
@@ -328,6 +331,7 @@ impl LocalSource {
         match &page.locator {
             Locator::FolderPath(rel) => folder_source::read_page(&self.root, rel),
             Locator::ZipIndex(index) => zip_source::read_entry(&self.root, *index),
+            Locator::ZipOffset(offset) => zip_source::read_entry_direct(&self.root, *offset),
             Locator::RarEntryName(name) => rar_source::read_entry(&self.root, name),
             Locator::MediaFile => std::fs::read(&self.root).map_err(Into::into),
         }

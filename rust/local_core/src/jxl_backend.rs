@@ -52,18 +52,36 @@ pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
         JxlOutputBuffer, JxlParallelRunner, JxlParallelRunnerFun, JxlPixelFormat, ProcessingResult,
         states,
     };
-    use std::sync::Mutex;
+    use std::sync::{Mutex, OnceLock};
 
-    /// rayon 背书的 runner：~10 行，trait 只要求 run + num_threads。
+    /// 专用受限 Rayon 线程池：限制在 `min(cores / 2, 4)`（最少 2 线程）。
+    /// 避免单张大 JXL 解码吃满全局所有核心，把 Flutter UI 与 Metal/wgpu 呈现线程饿死。
+    fn jxl_pool() -> &'static rayon::ThreadPool {
+        static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
+        POOL.get_or_init(|| {
+            let threads = std::thread::available_parallelism()
+                .map(|n| (n.get() / 2).clamp(2, 4))
+                .unwrap_or(2);
+            rayon::ThreadPoolBuilder::new()
+                .num_threads(threads)
+                .thread_name(|i| format!("rossi-jxl-{i}"))
+                .build()
+                .expect("build jxl rayon pool")
+        })
+    }
+
+    /// 受限 rayon 线程池背书的 runner：兼顾多核解码速度与前台交互响应。
     struct RayonRunner;
     impl JxlParallelRunner for RayonRunner {
         fn run(&mut self, num: usize, fun: &JxlParallelRunnerFun<'_>) -> jxl::error::Result<()> {
             use rayon::prelude::*;
             let err = Mutex::new(None);
-            (0..num).into_par_iter().for_each(|i| {
-                if let Err(e) = fun(i) {
-                    *err.lock().unwrap() = Some(e);
-                }
+            jxl_pool().install(|| {
+                (0..num).into_par_iter().for_each(|i| {
+                    if let Err(e) = fun(i) {
+                        *err.lock().unwrap() = Some(e);
+                    }
+                });
             });
             match err.into_inner().unwrap() {
                 Some(e) => Err(e),
@@ -71,7 +89,7 @@ pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
             }
         }
         fn num_threads(&self) -> usize {
-            rayon::current_num_threads()
+            jxl_pool().current_num_threads()
         }
     }
 

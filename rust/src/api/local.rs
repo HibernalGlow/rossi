@@ -418,6 +418,8 @@ pub async fn local_page_pixels(
                     }),
                 };
             };
+            let _interactive_guard = (priority == LocalPageLoadPriority::High)
+                .then(rossi_local_core::compute_budget::begin_interactive_decode);
             decode_page_impl(&source, index as usize, target_width)
         })
         .await;
@@ -634,7 +636,43 @@ pub fn media_formats_set(image: Vec<String>, video: Vec<String>, extra_video: Ve
     rossi_local_core::media_formats::set(&image, &video, &extra_video);
 }
 
-fn session(id: u64) -> Result<LocalSource, Error> {
+/// 将本地来源的指定页直接解码并写出为快速压缩 PNG（不经过 Dart Heap）。
+///
+/// 供 CoreML / NCNN / QNN 等需要 PNG 文件输入的超分引擎使用，彻底替代
+/// Dart 侧 `package:image` 的 `compute(_encodePng)`，并原生支持 JXL / AVIF / 归档。
+#[frb]
+pub async fn local_export_page_png(
+    id: u64,
+    index: u32,
+    output_path: String,
+) -> Result<(u32, u32), Error> {
+    let source = session(id)?;
+    rquickjs_playground::global_handle()
+        .spawn_blocking(move || {
+            let pixels = source.page_pixels(index as usize)?;
+            let file = std::fs::File::create(&output_path)
+                .map_err(|e| anyhow::anyhow!("创建输出 PNG 失败 {output_path}: {e}"))?;
+            let writer = std::io::BufWriter::new(file);
+            let encoder = image::codecs::png::PngEncoder::new_with_quality(
+                writer,
+                image::codecs::png::CompressionType::Fast,
+                image::codecs::png::FilterType::Sub,
+            );
+            use image::ImageEncoder;
+            encoder
+                .write_image(
+                    &pixels.rgba,
+                    pixels.width,
+                    pixels.height,
+                    image::ExtendedColorType::Rgba8,
+                )
+                .map_err(|e| anyhow::anyhow!("编码输出 PNG 失败 {output_path}: {e}"))?;
+            Ok((pixels.width, pixels.height))
+        })
+        .await?
+}
+
+pub(crate) fn session(id: u64) -> Result<LocalSource, Error> {
     SESSIONS
         .get(&id)
         .map(|entry| entry.value().clone())

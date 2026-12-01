@@ -114,6 +114,7 @@ xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 # Neural Engine + GPU），其他平台回退到 ONNX Runtime CPU。
 # `coreml` 的按目标拆分见下方两个 `[target.*]` 段。
 ndarray = "0.17"
+rayon = "1"
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
 # 安卓不用 font-kit：它在 Rust 里同为 target_os="linux"，会去要 bionic 根本不存在的

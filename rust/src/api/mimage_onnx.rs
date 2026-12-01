@@ -164,6 +164,285 @@ fn model_output_scale(model_id: &str) -> u32 {
     }
 }
 
+fn run_model_on_rgb(
+    rgb: &image::RgbImage,
+    model_path: &str,
+    model_id: &str,
+    tile_size: u32,
+) -> Result<(image::RgbImage, String)> {
+    use rayon::prelude::*;
+
+    let started = Instant::now();
+    init_ort(model_path)?;
+    let meta = std::fs::metadata(model_path)
+        .with_context(|| format!("mImage ONNX model missing: {model_path}"))?;
+    if meta.len() < 1024 {
+        return Err(anyhow!(
+            "invalid mImage ONNX model (Git-LFS pointer or empty): {model_path}"
+        ));
+    }
+    let expected = model_kind_file(model_id)?;
+    let expected_scale = model_output_scale(model_id);
+    if !Path::new(model_path)
+        .file_name()
+        .map(|v| v == expected)
+        .unwrap_or(false)
+    {
+        return Err(anyhow!(
+            "model id/path mismatch: {model_id} != {model_path}"
+        ));
+    }
+    let (iw, ih) = rgb.dimensions();
+    let session_start = Instant::now();
+    let session_key = format!("{model_path}:{}:{:?}", meta.len(), meta.modified()?);
+    let sessions = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut sessions = sessions
+        .lock()
+        .map_err(|_| anyhow!("mImage ONNX session cache poisoned"))?;
+    sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
+    let session_created = if !sessions.contains_key(&session_key) {
+        let prefix = format!("{model_path}:");
+        sessions.retain(|key, _| !key.starts_with(&prefix));
+        let mut builder = Session::builder()
+            .map_err(|e| anyhow!("session builder: {e:?}"))?
+            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
+            .map_err(|e| anyhow!("session optimization: {e:?}"))?
+            .with_intra_threads(1)
+            .map_err(|e| anyhow!("session threads: {e:?}"))?;
+        let session = builder
+            .commit_from_file(model_path)
+            .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))?;
+        ensure_session_sweeper();
+        sessions.insert(
+            session_key.clone(),
+            CachedSession {
+                session,
+                model_bytes: meta.len(),
+                last_used: Instant::now(),
+            },
+        );
+        true
+    } else {
+        false
+    };
+    let cached = sessions
+        .get_mut(&session_key)
+        .ok_or_else(|| anyhow!("mImage ONNX session cache insert failed"))?;
+    cached.last_used = Instant::now();
+    let session = &mut cached.session;
+    let fixed_tile = session
+        .inputs()
+        .first()
+        .and_then(|input| input.dtype().tensor_shape())
+        .and_then(|shape| shape.get(2).copied())
+        .filter(|size| *size >= 64 && *size <= 512)
+        .map(|size| size as usize);
+    let recommended_tile = if model_id == "realesr_general_v3" {
+        512
+    } else {
+        192
+    };
+    let tile = fixed_tile.unwrap_or_else(|| {
+        if tile_size == 0 {
+            recommended_tile
+        } else {
+            tile_size.clamp(64, 512) as usize
+        }
+    });
+    let session_ms = session_start.elapsed().as_millis();
+    let mut prepare_time = Duration::ZERO;
+    let mut inference_time = Duration::ZERO;
+    let mut merge_time = Duration::ZERO;
+    let mut yield_count = 0u32;
+    let mut scale = None;
+    let out_w = iw.saturating_mul(expected_scale);
+    let out_h = ih.saturating_mul(expected_scale);
+    let mut out = ImageBuffer::<Rgb<u8>, Vec<u8>>::new(out_w, out_h);
+    let mut weights = vec![0.0f32; (out_w as usize).saturating_mul(out_h as usize)];
+    let tiles = compute_tiles(iw, ih, tile as u32, TILE_OVERLAP);
+    let tile_count = tiles.len();
+
+    for tile_rect in tiles {
+        // tile 间协作让步：若前台交互式翻页解码正在进行，短暂让出 CPU/ANE 带宽。
+        if rossi_local_core::compute_budget::yield_if_interactive_busy(Duration::from_millis(80)) {
+            yield_count += 1;
+        }
+        let prepare_start = Instant::now();
+        let x = tile_rect.x;
+        let y = tile_rect.y;
+        let tw = tile_rect.w as usize;
+        let th = tile_rect.h as usize;
+        let input = extract_tile(rgb, &tile_rect, tile as u32);
+        let data = input
+            .as_slice()
+            .expect("upstream tile tensor is contiguous NCHW");
+        let tensor = TensorRef::from_array_view(([1usize, 3, tile, tile], data))
+            .map_err(|e| anyhow!("tensor: {e:?}"))?;
+        prepare_time += prepare_start.elapsed();
+        let inference_start = Instant::now();
+        let outputs = session
+            .run(ort::inputs![tensor])
+            .map_err(|e| anyhow!("inference: {e:?}"))?;
+        inference_time += inference_start.elapsed();
+        let merge_start = Instant::now();
+        let (shape, raw) = outputs[0]
+            .try_extract_tensor::<f32>()
+            .map_err(|e| anyhow!("output: {e:?}"))?;
+        if shape.len() < 4 || shape[1] < 3 || shape[2] <= 0 || shape[3] <= 0 {
+            return Err(anyhow!("mImage output shape is not RGB NCHW: {shape:?}"));
+        }
+        let sh = shape[2] as usize;
+        let sw = shape[3] as usize;
+        let required_values = 3usize
+            .checked_mul(sh)
+            .and_then(|value| value.checked_mul(sw))
+            .ok_or_else(|| anyhow!("mImage output shape is too large: {shape:?}"))?;
+        if raw.len() < required_values {
+            return Err(anyhow!(
+                "mImage output tensor is truncated: {} values, expected at least {}",
+                raw.len(),
+                required_values
+            ));
+        }
+        let s = (sh / tile).max(1) as u32;
+        if let Some(prev) = scale {
+            if prev != s {
+                return Err(anyhow!("model output scale changed"));
+            }
+        } else {
+            scale = Some(s);
+        }
+        if s != expected_scale {
+            return Err(anyhow!(
+                "mImage model {model_id} returned {s}x, expected {expected_scale}x output"
+            ));
+        }
+        let crop_w = tw * s as usize;
+        let crop_h = th * s as usize;
+        if crop_w > sw || crop_h > sh {
+            return Err(anyhow!(
+                "mImage output {}x{} is smaller than tile crop {}x{}",
+                sw,
+                sh,
+                crop_w,
+                crop_h
+            ));
+        }
+        let ramp = (TILE_OVERLAP * s).max(1) as f32;
+        let first_x = x == 0;
+        let first_y = y == 0;
+        let last_x = x + tile_rect.w >= iw;
+        let last_y = y + tile_rect.h >= ih;
+        let horizontal: Vec<f32> = (0..crop_w)
+            .map(|dx| {
+                let left = if first_x { ramp } else { dx as f32 };
+                let right = if last_x {
+                    ramp
+                } else {
+                    (crop_w - 1 - dx) as f32
+                };
+                (left.min(right) / ramp).clamp(1e-4, 1.0)
+            })
+            .collect();
+        let out_w_usize = out_w as usize;
+        let x_offset = x as usize * s as usize;
+        let y_offset = y as usize * s as usize;
+        let output_data = out.as_mut();
+        let row_bytes = out_w_usize * 3;
+        let out_slice = &mut output_data[y_offset * row_bytes..(y_offset + crop_h) * row_bytes];
+        let weight_slice =
+            &mut weights[y_offset * out_w_usize..(y_offset + crop_h) * out_w_usize];
+        let plane = sh * sw;
+
+        // 按行并行融合：各行互不重叠，充分利用多核降低超分大图 merge_ms。
+        out_slice
+            .par_chunks_exact_mut(row_bytes)
+            .zip(weight_slice.par_chunks_exact_mut(out_w_usize))
+            .enumerate()
+            .for_each(|(dy, (out_row_full, weight_row_full))| {
+                let top = if first_y { ramp } else { dy as f32 };
+                let bottom = if last_y {
+                    ramp
+                } else {
+                    (crop_h - 1 - dy) as f32
+                };
+                let wy = (top.min(bottom) / ramp).clamp(1e-4, 1.0);
+                let weight_row = &mut weight_row_full[x_offset..x_offset + crop_w];
+                let output_row = &mut out_row_full[x_offset * 3..(x_offset + crop_w) * 3];
+                let offset = dy * sw;
+                let red = &raw[offset..offset + crop_w];
+                let green = &raw[plane + offset..plane + offset + crop_w];
+                let blue = &raw[2 * plane + offset..2 * plane + offset + crop_w];
+                for (dx, pixel) in output_row.chunks_exact_mut(3).enumerate() {
+                    let weight = wy * horizontal[dx];
+                    let old_weight = weight_row[dx];
+                    let new_weight = old_weight + weight;
+                    let inv_new = 1.0 / new_weight;
+                    pixel[0] = ((pixel[0] as f32 * old_weight
+                        + red[dx].clamp(0.0, 1.0) * 255.0 * weight)
+                        * inv_new)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                    pixel[1] = ((pixel[1] as f32 * old_weight
+                        + green[dx].clamp(0.0, 1.0) * 255.0 * weight)
+                        * inv_new)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                    pixel[2] = ((pixel[2] as f32 * old_weight
+                        + blue[dx].clamp(0.0, 1.0) * 255.0 * weight)
+                        * inv_new)
+                        .round()
+                        .clamp(0.0, 255.0) as u8;
+                    weight_row[dx] = new_weight;
+                }
+            });
+        merge_time += merge_start.elapsed();
+    }
+    let final_scale = scale.unwrap_or(expected_scale);
+    let summary = format!(
+        "model={model_id} backend={ONNX_BACKEND} scale={final_scale}x input={iw}x{ih} output={}x{} model_bytes={} tile={} (requested_tile={tile_size}) session={} tiles={tile_count} yields={yield_count} session_ms={session_ms} prepare_ms={} inference_ms={} merge_ms={} run_ms={}",
+        out.width(),
+        out.height(),
+        meta.len(),
+        tile,
+        if session_created { "created" } else { "cached" },
+        prepare_time.as_millis(),
+        inference_time.as_millis(),
+        merge_time.as_millis(),
+        started.elapsed().as_millis(),
+    );
+    Ok((out, summary))
+}
+
+fn save_rgb_fast_png(img: &image::RgbImage, output_path: &str) -> Result<()> {
+    use image::ImageEncoder;
+    let file =
+        std::fs::File::create(output_path).with_context(|| format!("create output: {output_path}"))?;
+    let writer = std::io::BufWriter::new(file);
+    let encoder = image::codecs::png::PngEncoder::new_with_quality(
+        writer,
+        image::codecs::png::CompressionType::Fast,
+        image::codecs::png::FilterType::Sub,
+    );
+    encoder
+        .write_image(
+            img.as_raw(),
+            img.width(),
+            img.height(),
+            image::ExtendedColorType::Rgb8,
+        )
+        .with_context(|| format!("write output: {output_path}"))
+}
+
+fn rgba_pixels_to_rgb(pixels: rossi_local_core::PagePixels) -> Result<image::RgbImage> {
+    let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);
+    for px in pixels.rgba.chunks_exact(4) {
+        rgb.extend_from_slice(&px[..3]);
+    }
+    image::RgbImage::from_raw(pixels.width, pixels.height, rgb)
+        .ok_or_else(|| anyhow!("RGBA→RGB 转换尺寸不匹配: {}x{}", pixels.width, pixels.height))
+}
+
 /// Run one mImage ONNX model and write a PNG. Upscalers output 4x; RealPLKSR
 /// removes JPEG noise at 1x. Git-LFS pointer files are rejected before inference.
 #[frb]
@@ -176,217 +455,126 @@ pub async fn mimage_onnx_upscale(
 ) -> Result<String> {
     tokio::task::spawn_blocking(move || {
         let started = Instant::now();
-        init_ort(&model_path)?;
-        let meta = std::fs::metadata(&model_path)
-            .with_context(|| format!("mImage ONNX model missing: {model_path}"))?;
-        if meta.len() < 1024 {
-            return Err(anyhow!(
-                "invalid mImage ONNX model (Git-LFS pointer or empty): {model_path}"
-            ));
-        }
-        let expected = model_kind_file(&model_id)?;
-        let expected_scale = model_output_scale(&model_id);
-        if !Path::new(&model_path)
-            .file_name()
-            .map(|v| v == expected)
-            .unwrap_or(false)
-        {
-            return Err(anyhow!(
-                "model id/path mismatch: {model_id} != {model_path}"
-            ));
-        }
         let input = decode_input(&input_path)?;
         let rgb = input.to_rgb8();
-        let (iw, ih) = rgb.dimensions();
         let decode_ms = started.elapsed().as_millis();
-        let session_start = Instant::now();
-        let session_key = format!("{model_path}:{}:{:?}", meta.len(), meta.modified()?);
-        let sessions = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
-        let mut sessions = sessions
-            .lock()
-            .map_err(|_| anyhow!("mImage ONNX session cache poisoned"))?;
-        // 进锁先清一轮空闲超时的会话：无后台触发时这里就是唯一的清扫时机
-        // （后台清扫线程见 `ensure_session_sweeper`）。持锁清是安全的 ——
-        // 锁覆盖整个推理过程，不会打断进行中的推理。
-        sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
-        let session_created = if !sessions.contains_key(&session_key) {
-            // 本地重新导入同名模型后释放旧 session，避免反复安装积累内存。
-            let prefix = format!("{model_path}:");
-            sessions.retain(|key, _| !key.starts_with(&prefix));
-            let mut builder = Session::builder()
-                .map_err(|e| anyhow!("session builder: {e:?}"))?
-                .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-                .map_err(|e| anyhow!("session optimization: {e:?}"))?
-                .with_intra_threads(1)
-                .map_err(|e| anyhow!("session threads: {e:?}"))?;
-            let session = builder
-                .commit_from_file(&model_path)
-                .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))?;
-            ensure_session_sweeper();
-            sessions.insert(
-                session_key.clone(),
-                CachedSession {
-                    session,
-                    model_bytes: meta.len(),
-                    last_used: Instant::now(),
-                },
-            );
-            true
-        } else {
-            false
-        };
-        let cached = sessions
-            .get_mut(&session_key)
-            .ok_or_else(|| anyhow!("mImage ONNX session cache insert failed"))?;
-        cached.last_used = Instant::now();
-        let session = &mut cached.session;
-        // Use the model's declared fixed input size when present. Dynamic
-        // models use mImage's recommended tile size unless the user selected
-        // another valid tile in the RealSR settings.
-        let fixed_tile = session
-            .inputs()
-            .first()
-            .and_then(|input| input.dtype().tensor_shape())
-            .and_then(|shape| shape.get(2).copied())
-            .filter(|size| *size >= 64 && *size <= 512)
-            .map(|size| size as usize);
-        let recommended_tile = if model_id == "realesr_general_v3" {
-            512
-        } else {
-            192
-        };
-        let tile = fixed_tile.unwrap_or_else(|| {
-            if tile_size == 0 {
-                recommended_tile
-            } else {
-                tile_size.clamp(64, 512) as usize
-            }
-        });
-        let session_ms = session_start.elapsed().as_millis();
-        let mut prepare_time = Duration::ZERO;
-        let mut inference_time = Duration::ZERO;
-        let mut merge_time = Duration::ZERO;
-        let mut scale = None;
-        let out_w = iw.saturating_mul(expected_scale);
-        let out_h = ih.saturating_mul(expected_scale);
-        let mut out = ImageBuffer::<Rgb<u8>, Vec<u8>>::new(out_w, out_h);
-        let mut weights = vec![0.0f32; (out_w as usize).saturating_mul(out_h as usize)];
-        let tiles = compute_tiles(iw, ih, tile as u32, TILE_OVERLAP);
-        let tile_count = tiles.len();
-        for tile_rect in tiles {
-            let prepare_start = Instant::now();
-            let x = tile_rect.x;
-            let y = tile_rect.y;
-            let tw = tile_rect.w as usize;
-            let th = tile_rect.h as usize;
-            // 直接使用上游 NCHW 与固定 tile 零填充；ORT 借用本次 tensor。
-            let input = extract_tile(&rgb, &tile_rect, tile as u32);
-            let data = input.as_slice().expect("upstream tile tensor is contiguous NCHW");
-            let tensor = TensorRef::from_array_view(([1usize, 3, tile, tile], data))
-                .map_err(|e| anyhow!("tensor: {e:?}"))?;
-            prepare_time += prepare_start.elapsed();
-            let inference_start = Instant::now();
-            let outputs = session
-                .run(ort::inputs![tensor])
-                .map_err(|e| anyhow!("inference: {e:?}"))?;
-            inference_time += inference_start.elapsed();
-            let merge_start = Instant::now();
-            let (shape, raw) = outputs[0]
-                .try_extract_tensor::<f32>()
-                .map_err(|e| anyhow!("output: {e:?}"))?;
-            if shape.len() < 4 || shape[1] < 3 || shape[2] <= 0 || shape[3] <= 0 {
-                return Err(anyhow!("mImage output shape is not RGB NCHW: {shape:?}"));
-            }
-            let sh = shape[2] as usize;
-            let sw = shape[3] as usize;
-            let required_values = 3usize
-                .checked_mul(sh)
-                .and_then(|value| value.checked_mul(sw))
-                .ok_or_else(|| anyhow!("mImage output shape is too large: {shape:?}"))?;
-            if raw.len() < required_values {
-                return Err(anyhow!(
-                    "mImage output tensor is truncated: {} values, expected at least {}",
-                    raw.len(),
-                    required_values
-                ));
-            }
-            let s = (sh / tile).max(1) as u32;
-            if let Some(prev) = scale {
-                if prev != s {
-                    return Err(anyhow!("model output scale changed"));
-                }
-            } else {
-                scale = Some(s);
-            }
-            if s != expected_scale {
-                return Err(anyhow!(
-                    "mImage model {model_id} returned {s}x, expected {expected_scale}x output"
-                ));
-            }
-            let crop_w = tw * s as usize;
-            let crop_h = th * s as usize;
-            if crop_w > sw || crop_h > sh {
-                return Err(anyhow!(
-                    "mImage output {}x{} is smaller than tile crop {}x{}",
-                    sw,
-                    sh,
-                    crop_w,
-                    crop_h
-                ));
-            }
-            let ramp = (TILE_OVERLAP * s).max(1) as f32;
-            let first_x = x == 0;
-            let first_y = y == 0;
-            let last_x = x + tile_rect.w >= iw;
-            let last_y = y + tile_rect.h >= ih;
-            // 每列的融合权重只算一次；逐行借用输出切片，保留原有融合公式。
-            let horizontal: Vec<f32> = (0..crop_w).map(|dx| {
-                let left = if first_x { ramp } else { dx as f32 };
-                let right = if last_x { ramp } else { (crop_w - 1 - dx) as f32 };
-                (left.min(right) / ramp).clamp(1e-4, 1.0)
-            }).collect();
-            let output_data = out.as_mut();
-            for dy in 0..crop_h {
-                let top = if first_y { ramp } else { dy as f32 };
-                let bottom = if last_y { ramp } else { (crop_h - 1 - dy) as f32 };
-                let wy = (top.min(bottom) / ramp).clamp(1e-4, 1.0);
-                let row_start = (y as usize * s as usize + dy) * out_w as usize + x as usize * s as usize;
-                let weight_row = &mut weights[row_start..row_start + crop_w];
-                let output_row = &mut output_data[row_start * 3..(row_start + crop_w) * 3];
-                let offset = dy * sw;
-                let red = &raw[offset..offset + crop_w];
-                let green = &raw[sh * sw + offset..sh * sw + offset + crop_w];
-                let blue = &raw[2 * sh * sw + offset..2 * sh * sw + offset + crop_w];
-                for (dx, pixel) in output_row.chunks_exact_mut(3).enumerate() {
-                    let weight = wy * horizontal[dx];
-                    let old_weight = weight_row[dx];
-                    let new_weight = old_weight + weight;
-                    for (channel, value) in [red[dx], green[dx], blue[dx]].into_iter().enumerate() {
-                        pixel[channel] = ((pixel[channel] as f32 * old_weight
-                            + value.clamp(0.0, 1.0) * 255.0 * weight)
-                            / new_weight).round().clamp(0.0, 255.0) as u8;
-                    }
-                    weight_row[dx] = new_weight;
-                }
-            }
-            merge_time += merge_start.elapsed();
-        }
-        let final_scale = scale.unwrap_or(expected_scale);
+        let (out, summary) = run_model_on_rgb(&rgb, &model_path, &model_id, tile_size)?;
         let encode_start = Instant::now();
-        out.save(&output_path)
-            .with_context(|| format!("write output: {output_path}"))?;
+        save_rgb_fast_png(&out, &output_path)?;
         Ok(format!(
-            "model={model_id} backend={ONNX_BACKEND} scale={final_scale}x input={iw}x{ih} output={}x{} model_bytes={} tile={} (requested_tile={tile_size}) session={} tiles={tile_count} decode_ms={decode_ms} session_ms={session_ms} prepare_ms={} inference_ms={} merge_ms={} encode_ms={} total_ms={}",
-            out.width(),
-            out.height(),
-            meta.len(),
-            tile,
-            if session_created { "created" } else { "cached" },
-            prepare_time.as_millis(),
-            inference_time.as_millis(),
-            merge_time.as_millis(),
+            "{summary} decode_ms={decode_ms} encode_ms={} total_ms={}",
             encode_start.elapsed().as_millis(),
             started.elapsed().as_millis(),
+        ))
+    })
+    .await
+    .map_err(|e| anyhow!(e.to_string()))?
+}
+
+/// 统一内存直通增强管线（本地会话直读版）：
+/// `LocalSource` 偏移直读 → 原生解码（含 JXL/AVIF/CBZ/CBR）→ 内存内可选降噪 → 内存内可选超分 → 快速 PNG 落盘。
+///
+/// 彻底消除：
+/// 1. JXL/AVIF 页跨 FRB 拷贝 RGBA 到 Dart Heap 再纯 Dart `package:image` 编码 PNG；
+/// 2. 降噪 + 超分两段链之间的 `denoised_*.png` 中间落盘与重读解码。
+#[frb]
+#[allow(clippy::too_many_arguments)]
+pub async fn mimage_onnx_enhance_local_page(
+    session_id: u64,
+    page_index: u32,
+    output_path: String,
+    denoise_model_path: Option<String>,
+    denoise_tile_size: u32,
+    denoise_jpeg_only: bool,
+    upscale_model_path: Option<String>,
+    upscale_model_id: Option<String>,
+    upscale_tile_size: u32,
+) -> Result<String> {
+    let source = crate::api::local::session(session_id)?;
+    tokio::task::spawn_blocking(move || {
+        let started = Instant::now();
+        let raw_bytes = source.page_bytes(page_index as usize)?;
+        let is_jpeg = raw_bytes.starts_with(&[0xFF, 0xD8]);
+        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)?;
+        let mut current = rgba_pixels_to_rgb(pixels)?;
+        let decode_ms = started.elapsed().as_millis();
+
+        let mut stage_logs = Vec::new();
+        if let Some(d_model) = denoise_model_path.as_deref() {
+            if !denoise_jpeg_only || is_jpeg {
+                let (denoised, log) =
+                    run_model_on_rgb(&current, d_model, "denoise_realplksr", denoise_tile_size)?;
+                current = denoised;
+                stage_logs.push(format!("denoise[{log}]"));
+            }
+        }
+        if let (Some(u_model), Some(u_id)) =
+            (upscale_model_path.as_deref(), upscale_model_id.as_deref())
+        {
+            let (upscaled, log) = run_model_on_rgb(&current, u_model, u_id, upscale_tile_size)?;
+            current = upscaled;
+            stage_logs.push(format!("upscale[{log}]"));
+        }
+
+        let encode_start = Instant::now();
+        save_rgb_fast_png(&current, &output_path)?;
+        Ok(format!(
+            "pipeline=local_memory decode_ms={decode_ms} encode_ms={} total_ms={} {}",
+            encode_start.elapsed().as_millis(),
+            started.elapsed().as_millis(),
+            stage_logs.join(" -> "),
+        ))
+    })
+    .await
+    .map_err(|e| anyhow!(e.to_string()))?
+}
+
+/// 统一内存直通增强管线（文件路径版）：用于散图或在线缓存文件，降噪 + 超分全程内存串联不落中间 PNG。
+#[frb]
+#[allow(clippy::too_many_arguments)]
+pub async fn mimage_onnx_enhance_file(
+    input_path: String,
+    output_path: String,
+    denoise_model_path: Option<String>,
+    denoise_tile_size: u32,
+    denoise_jpeg_only: bool,
+    upscale_model_path: Option<String>,
+    upscale_model_id: Option<String>,
+    upscale_tile_size: u32,
+) -> Result<String> {
+    tokio::task::spawn_blocking(move || {
+        let started = Instant::now();
+        let raw_bytes = std::fs::read(&input_path)
+            .with_context(|| format!("read enhance input: {input_path}"))?;
+        let is_jpeg = raw_bytes.starts_with(&[0xFF, 0xD8]);
+        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)?;
+        let mut current = rgba_pixels_to_rgb(pixels)?;
+        let decode_ms = started.elapsed().as_millis();
+
+        let mut stage_logs = Vec::new();
+        if let Some(d_model) = denoise_model_path.as_deref() {
+            if !denoise_jpeg_only || is_jpeg {
+                let (denoised, log) =
+                    run_model_on_rgb(&current, d_model, "denoise_realplksr", denoise_tile_size)?;
+                current = denoised;
+                stage_logs.push(format!("denoise[{log}]"));
+            }
+        }
+        if let (Some(u_model), Some(u_id)) =
+            (upscale_model_path.as_deref(), upscale_model_id.as_deref())
+        {
+            let (upscaled, log) = run_model_on_rgb(&current, u_model, u_id, upscale_tile_size)?;
+            current = upscaled;
+            stage_logs.push(format!("upscale[{log}]"));
+        }
+
+        let encode_start = Instant::now();
+        save_rgb_fast_png(&current, &output_path)?;
+        Ok(format!(
+            "pipeline=file_memory decode_ms={decode_ms} encode_ms={} total_ms={} {}",
+            encode_start.elapsed().as_millis(),
+            started.elapsed().as_millis(),
+            stage_logs.join(" -> "),
         ))
     })
     .await

@@ -16,6 +16,7 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_policy_service.dart';
+import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/super_resolution_input.dart';
 import 'package:zephyr/reader/super_resolution_queue.dart';
@@ -974,11 +975,19 @@ class GpuPresentController extends ChangeNotifier {
       if (prefetch) {
         SuperResolutionLog.add('第 ${index + 1} 页：后台预超分开始；$cacheKey');
       }
+      final bool canUseLocalOnnxDirect =
+          source is LocalPageSource &&
+          supportsMImageOnnx &&
+          (!_isUpscaleEnabled ||
+              engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
       String? inputPath = await source.getPageFilePath(index);
       if (!acceptsWork()) return;
-      if (inputPath == null ||
-          !File(inputPath).existsSync() ||
-          requiresSuperResolutionDecode(source, index)) {
+      final bool skipTempExtraction =
+          canUseLocalOnnxDirect && _pageSourceSizes[index] != null;
+      if (!skipTempExtraction &&
+          (inputPath == null ||
+              !File(inputPath).existsSync() ||
+              requiresSuperResolutionDecode(source, index))) {
         final extension = superResolutionInputExtension(source, index);
         SuperResolutionLog.add(
           '第 ${index + 1} 页：准备输入；来源=${source.path}\n'
@@ -996,9 +1005,12 @@ class GpuPresentController extends ChangeNotifier {
       // 不编一个出来。
       final inputSize =
           _pageSourceSizes[index] ??
-          await RealSrSuperResolution.imageSizeOf(inputPath);
+          (inputPath != null
+              ? await RealSrSuperResolution.imageSizeOf(inputPath)
+              : null);
       if (!acceptsWork()) return;
       _markSourceSize(index, inputSize);
+      final String policyInputPath = inputPath ?? source.path;
       // 用户显式选择两段链时，两段都必须执行；否则缓存键声称包含超分，
       // 实际却因自动阈值只存了 1x 降噪图。
       final isConditional =
@@ -1015,7 +1027,7 @@ class GpuPresentController extends ChangeNotifier {
             ? SuperResolutionPolicyTrigger.preload
             : SuperResolutionPolicyTrigger.auto;
         final decision = await RealSrSuperResolution.decidePolicy(
-          inputPath: inputPath,
+          inputPath: policyInputPath,
           knownSize: inputSize,
           bookPath: source.path,
           trigger: trigger,
@@ -1039,7 +1051,7 @@ class GpuPresentController extends ChangeNotifier {
         conditionTileSize = decision.tileSize;
       } else if (_isUpscaleEnabled && !_isDenoiseEnabled) {
         if (!await RealSrSuperResolution.shouldUpscale(
-          inputPath,
+          policyInputPath,
           knownSize: inputSize,
         )) {
           shouldUpscaleNow = false;
@@ -1061,39 +1073,64 @@ class GpuPresentController extends ChangeNotifier {
       );
       logger.i('[Rossi AI] 第 $index 页开始超分，模型=$cacheKey');
       SuperResolutionLog.add(
-        '第 ${index + 1} 页：开始推理；模型=$cacheKey\n输入=$inputPath',
+        '第 ${index + 1} 页：开始推理；模型=$cacheKey\n输入=$policyInputPath',
       );
       _upscaleAttempts[index] = attempts + 1;
       // 真开始推理了才说「超分中」—— `upscale` 之前还有好几道早退。
       _markPhase(index, SuperResolutionPagePhase.running);
-      var inferenceInput = inputPath;
-      if (_isDenoiseEnabled) {
-        tempDenoised = File(
-          p.join(srCacheDir.path, 'denoised_${const Uuid().v4()}.png'),
-        );
-        final denoised = await RealSrSuperResolution.denoise(
-          inputPath: inputPath,
-          outputPath: shouldUpscaleNow ? tempDenoised.path : pendingOutput.path,
-          options: denoiseOptions,
+      // P0 内存直通路径：当使用 mImage ONNX（或仅启用降噪）时，一次跨桥在 Rust 内存内完成
+      // 读归档/解码 → 可选降噪 → 可选超分 → 快速 PNG 落盘，彻底跳过中间 `denoised_*.png`。
+      final bool canUseUnifiedOnnxPipeline =
+          supportsMImageOnnx &&
+          (!shouldUpscaleNow ||
+              engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
+      final bool produced;
+      if (canUseUnifiedOnnxPipeline) {
+        produced = await RealSrSuperResolution.enhanceWithMImageOnnxPipeline(
+          outputPath: pendingOutput.path,
+          localSessionId: source is LocalPageSource ? source.sessionId : null,
+          localPageIndex: source is LocalPageSource ? index : null,
+          inputPath: source is LocalPageSource ? null : inputPath,
+          enableDenoise: _isDenoiseEnabled,
+          denoiseOptions: denoiseOptions,
+          enableUpscale: shouldUpscaleNow,
+          upscaleModel: engineProfile?.mimageModel,
+          upscaleTileSize: tileSize,
           shouldRun: acceptsWork,
         );
-        if (!denoised) {
-          _markPhase(index, SuperResolutionPagePhase.failed);
-          SuperResolutionLog.add('第 ${index + 1} 页：降噪模型未就绪或未产出有效图片。');
-          return;
+      } else {
+        final String fallbackInput = inputPath ?? policyInputPath;
+        var inferenceInput = fallbackInput;
+        if (_isDenoiseEnabled) {
+          tempDenoised = File(
+            p.join(srCacheDir.path, 'denoised_${const Uuid().v4()}.png'),
+          );
+          final denoised = await RealSrSuperResolution.denoise(
+            inputPath: fallbackInput,
+            outputPath: shouldUpscaleNow
+                ? tempDenoised.path
+                : pendingOutput.path,
+            options: denoiseOptions,
+            shouldRun: acceptsWork,
+          );
+          if (!denoised) {
+            _markPhase(index, SuperResolutionPagePhase.failed);
+            SuperResolutionLog.add('第 ${index + 1} 页：降噪模型未就绪或未产出有效图片。');
+            return;
+          }
+          inferenceInput = tempDenoised.path;
         }
-        inferenceInput = tempDenoised.path;
+        produced = shouldUpscaleNow
+            ? await RealSrSuperResolution.upscale(
+                inputPath: inferenceInput,
+                outputPath: pendingOutput.path,
+                engineProfile: engineProfile,
+                tileSize: tileSize,
+                knownInputSize: inputSize,
+                shouldRun: acceptsWork,
+              )
+            : _isDenoiseEnabled;
       }
-      final produced = shouldUpscaleNow
-          ? await RealSrSuperResolution.upscale(
-              inputPath: inferenceInput,
-              outputPath: pendingOutput.path,
-              engineProfile: engineProfile,
-              tileSize: tileSize,
-              knownInputSize: inputSize,
-              shouldRun: acceptsWork,
-            )
-          : _isDenoiseEnabled;
       if (!_acceptsEnhancement(epoch)) {
         SuperResolutionLog.add('第 ${index + 1} 页：任务已过期或处于原图对比，忽略本次结果。');
         return;

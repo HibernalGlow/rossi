@@ -20,6 +20,7 @@ import 'package:zephyr/page/setting/real_sr/service/android_upscale_engines.dart
 import 'package:zephyr/page/setting/real_sr/service/desktop_ncnn_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
+import 'package:zephyr/page/setting/real_sr/service/image_denoise_model.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_pipeline.dart';
 import 'package:zephyr/page/setting/real_sr/service/upscaled_image_cache.dart';
@@ -1253,6 +1254,96 @@ class RealSrSuperResolution {
   /// Windows 上 DirectML 注册失败会**直接抛错而不是退回 CPU**（Rust 侧加了
   /// `error_on_failure()`）：用户选的是 GPU 引擎，悄悄用 CPU 跑的表现是「慢得像
   /// 没开超分」而看不出原因，所以这里把失败如实弹出来，再原样抛给调用方。
+  /// 统一内存直通增强管线（mImage ONNX 专用）：
+  /// - 若提供 [localSessionId] + [localPageIndex]，Rust 直接按偏移读归档并原生解码（含 JXL/AVIF），
+  ///   零 Dart Heap 拷贝、零临时输入 PNG、降噪→超分全程内存串联；
+  /// - 否则走 [inputPath] 文件直读，降噪→超分全程内存串联，免中间 `denoised_*.png`。
+  static Future<bool> enhanceWithMImageOnnxPipeline({
+    required String outputPath,
+    BigInt? localSessionId,
+    int? localPageIndex,
+    String? inputPath,
+    bool enableDenoise = false,
+    ImageDenoiseOptions? denoiseOptions,
+    bool enableUpscale = false,
+    MImageOnnxModel? upscaleModel,
+    int upscaleTileSize = 0,
+    bool Function()? shouldRun,
+  }) async {
+    if (!supportsMImageOnnx) return false;
+    if (!enableDenoise && !enableUpscale) return false;
+
+    String? denoiseModelPath;
+    int denoiseTileSize = 0;
+    bool denoiseJpegOnly = true;
+    if (enableDenoise) {
+      if (!await isDenoiseModelAvailable()) return false;
+      final opts = denoiseOptions ?? await ImageDenoiseSettings.loadOptions();
+      denoiseModelPath = (await ImageDenoiseModel.file).path;
+      denoiseTileSize = opts.tileSize;
+      denoiseJpegOnly = opts.jpegOnly;
+    }
+
+    String? upscaleModelPath;
+    String? upscaleModelId;
+    if (enableUpscale) {
+      final model = upscaleModel ?? await RealSrSettings.loadMImageModel();
+      if (!await isMImageModelAvailable(model)) return false;
+      final root = Directory(p.join(await _modelDirectory, 'mimage_onnx'));
+      upscaleModelPath = await MImageOnnxModelConfig.path(root, model);
+      upscaleModelId = model.id;
+    }
+
+    return _pool.withResource(() async {
+      if (shouldRun != null && !shouldRun()) return false;
+      SrSessionGuard.markOnnxHeld();
+      try {
+        final String result;
+        if (localSessionId != null && localPageIndex != null) {
+          result = await mimageOnnxEnhanceLocalPage(
+            sessionId: localSessionId,
+            pageIndex: localPageIndex,
+            outputPath: outputPath,
+            denoiseModelPath: denoiseModelPath,
+            denoiseTileSize: denoiseTileSize,
+            denoiseJpegOnly: denoiseJpegOnly,
+            upscaleModelPath: upscaleModelPath,
+            upscaleModelId: upscaleModelId,
+            upscaleTileSize: upscaleTileSize,
+          );
+        } else if (inputPath != null) {
+          result = await mimageOnnxEnhanceFile(
+            inputPath: inputPath,
+            outputPath: outputPath,
+            denoiseModelPath: denoiseModelPath,
+            denoiseTileSize: denoiseTileSize,
+            denoiseJpegOnly: denoiseJpegOnly,
+            upscaleModelPath: upscaleModelPath,
+            upscaleModelId: upscaleModelId,
+            upscaleTileSize: upscaleTileSize,
+          );
+        } else {
+          return false;
+        }
+        _onnxErrorNotified = false;
+        final outFile = File(outputPath);
+        if (!outFile.existsSync() || await outFile.length() <= 0) return false;
+        logger.i('mImage ONNX 统一内存管线完成: $result');
+        SuperResolutionLog.markOutput(outputPath);
+        SuperResolutionLog.add('mImage ONNX 统一管线：$result');
+        return true;
+      } catch (e) {
+        SuperResolutionLog.add(t.realSr.mimageInferenceFailed(error: e));
+        logger.w('mImage ONNX 统一内存管线失败', error: e);
+        if (!_onnxErrorNotified) {
+          _onnxErrorNotified = true;
+          showErrorToast(t.realSr.mimageInferenceFailed(error: e));
+        }
+        rethrow;
+      }
+    });
+  }
+
   static bool _onnxErrorNotified = false;
 
   static Future<void> _upscaleMImageOnnx({
