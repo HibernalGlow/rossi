@@ -5,6 +5,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:zephyr/util/theme/expressive_theme.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 
 /// 选择的是原有 ThemeMode，预览只展示布局与明暗，不新建主题状态。
@@ -152,7 +153,10 @@ class AppearanceThemePicker extends StatelessWidget {
   Widget _preview(ThemeMode mode, ThemeData theme) {
     ColorScheme scheme(Brightness brightness) => theme.brightness == brightness
         ? theme.colorScheme
-        : ColorScheme.fromSeed(seedColor: seedColor, brightness: brightness);
+        : expressiveColorSchemeFromSeed(
+            seedColor: seedColor,
+            brightness: brightness,
+          );
     return ExcludeSemantics(
       child: ClipRRect(
         borderRadius: BorderRadius.circular(12),

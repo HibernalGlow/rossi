@@ -51,7 +51,8 @@ const _indicatorWidth = 3.0;
 const _indicatorHeight = 16.0;
 const _expandDuration = Duration(milliseconds: 250);
 const _indicatorDuration = Duration(milliseconds: 320);
-final _itemShape = AppShape.all(10);
+// MD3 Expressive 导航目的地采用胶囊轮廓，与独立工具按钮区隔。
+final _itemShape = AppShape.full;
 
 class SidebarDestination {
   const SidebarDestination({required this.glyph, required this.label});
@@ -290,18 +291,20 @@ class _SidebarOverlay extends StatelessWidget {
 
 class _SidebarColors {
   _SidebarColors(ColorScheme scheme)
-    : selectedFill = scheme.onSurface.withValues(alpha: 0.08),
-      label = scheme.onSurface,
+    : selectedFill = scheme.secondaryContainer,
+      selectedForeground = scheme.onSecondaryContainer,
+      label = scheme.onSurfaceVariant,
       icon = scheme.onSurfaceVariant,
       indicator = scheme.primary,
       overlay = WidgetStateProperty.fromMap({
-        WidgetState.pressed: scheme.onSurface.withValues(alpha: 0.06),
-        WidgetState.focused: scheme.onSurface.withValues(alpha: 0.1),
-        WidgetState.hovered: scheme.onSurface.withValues(alpha: 0.04),
+        WidgetState.pressed: scheme.onSurface.withValues(alpha: 0.12),
+        WidgetState.focused: scheme.onSurface.withValues(alpha: 0.12),
+        WidgetState.hovered: scheme.onSurface.withValues(alpha: 0.08),
         WidgetState.any: Colors.transparent,
       });
 
   final Color selectedFill;
+  final Color selectedForeground;
   final Color label;
   final Color icon;
   final Color indicator;
@@ -347,6 +350,11 @@ class _SidebarPane extends StatelessWidget {
     final rowWidth = _expandedWidth - sideInset * 2;
     final labelStyle = context.textTheme.bodyMedium?.copyWith(
       color: colors.label,
+      fontWeight: FontWeight.w500,
+    );
+    final selectedLabelStyle = context.textTheme.bodyMedium?.copyWith(
+      color: colors.selectedForeground,
+      fontWeight: FontWeight.w700,
     );
     final labelWidth = rowWidth - iconInset - _iconSize - _labelGap * 2;
     String rowTooltip(String label) =>
@@ -402,7 +410,9 @@ class _SidebarPane extends StatelessWidget {
                               selected: index == selectedIndex,
                               width: rowWidth,
                               iconInset: iconInset,
-                              style: labelStyle,
+                              style: index == selectedIndex
+                                  ? selectedLabelStyle
+                                  : labelStyle,
                               labelOpacity: labelOpacity,
                             ),
                           ),
@@ -527,7 +537,12 @@ class _SidebarButton extends StatelessWidget {
               message: tooltip,
               excludeFromSemantics: !tooltipIsLabel,
               child: IconTheme.merge(
-                data: IconThemeData(size: _iconSize, color: colors.icon),
+                data: IconThemeData(
+                  size: _iconSize,
+                  color: selected == true
+                      ? colors.selectedForeground
+                      : colors.icon,
+                ),
                 child: SizedBox(height: height, child: child),
               ),
             ),

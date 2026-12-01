@@ -76,11 +76,11 @@ class PanelSwitcherTabs extends StatelessWidget {
                       items[i].label,
                       style: style.copyWith(
                         fontWeight: i == selectedIndex
-                            ? FontWeight.bold
+                            ? FontWeight.w700
                             : FontWeight.w600,
                         color: i == selectedIndex
-                            ? colors.onSurface
-                            : colors.onSurface.withValues(alpha: .6),
+                            ? colors.onPrimaryContainer
+                            : colors.onSurfaceVariant,
                       ),
                     ),
                   ),
@@ -92,25 +92,23 @@ class PanelSwitcherTabs extends StatelessWidget {
       selectedIndex: selectedIndex,
       onSelected: onSelected,
       draggable: true,
-      lensCorner: textTabs
-          ? ControlShape.labelCorner
-          : ControlShape.compactCorner,
-      lensColor: textTabs ? colors.surface : colors.primary,
+      // MD3 Expressive 连接式胶囊页签：文字模式用完整胶囊轮廓 + primaryContainer 色阶，
+      // 与独立动作按钮的多边形形态形成清晰语义区隔。
+      lensCorner: textTabs ? 999 : ControlShape.compactCorner,
+      lensColor: textTabs ? colors.primaryContainer : colors.primary,
       tintColor: textTabs ? null : colors.onPrimary,
-      lensShadow: textTabs
-          ? Shadow(
-              color: Colors.black.withValues(alpha: .05),
-              blurRadius: 4,
-              offset: const Offset(0, 1),
-            )
-          : null,
+      lensShadow: null,
     );
     final scroller = SingleChildScrollView(scrollDirection: axis, child: bar);
     if (!textTabs) return scroller;
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceContainerHighest.withValues(alpha: .5),
-        borderRadius: BorderRadius.circular(ControlShape.trackCorner),
+        color: colors.surfaceContainerHigh,
+        borderRadius: BorderRadius.circular(999),
+        border: Border.all(
+          color: colors.outlineVariant.withValues(alpha: .35),
+          width: 0.5,
+        ),
       ),
       padding: const EdgeInsets.all(4),
       child: scroller,
