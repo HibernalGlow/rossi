@@ -884,21 +884,6 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '开启后，下载页会记住你最后一次选择的排序'
 	String get bookshelfRememberDownloadSortSubtitle => '开启后，下载页会记住你最后一次选择的排序';
 
-	/// zh-CN: '封面大小'
-	String get bookshelfCoverSize => '封面大小';
-
-	/// zh-CN: '调整书架网格的封面尺寸，封面越小每行显示越多列'
-	String get bookshelfCoverSizeSubtitle => '调整书架网格的封面尺寸，封面越小每行显示越多列';
-
-	/// zh-CN: '小（更多列）'
-	String get bookshelfCoverSizeCompact => '小（更多列）';
-
-	/// zh-CN: '标准'
-	String get bookshelfCoverSizeStandard => '标准';
-
-	/// zh-CN: '大'
-	String get bookshelfCoverSizeLarge => '大';
-
 	/// zh-CN: '详情布局'
 	String get detailLayout => '详情布局';
 
@@ -1303,6 +1288,15 @@ class Translations$bookshelf$zh_CN {
 
 	/// zh-CN: '不显示文件夹'
 	String get hideFolders => '不显示文件夹';
+
+	/// zh-CN: '网格列数'
+	String get gridColumns => '网格列数';
+
+	/// zh-CN: '自动'
+	String get gridColumnsAuto => '自动';
+
+	/// zh-CN: '$count 列'
+	String gridColumnsCount({required Object count}) => '${count} 列';
 
 	/// zh-CN: '搜索列表'
 	String get searchList => '搜索列表';
@@ -4788,11 +4782,6 @@ extension on Translations {
 			'settings.bookshelfRememberHistorySortSubtitle' => '开启后，历史页会记住你最后一次选择的排序',
 			'settings.bookshelfRememberDownloadSort' => '下载记忆排序',
 			'settings.bookshelfRememberDownloadSortSubtitle' => '开启后，下载页会记住你最后一次选择的排序',
-			'settings.bookshelfCoverSize' => '封面大小',
-			'settings.bookshelfCoverSizeSubtitle' => '调整书架网格的封面尺寸，封面越小每行显示越多列',
-			'settings.bookshelfCoverSizeCompact' => '小（更多列）',
-			'settings.bookshelfCoverSizeStandard' => '标准',
-			'settings.bookshelfCoverSizeLarge' => '大',
 			'settings.detailLayout' => '详情布局',
 			'settings.detailLayoutSubtitle' => '开启后漫画列表显示为横排详情样式，含作者与分类信息',
 			'settings.reverseChapters' => '章节倒序',
@@ -4925,6 +4914,9 @@ extension on Translations {
 			'bookshelf.filter' => '筛选',
 			'bookshelf.display' => '显示',
 			'bookshelf.hideFolders' => '不显示文件夹',
+			'bookshelf.gridColumns' => '网格列数',
+			'bookshelf.gridColumnsAuto' => '自动',
+			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
 			'bookshelf.searchList' => '搜索列表',
 			'bookshelf.newFolder' => '新建文件夹',
 			'bookshelf.changeFolderCover' => '更换封面',
@@ -5047,10 +5039,10 @@ extension on Translations {
 			'comicEdit.movedCount' => ({required Object count}) => '已移动 ${count} 张图片',
 			'comicEdit.deleteImagesTitle' => '删除图片',
 			'comicEdit.deleteImagesMessage' => ({required Object count}) => '确定删除选中的 ${count} 张图片吗？',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.deletedCount' => ({required Object count}) => '已删除 ${count} 张图片',
 			'comicEdit.selectAll' => '全选',
+			_ => null,
+		} ?? switch (path) {
 			'comicEdit.clearSelection' => '取消选择',
 			'comicEdit.reorderHint' => '长按拖动排序',
 			'comicEdit.saveSuccess' => '已保存',
@@ -5561,10 +5553,10 @@ extension on Translations {
 			'realSr.importModelAction' => '选择文件',
 			'realSr.modelImportSuccess' => '模型导入成功',
 			'realSr.modelImportFailed' => '模型导入失败',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.modeEfficiency' => '效率优先',
 			'realSr.modeQuality' => '质量优先',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.noiseConservative' => '保守',
 			'realSr.noise0' => '无降噪',
 			'realSr.noise1' => '降噪 1',

@@ -20,6 +20,7 @@ class _SheetHost extends StatelessWidget {
     required this.availableSources,
     required this.sourceOptions,
     required this.initialHideFolders,
+    this.initialGridColumns = 0,
   });
 
   final _SheetOutcome outcome;
@@ -29,6 +30,7 @@ class _SheetHost extends StatelessWidget {
   final List<String> availableSources;
   final List<BookshelfFilterSourceOption> sourceOptions;
   final bool initialHideFolders;
+  final int initialGridColumns;
 
   @override
   Widget build(BuildContext context) {
@@ -44,6 +46,7 @@ class _SheetHost extends StatelessWidget {
               availableSources: availableSources,
               sourceOptions: sourceOptions,
               initialHideFolders: initialHideFolders,
+              initialGridColumns: initialGridColumns,
             );
             outcome
               ..completed = true
@@ -86,6 +89,8 @@ void main() {
     List<BookshelfFilterSourceOption> sourceOptions =
         const <BookshelfFilterSourceOption>[],
     bool initialHideFolders = false,
+    int initialGridColumns = 0,
+    CalmLayoutMode? layoutMode,
   }) async {
     tester.view.physicalSize = size;
     tester.view.devicePixelRatio = 1.0;
@@ -98,6 +103,12 @@ void main() {
       // 弹层路由残留在新树里。
       MaterialApp(
         key: UniqueKey(),
+        theme: layoutMode == null
+            ? null
+            : CalmTheme.build(
+                brightness: Brightness.light,
+                layoutMode: layoutMode,
+              ),
         home: _SheetHost(
           outcome: outcome,
           mode: mode,
@@ -106,6 +117,7 @@ void main() {
           availableSources: availableSources,
           sourceOptions: sourceOptions,
           initialHideFolders: initialHideFolders,
+          initialGridColumns: initialGridColumns,
         ),
       ),
     );
@@ -620,5 +632,76 @@ void main() {
     );
     await tester.pumpAndSettle();
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('手机筛选里可设置网格列数，重置恢复自动', (tester) async {
+    final outcome = await openSheet(
+      tester,
+      layoutMode: CalmLayoutMode.phone,
+      availableSources: const <String>['a'],
+      sourceOptions: <BookshelfFilterSourceOption>[_option('a')],
+    );
+
+    expect(find.text(t.bookshelf.gridColumns), findsOneWidget);
+    expect(
+      find.widgetWithText(CalmSectionHeader, t.bookshelf.gridColumns),
+      findsOneWidget,
+      reason: '网格列数使用与显示/漫画源一致的分区标题',
+    );
+    expect(find.text(t.bookshelf.display), findsOneWidget);
+    expect(find.text(t.bookshelf.gridColumnsAuto), findsOneWidget);
+
+    await tapOption(
+      tester,
+      find.widgetWithText(
+        CalmFilterChip,
+        t.bookshelf.gridColumnsCount(count: 4),
+      ),
+    );
+    await tester.tap(find.widgetWithText(CalmButton, t.common.apply));
+    await tester.pumpAndSettle();
+
+    expect(outcome.completed, isTrue);
+    expect(outcome.result?.gridColumns, 4);
+
+    final resetOutcome = await openSheet(
+      tester,
+      layoutMode: CalmLayoutMode.phone,
+      availableSources: const <String>['a'],
+      sourceOptions: <BookshelfFilterSourceOption>[_option('a')],
+      initialGridColumns: 4,
+    );
+    expect(
+      find.widgetWithText(
+        CalmFilterChip,
+        t.bookshelf.gridColumnsCount(count: 4),
+      ),
+      findsOneWidget,
+    );
+
+    await tester.tap(resetButton());
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CalmButton, t.common.apply));
+    await tester.pumpAndSettle();
+
+    expect(resetOutcome.result?.gridColumns, 0);
+  });
+
+  testWidgets('平板与桌面筛选不显示网格列数', (tester) async {
+    for (final layoutMode in <CalmLayoutMode>[
+      CalmLayoutMode.tablet,
+      CalmLayoutMode.desktop,
+    ]) {
+      await openSheet(
+        tester,
+        layoutMode: layoutMode,
+        availableSources: const <String>['a'],
+        sourceOptions: <BookshelfFilterSourceOption>[_option('a')],
+      );
+
+      expect(find.text(t.bookshelf.gridColumns), findsNothing);
+      // 非手机仍保留原有的隐藏文件夹开关。
+      expect(find.text(t.bookshelf.hideFolders), findsOneWidget);
+    }
   });
 }

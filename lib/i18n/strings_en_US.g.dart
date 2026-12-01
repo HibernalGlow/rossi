@@ -374,11 +374,6 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get bookshelfRememberHistorySortSubtitle => 'Remember the last sort choice for history';
 	@override String get bookshelfRememberDownloadSort => 'Remember download sort';
 	@override String get bookshelfRememberDownloadSortSubtitle => 'Remember the last sort choice for downloads';
-	@override String get bookshelfCoverSize => 'Cover size';
-	@override String get bookshelfCoverSizeSubtitle => 'Adjust bookshelf grid cover size; smaller covers fit more columns per row';
-	@override String get bookshelfCoverSizeCompact => 'Small (more columns)';
-	@override String get bookshelfCoverSizeStandard => 'Standard';
-	@override String get bookshelfCoverSizeLarge => 'Large';
 	@override String get detailLayout => 'Detail layout';
 	@override String get detailLayoutSubtitle => 'Show comic lists as horizontal detail rows with author and category info';
 	@override String get reverseChapters => 'Reverse chapters';
@@ -521,6 +516,9 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String get filter => 'Filter';
 	@override String get display => 'Display';
 	@override String get hideFolders => 'Hide folders';
+	@override String get gridColumns => 'Grid columns';
+	@override String get gridColumnsAuto => 'Auto';
+	@override String gridColumnsCount({required Object count}) => '${count} columns';
 	@override String get searchList => 'Search list';
 	@override String get newFolder => 'New folder';
 	@override String get changeFolderCover => 'Change cover';
@@ -2042,11 +2040,6 @@ extension on TranslationsEnUs {
 			'settings.bookshelfRememberHistorySortSubtitle' => 'Remember the last sort choice for history',
 			'settings.bookshelfRememberDownloadSort' => 'Remember download sort',
 			'settings.bookshelfRememberDownloadSortSubtitle' => 'Remember the last sort choice for downloads',
-			'settings.bookshelfCoverSize' => 'Cover size',
-			'settings.bookshelfCoverSizeSubtitle' => 'Adjust bookshelf grid cover size; smaller covers fit more columns per row',
-			'settings.bookshelfCoverSizeCompact' => 'Small (more columns)',
-			'settings.bookshelfCoverSizeStandard' => 'Standard',
-			'settings.bookshelfCoverSizeLarge' => 'Large',
 			'settings.detailLayout' => 'Detail layout',
 			'settings.detailLayoutSubtitle' => 'Show comic lists as horizontal detail rows with author and category info',
 			'settings.reverseChapters' => 'Reverse chapters',
@@ -2180,6 +2173,9 @@ extension on TranslationsEnUs {
 			'bookshelf.filter' => 'Filter',
 			'bookshelf.display' => 'Display',
 			'bookshelf.hideFolders' => 'Hide folders',
+			'bookshelf.gridColumns' => 'Grid columns',
+			'bookshelf.gridColumnsAuto' => 'Auto',
+			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
 			'bookshelf.searchList' => 'Search list',
 			'bookshelf.newFolder' => 'New folder',
 			'bookshelf.changeFolderCover' => 'Change cover',
@@ -2301,10 +2297,10 @@ extension on TranslationsEnUs {
 			'comicEdit.movedCount' => ({required Object count}) => 'Moved ${count} pages',
 			'comicEdit.deleteImagesTitle' => 'Delete pages',
 			'comicEdit.deleteImagesMessage' => ({required Object count}) => 'Delete the selected ${count} pages?',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.deletedCount' => ({required Object count}) => 'Deleted ${count} pages',
 			'comicEdit.selectAll' => 'Select all',
+			_ => null,
+		} ?? switch (path) {
 			'comicEdit.clearSelection' => 'Clear selection',
 			'comicEdit.reorderHint' => 'Long-press and drag to reorder',
 			'comicEdit.saveSuccess' => 'Saved',
@@ -2815,10 +2811,10 @@ extension on TranslationsEnUs {
 			'realSr.modelImportSuccess' => 'Model imported',
 			'realSr.modelImportFailed' => 'Model import failed',
 			'realSr.modeEfficiency' => 'Efficiency priority',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.modeQuality' => 'Quality priority',
 			'realSr.noiseConservative' => 'Conservative',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.noise0' => 'No denoise',
 			'realSr.noise1' => 'Denoise 1',
 			'realSr.noise2' => 'Denoise 2',

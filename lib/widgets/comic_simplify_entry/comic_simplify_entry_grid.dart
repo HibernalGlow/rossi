@@ -8,17 +8,24 @@ import 'package:zephyr/type/enum.dart';
 
 /// 漫画网格 delegate。
 ///
-/// [coverScale] 只用于按书架「封面大小」设置缩放列宽：小于 1 时列宽更窄、
-/// 每行显示更多列；其余页面保持默认值。
+/// [crossAxisCount] 非空时使用固定列数（书架手机端自定义列数）；为空时
+/// 按屏宽自适应，其余页面保持默认。
 SliverGridDelegate buildComicSimplifyEntryGridDelegate({
   double mainAxisSpacing = 15,
   double crossAxisSpacing = 15,
   double childAspectRatio = 0.75,
-  double coverScale = 1,
+  int? crossAxisCount,
 }) {
-  final baseExtent = isTabletWithOutContext() ? 200.0 : 150.0;
+  if (crossAxisCount != null) {
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: crossAxisCount,
+      mainAxisSpacing: mainAxisSpacing,
+      crossAxisSpacing: crossAxisSpacing,
+      childAspectRatio: childAspectRatio,
+    );
+  }
   return SliverGridDelegateWithMaxCrossAxisExtent(
-    maxCrossAxisExtent: baseExtent * coverScale,
+    maxCrossAxisExtent: isTabletWithOutContext() ? 200.0 : 150.0,
     mainAxisSpacing: mainAxisSpacing,
     crossAxisSpacing: crossAxisSpacing,
     childAspectRatio: childAspectRatio,

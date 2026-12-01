@@ -22,6 +22,7 @@ import 'package:zephyr/page/bookshelf/method/local_comic_picker.dart';
 import 'package:zephyr/page/bookshelf/models/models.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
+import 'package:zephyr/page/bookshelf/service/bookshelf_grid_preference.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_cover_picker.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_target_picker.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_empty_view.dart';
@@ -290,7 +291,12 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
           onNotification: _onGridScroll,
           child: Stack(
             children: [
-              Positioned.fill(child: _buildBody(context)),
+              Positioned.fill(
+                child: ValueListenableBuilder<int>(
+                  valueListenable: BookshelfGridPreference.columns,
+                  builder: (context, _, _) => _buildBody(context),
+                ),
+              ),
               // 顶部悬浮导航：选择模式下隐藏，由底部悬浮操作条接管。
               if (!state.selectionMode) ..._buildFloatingNav(context, state),
             ],
@@ -729,7 +735,11 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                 .state
                 .bookshelfSetting;
             final detailed = bookshelfSetting.detailLayout;
-            final coverScale = bookshelfSetting.coverScale;
+            // 自定义列数只对手机生效；平板与桌面保持自适应，鸿蒙同样由
+            // CalmMetrics 按目标平台与显示器短边判定。
+            final phoneColumns = context.calmMetrics.isPhone
+                ? BookshelfGridPreference.customColumns
+                : null;
             final hideFolders = state.hideFolders;
             final keyword = _normalizeSearchText(
               searchState.stateOf(state.mode).keyword,
@@ -752,7 +762,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             if (isInitialLoading) {
               return Stack(
                 children: [
-                  BookshelfGridShimmer(coverScale: coverScale),
+                  BookshelfGridShimmer(crossAxisCount: phoneColumns),
                   const Center(child: BookshelfLoadingView()),
                 ],
               );
@@ -842,7 +852,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                     // 右下角按钮 56px + bottom 16：底部留 88，避免挡住最后一行漫画。
                     padding: listPadding,
                     gridDelegate: buildComicSimplifyEntryGridDelegate(
-                      coverScale: coverScale,
+                      crossAxisCount: phoneColumns,
                     ),
                     itemCount: totalCount,
                     itemBuilder: shelfItemBuilder,

@@ -9,19 +9,21 @@ class BookshelfGridShimmer extends StatelessWidget {
   const BookshelfGridShimmer({
     super.key,
     this.itemCount = 12,
-    this.coverScale = 1,
+    this.crossAxisCount,
   });
 
   final int itemCount;
 
-  /// 与真实网格一致的封面缩放，避免加载完成瞬间列数跳变。
-  final double coverScale;
+  /// 与真实网格一致的固定列数；null 时按屏宽自适应。
+  final int? crossAxisCount;
 
   @override
   Widget build(BuildContext context) {
     return GridView.builder(
       padding: const EdgeInsets.all(10),
-      gridDelegate: buildComicSimplifyEntryGridDelegate(coverScale: coverScale),
+      gridDelegate: buildComicSimplifyEntryGridDelegate(
+        crossAxisCount: crossAxisCount,
+      ),
       itemCount: itemCount,
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
