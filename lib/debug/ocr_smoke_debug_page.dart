@@ -117,6 +117,9 @@ class _OcrSmokeDebugPageState extends State<OcrSmokeDebugPage> {
         onStage: (stage) {
           if (mounted) setState(() => _stage = stage.label());
         },
+        onNotice: (message) {
+          if (mounted) setState(() => _stage = message);
+        },
       );
       if (mounted) setState(() => _result = out);
     } on OcrModelsMissing catch (e) {

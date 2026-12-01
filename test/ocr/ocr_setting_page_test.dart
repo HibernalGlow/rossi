@@ -85,14 +85,30 @@ void main() {
   }
 
   testWidgets('什么都没配：如实说还缺端点，并把 5 个权重全列为缺失', (tester) async {
+    // 钉到端点档：macOS 的默认档是 Apple 端侧翻译（不要端点），
+    // 不钉住的话这条在 Mac 上根本不会出现「还缺端点」这句。
+    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'endpoint'});
     await pump(tester);
     expect(find.text(t.ocr.notConfigured), findsOneWidget);
     expect(find.textContaining(OcrModels.detFile), findsOneWidget);
     expect(find.textContaining(OcrModels.inpaintFile), findsOneWidget);
   });
 
+  testWidgets('macOS 默认档是 Apple 端侧：不逼用户先填端点', (tester) async {
+    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'apple'});
+    await pump(tester);
+    expect(
+      find.text(t.ocr.notConfigured),
+      findsNothing,
+      reason: '端侧翻译不要端点也不要 key，别挂一句「还没配好」把人挡在门外',
+    );
+    // 权重那一段与引擎无关，该在的还得在。
+    expect(find.textContaining(OcrModels.detFile), findsOneWidget);
+  }, skip: !Platform.isMacOS);
+
   testWidgets('配好了：提示消失，存的值原样回填', (tester) async {
     SharedPreferences.setMockInitialValues({
+      'ocr_translate_engine': 'endpoint',
       'ocr_base_url': 'http://127.0.0.1:11434/v1',
       'ocr_model': 'qwen2.5:14b',
       'ocr_target_lang': 'en',
@@ -111,6 +127,7 @@ void main() {
 
   testWidgets('API Key 在列表里是掩码，不裸奔', (tester) async {
     SharedPreferences.setMockInitialValues({
+      'ocr_translate_engine': 'endpoint',
       'ocr_base_url': 'https://x.example/v1',
       'ocr_model': 'm',
       'ocr_api_key': 'sk-super-secret',

@@ -205,8 +205,9 @@ class TranslatedPageBuilder {
   /// 有端点可回落时不拦（只记一行）：端点本来就是配好的那条路。
   static Future<void> _bailIfAppleNotInstalled(
     OcrTranslationConfig config,
-    List<TranslateAttempt> attempts,
-  ) async {
+    List<TranslateAttempt> attempts, {
+    void Function(String message)? onNotice,
+  }) async {
     if (config.engine != OcrTranslateEngine.appleOnDevice) return;
     final status = await AppleTranslateBackend.status(
       target: config.targetLanguage,
@@ -219,8 +220,10 @@ class TranslatedPageBuilder {
     // macOS 在第一次真调用时才把语言对补上。拿 supported 当硬闸，等于挡掉一页
     // 本来能翻的；没配端点的人还会收到一句假的「先去系统设置装」。
     // 真翻不动有逐档那一圈兜（那一跳实测 400 ms），不必在这里预判。
+    // 但首次系统下载语言包可能阻塞数分钟，需要透出可见提示避免用户以为卡死。
     if (status == 'supported') {
       OcrLog.add('Apple 语言对状态=supported（系统会在第一次用时补装），先按端侧试 $pair');
+      onNotice?.call('首次使用 Apple 翻译需系统下载语言包（$pair），可能需要几分钟');
       return;
     }
     if (attempts.length > 1) {
@@ -237,6 +240,7 @@ class TranslatedPageBuilder {
     required int pageIndex,
     required OcrTranslationConfig config,
     void Function(TranslatedPageStage stage)? onStage,
+    void Function(String message)? onNotice,
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
@@ -312,7 +316,7 @@ class TranslatedPageBuilder {
 
     // Apple 那一档的语言包由系统自己管：没装就**现在就报**，别等十几秒 OCR 跑完才揭晓
     // （这一轮那个「翻出来还是日文」的现场就是它）。有端点可回落时不拦 —— 回落会接手。
-    await _bailIfAppleNotInstalled(config, attempts);
+    await _bailIfAppleNotInstalled(config, attempts, onNotice: onNotice);
 
     check(TranslatedPageStage.analyzing);
     onStage?.call(TranslatedPageStage.analyzing);

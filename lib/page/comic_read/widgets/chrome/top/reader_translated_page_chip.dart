@@ -91,7 +91,8 @@ class ReaderTranslatedPageChip extends StatelessWidget {
       tooltip: switch (state) {
         TranslatedPageChipState.failed => controller.lastError,
         TranslatedPageChipState.showing => onLabel,
-        TranslatedPageChipState.building => t.ocr.building,
+        TranslatedPageChipState.building =>
+          controller.notice.isNotEmpty ? controller.notice : t.ocr.building,
         // 这一态的短语是中文原文：`ocr` 那段 i18n 里还没有对应键，而同一条链路上
         // 其余诊断文案（[TranslatedPageController.lastError]、超分的状态表）
         // 本来也是原文。要补 i18n 就在 `ocr` 段加两个键，别在这里另起一套。
@@ -102,7 +103,11 @@ class ReaderTranslatedPageChip extends StatelessWidget {
       onPressed: () async {
         switch (translatedPageTapFor(state)) {
           case TranslatedPageTap.wait:
-            showInfoToast(t.ocr.busyToast);
+            showInfoToast(
+              controller.notice.isNotEmpty
+                  ? controller.notice
+                  : t.ocr.busyToast,
+            );
             return;
           case TranslatedPageTap.toggle:
             break;
@@ -125,7 +130,8 @@ class ReaderTranslatedPageChip extends StatelessWidget {
         _ => AppGlyphs.translate,
       },
       label: switch (state) {
-        TranslatedPageChipState.building => t.ocr.building,
+        TranslatedPageChipState.building =>
+          controller.notice.isNotEmpty ? '下载语言包中' : t.ocr.building,
         TranslatedPageChipState.failed => t.ocr.failedShort,
         TranslatedPageChipState.showing => onLabel,
         TranslatedPageChipState.blockedByOriginalPreview =>

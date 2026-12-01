@@ -313,6 +313,8 @@ void main() {
   Future<void> seedReady() async {
     _fakeWeights(Directory('${root.path}/files/manga_ocr'));
     final prefs = await SharedPreferences.getInstance();
+    // 显式钉住端点档，别让 macOS 的 Apple 默认档把这批用例的前提偷偷换掉。
+    await prefs.setString('ocr_translate_engine', 'endpoint');
     await prefs.setString('ocr_base_url', 'http://127.0.0.1:11434/v1');
     await prefs.setString('ocr_model', 'qwen2.5:14b');
   }
@@ -356,6 +358,11 @@ void main() {
   ];
 
   test('端点没配：报「去设置」，不悄悄什么都不做', () async {
+    // 锁到端点档：macOS 默认是 Apple 端侧翻译，不锁的话「没配配置」这条
+    // 在 Mac 上根本不会发生（端侧档不要端点），用例测的就不是它写的那件事了。
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ocr_translate_engine', 'endpoint');
+
     final c = controllerWith(blocks: blocks);
     final presenter = _FakePresenter();
     final ok = await c.toggle(
@@ -371,6 +378,7 @@ void main() {
 
   test('权重没下全：列出缺哪些，且一次注入都不做', () async {
     final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('ocr_translate_engine', 'endpoint');
     await prefs.setString('ocr_base_url', 'https://x/v1');
     await prefs.setString('ocr_model', 'm');
 

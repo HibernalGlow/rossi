@@ -115,6 +115,7 @@ class TranslatedPageController extends ChangeNotifier {
   TranslatedPagePhase _phase = TranslatedPagePhase.off;
   int _index = -1;
   String _lastError = '';
+  String _notice = '';
   TranslatedPagePresenter? _presenter;
 
   /// 「第几本书」的计数。换书 / 换章时 +1，用来让**在飞的构建**认出自己已经过期：
@@ -148,6 +149,7 @@ class TranslatedPageController extends ChangeNotifier {
   TranslatedPagePhase get phase => _phase;
   int get index => _index;
   String get lastError => _lastError;
+  String get notice => _notice;
 
   /// 这一页是否归译文管（只给界面用；超分那边直接读呈现器自己那份集合）。
   bool isOwned(int index) =>
@@ -182,6 +184,7 @@ class TranslatedPageController extends ChangeNotifier {
     _phase = TranslatedPagePhase.off;
     _index = -1;
     _lastError = '';
+    _notice = '';
     notifyListeners();
   }
 
@@ -303,6 +306,7 @@ class TranslatedPageController extends ChangeNotifier {
     _phase = TranslatedPagePhase.building;
     _index = index;
     _lastError = '';
+    _notice = '';
     notifyListeners();
 
     try {
@@ -314,6 +318,11 @@ class TranslatedPageController extends ChangeNotifier {
         imagePath: input,
         pageIndex: index,
         config: config.copyWith(cacheScope: cacheScope),
+        onNotice: (message) {
+          if (_stale(generation)) return;
+          _notice = message;
+          notifyListeners();
+        },
         // 换书 / 退出之后，剩下的阶段就不要再跑了：一页要十几秒，
         // 光靠「结果回来再丢弃」是把 CPU 烧完才算完。
         // 粒度只能是阶段 —— Rust 侧一次调用没有协作式取消点。
@@ -355,6 +364,7 @@ class TranslatedPageController extends ChangeNotifier {
         _phase = TranslatedPagePhase.showing;
         _index = index;
         _lastError = '';
+        _notice = '';
         notifyListeners();
         OcrLog.add(
           '${OcrLog.page(index)} 叠层已就绪（档=${out.label}，底图=擦字底图，'
@@ -389,6 +399,7 @@ class TranslatedPageController extends ChangeNotifier {
       _phase = TranslatedPagePhase.off;
       _index = index;
       _lastError = '';
+      _notice = '';
       notifyListeners();
       OcrLog.add('${OcrLog.page(index)} 叠层已关掉（不注原图，底图照常）');
       return true;
@@ -435,6 +446,7 @@ class TranslatedPageController extends ChangeNotifier {
       _phase = TranslatedPagePhase.off;
       _index = index;
       _lastError = '';
+      _notice = '';
       notifyListeners();
       return false;
     }
@@ -478,6 +490,7 @@ class TranslatedPageController extends ChangeNotifier {
         : TranslatedPagePhase.off;
     _index = index;
     _lastError = '';
+    _notice = '';
     notifyListeners();
     return true;
   }
@@ -501,6 +514,7 @@ class TranslatedPageController extends ChangeNotifier {
         : TranslatedPagePhase.off;
     _index = index;
     _lastError = '';
+    _notice = '';
     notifyListeners();
     return true;
   }
@@ -556,6 +570,7 @@ class TranslatedPageController extends ChangeNotifier {
     _phase = TranslatedPagePhase.failed;
     _index = index;
     _lastError = message;
+    _notice = '';
     notifyListeners();
     return false;
   }

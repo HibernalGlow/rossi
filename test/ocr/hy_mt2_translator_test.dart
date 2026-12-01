@@ -147,7 +147,9 @@ void main() {
       expect(OcrTranslateEngine.hyMt2Local.requiresEndpoint, isTrue);
       expect(OcrTranslateEngine.hyMt2Local.glossaryApplies, isTrue);
       expect(OcrTranslateEngine.appleOnDevice.requiresEndpoint, isFalse);
-      expect(OcrTranslateEngine.appleOnDevice.glossaryApplies, isFalse);
+      // Apple 现在也吃术语表了 —— 但走的是**输出端后处理**（`AppleTranslateBackend.applyGlossary`），
+      // 框架本身没有术语接口。所以它同样要把 glossary 编进缓存指纹，否则改术语不刷新缓存。
+      expect(OcrTranslateEngine.appleOnDevice.glossaryApplies, isTrue);
     });
 
     test('三档的 id 互不相同（指纹靠它区分）', () {
