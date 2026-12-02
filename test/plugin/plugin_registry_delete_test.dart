@@ -6,7 +6,6 @@ import 'package:logger/logger.dart' as log;
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 
 import '../test_helper.dart';
@@ -28,7 +27,7 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           (call) async => pathProviderRoot!.path,
         );
-    await TestObjectBoxHelper.setUpTestObjectBox();
+    await TestDatabaseHelper.setUpTestDatabase();
   });
 
   tearDownAll(() async {
@@ -37,7 +36,7 @@ void main() {
           const MethodChannel('plugins.flutter.io/path_provider'),
           null,
         );
-    await TestObjectBoxHelper.tearDownTestObjectBox();
+    await TestDatabaseHelper.tearDownTestDatabase();
     log.Logger.level = previousLoggerLevel;
     final root = pathProviderRoot;
     if (root != null && await root.exists()) {
@@ -47,16 +46,16 @@ void main() {
   });
 
   setUp(() async {
-    objectbox.pluginInfoBox.removeAll();
-    objectbox.pluginConfigBox.removeAll();
-    objectbox.downloadTaskBox.removeAll();
-    TestObjectBoxHelper.cleanComicFolderBoxes();
+    await database.plugins.removeAllInfos();
+    await database.plugins.removeAllConfigs();
+    await database.downloadTasks.removeAll();
+    await TestDatabaseHelper.cleanComicFolderBoxes();
     await PluginRegistryService.I.init();
   });
 
-  tearDown(() {
+  tearDown(() async {
     PluginRegistryService.resetDownloadRootProviderForTests();
-    TestObjectBoxHelper.cleanComicFolderBoxes();
+    await TestDatabaseHelper.cleanComicFolderBoxes();
   });
 
   PluginInfo pluginInfo(String uuid) => PluginInfo(
@@ -73,24 +72,24 @@ void main() {
     getInfoJson: '{}',
   );
 
-  void seedSource(String uuid) {
-    objectbox.pluginInfoBox.put(pluginInfo(uuid));
-    objectbox.pluginConfigBox.put(
+  Future<void> seedSource(String uuid) async {
+    await database.plugins.putInfoWithScript(pluginInfo(uuid));
+    await database.plugins.putConfig(
       PluginConfig(name: uuid, config: '{"auth.account":"tester"}'),
     );
-    objectbox.unifiedFavoriteBox.put(
+    await database.favorites.put(
       createTestFavorite('$uuid:1')..source = uuid,
     );
-    objectbox.unifiedHistoryBox.put(
+    await database.histories.put(
       createTestHistory('$uuid:1')..source = uuid,
     );
   }
 
   test('默认只删插件，保留该源的收藏、历史与下载记录', () async {
     const uuid = 'plugin-keep';
-    seedSource(uuid);
+    await seedSource(uuid);
     final download = createTestDownload('$uuid:1')..source = uuid;
-    objectbox.unifiedDownloadBox.put(download);
+    await database.downloads.put(download);
 
     var downloadRootCalls = 0;
     PluginRegistryService.downloadRootProviderForTests = () async {
@@ -100,40 +99,26 @@ void main() {
 
     await PluginRegistryService.I.deletePlugin(uuid);
 
-    final stored = objectbox.pluginInfoBox
-        .query(PluginInfo_.uuid.equals(uuid))
-        .build()
-        .findFirst();
+    final stored = await database.plugins.getInfoWithScriptByUuid(uuid);
     expect(stored, isNotNull);
     expect(stored!.isDeleted, isTrue);
     expect(stored.isEnabled, isFalse);
     expect(stored.originScript, isEmpty);
     expect(
-      objectbox.pluginConfigBox
-          .query(PluginConfig_.name.equals(uuid))
-          .build()
-          .findFirst(),
+      await database.plugins.getConfigByName(uuid),
       isNull,
       reason: '插件配置与登录信息始终随插件一起删除',
     );
     expect(downloadRootCalls, 0, reason: '默认不碰下载目录');
     expect(
-      objectbox.unifiedFavoriteBox
-          .query(UnifiedComicFavorite_.source.equals(uuid))
-          .build()
-          .findFirst()!
-          .deleted,
+      (await database.favorites.getByKey('$uuid:1'))!.deleted,
       isFalse,
     );
     expect(
-      objectbox.unifiedHistoryBox
-          .query(UnifiedComicHistory_.source.equals(uuid))
-          .build()
-          .findFirst()!
-          .deleted,
+      (await database.histories.getByKey('$uuid:1'))!.deleted,
       isFalse,
     );
-    expect(objectbox.unifiedDownloadBox.get(download.id), isNotNull);
+    expect(await database.downloads.getByKey('$uuid:1'), isNotNull);
   });
 
   test('显式清理会删掉该源数据与下载目录', () async {
@@ -149,9 +134,9 @@ void main() {
     await sourceDir.create(recursive: true);
     await File(p.join(sourceDir.path, 'page.jpg')).writeAsString('x');
 
-    seedSource(uuid);
+    await seedSource(uuid);
     final download = createTestDownload('$uuid:1')..source = uuid;
-    objectbox.unifiedDownloadBox.put(download);
+    await database.downloads.put(download);
     PluginRegistryService.downloadRootProviderForTests = () async =>
         downloadRoot;
 
@@ -160,21 +145,13 @@ void main() {
 
     expect(sourceDir.existsSync(), isFalse);
     expect(
-      objectbox.unifiedFavoriteBox
-          .query(UnifiedComicFavorite_.source.equals(uuid))
-          .build()
-          .findFirst()!
-          .deleted,
+      (await database.favorites.getByKey('$uuid:1'))!.deleted,
       isTrue,
     );
     expect(
-      objectbox.unifiedHistoryBox
-          .query(UnifiedComicHistory_.source.equals(uuid))
-          .build()
-          .findFirst()!
-          .deleted,
+      (await database.histories.getByKey('$uuid:1'))!.deleted,
       isTrue,
     );
-    expect(objectbox.unifiedDownloadBox.get(download.id), isNull);
+    expect(await database.downloads.getByKey('$uuid:1'), isNull);
   });
 }

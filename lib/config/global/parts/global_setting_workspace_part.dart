@@ -237,11 +237,4 @@ abstract class ComicCardSettingState with _$ComicCardSettingState {
 /// 角标开关的读入口（非 widget 上下文也能读）。
 ///
 /// 同 [toastSetting]：读设置这件事本身不能把调用方炸掉。
-ComicCardSettingState get comicCardSetting {
-  try {
-    return objectbox.userSettingBox.get(1)?.globalSetting.comicCardSetting ??
-        const ComicCardSettingState();
-  } catch (_) {
-    return const ComicCardSettingState();
-  }
-}
+ComicCardSettingState get comicCardSetting => globalSetting.comicCardSetting;

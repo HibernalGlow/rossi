@@ -376,8 +376,8 @@ class _SidebarPane extends StatelessWidget {
               height: itemHeight,
               sideInset: sideInset,
               tooltip: expanded
-                  ? context.t.navigation.sidebarCollapse
-                  : context.t.navigation.sidebarExpand,
+                  ? t.navigation.sidebarCollapse
+                  : t.navigation.sidebarExpand,
               tooltipIsLabel: true,
               onTap: onToggle,
               child: SizedBox(
@@ -469,13 +469,13 @@ class _SidebarPane extends StatelessWidget {
               colors: colors,
               height: itemHeight,
               sideInset: sideInset,
-              tooltip: customizeLabel ?? context.t.navigation.customize,
+              tooltip: customizeLabel ?? t.navigation.customize,
               tooltipIsLabel: true,
               onTap: onCustomize!,
               child: _DestinationRow(
                 destination: SidebarDestination(
                   glyph: AppGlyphs.sliders,
-                  label: customizeLabel ?? context.t.navigation.customize,
+                  label: customizeLabel ?? t.navigation.customize,
                 ),
                 selected: false,
                 width: rowWidth,

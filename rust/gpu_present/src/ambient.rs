@@ -121,12 +121,18 @@ pub fn sample_luma8(luma: &[u8], width: u32, height: u32) -> AmbientPalette {
         [avg, avg, avg]
     };
 
-    let top: Vec<[u8; 3]> = xs.iter().map(|&x| block_luma(x, 0, WINDOW, depth)).collect();
+    let top: Vec<[u8; 3]> = xs
+        .iter()
+        .map(|&x| block_luma(x, 0, WINDOW, depth))
+        .collect();
     let bottom: Vec<[u8; 3]> = xs
         .iter()
         .map(|&x| block_luma(x, height - depth, WINDOW, depth))
         .collect();
-    let left: Vec<[u8; 3]> = ys.iter().map(|&y| block_luma(0, y, depth, WINDOW)).collect();
+    let left: Vec<[u8; 3]> = ys
+        .iter()
+        .map(|&y| block_luma(0, y, depth, WINDOW))
+        .collect();
     let right: Vec<[u8; 3]> = ys
         .iter()
         .map(|&y| block_luma(width - depth, y, depth, WINDOW))

@@ -1,9 +1,11 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/page/comic_follow/view/follow_display.dart';
@@ -12,7 +14,6 @@ import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_read_button.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
-import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/common_popup.dart';
@@ -50,14 +51,15 @@ class _ComicFollowPageContent extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: Text(t.comicFollow.title)),
+    return CalmPageScaffold(
+      title: t.comicFollow.title,
+      maxContentWidth: 768,
       body: BlocBuilder<ComicFollowCubit, ComicFollowState>(
         builder: (context, state) {
           switch (state.status) {
             case ComicFollowStatus.initial:
             case ComicFollowStatus.loading:
-              return const Center(child: CircularProgressIndicator());
+              return const Center(child: CalmLoading());
             case ComicFollowStatus.failure:
               return ErrorView(
                 errorMessage: t.comicFollow.loadFailed(result: state.result),
@@ -117,26 +119,18 @@ class _ComicFollowPageContent extends StatelessWidget {
 
   Widget _buildContent(BuildContext context, ComicFollowState state) {
     final visibleItems = state.visibleItems;
-    // 桌面端窄栏居中：与 more/plugin_store 等页一致，Align + 768 上限，
-    // 摘要条/筛选行/列表整体收进同一栏，不再全宽拉伸。
-    return Align(
-      alignment: Alignment.topCenter,
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 768),
-        child: Column(
-          children: [
-            _SummaryBar(state: state),
-            _FilterRow(state: state),
-            Expanded(
-              child:
-                  visibleItems.isEmpty &&
-                      state.filter == ComicFollowFilter.unread
-                  ? _buildFilteredEmptyView(context)
-                  : _FollowList(items: visibleItems),
-            ),
-          ],
+    // 页面外壳已按 768 限宽居中，这里只做纵向三段式布局。
+    return Column(
+      children: [
+        _SummaryBar(state: state),
+        _FilterRow(state: state),
+        Expanded(
+          child:
+              visibleItems.isEmpty && state.filter == ComicFollowFilter.unread
+              ? _buildFilteredEmptyView(context)
+              : _FollowList(items: visibleItems),
         ),
-      ),
+      ],
     );
   }
 
@@ -178,91 +172,99 @@ class _SummaryBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final textTheme = Theme.of(context).textTheme;
+    final c = context.calm;
+    final m = context.calmMetrics;
     final unread = state.updateCount;
-    return Container(
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(16),
-      ),
-      child: Row(
-        children: [
-          Container(
-            width: 40,
-            height: 40,
-            decoration: BoxDecoration(
-              color: unread > 0
-                  ? scheme.primary
-                  : scheme.surfaceContainerHighest,
-              shape: BoxShape.circle,
+    final title = unread == 1
+        ? t.comicFollow.updatedComicsSingle
+        : unread > 1
+        ? t.comicFollow.updatedComicsMultiple(count: unread)
+        : t.comicFollow.noUnread;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 2),
+      child: CalmCard(
+        padding: const EdgeInsets.fromLTRB(12, 10, 8, 10),
+        child: Row(
+          children: [
+            Container(
+              width: m.isMobile ? 40 : 34,
+              height: m.isMobile ? 40 : 34,
+              decoration: BoxDecoration(
+                color: unread > 0 ? c.accentSoft : c.surface2,
+                shape: BoxShape.circle,
+              ),
+              alignment: Alignment.center,
+              child: GlyphIcon(
+                AppGlyphs.bell,
+                size: m.isMobile ? 20 : 17,
+                color: unread > 0 ? c.accent : c.text3,
+              ),
             ),
-            child: GlyphIcon(
-              unread > 0 ? AppGlyphs.bell : AppGlyphs.bell,
-              size: 20,
-              color: unread > 0 ? scheme.onPrimary : scheme.onSurfaceVariant,
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  unread == 1
-                      ? t.comicFollow.updatedComicsSingle
-                      : unread > 1
-                      ? t.comicFollow.updatedComicsMultiple(count: unread)
-                      : t.comicFollow.noUnread,
-                  style: textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
+            const SizedBox(width: 12),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: Theme.of(context).textTheme.titleSmall
+                        ?.copyWith(fontWeight: FontWeight.w700),
                   ),
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  state.isCheckingUpdates
-                      ? t.common.loading
-                      : t.comicFollow.checkTime(
-                          time: formatFollowCheckTime(_latestCheck(state)),
-                        ),
-                  style: textTheme.bodySmall?.copyWith(
-                    color: scheme.onSurfaceVariant,
+                  const SizedBox(height: 2),
+                  Text(
+                    state.isCheckingUpdates
+                        ? t.common.loading
+                        : t.comicFollow.checkTime(
+                            time: formatFollowCheckTime(_latestCheck(state)),
+                          ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textHeightBehavior: kCalmTextHeightBehavior,
+                    strutStyle: calmStrut(m.micro),
+                    style: TextStyle(
+                      fontSize: m.micro,
+                      color: c.text3,
+                      height: 1.2,
+                      leadingDistribution: TextLeadingDistribution.even,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
-          ),
-          if (!state.isCheckingUpdates && unread > 0)
+            if (!state.isCheckingUpdates && unread > 0)
+              IconButton(
+                tooltip: t.comicFollow.markAllReadHint,
+                icon: const GlyphIcon(AppGlyphs.checkDouble),
+                onPressed: () => _markAllAsRead(context),
+              ),
             IconButton(
-              tooltip: t.comicFollow.markAllReadHint,
-              icon: const GlyphIcon(AppGlyphs.checkDouble),
-              onPressed: () async {
-                await context.read<ComicFollowCubit>().markAllAsRead();
-                if (context.mounted) {
-                  showSuccessToast(t.comicFollow.markAllReadDone);
-                }
-              },
+              tooltip: t.common.refresh,
+              onPressed: state.isCheckingUpdates
+                  ? null
+                  : () => context.read<ComicFollowCubit>().checkUpdates(
+                      userInitiated: true,
+                    ),
+              icon: state.isCheckingUpdates
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(strokeWidth: 2),
+                    )
+                  : const GlyphIcon(AppGlyphs.refresh),
             ),
-          IconButton(
-            tooltip: t.common.refresh,
-            onPressed: state.isCheckingUpdates
-                ? null
-                : () => context.read<ComicFollowCubit>().checkUpdates(
-                    userInitiated: true,
-                  ),
-            icon: state.isCheckingUpdates
-                ? const SizedBox(
-                    width: 20,
-                    height: 20,
-                    child: CircularProgressIndicator(strokeWidth: 2),
-                  )
-                : const GlyphIcon(AppGlyphs.refresh),
-          ),
-        ],
+          ],
+        ),
       ),
     );
+  }
+
+  Future<void> _markAllAsRead(BuildContext context) async {
+    await context.read<ComicFollowCubit>().markAllAsRead();
+    if (context.mounted) {
+      showSuccessToast(t.comicFollow.markAllReadDone);
+    }
   }
 
   DateTime _latestCheck(ComicFollowState state) {
@@ -276,7 +278,7 @@ class _SummaryBar extends StatelessWidget {
   }
 }
 
-/// 筛选行：全部 / 未读 SegmentedButton + 排序菜单。
+/// 筛选行：全部 / 未读 胶囊分段控件 + 排序菜单。
 class _FilterRow extends StatelessWidget {
   const _FilterRow({required this.state});
 
@@ -284,28 +286,32 @@ class _FilterRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     final cubit = context.read<ComicFollowCubit>();
+    final sortLabel = state.sort == ComicFollowSort.lastRead
+        ? t.comicFollow.lastRead
+        : t.comicFollow.lastUpdate;
+
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 8, 8, 4),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Row(
         children: [
-          SegmentedButton<ComicFollowFilter>(
-            showSelectedIcon: false,
-            style: SegmentedButton.styleFrom(
-              visualDensity: VisualDensity.compact,
-            ),
-            segments: [
-              ButtonSegment(
+          CalmSegmentedControl<ComicFollowFilter>(
+            value: state.filter,
+            options: [
+              (
                 value: ComicFollowFilter.all,
-                label: Text(t.comicFollow.all),
+                label: t.comicFollow.all,
+                icon: Icons.list_alt_rounded,
               ),
-              ButtonSegment(
+              (
                 value: ComicFollowFilter.unread,
-                label: Text(t.comicFollow.unread),
+                label: t.comicFollow.unread,
+                icon: Icons.fiber_new_outlined,
               ),
             ],
-            selected: {state.filter},
-            onSelectionChanged: (selected) => cubit.setFilter(selected.first),
+            onChanged: cubit.setFilter,
           ),
           const Spacer(),
           CommonPopupBox<void>(
@@ -365,7 +371,7 @@ class _FilterRow extends StatelessWidget {
   }
 }
 
-/// 单列列表：最大宽度约束居中，下拉刷新。
+/// 单列列表：下拉刷新。
 class _FollowList extends StatelessWidget {
   const _FollowList({required this.items});
 
@@ -373,7 +379,6 @@ class _FollowList extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // 外层已用 ConstrainedBox(768) 居中，这里只留固定边距。
     return RefreshIndicator(
       onRefresh: () =>
           context.read<ComicFollowCubit>().checkUpdates(userInitiated: true),
@@ -381,7 +386,7 @@ class _FollowList extends StatelessWidget {
         builder: (context, state) {
           return ListView.separated(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+            padding: const EdgeInsets.fromLTRB(16, 2, 16, 88),
             itemCount: items.length,
             separatorBuilder: (_, _) => const SizedBox(height: 10),
             itemBuilder: (context, index) {
@@ -439,8 +444,8 @@ class _FollowCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final c = context.calm;
+    final scheme = Theme.of(context).colorScheme;
     final cover = resolveFollowCover(follow);
 
     return Dismissible(
@@ -448,57 +453,70 @@ class _FollowCard extends StatelessWidget {
       direction: DismissDirection.endToStart,
       background: Container(
         alignment: Alignment.centerRight,
-        padding: const EdgeInsets.only(right: 20),
+        padding: const EdgeInsets.only(right: 22),
         decoration: BoxDecoration(
-          color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(16),
+          color: c.dangerSoft,
+          borderRadius: BorderRadius.circular(18),
         ),
         child: GlyphIcon(AppGlyphs.delete, color: scheme.onErrorContainer),
       ),
       confirmDismiss: (_) => _askUnfollow(context),
       onDismissed: (_) => _removeFollow(context),
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: () => _openDetail(context),
-        onLongPress: () => _onLongPress(context),
-        child: Container(
-          decoration: BoxDecoration(
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _openDetail(context),
+          onLongPress: () => _onLongPress(context),
+          child: CalmCard(
+            padding: EdgeInsets.zero,
             color: hasUnreadUpdate
                 ? scheme.primaryContainer.withValues(alpha: 0.35)
                 : scheme.surfaceContainerLow,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(
-              color: hasUnreadUpdate
-                  ? scheme.primary.withValues(alpha: 0.5)
-                  : scheme.outlineVariant.withValues(alpha: 0.5),
-            ),
-          ),
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildCover(context, cover),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-                  child: Column(
+            radius: 16,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(16),
+              child: Stack(
+                children: [
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      _buildTitleRow(theme),
-                      const SizedBox(height: 4),
-                      _buildSourceLine(theme),
-                      const SizedBox(height: 8),
-                      _buildProgress(theme),
-                      const SizedBox(height: 8),
-                      _buildLatestLine(context, theme),
-                      const SizedBox(height: 2),
-                      _buildReadingLine(theme),
-                      const SizedBox(height: 6),
-                      _buildBottomRow(context, theme),
+                      _buildCover(context, cover),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              _buildTitleRow(context),
+                              const SizedBox(height: 4),
+                              _buildSourceLine(context),
+                              const SizedBox(height: 8),
+                              _buildProgress(context),
+                              const SizedBox(height: 8),
+                              _buildLatestLine(context),
+                              const SizedBox(height: 2),
+                              _buildReadingLine(context),
+                              const SizedBox(height: 6),
+                              _buildBottomRow(context),
+                            ],
+                          ),
+                        ),
+                      ),
                     ],
                   ),
-                ),
+                  // 未读更新：左侧 3px 柔和主色竖条，替代厚重描边。
+                  if (hasUnreadUpdate)
+                    Positioned(
+                      left: 0,
+                      top: 0,
+                      bottom: 0,
+                      width: 3,
+                      child: ColoredBox(color: c.accent),
+                    ),
+                ],
               ),
-            ],
+            ),
           ),
         ),
       ),
@@ -518,51 +536,69 @@ class _FollowCard extends StatelessWidget {
       padding: const EdgeInsets.all(8),
       child: ClipRRect(
         borderRadius: BorderRadius.circular(10),
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            CoverWidget(
-              fileServer: cover.url,
-              path: cover.cachePath,
-              id: follow.comicId,
-              pictureType: PictureType.cover,
-              from: follow.source,
-              roundedCorner: false,
-              width: _coverWidth,
-              height: _coverHeight,
-            ),
-            ?_comicFollowReadOverlay(context, follow),
-          ],
+        child: SizedBox(
+          width: _coverWidth,
+          height: _coverHeight,
+          child: Stack(
+            fit: StackFit.expand,
+            children: [
+              CoverWidget(
+                fileServer: cover.url,
+                path: cover.cachePath,
+                id: follow.comicId,
+                pictureType: PictureType.cover,
+                from: follow.source,
+                roundedCorner: false,
+                width: _coverWidth,
+                height: _coverHeight,
+              ),
+              ?_comicFollowReadOverlay(context, follow),
+            ],
+          ),
         ),
       ),
     );
   }
 
-  Widget _buildTitleRow(ThemeData theme) {
+  Widget _buildTitleRow(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
-      crossAxisAlignment: CrossAxisAlignment.start,
+      crossAxisAlignment: CrossAxisAlignment.center,
       children: [
         Expanded(
           child: Text(
             follow.title,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w700,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.sectionTitle),
+            style: TextStyle(
+              fontSize: m.sectionTitle,
+              fontWeight: FontWeight.w600,
+              color: c.text,
+              height: 1.25,
+              leadingDistribution: TextLeadingDistribution.even,
             ),
           ),
         ),
         if (hasUnreadUpdate) ...[
           const SizedBox(width: 8),
-          _UnreadPill(count: unreadChapterCount),
+          CalmBadge(
+            label: t.comicFollow.newChaptersShort(diff: unreadChapterCount),
+            tone: CalmBadgeTone.accent,
+            dot: true,
+          ),
         ],
       ],
     );
   }
 
   /// 来源插件名 + 作者，插件名走全局 cubit 的 infos，热切换。
-  Widget _buildSourceLine(ThemeData theme) {
-    final scheme = theme.colorScheme;
+  Widget _buildSourceLine(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final scheme = Theme.of(context).colorScheme;
     return BlocSelector<PluginRegistryCubit, PluginRegistryState, String>(
       selector: (registry) => registry.pluginName(follow.source),
       builder: (context, pluginLabel) {
@@ -582,8 +618,13 @@ class _FollowCard extends StatelessWidget {
                 parts.join(' · '),
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
+                textHeightBehavior: kCalmTextHeightBehavior,
+                strutStyle: calmStrut(m.caption),
+                style: TextStyle(
+                  fontSize: m.caption,
+                  color: c.text2,
+                  height: 1.2,
+                  leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
             ),
@@ -594,8 +635,9 @@ class _FollowCard extends StatelessWidget {
   }
 
   /// 阅读进度条：读到 order / 最新总数。
-  Widget _buildProgress(ThemeData theme) {
-    final scheme = theme.colorScheme;
+  Widget _buildProgress(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     final readOrder = history?.chapterOrder ?? 0;
     final total = follow.detectedChapterCount;
     final progress = followReadProgress(
@@ -608,30 +650,32 @@ class _FollowCard extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        ClipRRect(
-          borderRadius: BorderRadius.circular(3),
-          child: LinearProgressIndicator(
-            value: total > 0 ? progress : null,
-            minHeight: 4,
-            backgroundColor: scheme.surfaceContainerHighest,
-            valueColor: AlwaysStoppedAnimation<Color>(
-              hasUnreadUpdate ? scheme.primary : scheme.outline,
-            ),
-          ),
+        CalmProgressBar(
+          value: total > 0 ? progress : null,
+          height: 4,
+          color: hasUnreadUpdate ? c.accent : c.borderStrong,
         ),
         const SizedBox(height: 4),
         Text(
           label,
-          style: theme.textTheme.labelSmall?.copyWith(
-            color: scheme.onSurfaceVariant,
+          textHeightBehavior: kCalmTextHeightBehavior,
+          strutStyle: calmStrut(m.micro),
+          style: TextStyle(
+            fontSize: m.micro,
+            color: c.text3,
+            height: 1.2,
+            leadingDistribution: TextLeadingDistribution.even,
+            fontFeatures: const [FontFeature.tabularFigures()],
           ),
         ),
       ],
     );
   }
 
-  Widget _buildLatestLine(BuildContext context, ThemeData theme) {
-    final scheme = theme.colorScheme;
+  Widget _buildLatestLine(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final scheme = Theme.of(context).colorScheme;
     if (follow.lastCheckFailed) {
       return GestureDetector(
         onTap: () => _retry(context),
@@ -644,9 +688,14 @@ class _FollowCard extends StatelessWidget {
                 t.comicFollow.checkFailedTapRetry,
                 maxLines: 1,
                 overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.bodySmall?.copyWith(
-                  color: scheme.error,
+                textHeightBehavior: kCalmTextHeightBehavior,
+                strutStyle: calmStrut(m.caption),
+                style: TextStyle(
+                  fontSize: m.caption,
+                  color: c.danger,
                   fontWeight: FontWeight.w600,
+                  height: 1.2,
+                  leadingDistribution: TextLeadingDistribution.even,
                 ),
               ),
             ),
@@ -674,11 +723,15 @@ class _FollowCard extends StatelessWidget {
             latest,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: hasUnreadUpdate
-                  ? scheme.onSurface
-                  : scheme.onSurfaceVariant,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.caption),
+            style: TextStyle(
+              fontSize: m.caption,
+              color: hasUnreadUpdate ? c.text : c.text2,
               fontWeight: hasUnreadUpdate ? FontWeight.w600 : FontWeight.normal,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
@@ -686,8 +739,10 @@ class _FollowCard extends StatelessWidget {
     );
   }
 
-  Widget _buildReadingLine(ThemeData theme) {
-    final scheme = theme.colorScheme;
+  Widget _buildReadingLine(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final scheme = Theme.of(context).colorScheme;
     final chapter = history?.chapterTitle.trim() ?? '';
     final label = chapter.isEmpty
         ? t.comicFollow.notRead
@@ -701,8 +756,13 @@ class _FollowCard extends StatelessWidget {
             label,
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.caption),
+            style: TextStyle(
+              fontSize: m.caption,
+              color: c.text2,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
             ),
           ),
         ),
@@ -712,8 +772,9 @@ class _FollowCard extends StatelessWidget {
 
   /// 底行：相对更新时间 + 相对上次阅读；失败时重试按钮。
   /// 需要 context 触发 cubit 单项检测：旧 _retry 是无 context 的空实现。
-  Widget _buildBottomRow(BuildContext context, ThemeData theme) {
-    final scheme = theme.colorScheme;
+  Widget _buildBottomRow(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     return Row(
       children: [
         Expanded(
@@ -721,8 +782,14 @@ class _FollowCard extends StatelessWidget {
             _relativeUpdate(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.micro),
+            style: TextStyle(
+              fontSize: m.micro,
+              color: c.text3,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         ),
@@ -731,13 +798,25 @@ class _FollowCard extends StatelessWidget {
             _relativeRead(),
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
-            style: theme.textTheme.labelSmall?.copyWith(
-              color: scheme.onSurfaceVariant,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.micro),
+            style: TextStyle(
+              fontSize: m.micro,
+              color: c.text3,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+              fontFeatures: const [FontFeature.tabularFigures()],
             ),
           ),
         if (follow.lastCheckFailed) ...[
-          const SizedBox(width: 4),
-          _RetryChip(onTap: () => _retry(context)),
+          const SizedBox(width: 6),
+          CalmButton(
+            label: t.comicFollow.retry,
+            icon: Icons.refresh_rounded,
+            size: CalmButtonSize.xs,
+            variant: CalmButtonVariant.tonal,
+            onPressed: () => _retry(context),
+          ),
         ],
       ],
     );

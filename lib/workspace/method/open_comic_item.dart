@@ -3,7 +3,7 @@ import 'package:flutter/widgets.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 
 /// 工作台里的卡片（收藏 / 历史 / 下载 / 本地）统一用它打开一本漫画。

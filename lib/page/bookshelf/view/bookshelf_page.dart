@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_canvas.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation_button.dart';
 import 'package:auto_route/auto_route.dart';
@@ -8,13 +9,15 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/page/bookshelf/bookshelf.dart';
+import 'package:zephyr/page/bookshelf/bookshelf.dart'
+    hide BookshelfFilterResult;
+import 'package:zephyr/page/bookshelf/widgets/bookshelf_filter_panel.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_search_field.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_search_header.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/plugin/source_visibility.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/util/async/debouncer.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/common_popup.dart';
@@ -109,6 +112,8 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 600;
+    final c = context.calm;
+    final m = context.calmMetrics;
 
     return BlocListener<PluginRegistryCubit, PluginRegistryState>(
       listenWhen: (previous, current) =>

@@ -81,14 +81,11 @@ Future<void> _open(
 
 void main() {
   // 开关行一点就落库，没库就只能验「展开态」那半屏。
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
-    if (objectbox.userSettingBox.get(1) == null) {
-      objectbox.userSettingBox.put(UserSetting());
-    }
   });
 
   testWidgets('独立成页：大标题随内容滚走，缩回后标题仍常驻', (tester) async {

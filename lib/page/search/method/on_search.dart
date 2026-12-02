@@ -10,6 +10,7 @@ import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/page/search_result/view/search_result_page.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/source_visibility.dart';
 import 'package:zephyr/plugin/source_visibility_policy.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -53,7 +54,10 @@ void onSearch(
         .sortPlugins(
           filterRestrictedPlugins(
             registry.plugins.values.where(
-              (plugin) => plugin.isEnabled && !plugin.isDeleted,
+              (plugin) =>
+                  plugin.isEnabled &&
+                  !plugin.isDeleted &&
+                  !isLocalComicPluginId(plugin.uuid),
             ),
             showRestricted: showRestricted,
           ),

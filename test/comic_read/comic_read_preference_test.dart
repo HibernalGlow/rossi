@@ -6,14 +6,14 @@ import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/object_box/model.dart';
 
 ComicReadPreference _preference({String patch = '{}', bool deleted = false}) =>
-    ComicReadPreference(
-      uniqueKey: 'source:comic',
-      source: 'source',
-      comicId: 'comic',
-      overridesJson: patch,
-      updatedAt: DateTime.utc(2026, 10, 13),
-      deleted: deleted,
-    );
+    ComicReadPreference.fromJson({
+      'uniqueKey': 'source:comic',
+      'source': 'source',
+      'comicId': 'comic',
+      'overridesJson': patch,
+      'updatedAt': DateTime.utc(2026, 10, 13).toIso8601String(),
+      'deleted': deleted,
+    });
 
 void main() {
   test('本漫显式默认值覆盖全局，其余字段继续跟随全局更新', () {
@@ -42,14 +42,8 @@ void main() {
       global,
       preference.overrideSetting,
     );
-    expect(
-      preference.applyChanges(
-        effective,
-        effective.copyWith(doublePageMode: false),
-      ),
-      {'doublePageMode'},
-    );
-    expect(jsonDecode(preference.overridesJson), {
+    expect(preference.applyChanges(effective, effective.copyWith(doublePageMode: false)), {'doublePageMode'});
+    expect(preference.overrides, {
       'readMode': 2,
       'doublePageMode': false,
     });

@@ -18,17 +18,16 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/service/download/download_storage_summary.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 这本漫画可能落在哪些目录（已归一、去重，Windows 下按大小写不敏感去重）。
-List<String> downloadStorageRoots({
+Future<List<String>> downloadStorageRoots({
   required String downloadPath,
   required String from,
   required String comicId,
-}) {
+}) async {
   final roots = <String, String>{};
   void addRoot(String path) {
     final normalized = p.normalize(p.absolute(path));
@@ -72,17 +71,9 @@ List<String> downloadStorageRoots({
 
   // 旧数据库记录可能保存了当时实际使用的绝对 storageRoot。
   for (final source in sourceCandidates) {
-    final query = objectbox.unifiedDownloadBox
-        .query(
-          UnifiedComicDownload_.uniqueKey.equals('$source:$trimmedComicId'),
-        )
-        .build();
-    UnifiedComicDownload? download;
-    try {
-      download = query.findFirst();
-    } finally {
-      query.close();
-    }
+    final download = await database.downloads.getByKey(
+      '$source:$trimmedComicId',
+    );
     final storedRoot = download?.storageRoot.trim() ?? '';
     if (storedRoot.isNotEmpty && p.isAbsolute(storedRoot)) {
       addRoot(storedRoot);
@@ -102,7 +93,7 @@ Future<DownloadStorageStat> measureComicDownloadStorage({
     var totalSize = 0;
     var measuredRoots = 0;
 
-    for (final root in downloadStorageRoots(
+    for (final root in await downloadStorageRoots(
       downloadPath: downloadPath,
       from: from,
       comicId: comicId,

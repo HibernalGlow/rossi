@@ -1,16 +1,29 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/util/device/responsive.dart';
 
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/type/enum.dart';
 
+/// 漫画网格 delegate。
+///
+/// [crossAxisCount] 非空时使用固定列数（书架手机端自定义列数）；为空时
+/// 按屏宽自适应，其余页面保持默认。
 SliverGridDelegate buildComicSimplifyEntryGridDelegate({
   double mainAxisSpacing = 15,
   double crossAxisSpacing = 15,
   double childAspectRatio = 0.75,
+  int? crossAxisCount,
 }) {
+  if (crossAxisCount != null) {
+    return SliverGridDelegateWithFixedCrossAxisCount(
+      crossAxisCount: crossAxisCount,
+      mainAxisSpacing: mainAxisSpacing,
+      crossAxisSpacing: crossAxisSpacing,
+      childAspectRatio: childAspectRatio,
+    );
+  }
   return SliverGridDelegateWithMaxCrossAxisExtent(
     maxCrossAxisExtent: isTabletWithOutContext() ? 200.0 : 150.0,
     mainAxisSpacing: mainAxisSpacing,

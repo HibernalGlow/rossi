@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,7 +8,7 @@ import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/widgets.dart';
-import 'package:zephyr/util/network_policy.dart';
+import 'package:zephyr/util/network/network_policy.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/icons/icons.dart';
 
@@ -30,6 +31,7 @@ class ContentNetworkSettingPage extends StatelessWidget {
             icon: AppGlyphs.sliders,
             children: [
               editMaskedKeywords(context),
+              editMaskedCommentKeywords(context),
               ListTile(
                 leading: const GlyphIcon(
                   AppGlyphs.star,
@@ -100,52 +102,52 @@ class ContentNetworkSettingPage extends StatelessWidget {
               ),
             ],
           ),
-          const SizedBox(height: 8),
-          const Divider(height: 1, thickness: 0.3),
-          settingSectionTitle(
-            context,
-            t.settings.network,
+          SettingSectionCard(
+            title: t.settings.network,
             icon: AppGlyphs.wifi,
-          ),
-          proxyToggle(
-            context,
-            enabled: state.proxySetting.enabled,
-            type: state.proxySetting.type,
-            currentProxy: state.proxySetting.address,
-          ),
-          settingCategoryTile(
-            icon: AppGlyphs.router,
-            title: t.settings.doh,
-            subtitle: state.dohSetting.enabled
-                ? t.settings.dohProviderCount(
-                    count: state.dohSetting.providers.length,
-                  )
-                : t.common.disabled,
-            onTap: () => context.pushRoute(const DohSettingRoute()),
-          ),
-          SettingGroup.switchTile(
-            leading: const GlyphIcon(AppGlyphs.router),
-            title: Text(t.settings.blockPrivateNetwork),
-            subtitle: Text(t.settings.blockPrivateNetworkSubtitle),
-            value: state.blockPrivateNetwork,
-            onChanged: (value) {
-              cubit.updateState(
-                (current) => current.copyWith(blockPrivateNetwork: value),
-              );
-              // 立刻生效：配置变更会同步到已加载的插件。
-              applyPrivateNetworkPolicy(blockPrivateNetwork: value);
-            },
-          ),
-          SettingGroup.switchTile(
-            leading: const GlyphIcon(AppGlyphs.download),
-            title: Text(t.settings.retryDownloadUntilSuccess),
-            subtitle: Text(t.settings.retryDownloadUntilSuccessSubtitle),
-            value: state.retryDownloadUntilSuccess,
-            onChanged: (value) {
-              cubit.updateState(
-                (current) => current.copyWith(retryDownloadUntilSuccess: value),
-              );
-            },
+            children: [
+              proxyToggle(
+                context,
+                enabled: state.proxySetting.enabled,
+                type: state.proxySetting.type,
+                currentProxy: state.proxySetting.address,
+              ),
+              settingCategoryTile(
+                icon: AppGlyphs.router,
+                title: t.settings.doh,
+                subtitle: state.dohSetting.enabled
+                    ? t.settings.dohProviderCount(
+                        count: state.dohSetting.providers.length,
+                      )
+                    : t.common.disabled,
+                onTap: () => context.pushRoute(const DohSettingRoute()),
+              ),
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.router),
+                title: Text(t.settings.blockPrivateNetwork),
+                subtitle: Text(t.settings.blockPrivateNetworkSubtitle),
+                value: state.blockPrivateNetwork,
+                onChanged: (value) {
+                  cubit.updateState(
+                    (current) => current.copyWith(blockPrivateNetwork: value),
+                  );
+                  // 立刻生效：配置变更会同步到已加载的插件。
+                  applyPrivateNetworkPolicy(blockPrivateNetwork: value);
+                },
+              ),
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.download),
+                title: Text(t.settings.retryDownloadUntilSuccess),
+                subtitle: Text(t.settings.retryDownloadUntilSuccessSubtitle),
+                value: state.retryDownloadUntilSuccess,
+                onChanged: (value) {
+                  cubit.updateState(
+                    (current) =>
+                        current.copyWith(retryDownloadUntilSuccess: value),
+                  );
+                },
+              ),
+            ],
           ),
           // _updateAccelerate(state, cubit),
           const SizedBox(height: 32),
@@ -162,10 +164,10 @@ class ContentNetworkSettingPage extends StatelessWidget {
     final current = options.contains(state.searchBookmarkProbePages)
         ? state.searchBookmarkProbePages
         : 3;
-    return ListTile(
-      leading: const Icon(Icons.manage_search_outlined),
-      title: Text(t.searchBookmark.probePages),
-      subtitle: Text(t.searchBookmark.probePagesSubtitle),
+    return CalmListTile(
+      leading: settingTileIcon(Icons.manage_search_outlined),
+      title: t.searchBookmark.probePages,
+      subtitle: t.searchBookmark.probePagesSubtitle,
       trailing: FluentDropdown<int>(
         value: current,
         displayValue: '$current',

@@ -103,6 +103,7 @@ class JumpChapter {
     logicalKey = useChapter.id;
     chapterExtern = ChapterExtern.from(useChapter.extern);
 
+    if (!context.mounted) return;
     router.replace(
       ComicReadRoute(
         key: Key(Uuid().v4()),

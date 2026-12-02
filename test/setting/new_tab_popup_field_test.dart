@@ -33,8 +33,8 @@ import '../test_helper.dart';
 void main() {
   // 字段选完会走 `GlobalSettingCubit.updateFileManagerSetting` ⇒ 落库；
   // 没有这层夹具时那条路在 `objectbox` 的 `!` 上炸（实测）。
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   late GlobalSettingCubit cubit;
 
@@ -89,9 +89,6 @@ void main() {
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     // cubit 的写库路径固定读 id=1 那行；测试库里没有就按 main 的做法种一行。
-    if (objectbox.userSettingBox.get(1) == null) {
-      objectbox.userSettingBox.put(UserSetting());
-    }
   });
 
   testWidgets('选项来源：图标取自「历史 / 预设 / 定位」，点下去真的改设置', (tester) async {

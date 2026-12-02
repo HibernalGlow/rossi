@@ -3,7 +3,6 @@ import 'dart:async';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_read_mark_cubit.dart';
 import 'package:zephyr/page/comic_info/models/chapter_read_state.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
@@ -31,15 +30,19 @@ class EpisodeReadMarkController {
   StreamSubscription? _markSubscription;
   StreamSubscription? _historySubscription;
 
+  /// 本地写入代次。数据库变更通知触发的异步重读可能比本地写慢一拍，
+  /// 落地时若代次已经变了，就丢掉这份旧快照，不能把用户刚做的操作盖回去。
+  int _marksRevision = 0;
+
   /// 详情数据加载完成后调用；key 不变时无动作（与下载控制器同一口径）。
-  void attach({required String from, required String comicId}) {
+  Future<void> attach({required String from, required String comicId}) async {
     final nextFrom = from.trim();
     final nextComicId = comicId.trim();
     if (_from == nextFrom && _comicId == nextComicId) return;
     _from = nextFrom;
     _comicId = nextComicId;
     _resubscribe();
-    _loadInitial();
+    await _loadInitial();
   }
 
   bool get enabled => _from.isNotEmpty && _comicId.isNotEmpty;
@@ -51,66 +54,39 @@ class EpisodeReadMarkController {
     _historySubscription = null;
     if (!enabled) return;
 
-    final markQuery = objectbox.comicChapterReadMarkBox
-        .query(
-          ComicChapterReadMark_.source
-              .equals(_from)
-              .and(ComicChapterReadMark_.comicId.equals(_comicId)),
-        )
-        .watch();
-    _markSubscription = markQuery.listen(
-      (query) => cubit.update(marks: _marksFrom(query.find())),
-    );
-
-    final historyQuery = objectbox.unifiedHistoryBox
-        .query(
-          UnifiedComicHistory_.uniqueKey.equals(
-            _service.comicKey(_from, _comicId),
-          ),
-        )
-        .watch();
-    _historySubscription = historyQuery.listen(
-      (query) => cubit.update(bookmarkOrder: _bookmarkOrderOf(query.find())),
-    );
+    _markSubscription = database.changes.listen((tables) {
+      if (tables.contains('ComicChapterReadMark')) {
+        unawaited(_reloadMarks());
+      }
+      if (tables.contains('UnifiedComicHistory')) {
+        unawaited(_reloadHistory());
+      }
+    });
   }
 
-  void _loadInitial() {
+  Future<void> _loadInitial() async {
     if (!enabled) return;
-    cubit.update(
-      marks: _marksFrom(_findMarks()),
-      bookmarkOrder: _bookmarkOrderOf(_findHistories()),
+    await Future.wait([_reloadMarks(), _reloadHistory()]);
+  }
+
+  Future<void> _reloadMarks() async {
+    if (!enabled) return;
+    final revision = _marksRevision;
+    final marks = await _service.marksOf(_from, _comicId);
+    if (revision != _marksRevision) return;
+    cubit.update(marks: marks);
+  }
+
+  Future<void> _reloadHistory() async {
+    if (!enabled) return;
+    final history = await database.histories.getByKey(
+      _service.comicKey(_from, _comicId),
     );
-  }
-
-  /// 一次性读标记：Query 用完必须 close，attach 每次进来都会建一对。
-  List<ComicChapterReadMark> _findMarks() {
-    final query = objectbox.comicChapterReadMarkBox
-        .query(
-          ComicChapterReadMark_.source
-              .equals(_from)
-              .and(ComicChapterReadMark_.comicId.equals(_comicId)),
-        )
-        .build();
-    try {
-      return query.find();
-    } finally {
-      query.close();
-    }
-  }
-
-  List<UnifiedComicHistory> _findHistories() {
-    final query = objectbox.unifiedHistoryBox
-        .query(
-          UnifiedComicHistory_.uniqueKey.equals(
-            _service.comicKey(_from, _comicId),
-          ),
-        )
-        .build();
-    try {
-      return query.find();
-    } finally {
-      query.close();
-    }
+    cubit.update(
+      bookmarkOrder: _bookmarkOrderOf(
+        history == null ? const <UnifiedComicHistory>[] : [history],
+      ),
+    );
   }
 
   static Map<String, ChapterMark> _marksFrom(List<ComicChapterReadMark> rows) {
@@ -145,51 +121,50 @@ class EpisodeReadMarkController {
   ///
   /// 显示成已读（读到过或已标已读）⇒ 落成「已标记未读」；显示成未读 ⇒ 落成
   /// 「已标记已读」。要回到「没标过、跟着书签推断」用面板里的「清除标记」。
-  void toggle(DownloadChapter chapter) {
-    writeMarks([chapter], markedRead: !stateOf(chapter).isRead);
-  }
+  Future<void> toggle(DownloadChapter chapter) =>
+      writeMarks([chapter], markedRead: !stateOf(chapter).isRead);
 
   /// 批量：标记为已读。
-  void markRead(List<DownloadChapter> chapters) {
-    writeMarks(chapters, markedRead: true);
-  }
+  Future<void> markRead(List<DownloadChapter> chapters) =>
+      writeMarks(chapters, markedRead: true);
 
   /// 批量：标记为未读。
-  void markUnread(List<DownloadChapter> chapters) {
-    writeMarks(chapters, markedRead: false);
-  }
+  Future<void> markUnread(List<DownloadChapter> chapters) =>
+      writeMarks(chapters, markedRead: false);
 
   /// 批量：清除人为标记，退回「跟着实际进度走」。
-  void clearMarks(List<DownloadChapter> chapters) {
+  Future<void> clearMarks(List<DownloadChapter> chapters) async {
     final targets = _toClear(chapters);
     if (targets.isEmpty) return;
-    _service.removeMarksOf(
+    final clearedIds = targets.map((chapter) => chapter.id).toSet();
+    _marksRevision++;
+    final next = Map<String, ChapterMark>.from(cubit.state.marks)
+      ..removeWhere((chapterId, _) => clearedIds.contains(chapterId));
+    cubit.update(marks: next);
+    await _service.removeMarksOf(
       _from,
       _comicId,
       targets.map((chapter) => chapter.id),
     );
-    final clearedIds = targets.map((chapter) => chapter.id).toSet();
-    final next = Map<String, ChapterMark>.from(cubit.state.marks)
-      ..removeWhere((chapterId, _) => clearedIds.contains(chapterId));
-    cubit.update(marks: next);
+    await _reloadMarks();
     // 不弹 toast：这一章立刻退回书签推断的样子，行上的变化本身就是回执。
   }
 
   /// 标记至此为已读：显示列表里 [target] 之前（含它）的每一章都落成人为已读。
   ///
   /// 一章一行显式落库，而不是把书签往前推 —— 那样才会弄乱「实际读到哪里」。
-  void markThroughRead({
+  Future<void> markThroughRead({
     required DownloadChapter target,
     required List<DownloadChapter> displayChapters,
     required bool displayReversed,
-  }) {
+  }) async {
     final prefix = chaptersThrough(
       displayChapters: displayChapters,
       targetId: target.id,
       displayReversed: displayReversed,
     );
     if (prefix.isEmpty) return;
-    writeMarks(prefix, markedRead: true, labelCount: prefix.length);
+    await writeMarks(prefix, markedRead: true, labelCount: prefix.length);
   }
 
   /// 要批量落成 [markedRead] 的章节：已经显式标成同一档的跳过。
@@ -214,27 +189,17 @@ class EpisodeReadMarkController {
     return chapters.where((chapter) => marks.containsKey(chapter.id)).toList();
   }
 
-  void writeMarks(
+  Future<void> writeMarks(
     List<DownloadChapter> chapters, {
     required bool markedRead,
     int? labelCount,
-  }) {
+  }) async {
     if (!enabled) return;
     final targets = _toWrite(chapters, markedRead);
     if (targets.isEmpty) return;
 
-    _service.putMarks([
-      for (final chapter in targets)
-        _service.buildMark(
-          source: _from,
-          comicId: _comicId,
-          chapterId: chapter.id,
-          chapterOrder: chapter.order,
-          markedRead: markedRead,
-        ),
-    ]);
-
     // 先按本地结果 emit 一次，界面立刻变色；query watch 随后带回落库后的同一份数据。
+    _marksRevision++;
     cubit.update(
       marks: {
         ...cubit.state.marks,
@@ -249,6 +214,17 @@ class EpisodeReadMarkController {
           ? t.comicInfo.markReadDone(count: count)
           : t.comicInfo.markUnreadDone(count: count),
     );
+
+    await _service.putMarks([
+      for (final chapter in targets)
+        _service.buildMark(
+          source: _from,
+          comicId: _comicId,
+          chapterId: chapter.id,
+          chapterOrder: chapter.order,
+          markedRead: markedRead,
+        ),
+    ]);
   }
 
   void dispose() {

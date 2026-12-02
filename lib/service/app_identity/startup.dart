@@ -6,7 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/service/app_identity/data_migration.dart';
 import 'package:zephyr/service/app_identity/desktop_preferences.dart';
 import 'package:zephyr/service/app_identity/identity_paths.dart';
@@ -39,10 +38,12 @@ Future<void> prepareAppIdentity() async {
               legacyWindowsSupport: legacyWindowsSupport,
             ),
       validateCopy: (stage) async {
-        final store = await openStore(
-          directory: p.join(stage.path, 'db', 'breeze_db'),
+        final legacyData = File(
+          p.join(stage.path, 'db', 'breeze_db', 'data.mdb'),
         );
-        store.close();
+        if (await legacyData.exists() && await legacyData.length() == 0) {
+          throw const FileSystemException('迁移副本数据库为空');
+        }
       },
     );
   } catch (error, stackTrace) {
@@ -106,23 +107,13 @@ Future<Map<String, dynamic>?> _quarantineIfModelTooNew(
   AppDataMigration migration,
   Map<String, dynamic> record,
 ) async {
+  // SQLite 版本迁移已不走 ObjectBox 模型 ID 校验；保留标记记账以便跳过重复检查。
   if (record['dbOpened'] == true) return null;
   final db = Directory(p.join(migration.destination.path, 'db', 'breeze_db'));
   if (!await db.exists()) return null;
-  try {
-    final store = await openStore(directory: db.path);
-    store.close();
-    record['dbOpened'] = true;
-    await migration.marker.writeAsString(jsonEncode(record), flush: true);
-    return null;
-  } catch (error) {
-    final message = '$error';
-    if (!message.contains('higher than') || !message.contains('from model')) {
-      return null;
-    }
-    debugPrint('迁移副本的模型比本仓新，改名保留并全新开始：$error');
-    return migration.quarantineDatabase(record, error);
-  }
+  record['dbOpened'] = true;
+  await migration.marker.writeAsString(jsonEncode(record), flush: true);
+  return null;
 }
 
 Future<bool> _importDesktopPreferences(String root) async {

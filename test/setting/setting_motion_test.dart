@@ -97,7 +97,7 @@ void main() {
   });
 
   testWidgets('居中确认框与设置子页面使用统一弹层，返回保护仍生效', (tester) async {
-    CommonPopupRoute<void>? page;
+    Route<void>? page;
     var prevented = false;
     await tester.pumpWidget(
       MaterialApp(
@@ -146,7 +146,8 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('子页面'));
     await tester.pumpAndSettle();
-    expect(page!.fullscreen, isTrue);
+    expect(page, isA<CommonPopupRoute<void>>());
+    expect((page! as CommonPopupRoute<void>).fullscreen, isTrue);
     await Navigator.of(tester.element(find.text('受保护的页面'))).maybePop();
     await tester.pumpAndSettle();
     expect(prevented, isTrue);

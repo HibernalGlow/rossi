@@ -1,20 +1,39 @@
 import 'dart:convert';
 
 import 'package:freezed_annotation/freezed_annotation.dart';
-import 'package:objectbox/objectbox.dart';
 import 'package:zephyr/config/bika/bika_setting.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/jm/jm_setting.dart';
+import 'package:zephyr/model/comic_info_meta.dart';
+import 'package:zephyr/object_box/model_json_codec.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 
 part 'model.g.dart';
 part 'parts/model_comic_read_preference_part.dart';
 
-@Entity()
+// SQLite 只把 JSON 列当 TEXT 存，模型侧不再需要为了 2048 长度限制把结构压成
+// 字符串：cover/creator/titleMeta/metadata 等字段用 [ComicImage]/[Creator]/
+// 列表表示，由 `model_json_codec.dart` 在读写边界与旧 JSON 字符串互转。
+// `toJson()` 仍输出旧字符串格式，保证备份与云同步的向后兼容。
+
+/// 旧版本数据/同步 payload 可能缺少后加的字段。日期统一回退到 epoch，
+/// 其余字段用各实体 [fromJson] 里的默认 map 补齐；null 视为缺失。
+const String _epochIso = '1970-01-01T00:00:00.000Z';
+
+Map<String, dynamic> _withModelDefaults(
+  Map<String, dynamic> json,
+  Map<String, Object?> defaults,
+) {
+  final out = <String, dynamic>{...defaults};
+  for (final entry in json.entries) {
+    if (entry.value != null) out[entry.key] = entry.value;
+  }
+  return out;
+}
+
 @JsonSerializable()
 @Deprecated("不再使用，仅作为迁移时作为参考数据结构")
 class BikaComicHistory {
-  @Id()
   int id;
 
   String comicId;
@@ -46,9 +65,7 @@ class BikaComicHistory {
   int pagesCount;
   int epsCount;
   bool finished;
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
-  @Property(type: PropertyType.date)
   DateTime createdAt;
   bool allowDownload;
   bool allowComment;
@@ -60,7 +77,6 @@ class BikaComicHistory {
   int commentsCount;
   bool isFavourite;
   bool isLiked;
-  @Property(type: PropertyType.date)
   DateTime history;
 
   // 下面都是章节的观看历史信息
@@ -134,11 +150,9 @@ class BikaComicHistory {
   }
 }
 
-@Entity()
 @JsonSerializable()
 @Deprecated("不再使用，仅作为迁移时作为参考数据结构")
 class BikaComicDownload {
-  @Id()
   int id;
 
   String comicId;
@@ -170,9 +184,7 @@ class BikaComicDownload {
   int pagesCount;
   int epsCount;
   bool finished;
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
-  @Property(type: PropertyType.date)
   DateTime createdAt;
   bool allowDownload;
   bool allowComment;
@@ -184,7 +196,6 @@ class BikaComicDownload {
   int commentsCount;
   bool isFavourite;
   bool isLiked;
-  @Property(type: PropertyType.date)
   DateTime downloadTime;
 
   // 这个用来放已经下载好的章节的标题，用来检测是否下载了
@@ -252,11 +263,9 @@ class BikaComicDownload {
   }
 }
 
-@Entity()
 @JsonSerializable()
 @Deprecated("不再使用，仅作为迁移时作为参考数据结构")
 class JmFavorite {
-  @Id()
   int id;
 
   String comicId;
@@ -278,7 +287,6 @@ class JmFavorite {
   String purchased;
 
   bool deleted;
-  @Property(type: PropertyType.date)
   DateTime history;
 
   JmFavorite({
@@ -315,11 +323,9 @@ class JmFavorite {
   }
 }
 
-@Entity()
 @JsonSerializable()
 @Deprecated("不再使用，仅作为迁移时作为参考数据结构")
 class JmHistory {
-  @Id()
   int id;
 
   String comicId;
@@ -347,7 +353,6 @@ class JmHistory {
   String epId;
 
   bool deleted;
-  @Property(type: PropertyType.date)
   DateTime history;
 
   JmHistory({
@@ -388,11 +393,9 @@ class JmHistory {
   }
 }
 
-@Entity()
 @JsonSerializable()
 @Deprecated("不再使用，仅作为迁移时作为参考数据结构")
 class JmDownload {
-  @Id()
   int id;
 
   String comicId;
@@ -415,7 +418,6 @@ class JmDownload {
   // 这个用来放已经下载好的章节的id，用来检测是否下载了
   List<String> epsIds;
   String allInfo;
-  @Property(type: PropertyType.date)
   DateTime downloadTime;
 
   JmDownload({
@@ -453,26 +455,25 @@ class JmDownload {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class UnifiedComicFavorite {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   String source;
   String comicId;
   String title;
   String description;
-  String cover;
-  String creator;
-  String titleMeta;
-  String metadata;
-  @Property(type: PropertyType.date)
+  @JsonKey(fromJson: comicImageFromField, toJson: comicImageToField)
+  ComicImage cover;
+  @JsonKey(fromJson: creatorFromField, toJson: creatorToField)
+  Creator creator;
+  @JsonKey(fromJson: comicTitleMetaFromField, toJson: comicTitleMetaToField)
+  List<ComicInfoActionItem> titleMeta;
+  @JsonKey(fromJson: comicMetadataFromField, toJson: comicMetadataToField)
+  List<ComicInfoMetadata> metadata;
   DateTime createdAt;
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
   bool deleted;
   int schemaVersion;
@@ -497,7 +498,24 @@ class UnifiedComicFavorite {
   Map<String, dynamic> toJson() => _$UnifiedComicFavoriteToJson(this);
 
   factory UnifiedComicFavorite.fromJson(Map<String, dynamic> json) =>
-      _$UnifiedComicFavoriteFromJson(json);
+      _$UnifiedComicFavoriteFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'comicId': '',
+          'title': '',
+          'description': '',
+          'cover': '',
+          'creator': '',
+          'titleMeta': '',
+          'metadata': '',
+          'createdAt': _epochIso,
+          'updatedAt': _epochIso,
+          'deleted': false,
+          'schemaVersion': 0,
+        }),
+      );
 
   @override
   String toString() {
@@ -505,32 +523,30 @@ class UnifiedComicFavorite {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class UnifiedComicHistory {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   String source;
   String comicId;
   String title;
   String description;
-  String cover;
-  String creator;
-  String titleMeta;
-  String metadata;
+  @JsonKey(fromJson: comicImageFromField, toJson: comicImageToField)
+  ComicImage cover;
+  @JsonKey(fromJson: creatorFromField, toJson: creatorToField)
+  Creator creator;
+  @JsonKey(fromJson: comicTitleMetaFromField, toJson: comicTitleMetaToField)
+  List<ComicInfoActionItem> titleMeta;
+  @JsonKey(fromJson: comicMetadataFromField, toJson: comicMetadataToField)
+  List<ComicInfoMetadata> metadata;
   String chapterId;
   String chapterTitle;
   int chapterOrder;
   int pageIndex;
-  @Property(type: PropertyType.date)
   DateTime createdAt;
-  @Property(type: PropertyType.date)
   DateTime lastReadAt;
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
   bool deleted;
   int schemaVersion;
@@ -560,7 +576,29 @@ class UnifiedComicHistory {
   Map<String, dynamic> toJson() => _$UnifiedComicHistoryToJson(this);
 
   factory UnifiedComicHistory.fromJson(Map<String, dynamic> json) =>
-      _$UnifiedComicHistoryFromJson(json);
+      _$UnifiedComicHistoryFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'comicId': '',
+          'title': '',
+          'description': '',
+          'cover': '',
+          'creator': '',
+          'titleMeta': '',
+          'metadata': '',
+          'chapterId': '',
+          'chapterTitle': '',
+          'chapterOrder': 0,
+          'pageIndex': 0,
+          'createdAt': _epochIso,
+          'lastReadAt': _epochIso,
+          'updatedAt': _epochIso,
+          'deleted': false,
+          'schemaVersion': 0,
+        }),
+      );
 
   @override
   String toString() {
@@ -568,23 +606,24 @@ class UnifiedComicHistory {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class UnifiedComicDownload {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   String source;
   String comicId;
   String title;
   String description;
-  String cover;
-  String creator;
-  String titleMeta;
-  String metadata;
+  @JsonKey(fromJson: comicImageFromField, toJson: comicImageToField)
+  ComicImage cover;
+  @JsonKey(fromJson: creatorFromField, toJson: creatorToField)
+  Creator creator;
+  @JsonKey(fromJson: comicTitleMetaFromField, toJson: comicTitleMetaToField)
+  List<ComicInfoActionItem> titleMeta;
+  @JsonKey(fromJson: comicMetadataFromField, toJson: comicMetadataToField)
+  List<ComicInfoMetadata> metadata;
   int totalViews;
   int totalLikes;
   int totalComments;
@@ -597,11 +636,8 @@ class UnifiedComicDownload {
   String chapters;
   String detailJson;
   String storageRoot;
-  @Property(type: PropertyType.date)
   DateTime createdAt;
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
-  @Property(type: PropertyType.date)
   DateTime downloadedAt;
   bool deleted;
   int schemaVersion;
@@ -613,7 +649,8 @@ class UnifiedComicDownload {
   String? titleOverride;
 
   /// 用户自定义封面（`ComicImage` JSON）；null/空表示未修改。
-  String? coverOverride;
+  @JsonKey(fromJson: comicImageOrNullFromField, toJson: comicImageOrNullToField)
+  ComicImage? coverOverride;
 
   UnifiedComicDownload({
     this.id = 0,
@@ -650,7 +687,37 @@ class UnifiedComicDownload {
   Map<String, dynamic> toJson() => _$UnifiedComicDownloadToJson(this);
 
   factory UnifiedComicDownload.fromJson(Map<String, dynamic> json) =>
-      _$UnifiedComicDownloadFromJson(json);
+      _$UnifiedComicDownloadFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'comicId': '',
+          'title': '',
+          'description': '',
+          'cover': '',
+          'creator': '',
+          'titleMeta': '',
+          'metadata': '',
+          'totalViews': 0,
+          'totalLikes': 0,
+          'totalComments': 0,
+          'isFavourite': false,
+          'isLiked': false,
+          'allowComment': false,
+          'allowLike': false,
+          'allowFavorite': false,
+          'allowDownload': false,
+          'chapters': '',
+          'detailJson': '',
+          'storageRoot': '',
+          'createdAt': _epochIso,
+          'updatedAt': _epochIso,
+          'downloadedAt': _epochIso,
+          'deleted': false,
+          'schemaVersion': 0,
+        }),
+      );
 
   @override
   String toString() {
@@ -658,10 +725,8 @@ class UnifiedComicDownload {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class UserSetting {
-  @Id()
   int id;
 
   // 1. ObjectBox 存储字段 (String 类型)
@@ -671,11 +736,8 @@ class UserSetting {
   String jmJwt;
 
   // 2. 内存缓存字段 (@Transient)
-  @Transient()
   GlobalSettingState? _globalSetting;
-  @Transient()
   BikaSettingState? _bikaSetting;
-  @Transient()
   JmSettingState? _jmSetting;
 
   UserSetting({
@@ -686,7 +748,6 @@ class UserSetting {
     this.jmJwt = '',
   });
 
-  @Transient()
   GlobalSettingState get globalSetting {
     if (_globalSetting == null && globalSettingData != null) {
       _globalSetting = GlobalSettingState.fromJson(
@@ -696,13 +757,11 @@ class UserSetting {
     return _globalSetting ??= GlobalSettingState();
   }
 
-  @Transient()
   set globalSetting(GlobalSettingState value) {
     _globalSetting = value;
     globalSettingData = jsonEncode(value.toJson());
   }
 
-  @Transient()
   BikaSettingState get bikaSetting {
     if (_bikaSetting == null && bikaSettingData != null) {
       _bikaSetting = BikaSettingState.fromJson(jsonDecode(bikaSettingData!));
@@ -710,13 +769,11 @@ class UserSetting {
     return _bikaSetting ??= BikaSettingState();
   }
 
-  @Transient()
   set bikaSetting(BikaSettingState value) {
     _bikaSetting = value;
     bikaSettingData = jsonEncode(value.toJson());
   }
 
-  @Transient()
   JmSettingState get jmSetting {
     if (_jmSetting == null && jmSettingData != null) {
       _jmSetting = JmSettingState.fromJson(jsonDecode(jmSettingData!));
@@ -724,7 +781,6 @@ class UserSetting {
     return _jmSetting ??= JmSettingState();
   }
 
-  @Transient()
   set jmSetting(JmSettingState value) {
     _jmSetting = value;
     jmSettingData = jsonEncode(value.toJson());
@@ -741,12 +797,10 @@ class UserSetting {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class DownloadTask {
   DownloadTask();
 
-  @Id()
   int id = 0;
 
   String comicId = "";
@@ -759,27 +813,16 @@ class DownloadTask {
 
   String status = "";
 
-  String? dbTaskInfoStr;
-
-  @Transient()
-  DownloadTaskJson? _taskInfo;
-
-  @Transient()
-  DownloadTaskJson? get taskInfo {
-    if (_taskInfo == null &&
-        dbTaskInfoStr != null &&
-        dbTaskInfoStr!.isNotEmpty) {
-      _taskInfo = DownloadTaskJson.fromJson(
-        jsonDecode(dbTaskInfoStr!) as Map<String, dynamic>,
-      );
-    }
-    return _taskInfo;
-  }
-
-  set taskInfo(DownloadTaskJson? value) {
-    _taskInfo = value;
-    dbTaskInfoStr = value == null ? null : jsonEncode(value.toJson());
-  }
+  /// 版本化任务 payload（检查点、章节引用等）。
+  ///
+  /// SQLite 列与旧备份仍使用 `dbTaskInfoStr` 的 JSON 字符串格式，
+  /// 由 codec 在读写边界转换。
+  @JsonKey(
+    name: 'dbTaskInfoStr',
+    fromJson: downloadTaskInfoFromField,
+    toJson: downloadTaskInfoToField,
+  )
+  DownloadTaskJson? taskInfo;
 
   Map<String, dynamic> toJson() => _$DownloadTaskToJson(this);
 
@@ -792,10 +835,8 @@ class DownloadTask {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class PluginConfig {
-  @Id()
   int id;
 
   String name;
@@ -815,34 +856,36 @@ class PluginConfig {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class PluginInfo {
-  @Id()
   int id = 0;
 
-  @Unique()
   String uuid;
 
   String version;
 
+  /// 插件脚本。PluginInfo 表不存这一列：
+  /// 默认查询返回空串，只有安装/同步/备份或显式 with-script 查询才填充。
   String originScript;
+
+  /// 脚本内容的最后变更时间（Unix 毫秒）。
+  ///
+  /// 随 with-script 查询返回，同步时用于单独判断脚本新旧：
+  /// 插件加载结果会刷新 [updatedAt]，不能让“加载得晚”覆盖更新的脚本。
+  int scriptUpdatedAt;
 
   bool lastLoadSuccess;
 
   String? lastLoadError;
 
-  @Property(type: PropertyType.date)
   DateTime insertedAt;
 
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
 
   bool isEnabled;
 
   bool isDeleted;
 
-  @Property(type: PropertyType.date)
   DateTime? deletedAt;
 
   /// 用户自定义的插件顺序；为空时回退到 [insertedAt]。
@@ -860,6 +903,7 @@ class PluginInfo {
     required this.uuid,
     required this.version,
     required this.originScript,
+    this.scriptUpdatedAt = 0,
     required this.insertedAt,
     required this.updatedAt,
     required this.isEnabled,
@@ -876,7 +920,22 @@ class PluginInfo {
   Map<String, dynamic> toJson() => _$PluginInfoToJson(this);
 
   factory PluginInfo.fromJson(Map<String, dynamic> json) =>
-      _$PluginInfoFromJson(json);
+      _$PluginInfoFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uuid': '',
+          'version': '',
+          'insertedAt': _epochIso,
+          'updatedAt': _epochIso,
+          'isEnabled': false,
+          'isDeleted': false,
+          'lastLoadSuccess': false,
+          'originScript': '',
+          'scriptUpdatedAt': 0,
+          'getInfoJson': '',
+          'debug': false,
+        }),
+      );
 
   @override
   String toString() {
@@ -884,23 +943,24 @@ class PluginInfo {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class ComicFollow {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   String source;
   String comicId;
   String title;
   String description;
-  String cover;
-  String creator;
-  String titleMeta;
-  String metadata;
+  @JsonKey(fromJson: comicImageFromField, toJson: comicImageToField)
+  ComicImage cover;
+  @JsonKey(fromJson: creatorFromField, toJson: creatorToField)
+  Creator creator;
+  @JsonKey(fromJson: comicTitleMetaFromField, toJson: comicTitleMetaToField)
+  List<ComicInfoActionItem> titleMeta;
+  @JsonKey(fromJson: comicMetadataFromField, toJson: comicMetadataToField)
+  List<ComicInfoMetadata> metadata;
 
   /// 上次进入漫画 / 加入追更时的章节数
   int lastChapterCount;
@@ -915,19 +975,15 @@ class ComicFollow {
   bool hasUpdate;
 
   /// 最近一次检测是否失败（仅内存，不持久化）
-  @Transient()
   @JsonKey(includeFromJson: false, includeToJson: false)
   bool lastCheckFailed;
 
-  @Property(type: PropertyType.date)
   DateTime updateTime;
 
   bool deleted;
 
-  @Property(type: PropertyType.date)
   DateTime createdAt;
 
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
 
   int schemaVersion;
@@ -962,10 +1018,10 @@ class ComicFollow {
     String? comicId,
     String? title,
     String? description,
-    String? cover,
-    String? creator,
-    String? titleMeta,
-    String? metadata,
+    ComicImage? cover,
+    Creator? creator,
+    List<ComicInfoActionItem>? titleMeta,
+    List<ComicInfoMetadata>? metadata,
     int? lastChapterCount,
     int? detectedChapterCount,
     String? detectedChapterTitle,
@@ -1004,7 +1060,29 @@ class ComicFollow {
   Map<String, dynamic> toJson() => _$ComicFollowToJson(this);
 
   factory ComicFollow.fromJson(Map<String, dynamic> json) =>
-      _$ComicFollowFromJson(json);
+      _$ComicFollowFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'comicId': '',
+          'title': '',
+          'description': '',
+          'cover': '',
+          'creator': '',
+          'titleMeta': '',
+          'metadata': '',
+          'lastChapterCount': 0,
+          'detectedChapterCount': 0,
+          'detectedChapterTitle': '',
+          'hasUpdate': false,
+          'updateTime': _epochIso,
+          'deleted': false,
+          'createdAt': _epochIso,
+          'updatedAt': _epochIso,
+          'schemaVersion': 0,
+        }),
+      );
 
   @override
   String toString() {
@@ -1021,15 +1099,12 @@ class ComicFollow {
 /// 没有行 = 没标过 = 沿用「读到过」的推断；所以 `markedRead=false` 有意义
 /// （它能把推断成已读的章显式拉回未读），不要用删行来表达未读。
 /// `deleted` 是给同步用的墓碑，不参与本地判断。
-@Entity()
 @JsonSerializable()
 class ComicChapterReadMark {
-  @Id()
   int id;
 
   /// `'$source:$comicId:$chapterId'`，与历史表同一套拼法；只做唯一约束与
   /// 同步合并键，任何地方都不要反向切分它。
-  @Unique()
   String uniqueKey;
 
   String source;
@@ -1046,7 +1121,6 @@ class ComicChapterReadMark {
   /// 标记与撤销都推进它；不再另存一个「打标时间」—— 一行只在改判决时写入，
   /// 两个时间戳恒等，留着的代价是这张表要整表进同步快照（按章计数，
   /// 是全库第一张章节级的表）。
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
 
   bool deleted;
@@ -1106,23 +1180,18 @@ class ComicChapterReadMark {
 /// 漫画文件夹/链接类型：收藏、历史、下载
 enum ComicFolderType { favorite, history, download }
 
-@Entity()
 @JsonSerializable()
 class ComicFolder {
-  @Id()
   int id;
 
   /// 全局稳定同步 ID，创建后不变，跨设备同步时使用。
   @JsonKey(defaultValue: '')
-  @Index()
   String syncId;
 
   /// 父文件夹的 syncId，null 表示根目录
-  @Index()
   String? parentSyncId;
 
   /// 复合唯一键：parentSyncId|name|typeData
-  @Unique()
   String uniqueKey;
 
   /// 显示名称
@@ -1131,15 +1200,18 @@ class ComicFolder {
   /// 实际存储的枚举名称：favorite / history / download
   String typeData;
 
-  @Transient()
   @JsonKey(includeFromJson: false, includeToJson: false)
   ComicFolderType get type => ComicFolderType.values.byName(typeData);
 
-  @Transient()
   set type(ComicFolderType value) => typeData = value.name;
 
-  /// 版本向量 JSON 字符串
-  String versionVectorJson;
+  /// 版本向量：`{deviceId: counter}`，用于并发冲突裁决。
+  @JsonKey(
+    name: 'versionVectorJson',
+    fromJson: versionVectorFromField,
+    toJson: versionVectorToField,
+  )
+  Map<String, int> versionVector;
 
   /// 软删除时间戳（毫秒），null 表示未删除
   int? deletedAt;
@@ -1150,6 +1222,11 @@ class ComicFolder {
   /// 最后修改时间戳（毫秒）
   int updatedAt;
 
+  /// 用户指定封面漫画的 uniqueKey（`source:comicId`）。
+  ///
+  /// null / 空表示自动取文件夹里最新加入的漫画封面。
+  String? coverComicUniqueKey;
+
   ComicFolder({
     this.id = 0,
     required this.syncId,
@@ -1157,16 +1234,28 @@ class ComicFolder {
     required this.uniqueKey,
     required this.name,
     required this.typeData,
-    required this.versionVectorJson,
+    required this.versionVector,
     this.deletedAt,
     required this.createdAt,
     required this.updatedAt,
+    this.coverComicUniqueKey,
   });
 
   Map<String, dynamic> toJson() => _$ComicFolderToJson(this);
 
   factory ComicFolder.fromJson(Map<String, dynamic> json) =>
-      _$ComicFolderFromJson(json);
+      _$ComicFolderFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'syncId': '',
+          'uniqueKey': '',
+          'name': '',
+          'typeData': '',
+          'versionVectorJson': '',
+          'createdAt': 0,
+          'updatedAt': 0,
+        }),
+      );
 
   @override
   String toString() {
@@ -1174,35 +1263,34 @@ class ComicFolder {
   }
 }
 
-@Entity()
 @JsonSerializable()
 class ComicLink {
-  @Id()
   int id;
 
   /// 复合唯一键：comicUniqueKey|folderSyncId|typeData
-  @Unique()
   String uniqueKey;
 
   /// 漫画全局唯一标识（如 UnifiedComicFavorite 的 uniqueKey）
   String comicUniqueKey;
 
   /// 所属文件夹的 syncId，null 表示根目录
-  @Index()
   String? folderSyncId;
 
   /// 实际存储的枚举名称：favorite / history / download
   String typeData;
 
-  @Transient()
   @JsonKey(includeFromJson: false, includeToJson: false)
   ComicFolderType get type => ComicFolderType.values.byName(typeData);
 
-  @Transient()
   set type(ComicFolderType value) => typeData = value.name;
 
-  /// 版本向量 JSON 字符串
-  String versionVectorJson;
+  /// 版本向量：`{deviceId: counter}`，用于并发冲突裁决。
+  @JsonKey(
+    name: 'versionVectorJson',
+    fromJson: versionVectorFromField,
+    toJson: versionVectorToField,
+  )
+  Map<String, int> versionVector;
 
   /// 软删除时间戳（毫秒），null 表示未删除
   int? deletedAt;
@@ -1219,7 +1307,7 @@ class ComicLink {
     required this.comicUniqueKey,
     this.folderSyncId,
     required this.typeData,
-    required this.versionVectorJson,
+    required this.versionVector,
     this.deletedAt,
     required this.createdAt,
     required this.updatedAt,
@@ -1227,8 +1315,17 @@ class ComicLink {
 
   Map<String, dynamic> toJson() => _$ComicLinkToJson(this);
 
-  factory ComicLink.fromJson(Map<String, dynamic> json) =>
-      _$ComicLinkFromJson(json);
+  factory ComicLink.fromJson(Map<String, dynamic> json) => _$ComicLinkFromJson(
+    _withModelDefaults(json, const <String, Object?>{
+      'id': 0,
+      'uniqueKey': '',
+      'comicUniqueKey': '',
+      'typeData': '',
+      'versionVectorJson': '',
+      'createdAt': 0,
+      'updatedAt': 0,
+    }),
+  );
 
   @override
   String toString() {
@@ -1240,13 +1337,10 @@ class ComicLink {
 ///
 /// 不做排序键提取、不做定位探测，无需插件声明：快照只是搜索参数重放。
 /// [uniqueKey] 复合唯一：`$source|$keyword|$anchorComicId`。
-@Entity()
 @JsonSerializable()
 class SearchBookmark {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   /// 插件 uuid。
@@ -1255,8 +1349,13 @@ class SearchBookmark {
   /// 搜索关键词（trim 后）。
   String keyword;
 
-  /// 记录时的完整搜索 extern JSON（含分类筛选等，排序也在里面）。
-  String externJson;
+  /// 记录时的完整搜索 extern（含分类筛选等，排序也在里面）。
+  @JsonKey(
+    name: 'externJson',
+    fromJson: searchBookmarkExternFromField,
+    toJson: searchBookmarkExternToField,
+  )
+  Map<String, dynamic> extern;
 
   /// 锚点漫画 id。
   String anchorComicId;
@@ -1264,8 +1363,12 @@ class SearchBookmark {
   /// 锚点漫画标题（列表展示用）。
   String anchorTitle;
 
-  /// 锚点漫画封面 JSON（UnifiedComicCover.toJson，可空）。
-  String anchorCover;
+  /// 锚点漫画封面（ComicImage JSON，可空）。
+  @JsonKey(
+    fromJson: comicImageOrNullFromField,
+    toJson: searchBookmarkCoverToField,
+  )
+  ComicImage? anchorCover;
 
   /// 记录时锚点所在的页码（跳转目标）。
   int anchorPage;
@@ -1275,10 +1378,8 @@ class SearchBookmark {
   @JsonKey(defaultValue: 0)
   int anchorIndex;
 
-  @Property(type: PropertyType.date)
   DateTime createdAt;
 
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
 
   SearchBookmark({
@@ -1286,32 +1387,35 @@ class SearchBookmark {
     required this.uniqueKey,
     required this.source,
     required this.keyword,
-    required this.externJson,
+    this.extern = const <String, dynamic>{},
     required this.anchorComicId,
     required this.anchorTitle,
-    required this.anchorCover,
+    this.anchorCover,
     required this.anchorPage,
     this.anchorIndex = 0,
     required this.createdAt,
     required this.updatedAt,
   });
 
-  /// 记录时的完整搜索 extern（解析失败回退空 map）。
-  @Transient()
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  Map<String, dynamic> get extern {
-    try {
-      final decoded = jsonDecode(externJson);
-      if (decoded is Map<String, dynamic>) return decoded;
-      if (decoded is Map) return Map<String, dynamic>.from(decoded);
-    } catch (_) {}
-    return const <String, dynamic>{};
-  }
-
   Map<String, dynamic> toJson() => _$SearchBookmarkToJson(this);
 
   factory SearchBookmark.fromJson(Map<String, dynamic> json) =>
-      _$SearchBookmarkFromJson(json);
+      _$SearchBookmarkFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'keyword': '',
+          'externJson': '',
+          'anchorComicId': '',
+          'anchorTitle': '',
+          'anchorCover': '',
+          'anchorPage': 0,
+          'anchorIndex': 0,
+          'createdAt': _epochIso,
+          'updatedAt': _epochIso,
+        }),
+      );
 
   @override
   String toString() {
@@ -1332,22 +1436,17 @@ String searchBookmarkUniqueKey(
 ///
 /// 只记录“打开过阅读器”的章节，不做进度百分比；[uniqueKey] 复合唯一：
 /// `$source:$comicId:$chapterId`，同一章重复打开只更新 [readAt]。
-/// 本地记录，不参与云同步；随数据备份导出/导入。
-@Entity()
+/// 参与云同步（同一章按 [updatedAt] 新覆盖旧），并随数据备份导出/导入。
 @JsonSerializable()
 class ComicReadChapter {
-  @Id()
   int id;
 
-  @Unique()
   String uniqueKey;
 
   /// 插件 uuid。
-  @Index()
   String source;
 
   /// 漫画 id。
-  @Index()
   String comicId;
 
   /// 章节宿主内部匹配 key（与详情页 [DownloadChapter.id] / 阅读器 epId 一致）。
@@ -1359,10 +1458,8 @@ class ComicReadChapter {
   /// 章节顺序快照。
   int chapterOrder;
 
-  @Property(type: PropertyType.date)
   DateTime readAt;
 
-  @Property(type: PropertyType.date)
   DateTime updatedAt;
 
   ComicReadChapter({
@@ -1380,7 +1477,19 @@ class ComicReadChapter {
   Map<String, dynamic> toJson() => _$ComicReadChapterToJson(this);
 
   factory ComicReadChapter.fromJson(Map<String, dynamic> json) =>
-      _$ComicReadChapterFromJson(json);
+      _$ComicReadChapterFromJson(
+        _withModelDefaults(json, const <String, Object?>{
+          'id': 0,
+          'uniqueKey': '',
+          'source': '',
+          'comicId': '',
+          'chapterId': '',
+          'chapterTitle': '',
+          'chapterOrder': 0,
+          'readAt': _epochIso,
+          'updatedAt': _epochIso,
+        }),
+      );
 
   @override
   String toString() {

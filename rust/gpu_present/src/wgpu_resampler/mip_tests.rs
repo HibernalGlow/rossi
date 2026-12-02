@@ -173,7 +173,10 @@ fn luma8_single_channel_matches_rgba8_bit_for_bit() {
                 false,
             )
             .unwrap();
-        assert_eq!(actual, expected, "R8Unorm vs RGBA8 mismatch at {target_w}x{target_h}");
+        assert_eq!(
+            actual, expected,
+            "R8Unorm vs RGBA8 mismatch at {target_w}x{target_h}"
+        );
     }
 }
 

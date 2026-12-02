@@ -18,7 +18,7 @@ import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/error_filter.dart';
+import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_info/models/comic_info_link_menu_definition.dart';
@@ -50,6 +50,7 @@ class ComicOperationWidget extends StatefulWidget {
 
   final bool inline;
   final bool primaryActionsOnly;
+  final bool initialCollected;
 
   const ComicOperationWidget({
     super.key,
@@ -62,6 +63,7 @@ class ComicOperationWidget extends StatefulWidget {
     this.onRead,
     this.inline = false,
     this.primaryActionsOnly = false,
+    this.initialCollected = false,
   });
 
   @override
@@ -72,7 +74,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   dynamic get comicInfo => widget.comicInfo;
   NormalComicAllInfo get normalInfo => widget.normalInfo;
   ComicInfo get comicInfoView => normalInfo.comicInfo;
-  bool isCollected = false;
+  late bool isCollected = widget.initialCollected;
   bool isLiked = false;
   bool isCloudCollected = false;
 
@@ -85,7 +87,6 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   @override
   void initState() {
     super.initState();
-    _syncLocalCollectStatus();
     isLiked = normalInfo.isLiked;
     isCloudCollected = normalInfo.isFavourite;
     _resolveSourcePageUrl();
@@ -98,6 +99,10 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
     if (oldWidget.normalInfo != widget.normalInfo ||
         oldWidget.from != widget.from) {
       _resolveSourcePageUrl();
+    }
+    // 刷新/重进后 bloc 会给出新的收藏快照；本组件未销毁时需要跟上。
+    if (oldWidget.initialCollected != widget.initialCollected) {
+      isCollected = widget.initialCollected;
     }
   }
 
@@ -112,19 +117,6 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
     }
     setState(() {
       _sourcePageUrl = url;
-    });
-  }
-
-  Future<void> _syncLocalCollectStatus() async {
-    final localCollected = await isLocalComicCollected(
-      from: widget.from,
-      comicId: comicInfoView.id,
-    );
-    if (!mounted) {
-      return;
-    }
-    setState(() {
-      isCollected = localCollected;
     });
   }
 
@@ -195,6 +187,11 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final colorScheme = context.theme.colorScheme;
+    final detailSetting = context
+        .watch<GlobalSettingCubit>()
+        .state
+        .comicDetailSetting;
     // 双收藏位（上游口径）：星标 = 本地收藏，粉色云 = 云端收藏。
     // 原「优先云端收藏」开关与菜单项互换逻辑已随设置一起移除。
     final localCollectItem = _OperationItemData(
@@ -202,7 +199,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
       fillsWhenHighlighted: true,
       text: isCollected ? t.comicInfo.collected : t.comicInfo.collect,
       highlighted: isCollected,
-      accentColor: const Color(0xFFE6A700),
+      accentColor: Colors.amber,
       enabled: true,
       onTap: _toggleLocalFavorite,
       onLongPress: (_) => _chooseLocalFavoriteFolders(),
@@ -213,7 +210,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
           ? t.comicInfo.cloudCollected
           : t.comicInfo.cloudCollect,
       highlighted: isCloudCollected,
-      accentColor: Colors.pink,
+      accentColor: colorScheme.primary,
       enabled: true,
       onTap: _toggleCloudFavorite,
     );
@@ -253,24 +250,27 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
           text: t.comicInfo.copyMagnetLink,
           onTap: _copyMagnet,
         ),
-      _OperationItemData(
-        icon: AppGlyphs.heart,
-        fillsWhenHighlighted: true,
-        text: t.comicInfo.likes(count: normalInfo.totalLikes),
-        highlighted: isLiked,
-        accentColor: Colors.red,
-        enabled: normalInfo.allowLike,
-        onTap: _toggleCloudLike,
-      ),
-      _OperationItemData(
-        icon: AppGlyphs.comment,
-        text: t.comicInfo.comments(count: normalInfo.totalComments),
-        enabled: normalInfo.allowComments,
-        onTap: _openComments,
-      ),
-      localCollectItem,
-      cloudCollectItem,
+      if (detailSetting.showLikeAction)
+        _OperationItemData(
+          icon: AppGlyphs.heart,
+          fillsWhenHighlighted: true,
+          text: t.comicInfo.likes(count: normalInfo.totalLikes),
+          highlighted: isLiked,
+          accentColor: Colors.red,
+          enabled: normalInfo.allowLike,
+          onTap: _toggleCloudLike,
+        ),
+      if (detailSetting.showCommentAction)
+        _OperationItemData(
+          icon: AppGlyphs.comment,
+          text: t.comicInfo.comments(count: normalInfo.totalComments),
+          enabled: normalInfo.allowComments,
+          onTap: _openComments,
+        ),
+      if (detailSetting.showLocalCollectAction) localCollectItem,
+      if (detailSetting.showCloudCollectAction) cloudCollectItem,
     ];
+    if (actions.isEmpty) return const SizedBox.shrink();
 
     if (widget.inline) {
       return Wrap(
@@ -303,16 +303,23 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final isDesktop = constraints.maxWidth >= 900;
-          final itemWidth = switch (constraints.maxWidth) {
-            < 420 => (constraints.maxWidth - 10) / 2,
-            < 900 => (constraints.maxWidth - 30) / 4,
-            _ => 136.0,
-          };
+          const spacing = 10.0;
+          // 按可见按钮数重排：窄屏最多 2 个一行、其余最多 4 个一行；
+          // 单个按钮限宽避免被拉成整行。
+          final maxPerRow = constraints.maxWidth < 420 ? 2 : 4;
+          final perRow = actions.length < maxPerRow
+              ? actions.length
+              : maxPerRow;
+          final itemWidth = isDesktop
+              ? 136.0
+              : ((constraints.maxWidth - spacing * (perRow - 1)) / perRow)
+                    .clamp(0.0, 220.0)
+                    .toDouble();
 
           return Center(
             child: Wrap(
-              spacing: 10,
-              runSpacing: 10,
+              spacing: spacing,
+              runSpacing: spacing,
               alignment: WrapAlignment.center,
               children: actions
                   .map(
@@ -470,11 +477,11 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
     if (!normalInfo.allowDownload) return;
 
     final action = resolveComicDownloadEntryAction(
-      hasDownloadRecord: hasComicDownloadRecord(
+      hasDownloadRecord: await hasComicDownloadRecord(
         from: _downloadSource,
         comicId: _downloadComicId,
       ),
-      hasDownloadTask: hasComicDownloadTask(
+      hasDownloadTask: await hasComicDownloadTask(
         from: _downloadSource,
         comicId: _downloadComicId,
       ),
@@ -554,10 +561,11 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   /// 空选确认（仅剩根目录不勾时）视为取消收藏，需二次确认。
   Future<void> _chooseLocalFavoriteFolders() async {
     try {
-      final initialSelected = localComicFavoriteFolderPaths(
+      final initialSelected = await localComicFavoriteFolderPaths(
         from: widget.from,
         comicId: comicInfoView.id,
       );
+      if (!mounted) return;
       final picked = await showFolderTargetPicker(
         context,
         type: ComicFolderType.favorite,

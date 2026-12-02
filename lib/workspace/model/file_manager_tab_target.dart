@@ -1,5 +1,5 @@
 import 'package:path/path.dart' as p;
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 
 const Set<String> _archiveExtensions = <String>{
   '.zip',

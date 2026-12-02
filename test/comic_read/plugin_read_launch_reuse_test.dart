@@ -64,6 +64,7 @@ void main() {
   }) {
     final snapshot = ComicReadSnapshot.fromMap(
       snapshotJson(chapterJson: chapterJson, chaptersJson: chaptersJson),
+      source: from,
     );
     final launch = pluginReadLaunchFromSnapshot(
       snapshot: snapshot,
@@ -113,6 +114,7 @@ void main() {
           chapterJson: threeChapters.first,
           chaptersJson: threeChapters,
         ),
+        source: from,
       );
 
       expect(snapshot.chapters.map((e) => e.requestId), [
@@ -229,6 +231,7 @@ void main() {
             chapterJson: threeChapters.first,
             chaptersJson: const [],
           ),
+          source: from,
         ),
         fallbackComicId: comicId,
       );
@@ -247,7 +250,7 @@ void main() {
             'chapter': threeChapters.first,
             'chapters': threeChapters,
           },
-        }),
+        }, source: from),
         fallbackComicId: comicId,
       );
 

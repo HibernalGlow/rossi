@@ -1,20 +1,55 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:typed_data';
 
-import 'package:cbor/simple.dart' as cbor;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/network/http/plugin/qjs_fetch_image_result.dart';
-import 'package:zephyr/network/http/plugin/plugin_init_coordinator.dart';
+import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/plugin/plugin_runtime_manager.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
-import 'package:zephyr/src/rust/qjs.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
 final Map<String, Set<String>> _trackedRuntimesByGroup = {};
+
+String _rawQjsErrorText(Object error) {
+  if (error is QjsCallFailure) {
+    return error.message;
+  }
+  if (error is AnyhowException) {
+    return error.message;
+  }
+  return error.toString();
+}
+
+Future<T> _guardQjsCall<T>(
+  Future<T> future, {
+  required String fallbackSource,
+}) async {
+  try {
+    return await future;
+  } on DownloadTaskCancelledException {
+    rethrow;
+  } catch (error) {
+    if (error is QjsCallException) {
+      rethrow;
+    }
+    if (error is QjsCallFailure) {
+      throw QjsCallException(
+        source: error.source,
+        message: error.message,
+        cause: error,
+      );
+    }
+    throw QjsCallException(
+      source: fallbackSource,
+      message: _rawQjsErrorText(error),
+      cause: error,
+    );
+  }
+}
 
 String runtimeNameForPluginId(String pluginIdOrLegacy) {
   return normalizePluginId(pluginIdOrLegacy);
@@ -55,60 +90,23 @@ void _untrackRuntime({
   }
 }
 
-/// 只在确实需要时建 / 换 runtime，**不做**插件 `init()`。
-/// 返回本次真正建 runtime 花掉的毫秒数；0 表示已经是热的。
-Future<int> _buildQjsRuntimeIfNeeded({
-  required String normalizedPluginId,
-  required String runtimeName,
-}) async {
-  Future<int> installBundle() async {
-    final sw = Stopwatch()..start();
-    final bundleJs = await loadQjsBundleJs(normalizedPluginId);
-    await buildQjsRuntime(
-      request: QjsRuntimeBuildRequest(
-        runtimeName: runtimeName,
-        injectFilesystem: false,
-        bundle: QjsRuntimeBundleBuild(
-          bundleName: runtimeName,
-          bundleJs: bundleJs,
-        ),
-      ),
-    );
-    PluginInitCoordinator.I.invalidate(runtimeName);
-    return sw.elapsedMilliseconds;
-  }
-
-  if (await isQjsRuntimeInitialized(name: runtimeName)) {
-    String? currentBundle;
-    try {
-      final currentBundleRaw = await qjsCurrentBundle(runtimeName: runtimeName);
-      currentBundle = jsonDecode(currentBundleRaw) as String?;
-    } catch (_) {
-      currentBundle = null;
-    }
-    if (currentBundle != null && currentBundle.trim().isNotEmpty) {
-      return 0;
-    }
-  }
-  return installBundle();
-}
-
 /// 封面卡悬停时把「读 bundle + QuickJS 编译执行」提前做掉，点击时只剩网络那一段。
 ///
 /// 刻意不含插件 `init()`：那一步会抓发布页并逐域名测速，用户只是划过一张卡片，
-/// 不该替他去戳图源站点。重复悬停由「runtime 已初始化」那条判定挡掉，不会重编。
+/// 不该替他去戳图源站点。重复悬停由 `PluginRuntimeManager` 挡掉，不会重编。
 Future<void> prewarmQjsRuntime(String pluginId) async {
   final normalizedPluginId = pluginId.trim();
   if (normalizedPluginId.isEmpty) return;
   final runtimeName = runtimeNameForPluginId(normalizedPluginId);
   try {
-    final buildMs = await _buildQjsRuntimeIfNeeded(
-      normalizedPluginId: normalizedPluginId,
+    final pluginDebug =
+        PluginRegistryService.I.getByUuid(normalizedPluginId)?.debug == true;
+    await PluginRuntimeManager.I.ensureReady(
+      pluginId: normalizedPluginId,
       runtimeName: runtimeName,
+      pluginDebug: pluginDebug,
+      loadSource: () => loadQjsBundleJs(normalizedPluginId),
     );
-    if (buildMs > 0) {
-      logger.d('[read-start] qjs-prewarm $runtimeName build=${buildMs}ms');
-    }
   } catch (e) {
     logger.w('预建 QJS runtime 失败: $runtimeName', error: e);
   }
@@ -119,18 +117,24 @@ Future<void> ensureQjsRuntimeReady({required String pluginId}) async {
   final runtimeName = runtimeNameForPluginId(normalizedPluginId);
 
   try {
-    final buildMs = await _buildQjsRuntimeIfNeeded(
-      normalizedPluginId: normalizedPluginId,
+    final pluginDebug =
+        PluginRegistryService.I.getByUuid(normalizedPluginId)?.debug == true;
+    await PluginRuntimeManager.I.ensureReady(
+      pluginId: normalizedPluginId,
       runtimeName: runtimeName,
+      pluginDebug: pluginDebug,
+      loadSource: () => loadQjsBundleJs(normalizedPluginId),
     );
-    // false 只可能是静默期跳过：继续走到插件函数，报错让插件自己给出，
-    // 由下面的 retryAfterNotReady 统一收口。
-    final initSw = Stopwatch()..start();
-    final warmed = await PluginInitCoordinator.I.ensureInitialized(runtimeName);
-    initSw.stop();
-    logger.d(
-      '[read-start] qjs-ready $runtimeName build=${buildMs}ms '
-      'init=${initSw.elapsedMilliseconds}ms warmed=$warmed',
+    // init 只做 URL 测速/登录预热，不应阻塞搜索、浏览等实际调用；
+    // 失败只记录日志，去重与重试由 PluginRuntimeManager 负责。
+    if (PluginRegistryService.I.isPluginInitOk(normalizedPluginId)) {
+      return;
+    }
+    unawaited(
+      _runRuntimeInitIfNeeded(
+        pluginId: normalizedPluginId,
+        runtimeName: runtimeName,
+      ),
     );
   } catch (e) {
     logger.w('初始化 QJS 失败: $runtimeName', error: e);
@@ -138,11 +142,29 @@ Future<void> ensureQjsRuntimeReady({required String pluginId}) async {
   }
 }
 
+/// 后台执行一次插件 init。失败只记录日志，不影响当前/后续实际调用。
+///
+/// 同一 runtime 的并发调用由 [PluginRuntimeManager.ensureInit] 合并；
+/// 未实现 init 视为成功，不再输出失败日志。
+Future<void> _runRuntimeInitIfNeeded({
+  required String pluginId,
+  required String runtimeName,
+}) async {
+  final outcome = await PluginRuntimeManager.I.ensureInit(
+    pluginId: pluginId,
+    runtimeName: runtimeName,
+  );
+  if (outcome.success) {
+    return;
+  }
+  logger.w('插件 init 执行失败（不影响调用）: $runtimeName', error: outcome.error);
+}
+
 /// 统一执行插件 JS 任务,返回原始字节。
 ///
 /// 内部按需走常驻 bundle(非 once)或一次性 debug 池(once,`bundleUrl`/`bundleJs` 二选一),
 /// 并维护取消用的 runtime 跟踪。
-Future<T> _runQjsTask<T>({
+Future<T> runQjsTask<T>({
   required String pluginId,
   required String fnPath,
   required String argsJson,
@@ -150,6 +172,7 @@ Future<T> _runQjsTask<T>({
   String? taskGroupKey,
   required Future<T> Function({
     required String runtimeName,
+    required String source,
     required String taskGroupKey,
     required bool isOnce,
     String? bundleJs,
@@ -179,97 +202,84 @@ Future<T> _runQjsTask<T>({
     throw StateError('fnPath 不能为空: pluginId=$resolvedPluginId');
   }
 
-  Future<T> invokeOnce() async {
-    final useCallOnce = _shouldUseQjsCallOnce(resolvedPluginId);
-    final debugBundleUrl = useCallOnce
-        ? loadQjsDebugBundleUrl(resolvedPluginId)
-        : null;
-    final bundleJs = useCallOnce && debugBundleUrl == null
-        ? await loadQjsBundleJs(resolvedPluginId)
-        : null;
+  final useCallOnce = _shouldUseQjsCallOnce(resolvedPluginId);
+  final debugBundleUrl = useCallOnce
+      ? loadQjsDebugBundleUrl(resolvedPluginId)
+      : null;
+  final bundleJs = useCallOnce && debugBundleUrl == null
+      ? await loadQjsBundleJs(resolvedPluginId)
+      : null;
 
-    if (!useCallOnce) {
-      await ensureQjsRuntimeReady(pluginId: resolvedPluginId);
-    }
+  if (!useCallOnce) {
+    await ensureQjsRuntimeReady(pluginId: resolvedPluginId);
+  }
 
-    // QJS 结果通过 FRB 返回，避免 Dart 与 Rust 共享堆内存。
-    final callSw = Stopwatch()..start();
-    final waitFuture = call(
-      runtimeName: resolvedRuntimeName,
-      taskGroupKey: taskGroupKey ?? '',
-      isOnce: useCallOnce,
-      bundleJs: bundleJs,
-      bundleUrl: debugBundleUrl,
-      fnPath: resolvedFnPath,
-      argsJson: argsJson,
-    );
+  // QJS 结果通过 FRB 返回，避免 Dart 与 Rust 共享堆内存。
+  final callSw = Stopwatch()..start();
+  final waitFuture = call(
+    runtimeName: resolvedRuntimeName,
+    source: resolvedPluginId,
+    taskGroupKey: taskGroupKey ?? '',
+    isOnce: useCallOnce,
+    bundleJs: bundleJs,
+    bundleUrl: debugBundleUrl,
+    fnPath: resolvedFnPath,
+    argsJson: argsJson,
+  );
+  final guardedFuture = _guardQjsCall(
+    waitFuture,
+    fallbackSource: resolvedPluginId,
+  );
 
-    var didUntrack = false;
-    void untrackOnce() {
-      if (didUntrack) return;
-      didUntrack = true;
-      if (taskGroupKey != null && taskGroupKey.isNotEmpty) {
-        _untrackRuntime(
-          pluginId: resolvedPluginId,
-          taskGroupKey: taskGroupKey,
-          runtimeName: resolvedRuntimeName,
-        );
-      }
-    }
-
+  var didUntrack = false;
+  void untrackOnce() {
+    if (didUntrack) return;
+    didUntrack = true;
     if (taskGroupKey != null && taskGroupKey.isNotEmpty) {
-      _trackRuntime(
+      _untrackRuntime(
         pluginId: resolvedPluginId,
         taskGroupKey: taskGroupKey,
         runtimeName: resolvedRuntimeName,
       );
     }
+  }
 
-    unawaited(
-      waitFuture
-          .then<void>((_) {
-            logger.d(
-              '[read-start] qjs-call $resolvedFnPath '
-              '${callSw.elapsedMilliseconds}ms',
-            );
-          })
-          .catchError((_) {})
-          .whenComplete(untrackOnce),
+  if (taskGroupKey != null && taskGroupKey.isNotEmpty) {
+    _trackRuntime(
+      pluginId: resolvedPluginId,
+      taskGroupKey: taskGroupKey,
+      runtimeName: resolvedRuntimeName,
     );
-    // 注意：不要在 try/finally 里 return Future（会触发
-    // unawaited_return_in_try_block）。untrack 已由上面的 whenComplete 在
-    // future 完成时统一处理；空 taskGroupKey 时 untrackOnce 本身也是 no-op。
-    return taskGroupKey != null && taskGroupKey.isNotEmpty
-        ? raceWithDownloadCancel(taskGroupKey, waitFuture)
-        : waitFuture;
   }
 
-  try {
-    return await invokeOnce();
-  } catch (error, stackTrace) {
-    if (!isPluginNotReadyError(error)) {
-      Error.throwWithStackTrace(error, stackTrace);
-    }
-    // 插件自己报告还没初始化好，说明宿主的「已就绪」判定是假的（探测型插件会把
-    // 探测失败吞掉后正常返回）。重跑一次 init 再试一次；第二次不再重试，避免成环。
-    if (!await PluginInitCoordinator.I.retryAfterNotReady(
-      resolvedRuntimeName,
-    )) {
-      Error.throwWithStackTrace(error, stackTrace);
-    }
-    return invokeOnce();
-  }
+  unawaited(
+    waitFuture
+        .then<void>((_) {
+          logger.d(
+            '[read-start] qjs-call $resolvedFnPath '
+            '${callSw.elapsedMilliseconds}ms',
+          );
+        })
+        .catchError((_) {})
+        .whenComplete(untrackOnce),
+  );
+  // 注意：不要在 try/finally 里 return Future（会触发
+  // unawaited_return_in_try_block）。untrack 已由上面的 whenComplete 在
+  // future 完成时统一处理；空 taskGroupKey 时 untrackOnce 本身也是 no-op。
+  return taskGroupKey != null && taskGroupKey.isNotEmpty
+      ? raceWithDownloadCancel(taskGroupKey, guardedFuture)
+      : guardedFuture;
 }
 
-/// 调用插件函数,返回 JSON 字符串。
-Future<String> executeQjsCall({
+/// 调用插件函数，返回 Rust 侧写入 source 的原始字节结果。
+Future<QjsCallResult> executeQjsCall({
   required String pluginId,
   required String fnPath,
   required String argsJson,
   String? runtimeName,
   String? taskGroupKey,
-}) async {
-  final bytes = await _runQjsTask<Uint8List>(
+}) {
+  return runQjsTask<QjsCallResult>(
     pluginId: pluginId,
     fnPath: fnPath,
     argsJson: argsJson,
@@ -277,47 +287,6 @@ Future<String> executeQjsCall({
     taskGroupKey: taskGroupKey,
     call: qjsTaskCall,
   );
-  return utf8.decode(bytes, allowMalformed: true);
-}
-
-/// 调用插件函数,返回原始字节(如图片)。
-Future<Uint8List> executeQjsFetchImageBytes({
-  required String pluginId,
-  required String fnPath,
-  required String argsJson,
-  String? runtimeName,
-  String? taskGroupKey,
-}) => _runQjsTask<Uint8List>(
-  pluginId: pluginId,
-  fnPath: fnPath,
-  argsJson: argsJson,
-  runtimeName: runtimeName,
-  taskGroupKey: taskGroupKey,
-  call: qjsTaskCall,
-);
-
-QjsFetchImageHttpResult _decodeQjsFetchImageResult(Uint8List encoded) {
-  return QjsFetchImageHttpResult.fromCbor(cbor.cbor.decode(encoded));
-}
-
-/// 调用插件图片函数，并解码 Rust reqwest 返回的 CBOR 结果信息。
-Future<QjsFetchImageHttpResult> executeQjsFetchImageResult({
-  required String pluginId,
-  required String fnPath,
-  required String argsJson,
-  String? runtimeName,
-  String? taskGroupKey,
-}) async {
-  final encoded = await _runQjsTask<Uint8List>(
-    pluginId: pluginId,
-    fnPath: fnPath,
-    argsJson: argsJson,
-    runtimeName: runtimeName,
-    taskGroupKey: taskGroupKey,
-    call: qjsFetchImage,
-  );
-  // 大图 CBOR 解码会阻塞 UI isolate（Sentry ANR: _readBytes），放到后台 isolate。
-  return runInIsolate(_decodeQjsFetchImageResult, encoded);
 }
 
 bool _shouldUseQjsCallOnce(String pluginId) {
@@ -421,19 +390,27 @@ Future<String> loadQjsBundleJs(String pluginId) async {
   if (runtimeState == null || runtimeState.isDeleted) {
     throw StateError('plugin_not_found:$normalizedPluginId');
   }
+
+  String? dbBundle;
+  Future<String> readDbBundle() async {
+    return dbBundle ??= await database.plugins.getScriptByUuid(
+      normalizedPluginId,
+    );
+  }
+
   if (!runtimeState.debug) {
-    final dbBundle = runtimeState.originScript;
-    if (dbBundle.trim().isNotEmpty) {
-      return dbBundle;
+    final bundle = await readDbBundle();
+    if (bundle.trim().isNotEmpty) {
+      return bundle;
     }
     throw StateError('bundle_js_missing_db:$normalizedPluginId');
   }
 
   final bundleUrl = runtimeState.debugUrl?.trim() ?? '';
   if (bundleUrl.isEmpty) {
-    final dbBundle = runtimeState.originScript;
-    if (dbBundle.trim().isNotEmpty) {
-      return dbBundle;
+    final bundle = await readDbBundle();
+    if (bundle.trim().isNotEmpty) {
+      return bundle;
     }
     throw StateError('bundle_js_missing_db:$normalizedPluginId');
   }
@@ -453,9 +430,9 @@ Future<String> loadQjsBundleJs(String pluginId) async {
   } catch (e) {
     logger.w('debug bundle 拉取失败，回退数据库: $bundleUrl', error: e);
   }
-  final dbBundle = runtimeState.originScript;
-  if (dbBundle.trim().isNotEmpty) {
-    return dbBundle;
+  final bundle = await readDbBundle();
+  if (bundle.trim().isNotEmpty) {
+    return bundle;
   }
   throw StateError('bundle_js不能为空: $normalizedPluginId');
 }

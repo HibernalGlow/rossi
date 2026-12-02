@@ -44,9 +44,6 @@ Map<String, String> _readPluginDisplayNames() {
     names[key] = name;
   }
 
-  for (final info in objectbox.pluginInfoBox.getAll()) {
-    put(info.uuid, pluginNameFromInfo(parseGetInfoJson(info.getInfoJson)));
-  }
   final registry = PluginRegistryService.I;
   for (final uuid in registry.snapshot.keys) {
     put(uuid, pluginNameFromInfo(registry.getCachedPluginInfo(uuid)));

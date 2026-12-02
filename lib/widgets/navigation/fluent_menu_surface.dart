@@ -3,6 +3,7 @@ part of '../fluent_dropdown.dart';
 class _HoverableMenuItem extends StatefulWidget {
   const _HoverableMenuItem({
     required this.isSelected,
+    this.isActive = false,
     required this.enabled,
     required this.onTap,
     required this.child,
@@ -11,6 +12,7 @@ class _HoverableMenuItem extends StatefulWidget {
     this.borderRadius = 10,
   });
   final bool isSelected;
+  final bool isActive;
   final bool enabled;
   final VoidCallback? onTap;
   final Widget child;
@@ -49,7 +51,7 @@ class _HoverableMenuItemState extends State<_HoverableMenuItem> {
                   ? (widget.selectedColor ??
                         Theme.of(context).colorScheme.primaryContainer
                             .withValues(alpha: .5))
-                  : _hovered && widget.enabled
+                  : (_hovered || widget.isActive) && widget.enabled
                   ? (widget.hoverColor ??
                         Theme.of(context).colorScheme.primaryContainer
                             .withValues(alpha: .35))
@@ -99,6 +101,18 @@ class _MenuPanel<T> extends StatefulWidget {
 class _MenuPanelState<T> extends State<_MenuPanel<T>> {
   ScrollController? _scrollController;
   late List<double> _itemHeights;
+  final FocusNode _focusNode = FocusNode(debugLabel: 'FluentMenuPanel');
+  int? _activeIndex;
+
+  @override
+  void initState() {
+    super.initState();
+    final selected = widget.entries.indexWhere((entry) => entry.isSelected);
+    _activeIndex = selected >= 0 ? selected : null;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _focusNode.requestFocus();
+    });
+  }
 
   @override
   void didChangeDependencies() {
@@ -129,14 +143,113 @@ class _MenuPanelState<T> extends State<_MenuPanel<T>> {
   @override
   void dispose() {
     _scrollController?.dispose();
+    _focusNode.dispose();
     super.dispose();
+  }
+
+  void _setActive(int index) {
+    if (_activeIndex == index) return;
+    setState(() => _activeIndex = index);
+    _ensureVisible(index);
+  }
+
+  void _moveActive(int delta) {
+    final count = widget.entries.length;
+    if (count == 0) return;
+    var index = _activeIndex ?? (delta > 0 ? -1 : 0);
+    for (var step = 0; step < count; step++) {
+      index = (index + delta) % count;
+      if (index < 0) index += count;
+      final entry = widget.entries[index];
+      if (!entry.isDivider && entry.enabled) {
+        _setActive(index);
+        return;
+      }
+    }
+  }
+
+  void _activateEdge({required bool fromStart}) {
+    final count = widget.entries.length;
+    for (var step = 0; step < count; step++) {
+      final index = fromStart ? step : count - 1 - step;
+      final entry = widget.entries[index];
+      if (!entry.isDivider && entry.enabled) {
+        _setActive(index);
+        return;
+      }
+    }
+  }
+
+  void _ensureVisible(int index) {
+    final controller = _scrollController;
+    if (controller == null || !controller.hasClients) return;
+    final position = controller.position;
+    final top = 8.0 + _itemHeights.take(index).fold(0.0, (s, h) => s + h);
+    final bottom = top + _itemHeights[index];
+    final viewportTop = position.pixels;
+    final viewportBottom = viewportTop + position.viewportDimension;
+    if (top < viewportTop) {
+      controller.jumpTo(math.max(position.minScrollExtent, top - 8.0));
+    } else if (bottom > viewportBottom) {
+      controller.jumpTo(
+        math.min(
+          position.maxScrollExtent,
+          bottom - position.viewportDimension + 8.0,
+        ),
+      );
+    }
+  }
+
+  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
+    if (event is KeyUpEvent) return KeyEventResult.ignored;
+    final key = event.logicalKey;
+    if (key == LogicalKeyboardKey.escape) {
+      final nav = Navigator.of(context, rootNavigator: true);
+      if (nav.canPop()) nav.pop();
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowDown) {
+      _moveActive(1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.arrowUp) {
+      _moveActive(-1);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.home) {
+      _activateEdge(fromStart: true);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.end) {
+      _activateEdge(fromStart: false);
+      return KeyEventResult.handled;
+    }
+    if (key == LogicalKeyboardKey.enter ||
+        key == LogicalKeyboardKey.numpadEnter ||
+        key == LogicalKeyboardKey.space) {
+      final index = _activeIndex;
+      if (index == null || index < 0 || index >= widget.entries.length) {
+        return KeyEventResult.ignored;
+      }
+      final entry = widget.entries[index];
+      if (entry.isDivider || !entry.enabled || entry.value == null) {
+        return KeyEventResult.ignored;
+      }
+      widget.onSelected(entry.value as T);
+      return KeyEventResult.handled;
+    }
+    return KeyEventResult.ignored;
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
 
-    return Material(
+    return Focus(
+      focusNode: _focusNode,
+      autofocus: true,
+      onKeyEvent: _handleKeyEvent,
+      child: Material(
       type: MaterialType.transparency,
       borderRadius: BorderRadius.circular(widget.panelBorderRadius),
       child: Container(
@@ -189,6 +302,7 @@ class _MenuPanelState<T> extends State<_MenuPanel<T>> {
                     height: _itemHeights[index],
                     child: _HoverableMenuItem(
                       isSelected: entry.isSelected,
+                      isActive: index == _activeIndex,
                       enabled: entry.enabled,
                       onTap: entry.enabled && entry.value != null
                           ? () => widget.onSelected(entry.value as T)
@@ -290,6 +404,7 @@ class _MenuPanelState<T> extends State<_MenuPanel<T>> {
           ),
         ),
       ),
+    ),
     );
   }
 }

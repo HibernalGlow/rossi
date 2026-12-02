@@ -6,11 +6,20 @@ import 'package:permission_guard/permission_guard.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/service/notify/notify_topic.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/ohos/file_bridge.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 Future<void> initializeNotifications() async {
+  if (isOhos) {
+    final granted = await requestOhosNotificationPermission();
+    if (!granted) {
+      showErrorToast(t.notification.permissionRequired);
+    }
+    return;
+  }
   const initializationSettingsAndroid = AndroidInitializationSettings(
     '@mipmap/ic_launcher',
   );

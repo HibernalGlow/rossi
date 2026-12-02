@@ -41,17 +41,17 @@ void main() {
   late EpisodeReadMarkController readController;
   late DownloadChapter chapter;
 
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
-  setUp(() {
-    objectbox.comicChapterReadMarkBox.removeAll();
-    objectbox.unifiedHistoryBox.removeAll();
+  setUp(() async {
+    await database.chapterReadMarks.removeAll();
+    await database.histories.removeAll();
     // 行里的繁简转换会读 globalSetting，而它取的是 userSettingBox 的 id=1 行。
-    objectbox.userSettingBox.put(UserSetting());
+    await database.userSettings.put(UserSetting());
     dlController = EpisodeDownloadController();
     readController = EpisodeReadMarkController();
-    readController.attach(from: _source, comicId: _comicId);
+    await readController.attach(from: _source, comicId: _comicId);
   });
 
   tearDown(() {
@@ -139,9 +139,9 @@ void main() {
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull, reason: '这一下不该冒泡到行、去开阅读器');
-    final marks = ChapterReadMarkService.instance.marksOf(_source, _comicId);
+    final marks = await ChapterReadMarkService.instance.marksOf(_source, _comicId);
     expect(marks.containsKey('c1'), isTrue);
-    expect(objectbox.unifiedHistoryBox.isEmpty(), isTrue, reason: '没打开章节就没有新书签行');
+    expect((await database.histories.getAll()).isEmpty, isTrue, reason: '没打开章节就没有新书签行');
   });
 
   testWidgets('对照：点在行体上会去开阅读器（本 harness 没有 Router，所以必抛）', (tester) async {
@@ -156,7 +156,7 @@ void main() {
   });
 
   testWidgets('人为标未读的章用主色标题，也不破坏几何', (tester) async {
-    objectbox.comicChapterReadMarkBox.put(
+    await ChapterReadMarkService.instance.putMarks([
       ChapterReadMarkService.instance.buildMark(
         source: _source,
         comicId: _comicId,
@@ -164,7 +164,7 @@ void main() {
         chapterOrder: 1,
         markedRead: false,
       ),
-    );
+    ]);
     await pumpRow(tester, width: 310, title: '标了未读的长标题也要放得下');
 
     expect(tester.takeException(), isNull);

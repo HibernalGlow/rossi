@@ -8,8 +8,8 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/util/permission.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 

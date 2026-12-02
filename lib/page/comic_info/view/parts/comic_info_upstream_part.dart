@@ -10,33 +10,22 @@ extension _ComicInfoUpstreamPart on _ComicInfoState {
     _reloadReadChapters();
   }
 
-  void _reloadReadChapters() {
-    final ids = ComicReadChapterRepository.instance.readChapterIds(
+  Future<void> _reloadReadChapters() async {
+    final key = _readChapterComicKey;
+    final ids = await ComicReadChapterRepository.instance.readChapterIds(
       source: widget.from,
       comicId: _comicId,
     );
-    if (!mounted) return;
+    if (!mounted || key != _readChapterComicKey) return;
     setState(() {
-      _readChapterKey = _readChapterComicKey;
       _readChapterIds = ids;
     });
-  }
-
-  /// 首次进入/切换漫画时同步加载已读集合；build 期只读，不触发 setState。
-  void _loadReadChaptersIfNeeded() {
-    final key = _readChapterComicKey;
-    if (key == _readChapterKey) return;
-    _readChapterKey = key;
-    _readChapterIds = ComicReadChapterRepository.instance.readChapterIds(
-      source: widget.from,
-      comicId: _comicId,
-    );
   }
 
   // 编辑逻辑
   Future<void> _handleEdit() async {
     const service = ComicEditService();
-    if (service.hasIncompleteDownload(widget.from, _comicId)) {
+    if (await service.hasIncompleteDownload(widget.from, _comicId)) {
       showErrorToast(t.comicEdit.lockedMessage);
       return;
     }

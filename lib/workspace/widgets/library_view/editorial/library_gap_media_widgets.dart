@@ -290,7 +290,7 @@ class GapContinueBody extends StatelessWidget {
 
         final showThumb = media != null && w >= 104 && h >= 42;
         final thumbWidth = (h * 0.78)
-            .clamp(36.0, math.min(72.0, w * 0.34))
+            .clamp(36.0, math.max(36.0, math.min(72.0, w * 0.34)))
             .toDouble();
         final showActionBadge = w >= 168 && h >= 52 && textScale <= 1.35;
         final showSubtitlePill = h >= 68 && textScale <= 1.3;

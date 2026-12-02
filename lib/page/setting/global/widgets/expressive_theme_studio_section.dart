@@ -38,7 +38,8 @@ class _ExpressiveThemeStudioSectionState
     if (_lastSyncedSeed == seed) return;
     _lastSyncedSeed = seed;
     final rgb = seed.toARGB32() & 0x00FFFFFF;
-    _hexController.text = '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
+    _hexController.text =
+        '#${rgb.toRadixString(16).padLeft(6, '0').toUpperCase()}';
   }
 
   Color? _parseHex(String raw) {
@@ -63,57 +64,176 @@ class _ExpressiveThemeStudioSectionState
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SettingGroup(
-              title: '主题预设与色板风格',
-              icon: AppGlyphs.palette,
-              children: [
-                _buildPresetCarousel(context, state, cubit, ctrl),
-                _buildPaletteStyleSelector(context, state, ctrl),
-                _buildContrastSelector(context, ctrl),
-                _buildHexSeedTile(context, state, cubit),
-              ],
+              title: '界面主题风格',
+              icon: AppGlyphs.apps,
+              children: [_buildUiThemeStyleSelector(context, ctrl)],
             ),
-            SettingGroup(
-              title: 'M3E 形状系统与随机变形',
-              icon: AppGlyphs.sparkle,
-              children: [
-                _buildLiveShapeStage(context, state, ctrl),
-                _buildTriggerSelector(context, ctrl),
-                if (ctrl.shapeTrigger == ExpressiveShapeTrigger.timed)
-                  _buildTimedSlider(context, ctrl),
-                _buildShapeGallery(context, ctrl),
-                _buildRoleSwitch(
-                  title: 'Hero 徽标与品牌容器',
-                  subtitle: '更多页与工作台顶栏品牌徽章参与有机多边形变形',
-                  icon: AppGlyphs.sparkle,
-                  role: ExpressiveShapeRole.heroDecor,
-                  ctrl: ctrl,
-                ),
-                _buildRoleSwitch(
-                  title: '图标徽章与泳道标识',
-                  subtitle: '设置项、更多页入口与泳道栏头图标采用角色形状池',
-                  icon: AppGlyphs.apps,
-                  role: ExpressiveShapeRole.iconBadge,
-                  ctrl: ctrl,
-                ),
-                _buildRoleSwitch(
-                  title: '空状态与占位装饰',
-                  subtitle: '书架、发现与面板空状态使用小幽灵/团子/花朵徽章',
-                  icon: AppGlyphs.info,
-                  role: ExpressiveShapeRole.emptyState,
-                  ctrl: ctrl,
-                ),
-                _buildRoleSwitch(
-                  title: '特色徽章与焦点按钮',
-                  subtitle: '核心操作按钮与状态焦点使用曲奇/暖阳/折扇轮廓',
-                  icon: AppGlyphs.motion,
-                  role: ExpressiveShapeRole.featureBadge,
-                  ctrl: ctrl,
-                ),
-              ],
-            ),
+            if (ctrl.isExpressiveTheme) ...[
+              SettingGroup(
+                title: '主题预设与色板风格',
+                icon: AppGlyphs.palette,
+                children: [
+                  _buildPresetCarousel(context, state, cubit, ctrl),
+                  _buildPaletteStyleSelector(context, state, ctrl),
+                  _buildContrastSelector(context, ctrl),
+                  _buildHexSeedTile(context, state, cubit),
+                ],
+              ),
+              SettingGroup(
+                title: 'M3E 形状系统与随机变形',
+                icon: AppGlyphs.sparkle,
+                children: [
+                  _buildLiveShapeStage(context, state, ctrl),
+                  _buildTriggerSelector(context, ctrl),
+                  if (ctrl.shapeTrigger == ExpressiveShapeTrigger.timed)
+                    _buildTimedSlider(context, ctrl),
+                  _buildShapeGallery(context, ctrl),
+                  _buildRoleSwitch(
+                    title: 'Hero 徽标与品牌容器',
+                    subtitle: '更多页与工作台顶栏品牌徽章参与有机多边形变形',
+                    icon: AppGlyphs.sparkle,
+                    role: ExpressiveShapeRole.heroDecor,
+                    ctrl: ctrl,
+                  ),
+                  _buildRoleSwitch(
+                    title: '图标徽章与泳道标识',
+                    subtitle: '设置项、更多页入口与泳道栏头图标采用角色形状池',
+                    icon: AppGlyphs.apps,
+                    role: ExpressiveShapeRole.iconBadge,
+                    ctrl: ctrl,
+                  ),
+                  _buildRoleSwitch(
+                    title: '空状态与占位装饰',
+                    subtitle: '书架、发现与面板空状态使用小幽灵/团子/花朵徽章',
+                    icon: AppGlyphs.info,
+                    role: ExpressiveShapeRole.emptyState,
+                    ctrl: ctrl,
+                  ),
+                  _buildRoleSwitch(
+                    title: '特色徽章与焦点按钮',
+                    subtitle: '核心操作按钮与状态焦点使用曲奇/暖阳/折扇轮廓',
+                    icon: AppGlyphs.motion,
+                    role: ExpressiveShapeRole.featureBadge,
+                    ctrl: ctrl,
+                  ),
+                ],
+              ),
+            ] else
+              SettingGroup(
+                title: 'CalmUI 自定义主题色',
+                icon: AppGlyphs.palette,
+                children: [_buildHexSeedTile(context, state, cubit)],
+              ),
           ],
         );
       },
+    );
+  }
+
+  Widget _buildUiThemeStyleSelector(
+    BuildContext context,
+    ExpressiveThemeController ctrl,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final options = AppUiThemeStyle.values;
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            ctrl.uiThemeStyle.description,
+            style: theme.textTheme.bodySmall?.copyWith(
+              color: scheme.onSurfaceVariant,
+            ),
+          ),
+          const SizedBox(height: 12),
+          Row(
+            children: [
+              for (final (i, style) in options.indexed) ...[
+                if (i > 0) const SizedBox(width: 4),
+                Expanded(
+                  child: Builder(
+                    builder: (context) {
+                      final selected = ctrl.uiThemeStyle == style;
+                      final radius = selected
+                          ? BorderRadius.circular(999)
+                          : i == 0
+                          ? const BorderRadius.horizontal(
+                              left: Radius.circular(20),
+                              right: Radius.circular(6),
+                            )
+                          : const BorderRadius.horizontal(
+                              left: Radius.circular(6),
+                              right: Radius.circular(20),
+                            );
+                      return AnimatedContainer(
+                        duration: ExpressiveMotion.duration(
+                          context,
+                          ExpressiveMotion.spatialDuration,
+                        ),
+                        curve: ExpressiveMotion.spatialCurveOf(context),
+                        decoration: BoxDecoration(
+                          color: selected
+                              ? scheme.primaryContainer
+                              : scheme.surfaceContainerHighest,
+                          borderRadius: radius,
+                        ),
+                        child: Material(
+                          type: MaterialType.transparency,
+                          child: InkWell(
+                            borderRadius: radius,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ctrl.setUiThemeStyle(style);
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 12,
+                                vertical: 11,
+                              ),
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (selected) ...[
+                                    GlyphIcon(
+                                      AppGlyphs.check,
+                                      size: 15,
+                                      color: scheme.onPrimaryContainer,
+                                    ),
+                                    const SizedBox(width: 5),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      style.label,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelLarge
+                                          ?.copyWith(
+                                            color: selected
+                                                ? scheme.onPrimaryContainer
+                                                : scheme.onSurfaceVariant,
+                                            fontWeight: selected
+                                                ? FontWeight.w700
+                                                : FontWeight.w500,
+                                          ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ],
+      ),
     );
   }
 
@@ -449,7 +569,8 @@ class _ExpressiveThemeStudioSectionState
                 Expanded(
                   child: Builder(
                     builder: (context) {
-                      final selected = (ctrl.contrastLevel - opt.$1).abs() < 0.2;
+                      final selected =
+                          (ctrl.contrastLevel - opt.$1).abs() < 0.2;
                       final radius = selected
                           ? BorderRadius.circular(999)
                           : i == 0
@@ -570,10 +691,8 @@ class _ExpressiveThemeStudioSectionState
                 : () {
                     HapticFeedback.lightImpact();
                     cubit.updateState(
-                      (cur) => cur.copyWith(
-                        seedColor: parsed,
-                        dynamicColor: false,
-                      ),
+                      (cur) =>
+                          cur.copyWith(seedColor: parsed, dynamicColor: false),
                     );
                   },
             child: const Text('应用'),

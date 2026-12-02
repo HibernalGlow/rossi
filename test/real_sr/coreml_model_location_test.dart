@@ -11,9 +11,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 
-import 'package:zephyr/util/coreml_model_config.dart';
-import 'package:zephyr/util/coreml_model_loader.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/coreml/coreml_model_config.dart';
+import 'package:zephyr/util/coreml/coreml_model_loader.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 const _pathChannel = MethodChannel('plugins.flutter.io/path_provider');
 

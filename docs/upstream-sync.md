@@ -1,5 +1,17 @@
 # 上游同步记录
 
+## mImageViewer v5.11.0 同步（2026-12-02）
+
+| 来源 | 原 gitlink | 新 gitlink |
+|---|---|---|
+| mImageViewer | `54d5f510204b`（v5.10.0） | `2d784d462`（v5.11.0） |
+
+本轮将 `vendor/mimageviewer` 从 `v5.10.0` 升级至 `v5.11.0`（含 `v5.10.1` 会话缓存修复与 `v5.11.0` §1.948 瓦片尺寸策略），核验 `rust/local_core/upstream_sources.json` 全部 15 组上游切片符号零缺失，并在 `rust/src/api/mimage_onnx.rs` 落地以下能力：
+
+- **MangaJaNai 固定瓦片尺寸（§1.948 网点伪影修复）**：将 MangaJaNai 瓦片策略对齐上游 `model_tile_size`——全后端 2x 固定 `512`、4x 固定 `256`（重叠加宽保持 `32`），消除 `192` 瓦片下黑白漫画网点出现灰色斑驳的问题并提升 2x 吞吐；常规模型与固定输入模型逻辑不变。
+- **MangaJaNai 会话 LRU 上限 = 2（v5.10.1）**：在非低内存预算环境下为 `SESSIONS` 增加 MangaJaNai 专属 2 槽 LRU 驱逐（低内存 Mac 仍维持原有单槽驱逐），防止按页面高度切换 14 个 MangaJaNai 高度档位模型时持续堆积显存/内存，且不影响普通超分/降噪会话。
+- **未直接搬入的上游产品层能力**：v5.11.0 新增的 `haruka-tagger` AI 自动打标（需额外 0.84 GB 模型、独立 AI 标签库与 MCP 暴露）、Windows 专属预编译 TensorRT 引擎包（1.13 GB，仅 RTX 30+）、以及桌面端操作脚本逐视图快捷键绑定均属于 mImageViewer 桌面产品层，暂留待后续按 Rossi 产品需求评估接入。
+
 ## mImageViewer v5.10.0 AI 超分流水线与 MangaJaNai 同步（2026-12-02）
 
 | 来源 | 原 gitlink | 新 gitlink |

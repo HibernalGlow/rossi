@@ -49,14 +49,7 @@ extension ToastPositionExtension on ToastPosition {
 /// 这些调用点多半拿不到 `BuildContext`/Cubit，所以这里直接从本地库读；
 /// 本地库还没起来（启动早期）或已关闭时回落到默认样式 ——
 /// 绝不让「读设置」本身把提示炸掉。
-ToastSettingState get toastSetting {
-  try {
-    return objectbox.userSettingBox.get(1)?.globalSetting.toastSetting ??
-        const ToastSettingState();
-  } catch (_) {
-    return const ToastSettingState();
-  }
-}
+ToastSettingState get toastSetting => globalSetting.toastSetting;
 
 /// 提示条（toast）的位置、时长与外观。
 ///
@@ -135,11 +128,5 @@ abstract class SwitchToastSettingState with _$SwitchToastSettingState {
 ///
 /// 与 [toastSetting] 同理：运行时在**任意时刻**由会话总线触发，拿不到 Cubit，
 /// 「读设置」本身绝不能把提示炸掉。
-SwitchToastSettingState get switchToastSetting {
-  try {
-    return objectbox.userSettingBox.get(1)?.globalSetting.switchToastSetting ??
-        const SwitchToastSettingState();
-  } catch (_) {
-    return const SwitchToastSettingState();
-  }
-}
+SwitchToastSettingState get switchToastSetting =>
+    globalSetting.switchToastSetting;

@@ -13,13 +13,15 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/platform/desktop/reveal_in_file_manager.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/util/permission.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/workspace/method/file_manager_actions.dart';
 import 'package:zephyr/workspace/method/shelf_entry_actions.dart';
 import 'package:zephyr/workspace/model/file_manager_entry_menu_spec.dart';
@@ -235,15 +237,24 @@ class _FileManagerCardState extends State<FileManagerCard> {
   /// 不按投影次数搬视口：懒扫描期间树每 80ms 重来一份，那样会把视口一直往中间拽，
   /// 用户正低头看哪儿都被抢走。
   String? _treeRevealedPath;
+  StreamSubscription<List<UnifiedComicFavorite>>? _favoritesSub;
+  Set<String> _favoriteKeys = const <String>{};
 
   @override
   void initState() {
     super.initState();
+    _favoritesSub = databaseOrNull?.favorites.watchActive().listen((items) {
+      if (!mounted) return;
+      setState(() {
+        _favoriteKeys = {for (final item in items) item.uniqueKey};
+      });
+    });
     _startSession();
   }
 
   @override
   void dispose() {
+    _favoritesSub?.cancel();
     _fileStatistics.dispose();
     _disposed = true;
     _searchDebounce?.cancel();

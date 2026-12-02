@@ -10,11 +10,11 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/migration/compatible.dart';
 import 'package:zephyr/plugin/bridge/dart_tools_bridge.dart';
-import 'package:zephyr/plugin/bridge/plugin_config_bridge.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
-import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/gesture_lock.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -47,23 +47,19 @@ class _AppBootstrapViewState extends State<AppBootstrapView> {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
     return Scaffold(
-      body: Center(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            const SizedBox(
-              width: 36,
-              height: 36,
-              child: CircularProgressIndicator(strokeWidth: 3),
-            ),
-            const SizedBox(height: 14),
-            BlocBuilder<StringSelectCubit, String>(
+      backgroundColor: c.bg,
+      body: SafeArea(
+        child: Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: BlocBuilder<StringSelectCubit, String>(
               builder: (context, state) {
-                return Text(state, style: const TextStyle(fontSize: 24));
+                return CalmLoading(label: state, size: 22);
               },
             ),
-          ],
+          ),
         ),
       ),
     );
@@ -76,11 +72,7 @@ class _AppBootstrapViewState extends State<AppBootstrapView> {
 
     final stopwatch = Stopwatch()..start();
 
-    registerPersistentCallbacks();
-
     registerDartTools();
-
-    initRustFunctions();
 
     ForegroundTaskService.instance.listenEvents();
 
@@ -93,7 +85,7 @@ class _AppBootstrapViewState extends State<AppBootstrapView> {
     await PluginRegistryService.I.init();
     unawaited(() async {
       try {
-        await PluginRegistryService.I.warmupPluginInfos();
+        await PluginRegistryService.I.loadMissingPluginInfos();
       } catch (e, stackTrace) {
         logger.w('插件信息后台预热失败', error: e, stackTrace: stackTrace);
       }
@@ -101,17 +93,6 @@ class _AppBootstrapViewState extends State<AppBootstrapView> {
     PluginCloudUpdateService.I.scheduleSilentCloudUpdate(
       delay: const Duration(minutes: 1),
     );
-    unawaited(() async {
-      try {
-        await PluginRegistryService.I.initializeActivePluginRuntimes();
-      } catch (e, st) {
-        logger.w(
-          'Background plugin runtime init failed',
-          error: e,
-          stackTrace: st,
-        );
-      }
-    }());
 
     // 不再人为停留 200ms。加载页已经提供了明确反馈，初始化完成后立即进入主页。
     stopwatch.stop();

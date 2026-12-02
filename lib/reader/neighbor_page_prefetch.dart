@@ -26,8 +26,8 @@ class NeighborPagePrefetch extends StatefulWidget {
 }
 
 class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
-  static const int _maxAttempts = 12;
-  static const Duration _retryDelay = Duration(milliseconds: 120);
+  static const int _maxAttempts = 30;
+  static const Duration _retryDelay = Duration(milliseconds: 100);
 
   int? _requestedIndex;
   String? _requestedSize;
@@ -100,9 +100,11 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
     if (!mounted || _accepted || _inFlight) {
       return;
     }
-    // 当前页正在上屏时挂起等待事件通知，不启动盲目轮询 Timer。
+    // 当前页正在上屏时先挂起，等呈现器的事件通知立即补发；同时留一条定时重试
+    // 作为兜底（呈现器没有发出状态变化时，这一轮也不会就此断掉）。
     if (widget.presenter.isPresenting) {
       _waitingForPresentEnd = true;
+      _scheduleRetry();
       return;
     }
     _inFlight = true;

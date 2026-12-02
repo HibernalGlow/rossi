@@ -30,7 +30,7 @@ DownloadTask _row({
     ..status = stateCode
     ..isCompleted = false
     ..isDownloading = isDownloading
-    ..dbTaskInfoStr = jsonEncode(payload.toJson());
+    ..taskInfo = payload;
 }
 
 /// 库里真实存在但 payload 读不出来的残留行。
@@ -38,8 +38,7 @@ DownloadTask _brokenRow() {
   return DownloadTask()
     ..comicId = 'comic_1'
     ..status = 'running'
-    ..isCompleted = false
-    ..dbTaskInfoStr = '{';
+    ..isCompleted = false;
 }
 
 void main() {

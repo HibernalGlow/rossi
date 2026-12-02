@@ -13,7 +13,7 @@ import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_j
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/compressed/compressed.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 enum ReaderExportAction { saveToAlbum, exportZip, downloadSelected }
@@ -74,8 +74,8 @@ class ReaderImageExportService {
 
     if (action == ReaderExportAction.saveToAlbum && isMobile) {
       try {
-        if (!await Gal.hasAccess()) {
-          await Gal.requestAccess();
+        if (!await Gal.hasPermission()) {
+          await Gal.requestPermission();
         }
       } catch (e) {
         showErrorToast(t.reader.saveImagePermissionDenied);

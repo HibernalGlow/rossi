@@ -12,7 +12,7 @@ import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_j
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/src/rust/api/local_thumbnail.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/video/service/video_poster_service.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';

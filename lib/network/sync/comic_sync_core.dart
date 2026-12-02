@@ -7,16 +7,27 @@ import 'package:crypto/crypto.dart';
 import 'package:encrypter_plus/encrypter_plus.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/global/global.dart';
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/object_box.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
-import 'package:zephyr/util/rust_loader.dart';
+import 'package:zephyr/util/rust/rust_loader.dart';
 
 const String syncDataVersion = 'v1';
+
+/// 云端同步数据无法用当前密钥解密。
+///
+/// UI 捕获后应提示密钥错误；手动上传需要用户确认后才能覆盖云端。
+class SyncDecryptionException implements Exception {
+  const SyncDecryptionException([this.message = '同步数据解密失败，请检查自定义同步密钥']);
+
+  final String message;
+
+  @override
+  String toString() => message;
+}
 
 enum _VectorRelation { equal, leftDominates, rightDominates, conflict }
 
@@ -125,37 +136,44 @@ class ComicSyncCore {
     return md5.convert(data).toString();
   }
 
-  static Future<List<int>> buildCompressedPayload() {
-    final storeRef = objectbox.store.reference;
-    return runInIsolate(_buildCompressedPayloadInIsolate, storeRef);
+  static Future<List<int>> buildCompressedPayload({String passphrase = ''}) {
+    final handle = database.db.handle;
+    return runInIsolate(_buildCompressedPayloadInWorker, (
+      handle: handle,
+      passphrase: passphrase,
+    ));
   }
 
-  static Future<List<int>> _buildCompressedPayloadFromBox(ObjectBox box) async {
-    final favorites = box.unifiedFavoriteBox.getAll();
+  static Future<List<int>> _buildCompressedPayload(
+    Database db, {
+    required String passphrase,
+  }) async {
+    final favorites = await db.favorites.getAll();
     favorites.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final histories = box.unifiedHistoryBox.getAll();
+    final histories = await db.histories.getAll();
     histories.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final follows = box.comicFollowBox.getAll();
+    final follows = await db.follows.getAll();
     follows.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final readPreferences = box.comicReadPreferenceBox.getAll();
+    final readPreferences = await db.readPreferences.getAll();
     readPreferences.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final chapterReadMarks = box.comicChapterReadMarkBox.getAll();
+    final readChapters = await db.readChapters.getAll();
+    readChapters.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+    final chapterReadMarks = await db.chapterReadMarks.getAll();
     chapterReadMarks.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
-    final folders = box.comicFolderBox
-        .getAll()
+    final folders = (await db.folders.getAll())
         .where(
           (f) =>
               f.type == ComicFolderType.favorite ||
               f.type == ComicFolderType.history,
         )
         .toList();
-    final links = box.comicLinkBox
-        .getAll()
+    final links = (await db.links.getAll())
         .where(
           (l) =>
               l.type == ComicFolderType.favorite ||
@@ -173,59 +191,140 @@ class ComicSyncCore {
       'readPreferences': readPreferences
           .map((e) => _stripLocalId(e.toJson()))
           .toList(),
+      'readChapters': readChapters
+          .map((e) => _stripLocalId(e.toJson()))
+          .toList(),
       'chapterReadMarks': chapterReadMarks
           .map((e) => _stripLocalId(e.toJson()))
           .toList(),
     };
 
     final raw = utf8.encode(jsonEncode(data));
-    return encodeEncryptedPayload(raw);
+    return encodeEncryptedPayload(raw, passphrase: passphrase);
   }
 
   static Future<Map<String, dynamic>> decodeCompressedPayload(
-    List<int> encryptedCompressedBytes,
-  ) {
-    return runInIsolate(
-      _decodeCompressedPayloadInIsolate,
-      encryptedCompressedBytes,
-    );
+    List<int> encryptedCompressedBytes, {
+    String passphrase = '',
+  }) {
+    return runInIsolate(_decodeCompressedPayloadInWorker, (
+      bytes: encryptedCompressedBytes,
+      passphrase: passphrase,
+    ));
   }
 
-  static Future<List<int>> encodeEncryptedPayload(List<int> raw) async {
+  /// 只验证云端漫画数据能否用当前密钥解密，不合并、不上传。
+  static Future<void> verifyRemoteComicDecryptable(
+    ComicSyncRemoteAdapter adapter, {
+    String passphrase = '',
+  }) async {
+    final allRemoteFiles = await adapter.listRemoteDataFiles();
+    final syncRootFiles = allRemoteFiles.where(isSyncRootPath).toList();
+    final remoteMd5 = await adapter.downloadRemoteMd5();
+    final remoteData = await _selectLatestRemoteComicData(
+      adapter,
+      syncRootFiles,
+      remoteMd5,
+    );
+    if (remoteData == null) {
+      return;
+    }
+    try {
+      await decodeCompressedPayload(remoteData.bytes, passphrase: passphrase);
+    } catch (_) {
+      throw const SyncDecryptionException();
+    }
+  }
+
+  static Future<Map<String, dynamic>> _decodeCompressedPayload(
+    List<int> encryptedCompressedBytes, {
+    required String passphrase,
+  }) async {
+    final raw = await decodeEncryptedPayload(
+      encryptedCompressedBytes,
+      passphrase: passphrase,
+    );
+    final jsonString = utf8.decode(raw);
+    return jsonDecode(jsonString) as Map<String, dynamic>;
+  }
+
+  static Future<List<int>> encodeEncryptedPayload(
+    List<int> raw, {
+    String passphrase = '',
+  }) async {
     final compressed = await compressExtreme(data: raw);
-    final encrypted = _encryptBytes(compressed);
+    final encrypted = _encryptBytes(compressed, passphrase);
     return encrypted;
   }
 
   static Future<List<int>> decodeEncryptedPayload(
+    List<int> encryptedCompressedBytes, {
+    String passphrase = '',
+  }) async {
+    if (passphrase.isEmpty) {
+      try {
+        return await _decodeEncryptedPayloadWithPassphrase(
+          encryptedCompressedBytes,
+          '',
+        );
+      } catch (_) {
+        throw const SyncDecryptionException();
+      }
+    }
+    try {
+      return await _decodeEncryptedPayloadWithPassphrase(
+        encryptedCompressedBytes,
+        passphrase,
+      );
+    } catch (_) {
+      // 兼容旧数据：旧版本固定使用默认密钥，读取失败时回退一次。
+      try {
+        return await _decodeEncryptedPayloadWithPassphrase(
+          encryptedCompressedBytes,
+          '',
+        );
+      } catch (_) {
+        throw const SyncDecryptionException();
+      }
+    }
+  }
+
+  static Future<List<int>> _decodeEncryptedPayloadWithPassphrase(
     List<int> encryptedCompressedBytes,
+    String passphrase,
   ) async {
-    final compressed = _decryptBytes(encryptedCompressedBytes);
-    final raw = await decompressExtreme(data: compressed);
-    return raw;
+    final compressed = _decryptBytes(encryptedCompressedBytes, passphrase);
+    return decompressExtreme(data: compressed);
   }
 
-  static int mergeUnifiedDataInIsolate(Store store, Map<String, dynamic> arg) {
-    syncDeviceId = arg['_deviceId'] as String;
-    return mergeUnifiedData(store, arg['_data'] as Map<String, dynamic>);
+  /// 合并云端漫画数据到本地库。
+  ///
+  /// 每个表由仓库自身的写入事务保证原子性；这里不额外包外层事务，因为
+  /// SQLite 事务连接与主连接互斥，嵌套的写事务会互相等待。
+  static Future<int> mergeUnifiedData(
+    Database database,
+    Map<String, dynamic> data,
+  ) {
+    final task = _SyncMergeTask(
+      handle: database.db.handle,
+      data: data,
+      deviceId: syncDeviceId,
+    );
+    return runInWorker(() => _mergeUnifiedDataInWorker(task));
   }
 
-  static int mergeUnifiedData(Store store, Map<String, dynamic> data) {
-    final favoriteBox = store.box<UnifiedComicFavorite>();
-    final historyBox = store.box<UnifiedComicHistory>();
-    final followBox = store.box<ComicFollow>();
-    final folderBox = store.box<ComicFolder>();
-    final linkBox = store.box<ComicLink>();
-    final readPreferenceBox = store.box<ComicReadPreference>();
-    final readMarkBox = store.box<ComicChapterReadMark>();
-
-    final localFavorites = favoriteBox.getAll();
-    final localHistories = historyBox.getAll();
-    final localFollows = followBox.getAll();
-    var localFolders = folderBox.getAll();
-    var localLinks = linkBox.getAll();
-    final localReadPreferences = readPreferenceBox.getAll();
-    final localReadMarks = readMarkBox.getAll();
+  static Future<int> _mergeUnifiedData(
+    Database database,
+    Map<String, dynamic> data,
+  ) async {
+    final localFavorites = await database.favorites.getAll();
+    final localHistories = await database.histories.getAll();
+    final localFollows = await database.follows.getAll();
+    var localFolders = await database.folders.getAll();
+    var localLinks = await database.links.getAll();
+    final localReadPreferences = await database.readPreferences.getAll();
+    final localReadChapters = await database.readChapters.getAll();
+    final localReadMarks = await database.chapterReadMarks.getAll();
 
     final cloudFavorites = _parseJsonList(data['favorites'])
         .map(UnifiedComicFavorite.fromJson)
@@ -236,14 +335,21 @@ class ComicSyncCore {
     final cloudFollows = _parseJsonList(data['follows'])
         .map(ComicFollow.fromJson)
         .toList();
+    // 下载书架只属于本机：上传时已过滤，读取旧云端数据时也忽略。
+    final downloadType = ComicFolderType.download.name;
     var cloudFolders = _parseJsonList(data['folders'])
         .map(ComicFolder.fromJson)
+        .where((item) => item.typeData != downloadType)
         .toList();
     var cloudLinks = _parseJsonList(data['links'])
         .map(ComicLink.fromJson)
+        .where((item) => item.typeData != downloadType)
         .toList();
     final cloudReadPreferences = _parseJsonList(data['readPreferences'])
         .map(ComicReadPreference.fromJson)
+        .toList();
+    final cloudReadChapters = _parseJsonList(data['readChapters'])
+        .map(ComicReadChapter.fromJson)
         .toList();
     final cloudReadMarks = _parseJsonList(data['chapterReadMarks'])
         .map(ComicChapterReadMark.fromJson)
@@ -281,7 +387,13 @@ class ComicSyncCore {
       keyOf: (item) => item.uniqueKey,
       updatedAtOf: (item) => item.updatedAt,
     );
-    // 章节标记：一章一行，uniqueKey 相同就比 updatedAt，大的保留（相等保本地）。
+    // 已读章节：同一章按 updatedAt 新覆盖旧，未在云端出现过的本地章节保留。
+    final mergedReadChapters = _mergeByUniqueKey(
+      localReadChapters,
+      cloudReadChapters,
+      keyOf: (item) => item.uniqueKey,
+      updatedAtOf: (item) => item.updatedAt,
+    );
     final mergedReadMarks = _mergeByUniqueKey(
       localReadMarks,
       cloudReadMarks,
@@ -292,12 +404,12 @@ class ComicSyncCore {
       localFolders,
       cloudFolders,
       keyOf: (item) => item.syncId,
-      vectorJsonOf: (item) => item.versionVectorJson,
+      vectorOf: (item) => item.versionVector,
       updatedAtMsOf: (item) => item.updatedAt,
       deterministicTieBreakerOf: (item) =>
           jsonEncode(_stripLocalId(item.toJson())),
       updateOf: (item, vector, updatedAt) {
-        item.versionVectorJson = vector;
+        item.versionVector = vector;
         item.updatedAt = updatedAt;
       },
     );
@@ -325,12 +437,12 @@ class ComicSyncCore {
       cloudLinks,
       keyOf: (item) =>
           '${item.comicUniqueKey}|${item.folderSyncId ?? ''}|${item.typeData}',
-      vectorJsonOf: (item) => item.versionVectorJson,
+      vectorOf: (item) => item.versionVector,
       updatedAtMsOf: (item) => item.updatedAt,
       deterministicTieBreakerOf: (item) =>
           jsonEncode(_stripLocalId(item.toJson())),
       updateOf: (item, vector, updatedAt) {
-        item.versionVectorJson = vector;
+        item.versionVector = vector;
         item.updatedAt = updatedAt;
       },
     );
@@ -369,6 +481,9 @@ class ComicSyncCore {
     for (final item in mergedReadPreferences) {
       item.id = 0;
     }
+    for (final item in mergedReadChapters) {
+      item.id = 0;
+    }
     for (final item in mergedReadMarks) {
       item.id = 0;
     }
@@ -379,35 +494,41 @@ class ComicSyncCore {
       item.id = 0;
     }
 
-    favoriteBox.removeAll();
-    historyBox.removeAll();
-    followBox.removeAll();
-    folderBox.removeAll();
-    linkBox.removeAll();
-    readPreferenceBox.removeAll();
-    readMarkBox.removeAll();
+    await database.transaction((_) async {
+      await database.favorites.removeAll();
+      await database.histories.removeAll();
+      await database.follows.removeAll();
+      await database.folders.removeAll();
+      await database.links.removeAll();
+      await database.readPreferences.removeAll();
+      await database.readChapters.removeAll();
+      await database.chapterReadMarks.removeAll();
 
-    if (mergedFavorites.isNotEmpty) {
-      favoriteBox.putMany(mergedFavorites);
-    }
-    if (mergedHistories.isNotEmpty) {
-      historyBox.putMany(mergedHistories);
-    }
-    if (mergedFollows.isNotEmpty) {
-      followBox.putMany(mergedFollows);
-    }
-    if (mergedReadPreferences.isNotEmpty) {
-      readPreferenceBox.putMany(mergedReadPreferences);
-    }
-    if (mergedReadMarks.isNotEmpty) {
-      readMarkBox.putMany(mergedReadMarks);
-    }
-    if (mergedFolders.isNotEmpty) {
-      folderBox.putMany(mergedFolders);
-    }
-    if (mergedLinks.isNotEmpty) {
-      linkBox.putMany(mergedLinks);
-    }
+      if (mergedFavorites.isNotEmpty) {
+        await database.favorites.putMany(mergedFavorites);
+      }
+      if (mergedHistories.isNotEmpty) {
+        await database.histories.putMany(mergedHistories);
+      }
+      if (mergedFollows.isNotEmpty) {
+        await database.follows.putMany(mergedFollows);
+      }
+      if (mergedReadPreferences.isNotEmpty) {
+        await database.readPreferences.putMany(mergedReadPreferences);
+      }
+      if (mergedReadChapters.isNotEmpty) {
+        await database.readChapters.putMany(mergedReadChapters);
+      }
+      if (mergedReadMarks.isNotEmpty) {
+        await database.chapterReadMarks.putMany(mergedReadMarks);
+      }
+      if (mergedFolders.isNotEmpty) {
+        await database.folders.putMany(mergedFolders);
+      }
+      if (mergedLinks.isNotEmpty) {
+        await database.links.putMany(mergedLinks);
+      }
+    });
 
     return mergedFavorites.length +
         mergedHistories.length +
@@ -415,6 +536,7 @@ class ComicSyncCore {
         mergedFolders.length +
         mergedLinks.length +
         mergedReadPreferences.length +
+        mergedReadChapters.length +
         mergedReadMarks.length;
   }
 
@@ -486,10 +608,14 @@ class ComicSyncCore {
     List<T> local,
     List<T> cloud, {
     required String Function(T item) keyOf,
-    required String Function(T item) vectorJsonOf,
+    required Map<String, int> Function(T item) vectorOf,
     required int Function(T item) updatedAtMsOf,
     required String Function(T item) deterministicTieBreakerOf,
-    required void Function(T item, String newVectorJson, int newUpdatedAtMs)
+    required void Function(
+      T item,
+      Map<String, int> newVector,
+      int newUpdatedAtMs,
+    )
     updateOf,
   }) {
     final localMap = {for (final item in local) keyOf(item): item};
@@ -509,8 +635,8 @@ class ComicSyncCore {
         continue;
       }
 
-      final localVector = _parseVersionVector(vectorJsonOf(localItem));
-      final cloudVector = _parseVersionVector(vectorJsonOf(cloudItem));
+      final localVector = vectorOf(localItem);
+      final cloudVector = vectorOf(cloudItem);
       final relation = _compareVersionVectors(localVector, cloudVector);
 
       switch (relation) {
@@ -534,11 +660,11 @@ class ComicSyncCore {
             deterministicTieBreakerOf: deterministicTieBreakerOf,
           );
           final loser = identical(winner, localItem) ? cloudItem : localItem;
-          final winnerVector = _parseVersionVector(vectorJsonOf(winner));
-          final loserVector = _parseVersionVector(vectorJsonOf(loser));
+          final winnerVector = vectorOf(winner);
+          final loserVector = vectorOf(loser);
           final mergedVector = _mergeVectors(winnerVector, loserVector);
           final bumpedVector = _bumpVector(mergedVector);
-          updateOf(winner, _encodeVersionVector(bumpedVector), now);
+          updateOf(winner, bumpedVector, now);
           merged.add(winner);
         case _VectorRelation.leftDominates:
           merged.add(localItem);
@@ -556,11 +682,11 @@ class ComicSyncCore {
             winner = localUpdatedAt > cloudUpdatedAt ? localItem : cloudItem;
           }
           final loser = identical(winner, localItem) ? cloudItem : localItem;
-          final winnerVector = _parseVersionVector(vectorJsonOf(winner));
-          final loserVector = _parseVersionVector(vectorJsonOf(loser));
+          final winnerVector = vectorOf(winner);
+          final loserVector = vectorOf(loser);
           final mergedVector = _mergeVectors(winnerVector, loserVector);
           final bumpedVector = _bumpVector(mergedVector);
-          updateOf(winner, _encodeVersionVector(bumpedVector), now);
+          updateOf(winner, bumpedVector, now);
           merged.add(winner);
       }
     }
@@ -582,20 +708,6 @@ class ComicSyncCore {
     final localTie = deterministicTieBreakerOf(localItem);
     final cloudTie = deterministicTieBreakerOf(cloudItem);
     return localTie.compareTo(cloudTie) >= 0 ? localItem : cloudItem;
-  }
-
-  static Map<String, int> _parseVersionVector(String json) {
-    if (json.trim().isEmpty) return <String, int>{};
-    try {
-      final map = jsonDecode(json) as Map<String, dynamic>;
-      return map.map((k, v) => MapEntry(k, (v as num).toInt()));
-    } catch (_) {
-      return <String, int>{};
-    }
-  }
-
-  static String _encodeVersionVector(Map<String, int> vector) {
-    return jsonEncode(vector);
   }
 
   static _VectorRelation _compareVersionVectors(
@@ -775,8 +887,8 @@ class ComicSyncCore {
   }
 
   static ComicFolder _resolveFolderConflict(ComicFolder a, ComicFolder b) {
-    final aVector = _parseVersionVector(a.versionVectorJson);
-    final bVector = _parseVersionVector(b.versionVectorJson);
+    final aVector = a.versionVector;
+    final bVector = b.versionVector;
     final relation = _compareVersionVectors(aVector, bVector);
     return switch (relation) {
       _VectorRelation.leftDominates => a,
@@ -800,13 +912,8 @@ class ComicSyncCore {
     int now,
   ) {
     winner
-      ..versionVectorJson = _encodeVersionVector(
-        _bumpVector(
-          _mergeVectors(
-            _parseVersionVector(winner.versionVectorJson),
-            _parseVersionVector(loser.versionVectorJson),
-          ),
-        ),
+      ..versionVector = _bumpVector(
+        _mergeVectors(winner.versionVector, loser.versionVector),
       )
       ..updatedAt = now;
 
@@ -850,9 +957,7 @@ class ComicSyncCore {
           ..folderSyncId = winner.syncId
           ..uniqueKey =
               '${link.comicUniqueKey}|${winner.syncId}|${link.typeData}'
-          ..versionVectorJson = _encodeVersionVector(
-            _bumpVector(_parseVersionVector(link.versionVectorJson)),
-          )
+          ..versionVector = _bumpVector(link.versionVector)
           ..updatedAt = now;
       }
     }
@@ -864,8 +969,8 @@ class ComicSyncCore {
   /// 向量相等或冲突且 updatedAt 相同时，使用内容 JSON 的确定性序作为
   /// tie-breaker，保证不同客户端对同一对记录能选出同一个 winner。
   static ComicLink _resolveLinkConflict(ComicLink a, ComicLink b, int now) {
-    final aVector = _parseVersionVector(a.versionVectorJson);
-    final bVector = _parseVersionVector(b.versionVectorJson);
+    final aVector = a.versionVector;
+    final bVector = b.versionVector;
     final relation = _compareVersionVectors(aVector, bVector);
 
     final ComicLink winner;
@@ -890,11 +995,11 @@ class ComicSyncCore {
     }
 
     final mergedVector = _mergeVectors(
-      _parseVersionVector(winner.versionVectorJson),
-      _parseVersionVector(loser.versionVectorJson),
+      winner.versionVector,
+      loser.versionVector,
     );
     winner
-      ..versionVectorJson = _encodeVersionVector(_bumpVector(mergedVector))
+      ..versionVector = _bumpVector(mergedVector)
       ..updatedAt = now;
     return winner;
   }
@@ -916,9 +1021,7 @@ class ComicSyncCore {
       folder
         ..deletedAt = now
         ..updatedAt = now
-        ..versionVectorJson = _encodeVersionVector(
-          _bumpVector(_parseVersionVector(folder.versionVectorJson)),
-        );
+        ..versionVector = _bumpVector(folder.versionVector);
     }
 
     for (final link in links) {
@@ -929,9 +1032,7 @@ class ComicSyncCore {
         link
           ..deletedAt = now
           ..updatedAt = now
-          ..versionVectorJson = _encodeVersionVector(
-            _bumpVector(_parseVersionVector(link.versionVectorJson)),
-          );
+          ..versionVector = _bumpVector(link.versionVector);
       }
     }
   }
@@ -965,9 +1066,7 @@ class ComicSyncCore {
           folder
             ..deletedAt = now
             ..updatedAt = now
-            ..versionVectorJson = _encodeVersionVector(
-              _bumpVector(_parseVersionVector(folder.versionVectorJson)),
-            );
+            ..versionVector = _bumpVector(folder.versionVector);
           activeBySyncId.remove(folder.syncId);
           newlyTombstoned.add(folder.syncId);
           changed = true;
@@ -987,9 +1086,7 @@ class ComicSyncCore {
           link
             ..deletedAt = now
             ..updatedAt = now
-            ..versionVectorJson = _encodeVersionVector(
-              _bumpVector(_parseVersionVector(link.versionVectorJson)),
-            );
+            ..versionVector = _bumpVector(link.versionVector);
         }
       }
     }
@@ -1021,8 +1118,8 @@ class ComicSyncCore {
         final folder = folderBySyncId[folderSyncId];
         if (folder != null) {
           if (folder.deletedAt != null) {
-            final linkVector = _parseVersionVector(link.versionVectorJson);
-            final folderVector = _parseVersionVector(folder.versionVectorJson);
+            final linkVector = link.versionVector;
+            final folderVector = folder.versionVector;
             final relation = _compareVersionVectors(linkVector, folderVector);
             final shouldResurrect = switch (relation) {
               _VectorRelation.leftDominates => true,
@@ -1033,15 +1130,15 @@ class ComicSyncCore {
             if (shouldResurrect) {
               folder
                 ..deletedAt = null
-                ..versionVectorJson = _encodeVersionVector(
-                  _bumpVector(_mergeVectors(linkVector, folderVector)),
+                ..versionVector = _bumpVector(
+                  _mergeVectors(linkVector, folderVector),
                 )
                 ..updatedAt = now;
             } else {
               link
                 ..deletedAt = now
-                ..versionVectorJson = _encodeVersionVector(
-                  _bumpVector(_mergeVectors(linkVector, folderVector)),
+                ..versionVector = _bumpVector(
+                  _mergeVectors(linkVector, folderVector),
                 )
                 ..updatedAt = now;
               continue;
@@ -1084,7 +1181,7 @@ class ComicSyncCore {
         );
 
         if (folder == null) {
-          final linkVector = _parseVersionVector(link.versionVectorJson);
+          final linkVector = link.versionVector;
           final newSyncId = const Uuid().v4();
           folder = ComicFolder(
             syncId: newSyncId,
@@ -1092,7 +1189,7 @@ class ComicSyncCore {
             uniqueKey: '${currentParentSyncId ?? ''}|$segment|${link.typeData}',
             name: segment,
             typeData: link.typeData,
-            versionVectorJson: _encodeVersionVector(_bumpVector(linkVector)),
+            versionVector: _bumpVector(linkVector),
             createdAt: now,
             updatedAt: now,
           );
@@ -1102,8 +1199,8 @@ class ComicSyncCore {
               .putIfAbsent(currentParentSyncId ?? '', () => [])
               .add(folder);
         } else if (folder.deletedAt != null) {
-          final linkVector = _parseVersionVector(link.versionVectorJson);
-          final folderVector = _parseVersionVector(folder.versionVectorJson);
+          final linkVector = link.versionVector;
+          final folderVector = folder.versionVector;
           final relation = _compareVersionVectors(linkVector, folderVector);
           final shouldResurrect = switch (relation) {
             _VectorRelation.leftDominates => true,
@@ -1114,15 +1211,15 @@ class ComicSyncCore {
           if (shouldResurrect) {
             folder
               ..deletedAt = null
-              ..versionVectorJson = _encodeVersionVector(
-                _bumpVector(_mergeVectors(linkVector, folderVector)),
+              ..versionVector = _bumpVector(
+                _mergeVectors(linkVector, folderVector),
               )
               ..updatedAt = now;
           } else {
             link
               ..deletedAt = now
-              ..versionVectorJson = _encodeVersionVector(
-                _bumpVector(_mergeVectors(linkVector, folderVector)),
+              ..versionVector = _bumpVector(
+                _mergeVectors(linkVector, folderVector),
               )
               ..updatedAt = now;
             break;
@@ -1145,16 +1242,34 @@ class ComicSyncCore {
     }
   }
 
-  static List<int> _encryptBytes(List<int> bytes) {
-    final key = Key.fromUtf8('XY!Ex3j3hP^BGPFanYEjBA!L!oD2kkCN');
-    final iv = IV.fromUtf8('7qFwTxwH&iyuw35f');
+  static const String _defaultEncryptionKey =
+      'XY!Ex3j3hP^BGPFanYEjBA!L!oD2kkCN';
+  static const String _defaultEncryptionIv = '7qFwTxwH&iyuw35f';
+
+  static (Key, IV) _keyMaterial(String passphrase) {
+    if (passphrase.isEmpty) {
+      return (
+        Key.fromUtf8(_defaultEncryptionKey),
+        IV.fromUtf8(_defaultEncryptionIv),
+      );
+    }
+    final keyBytes = Uint8List.fromList(
+      sha256.convert(utf8.encode(passphrase)).bytes,
+    );
+    final ivBytes = Uint8List.fromList(
+      sha256.convert(utf8.encode('$passphrase\u0000iv')).bytes.sublist(0, 16),
+    );
+    return (Key(keyBytes), IV(ivBytes));
+  }
+
+  static List<int> _encryptBytes(List<int> bytes, String passphrase) {
+    final (key, iv) = _keyMaterial(passphrase);
     final encrypter = Encrypter(AES(key, mode: AESMode.ctr));
     return encrypter.encryptBytes(bytes, iv: iv).bytes;
   }
 
-  static List<int> _decryptBytes(List<int> bytes) {
-    final key = Key.fromUtf8('XY!Ex3j3hP^BGPFanYEjBA!L!oD2kkCN');
-    final iv = IV.fromUtf8('7qFwTxwH&iyuw35f');
+  static List<int> _decryptBytes(List<int> bytes, String passphrase) {
+    final (key, iv) = _keyMaterial(passphrase);
     final encrypter = Encrypter(AES(key, mode: AESMode.ctr));
     return encrypter.decryptBytes(Encrypted(Uint8List.fromList(bytes)), iv: iv);
   }
@@ -1168,11 +1283,16 @@ class ComicSyncCore {
   static final RegExp _settingsDataRegex = RegExp(r'^settings_(\d+)\.bin$');
 }
 
-Future<void> runComicSync(ComicSyncRemoteAdapter adapter) async {
+Future<void> runComicSync(
+  ComicSyncRemoteAdapter adapter, {
+  String passphrase = '',
+}) async {
   await adapter.testConnection();
   await adapter.ensureRemoteReady();
 
-  final localPayload = await ComicSyncCore.buildCompressedPayload();
+  final localPayload = await ComicSyncCore.buildCompressedPayload(
+    passphrase: passphrase,
+  );
   final localMd5 = ComicSyncCore.calculateMd5(localPayload);
 
   final allRemoteFiles = await adapter.listRemoteDataFiles();
@@ -1210,25 +1330,24 @@ Future<void> runComicSync(ComicSyncRemoteAdapter adapter) async {
   );
 
   if (remoteData != null) {
-    final cloudData = await ComicSyncCore.decodeCompressedPayload(
-      remoteData.bytes,
-    );
-    final mergeArg = <String, dynamic>{
-      '_data': cloudData,
-      '_deviceId': syncDeviceId,
-    };
-    final count = await objectbox.store
-        .runInTransactionAsync<int, Map<String, dynamic>>(
-          TxMode.write,
-          ComicSyncCore.mergeUnifiedDataInIsolate,
-          mergeArg,
-        );
+    final Map<String, dynamic> cloudData;
+    try {
+      cloudData = await ComicSyncCore.decodeCompressedPayload(
+        remoteData.bytes,
+        passphrase: passphrase,
+      );
+    } catch (_) {
+      throw const SyncDecryptionException();
+    }
+    final count = await ComicSyncCore.mergeUnifiedData(database, cloudData);
     logger.d(
       '[sync][comic] decision=apply_remote remoteFile=${remoteData.path} mergedCount=$count',
     );
   }
 
-  final currentPayload = await ComicSyncCore.buildCompressedPayload();
+  final currentPayload = await ComicSyncCore.buildCompressedPayload(
+    passphrase: passphrase,
+  );
   final currentMd5 = ComicSyncCore.calculateMd5(currentPayload);
   if (currentMd5 == remoteMd5 && remoteData != null) {
     logger.d('[sync][comic] decision=skip_upload reason=post_merge_md5_equal');
@@ -1249,11 +1368,16 @@ Future<void> runComicSync(ComicSyncRemoteAdapter adapter) async {
 }
 
 /// 手动上传：以本机漫画数据为准，直接覆盖云端（不做合并）。
-Future<void> uploadComicData(ComicSyncRemoteAdapter adapter) async {
+Future<void> uploadComicData(
+  ComicSyncRemoteAdapter adapter, {
+  String passphrase = '',
+}) async {
   await adapter.testConnection();
   await adapter.ensureRemoteReady();
 
-  final localPayload = await ComicSyncCore.buildCompressedPayload();
+  final localPayload = await ComicSyncCore.buildCompressedPayload(
+    passphrase: passphrase,
+  );
   final localMd5 = ComicSyncCore.calculateMd5(localPayload);
   final uploadFile = ComicSyncCore.buildComicDataFileName();
   await adapter.uploadRemoteFile(uploadFile, localPayload);
@@ -1270,7 +1394,10 @@ Future<void> uploadComicData(ComicSyncRemoteAdapter adapter) async {
 /// 手动下载：把云端漫画数据合并到本机（不主动回传）。
 ///
 /// 返回 false 表示云端还没有可用的漫画数据。
-Future<bool> downloadComicData(ComicSyncRemoteAdapter adapter) async {
+Future<bool> downloadComicData(
+  ComicSyncRemoteAdapter adapter, {
+  String passphrase = '',
+}) async {
   await adapter.testConnection();
   await adapter.ensureRemoteReady();
 
@@ -1289,18 +1416,16 @@ Future<bool> downloadComicData(ComicSyncRemoteAdapter adapter) async {
     return false;
   }
 
-  final cloudData = await ComicSyncCore.decodeCompressedPayload(
-    remoteData.bytes,
-  );
-  final mergeArg = <String, dynamic>{
-    '_data': cloudData,
-    '_deviceId': syncDeviceId,
-  };
-  await objectbox.store.runInTransactionAsync<int, Map<String, dynamic>>(
-    TxMode.write,
-    ComicSyncCore.mergeUnifiedDataInIsolate,
-    mergeArg,
-  );
+  final Map<String, dynamic> cloudData;
+  try {
+    cloudData = await ComicSyncCore.decodeCompressedPayload(
+      remoteData.bytes,
+      passphrase: passphrase,
+    );
+  } catch (_) {
+    throw const SyncDecryptionException();
+  }
+  await ComicSyncCore.mergeUnifiedData(database, cloudData);
   logger.d('[sync][comic] manual_download file=${remoteData.path}');
   return true;
 }
@@ -1376,21 +1501,45 @@ class _RemoteFileData {
   final List<int> bytes;
 }
 
-Future<List<int>> _buildCompressedPayloadInIsolate(ByteData storeRef) async {
-  await initRustLib(silent: true);
-  return withAttachedObjectBox(
-    storeRef,
-    ComicSyncCore._buildCompressedPayloadFromBox,
+class _SyncMergeTask {
+  const _SyncMergeTask({
+    required this.handle,
+    required this.data,
+    required this.deviceId,
+  });
+
+  final int handle;
+  final Map<String, dynamic> data;
+  final String deviceId;
+}
+
+Future<List<int>> _buildCompressedPayloadInWorker(
+  ({int handle, String passphrase}) task,
+) async {
+  await initRustLib();
+  return ComicSyncCore._buildCompressedPayload(
+    Database.fromHandle(task.handle),
+    passphrase: task.passphrase,
   );
 }
 
-Future<Map<String, dynamic>> _decodeCompressedPayloadInIsolate(
-  List<int> encryptedCompressedBytes,
-) async {
-  await initRustLib(silent: true);
-  final raw = await ComicSyncCore.decodeEncryptedPayload(
-    encryptedCompressedBytes,
+Future<int> _mergeUnifiedDataInWorker(_SyncMergeTask task) async {
+  await initRustLib();
+  // 合并冲突会按设备 ID 提升版本向量；worker isolate 没有主 isolate 的
+  // Dart 侧缓存，这里显式继承任务携带的值，避免退化成 device_default。
+  syncDeviceId = task.deviceId;
+  return ComicSyncCore._mergeUnifiedData(
+    Database.fromHandle(task.handle),
+    task.data,
   );
-  final jsonString = utf8.decode(raw);
-  return jsonDecode(jsonString) as Map<String, dynamic>;
+}
+
+Future<Map<String, dynamic>> _decodeCompressedPayloadInWorker(
+  ({List<int> bytes, String passphrase}) task,
+) async {
+  await initRustLib();
+  return ComicSyncCore._decodeCompressedPayload(
+    task.bytes,
+    passphrase: task.passphrase,
+  );
 }

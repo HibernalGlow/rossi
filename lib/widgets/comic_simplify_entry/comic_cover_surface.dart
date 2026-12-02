@@ -9,7 +9,7 @@ import 'package:zephyr/util/comic/comic_card_badge_policy.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/util/comic/favorite_artist_matcher.dart';
 import 'package:zephyr/util/comic/favorite_tag_matcher.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_download_badge.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_cover_caption_scope.dart';

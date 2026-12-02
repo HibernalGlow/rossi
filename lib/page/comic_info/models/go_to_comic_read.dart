@@ -5,7 +5,6 @@ import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
@@ -23,7 +22,7 @@ import 'package:zephyr/page/comic_info/models/read_launch_adapter.dart';
 /// 「有没有读过」在这里是问 [StringSelectCubit] —— 详情页就是从那套选择态里
 /// 拿到当前章节的，所以它非空即代表「带着进度进来」。
 /// 封面卡上的「直接阅读」按钮没有这个 Cubit，走 [pushComicReadRoute]，
-/// 并把「有没有读过」按 ObjectBox 的历史记录来回答。
+/// 并把「有没有读过」按数据库历史记录来回答。
 Future<void> goToComicRead(
   BuildContext context,
   String comicId,
@@ -46,6 +45,7 @@ Future<void> goToComicRead(
       navigationToken: navigationToken,
     );
   } catch (e, stackTrace) {
+    // 插件详情数据异常时不要让点击无反应，也不要冒到 FlutterError。
     logger.e(e, stackTrace: stackTrace);
     showErrorToast(e.toString());
   }
@@ -68,20 +68,17 @@ Future<void> pushComicReadRoute(
   String? navigationToken,
   bool replaceCurrent = false,
 }) async {
-  final historyForChapter = objectbox.unifiedHistoryBox
-      .query(UnifiedComicHistory_.uniqueKey.equals('$from:$comicId'))
-      .build()
-      .findFirst();
+  final historyForChapter = await database.histories.getByKey('$from:$comicId');
   const repository = DownloadTaskRepository();
   DownloadChapter? chapter;
   int? downloadChapterCount;
   if (isDownload && allInfo is UnifiedComicDownload) {
-    // 下载入口：章节 JSON 解析放到后台 isolate，避免阻塞 UI 线程。
+    // 下载入口：章节解析全部在 worker isolate，命中逻辑与 _resolveChapter 一致。
     final lookup = await repository.lookupDownloadedChapter(
       from: from,
       comicId: comicId,
       chapterKeys: <String>[historyForChapter?.chapterId ?? ''],
-      order: historyForChapter?.chapterOrder,
+      order: historyForChapter?.chapterOrder ?? 0,
       fallbackFirst: true,
     );
     chapter = lookup.chapter;
@@ -123,6 +120,7 @@ Future<void> pushComicReadRoute(
     readComicId = resolveReadComicId(allInfo, from, isDownload: true);
   }
   if (!context.mounted) return;
+
   final typeVal = hasHistory
       ? (readIsDownload
             ? ComicEntryType.historyAndDownload

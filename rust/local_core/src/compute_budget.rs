@@ -183,7 +183,12 @@ struct EvictionHooks {
 static EVICTION_HOOKS: OnceLock<Mutex<EvictionHooks>> = OnceLock::new();
 
 fn hooks() -> &'static Mutex<EvictionHooks> {
-    EVICTION_HOOKS.get_or_init(|| Mutex::new(EvictionHooks { sr: None, ocr: None }))
+    EVICTION_HOOKS.get_or_init(|| {
+        Mutex::new(EvictionHooks {
+            sr: None,
+            ocr: None,
+        })
+    })
 }
 
 /// 注册某类重型 AI 会话的回收回调（由 `mimage_onnx` 与 `ocr_sessions` 各自注册）。
@@ -337,7 +342,9 @@ mod tests {
     static INTERACTIVE_FLAG_LOCK: Mutex<()> = Mutex::new(());
 
     fn lock_interactive_flag() -> MutexGuard<'static, ()> {
-        INTERACTIVE_FLAG_LOCK.lock().unwrap_or_else(|e| e.into_inner())
+        INTERACTIVE_FLAG_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
     }
 
     #[test]

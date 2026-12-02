@@ -28,9 +28,9 @@ Future<PluginReadLaunch?> loadPluginReadLaunch({
     extern['order'] = chapterOrder;
   }
 
-  late final Map<String, dynamic> map;
+  late final UnifiedPluginResult result;
   try {
-    map = await callUnifiedComicPlugin(
+    result = await callUnifiedComicPlugin(
       from: from,
       fnPath: 'getReadSnapshot',
       core: core,
@@ -41,7 +41,10 @@ Future<PluginReadLaunch?> loadPluginReadLaunch({
     return null;
   }
 
-  final snapshot = ComicReadSnapshot.fromMap(map);
+  final snapshot = ComicReadSnapshot.fromMap(
+    result.data,
+    source: result.source,
+  );
   return pluginReadLaunchFromSnapshot(
     snapshot: snapshot,
     fallbackComicId: comicId,

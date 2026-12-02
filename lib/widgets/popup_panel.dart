@@ -193,9 +193,10 @@ class PopupPanel extends StatelessWidget {
           children: [
             if (title != null) ...[
               DefaultTextStyle.merge(
-                style: (theme.textTheme.headlineSmall ??
-                        theme.textTheme.titleLarge)
-                    ?.copyWith(fontWeight: FontWeight.w700),
+                style:
+                    (theme.textTheme.headlineSmall ??
+                            theme.textTheme.titleLarge)
+                        ?.copyWith(fontWeight: FontWeight.w700),
                 child: title!,
               ),
               const SizedBox(height: 14),

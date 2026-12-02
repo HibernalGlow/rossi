@@ -3,34 +3,28 @@ import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
-/// 在后台 isolate 内解析已下载章节的图片列表，切章时不阻塞 UI 线程。
+/// 读取本地（已下载）章节的图片列表。
+///
+/// 下载记录读取与 `chapters` JSON 解析全部在后台 isolate 完成，UI 只拿
+/// 目标章节的 docs（章节切换时每章调用一次）。
 Future<NormalComicEpInfo> getPluginInfoFromLocal(
   String pluginId,
   String comicId,
   int epsId,
-) async {
+) {
   final resolvedPluginId = pluginId.trim();
   if (resolvedPluginId.isEmpty) {
     throw StateError('pluginId 不能为空');
   }
 
-  final storeRef = objectbox.store.reference;
-  final epInfo = await runInIsolate(
+  final handle = database.db.handle;
+  return runInIsolate(
     readLocalChapterInIsolate,
     LocalChapterReadTask(
-      storeRef: storeRef,
+      handle: handle,
       pluginId: resolvedPluginId,
       comicId: comicId,
       epsId: epsId,
     ),
   );
-
-  logger.d(
-    'getPluginInfoFromLocal: epsId=$epsId, '
-    'epId=${epInfo.epId}, epName=${epInfo.epName}, '
-    'imageCount=${epInfo.docs.length}, '
-    'firstPath=${epInfo.docs.isNotEmpty ? epInfo.docs.first.path : ''}',
-  );
-
-  return epInfo;
 }

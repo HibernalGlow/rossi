@@ -14,7 +14,7 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dar
 import 'package:zephyr/page/setting/real_sr/widgets/mimage_model_settings.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/super_resolution_engine_settings.dart';
-import 'package:zephyr/util/coreml_model_config.dart';
+import 'package:zephyr/util/coreml/coreml_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/super_resolution_log_controls.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 

@@ -65,22 +65,31 @@ class _DownloadOperationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return StreamBuilder<DownloadTask?>(
       stream: taskStream,
-      initialData: DownloadQueueManager.instance.getTaskByComic(from, comicId),
       builder: (context, snapshot) {
-        if (inline) {
-          return _InlineOperationButton(
-            item: _decorate(context, snapshot.data),
-          );
-        }
-        return _OperationCard(
-          item: _decorate(context, snapshot.data),
-          compact: compact,
+        return StreamBuilder<bool>(
+          stream: watchComicDownloadRecord(from: from, comicId: comicId),
+          initialData: false,
+          builder: (context, recordSnapshot) {
+            final decorated = _decorate(
+              context,
+              snapshot.data,
+              hasRecord: recordSnapshot.data ?? false,
+            );
+            if (inline) {
+              return _InlineOperationButton(item: decorated);
+            }
+            return _OperationCard(item: decorated, compact: compact);
+          },
         );
       },
     );
   }
 
-  _OperationItemData _decorate(BuildContext context, DownloadTask? task) {
+  _OperationItemData _decorate(
+    BuildContext context,
+    DownloadTask? task, {
+    required bool hasRecord,
+  }) {
     // 不允许下载时保持原样（「禁止下载」）。
     if (!item.enabled) {
       return item;
@@ -92,7 +101,7 @@ class _DownloadOperationCard extends StatelessWidget {
       isCompleted: task?.isCompleted ?? false,
       stateCode:
           task?.taskInfo?.stateCode ?? (task == null ? 'none' : 'queued'),
-      hasRecord: hasComicDownloadRecord(from: from, comicId: comicId),
+      hasRecord: hasRecord,
     );
 
     final (Glyph icon, String text, Color? iconColor) = switch (state) {

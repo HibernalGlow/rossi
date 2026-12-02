@@ -1,6 +1,5 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/workspace/model/history_insights.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_components.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -50,14 +49,10 @@ class _HistoryInsightsWindowState extends State<HistoryInsightsWindow> {
   }
 
   void _subscribe() {
-    final builder = objectbox.unifiedHistoryBox
-        .query(UnifiedComicHistory_.deleted.equals(false))
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending);
-    _events = builder.watch(triggerImmediately: true).map((query) {
+    _events = database.histories.watchActive().map((items) {
       // 已经是「最近优先」的次序，所以截前 N 条就是最近的 N 条。
-      query.limit = widget.limit;
       return [
-        for (final item in query.find())
+        for (final item in items.take(widget.limit))
           HistoryInsightEvent(
             at: item.lastReadAt,
             source: item.source,

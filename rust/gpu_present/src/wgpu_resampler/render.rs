@@ -85,7 +85,12 @@ impl WgpuResampler {
         let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
 
         let source_setup = Instant::now();
-        self.get_or_create_source_texture_with_format(src_w, src_h, last_sampled_level + 1, is_luma8);
+        self.get_or_create_source_texture_with_format(
+            src_w,
+            src_h,
+            last_sampled_level + 1,
+            is_luma8,
+        );
         timings.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
         self.upload_source(source_input, src_w, src_h, &mut timings);
 
@@ -369,13 +374,13 @@ impl WgpuResampler {
             _pad5: 0.0,
         };
 
-        let uniform_buffer =
-            self.device
-                .create_buffer_init(&wgpu::util::BufferInitDescriptor {
-                    label: Some("rossi_resample_uniform_buf"),
-                    contents: bytemuck::bytes_of(&uniforms),
-                    usage: wgpu::BufferUsages::UNIFORM,
-                });
+        let uniform_buffer = self
+            .device
+            .create_buffer_init(&wgpu::util::BufferInitDescriptor {
+                label: Some("rossi_resample_uniform_buf"),
+                contents: bytemuck::bytes_of(&uniforms),
+                usage: wgpu::BufferUsages::UNIFORM,
+            });
 
         let src_bind_group = self.device.create_bind_group(&wgpu::BindGroupDescriptor {
             label: Some("rossi_resample_src_bg"),
@@ -610,11 +615,11 @@ impl WgpuResampler {
 
             let target = self.target_cache.as_ref().unwrap();
             let readback_encode = Instant::now();
-            let mut encoder =
-                self.device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("rossi_tiled_readback_encoder"),
-                    });
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("rossi_tiled_readback_encoder"),
+                });
             encoder.copy_texture_to_buffer(
                 wgpu::TexelCopyTextureInfo {
                     texture: &target.texture,
@@ -680,11 +685,11 @@ impl WgpuResampler {
             self.upload_source(source_input, src_w, src_h, &mut t);
 
             // 单次 CommandEncoder 合并：Mip 生成 + 2-Pass 可分离 Lanczos3 + Staging 拷贝 → 单次 queue.submit
-            let mut encoder =
-                self.device
-                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                        label: Some("rossi_fused_offscreen_encoder"),
-                    });
+            let mut encoder = self
+                .device
+                .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                    label: Some("rossi_fused_offscreen_encoder"),
+                });
 
             let (mip_encode_ms, mip_levels_gen) =
                 self.encode_mipmaps(&mut encoder, src_w, src_h, last_sampled_level);

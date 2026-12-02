@@ -6,7 +6,7 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/page/setting/real_sr/service/android_ncnn_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/android_qnn_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/android_sr_engine.dart';
-import 'package:zephyr/util/coreml_model_config.dart';
+import 'package:zephyr/util/coreml/coreml_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/model/super_resolution_condition.dart';

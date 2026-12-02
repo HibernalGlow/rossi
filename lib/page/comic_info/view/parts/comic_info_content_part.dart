@@ -90,7 +90,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                               ? () => _startReading(_type)
                               : null,
                         ),
-                        _buildDivider(context),
+                        _buildDivider(),
                         ComicOperationWidget(
                           normalInfo: normalComicAllInfo,
                           from: widget.from,
@@ -98,6 +98,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                           collectionTargetName: widget.collectionTargetName,
                           comicInfo: comicInfoDyn,
                           hasHistory: hasHistory,
+                          initialCollected: _isLocalCollected,
                           // 桌面端：贴上「下载」旁边的那张阅读卡片；
                           // 触摸端为空（悬浮按钮才是它的落点）。
                           onRead: showInlineReadEntry
@@ -106,7 +107,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                         ),
                         if (comicInfo.metadata.isNotEmpty ||
                             comicInfo.description.trim().isNotEmpty) ...[
-                          _buildDivider(context),
+                          _buildDivider(),
                           _SectionCard(
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.start,
@@ -131,7 +132,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                         ],
                         if (comicInfo.creator.name.trim().isNotEmpty ||
                             comicInfo.creator.avatar.url.trim().isNotEmpty) ...[
-                          _buildDivider(context),
+                          _buildDivider(),
                           _SectionCard(
                             child: Align(
                               alignment: Alignment.centerLeft,
@@ -158,7 +159,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                 SliverToBoxAdapter(
                   child: Column(
                     children: [
-                      _buildDivider(context),
+                      _buildDivider(),
                       _EpisodeHeader(
                         title: t.comicInfo.chapterList,
                         trailing: _EpisodeHeaderBadge(
@@ -190,7 +191,7 @@ extension _ComicInfoContentPart on _ComicInfoState {
                   SliverToBoxAdapter(
                     child: Column(
                       children: [
-                        _buildDivider(context),
+                        _buildDivider(),
                         _SectionCard(
                           title: t.comicInfo.related,
                           child: RecommendWidget(

@@ -6,7 +6,9 @@
 // Static analysis wrongly picks the IO variant, thus ignore this
 // ignore_for_file: argument_type_not_assignable
 
+import 'api/comic_archive.dart';
 import 'api/data_backup.dart';
+import 'api/database.dart';
 import 'api/file_manager/browse.dart';
 import 'api/file_manager/entry_ops.dart';
 import 'api/file_manager/search.dart';
@@ -28,6 +30,7 @@ import 'api/ocr.dart';
 import 'api/operation_binding.dart';
 import 'api/qjs.dart';
 import 'api/simple.dart';
+import 'api/sync_device.dart';
 import 'api/system.dart';
 import 'api/user_utils.dart';
 import 'api/webdav.dart';
@@ -115,6 +118,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<HttpProgress> dco_decode_StreamSink_http_progress_Sse(
+    dynamic raw,
+  );
+
+  @protected
+  RustStreamSink<List<String>> dco_decode_StreamSink_list_String_Sse(
     dynamic raw,
   );
 
@@ -512,6 +520,15 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PackInfo dco_decode_pack_info(dynamic raw);
 
   @protected
+  QjsBundleInstallResult dco_decode_qjs_bundle_install_result(dynamic raw);
+
+  @protected
+  QjsCallFailure dco_decode_qjs_call_failure(dynamic raw);
+
+  @protected
+  QjsCallResult dco_decode_qjs_call_result(dynamic raw);
+
+  @protected
   QjsCancelTasksByGroupResult dco_decode_qjs_cancel_tasks_by_group_result(
     dynamic raw,
   );
@@ -613,6 +630,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   RustStreamSink<HttpProgress> sse_decode_StreamSink_http_progress_Sse(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  RustStreamSink<List<String>> sse_decode_StreamSink_list_String_Sse(
     SseDeserializer deserializer,
   );
 
@@ -1118,6 +1140,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PackInfo sse_decode_pack_info(SseDeserializer deserializer);
 
   @protected
+  QjsBundleInstallResult sse_decode_qjs_bundle_install_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  QjsCallFailure sse_decode_qjs_call_failure(SseDeserializer deserializer);
+
+  @protected
+  QjsCallResult sse_decode_qjs_call_result(SseDeserializer deserializer);
+
+  @protected
   QjsCancelTasksByGroupResult sse_decode_qjs_cancel_tasks_by_group_result(
     SseDeserializer deserializer,
   );
@@ -1246,6 +1279,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_StreamSink_http_progress_Sse(
     RustStreamSink<HttpProgress> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_StreamSink_list_String_Sse(
+    RustStreamSink<List<String>> self,
     SseSerializer serializer,
   );
 
@@ -1869,6 +1908,21 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_pack_info(PackInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_qjs_bundle_install_result(
+    QjsBundleInstallResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_qjs_call_failure(
+    QjsCallFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_qjs_call_result(QjsCallResult self, SseSerializer serializer);
 
   @protected
   void sse_encode_qjs_cancel_tasks_by_group_result(

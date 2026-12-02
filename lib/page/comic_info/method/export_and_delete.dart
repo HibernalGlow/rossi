@@ -7,7 +7,7 @@ import 'package:zephyr/service/download/download_asset_store.dart'
 import 'package:zephyr/service/download/download_delete_service.dart'
     show deleteWholeComicDownload;
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 一次「导出 + 可选删除」的结局。删除只在 [deleted] 时发生。
 enum ExportDeleteOutcome {

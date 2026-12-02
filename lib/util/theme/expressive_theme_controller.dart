@@ -5,19 +5,43 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
 
+/// 应用级界面设计语言主题：默认使用 Rossi MD3 Expressive，也可随时切回上游原版 CalmUI。
+enum AppUiThemeStyle {
+  expressive(
+    label: 'MD3 Expressive',
+    badge: '默认',
+    description: 'Rossi 专属 Material 3 Expressive：动态色板、有机几何形状与高表现力层级',
+  ),
+  calm(
+    label: 'CalmUI 原版',
+    badge: '上游',
+    description: '上游 Breeze 轻盈清透 UI：微影卡片、紧凑高密度排版与克制无水波纹动效',
+  );
+
+  const AppUiThemeStyle({
+    required this.label,
+    required this.badge,
+    required this.description,
+  });
+
+  final String label;
+  final String badge;
+  final String description;
+}
+
 /// Material 3 动态色板风格（1:1 对齐 Ptilo `ThemePaletteStyle` 与 Flutter `DynamicSchemeVariant`）。
 enum ExpressivePaletteStyle {
-  expressive(
-    label: '表现力 Expressive',
-    shortLabel: '表现力',
-    description: '高表现力色相偏移，Secondary 与 Tertiary 撞色鲜明（推荐）',
-    variant: DynamicSchemeVariant.expressive,
-  ),
   tonalSpot(
     label: '标准色点 TonalSpot',
     shortLabel: '标准色点',
-    description: 'Material 3 经典柔和色阶，层次平稳耐看',
+    description: 'Material 3 经典色板（默认，忠实保留所选主题色主色相）',
     variant: DynamicSchemeVariant.tonalSpot,
+  ),
+  fidelity(
+    label: '高保真 Fidelity',
+    shortLabel: '高保真',
+    description: '最大程度忠实还原原始种子色的色相与明度',
+    variant: DynamicSchemeVariant.fidelity,
   ),
   vibrant(
     label: '鲜明活力 Vibrant',
@@ -25,11 +49,11 @@ enum ExpressivePaletteStyle {
     description: '提高主色与强调色饱和度，视觉张力更强',
     variant: DynamicSchemeVariant.vibrant,
   ),
-  fidelity(
-    label: '高保真 Fidelity',
-    shortLabel: '高保真',
-    description: '最大程度忠实还原原始种子色的色相与明度',
-    variant: DynamicSchemeVariant.fidelity,
+  expressive(
+    label: '撞色表现力 Expressive',
+    shortLabel: '撞色表现力',
+    description: 'Material 官方撞色算法：主色会色相偏移 +240°（如棕红会偏移为冷蓝）',
+    variant: DynamicSchemeVariant.expressive,
   ),
   fruitSalad(
     label: '水果沙拉 FruitSalad',
@@ -109,10 +133,10 @@ class ExpressiveThemePreset {
 const List<ExpressiveThemePreset> kExpressiveThemePresets = [
   ExpressiveThemePreset(
     id: 'rossi_crimson',
-    name: '墨红表现力',
-    subtitle: 'Rossi 标志墨红 · Expressive',
+    name: '墨红本色',
+    subtitle: 'Rossi 标志墨红 · Fidelity',
     seedColor: Color(0xFF9C4B5E),
-    paletteStyle: ExpressivePaletteStyle.expressive,
+    paletteStyle: ExpressivePaletteStyle.fidelity,
     shapeStyle: ExpressiveShapeStyle.expressive,
     heroShape: ExpressiveButtonShape.cookie12Sided,
   ),
@@ -173,6 +197,7 @@ class ExpressiveThemeController extends ChangeNotifier {
   static final ExpressiveThemeController instance =
       ExpressiveThemeController._();
 
+  static const _kUiThemeStyle = 'md3e.uiThemeStyle';
   static const _kPaletteStyle = 'md3e.paletteStyle';
   static const _kContrastLevel = 'md3e.contrastLevel';
   static const _kActivePresetId = 'md3e.activePresetId';
@@ -185,7 +210,8 @@ class ExpressiveThemeController extends ChangeNotifier {
   static const _kApplyFeatureBadges = 'md3e.applyFeatureBadges';
   static const _kApplyMediaAccents = 'md3e.applyMediaAccents';
 
-  ExpressivePaletteStyle _paletteStyle = ExpressivePaletteStyle.expressive;
+  AppUiThemeStyle _uiThemeStyle = AppUiThemeStyle.expressive;
+  ExpressivePaletteStyle _paletteStyle = ExpressivePaletteStyle.tonalSpot;
   double _contrastLevel = 0.0;
   String _activePresetId = 'rossi_crimson';
   ExpressiveShapeTrigger _shapeTrigger = ExpressiveShapeTrigger.onLaunch;
@@ -204,6 +230,9 @@ class ExpressiveThemeController extends ChangeNotifier {
   Timer? _timer;
   bool _initialized = false;
 
+  AppUiThemeStyle get uiThemeStyle => _uiThemeStyle;
+  bool get isExpressiveTheme => _uiThemeStyle == AppUiThemeStyle.expressive;
+  bool get isCalmTheme => _uiThemeStyle == AppUiThemeStyle.calm;
   ExpressivePaletteStyle get paletteStyle => _paletteStyle;
   double get contrastLevel => _contrastLevel;
   String get activePresetId => _activePresetId;
@@ -226,11 +255,18 @@ class ExpressiveThemeController extends ChangeNotifier {
     _initialized = true;
     try {
       final prefs = await SharedPreferences.getInstance();
+      final uiName = prefs.getString(_kUiThemeStyle);
+      if (uiName != null) {
+        _uiThemeStyle = AppUiThemeStyle.values.firstWhere(
+          (e) => e.name == uiName,
+          orElse: () => AppUiThemeStyle.expressive,
+        );
+      }
       final pName = prefs.getString(_kPaletteStyle);
       if (pName != null) {
         _paletteStyle = ExpressivePaletteStyle.values.firstWhere(
           (e) => e.name == pName,
-          orElse: () => ExpressivePaletteStyle.expressive,
+          orElse: () => ExpressivePaletteStyle.tonalSpot,
         );
       }
       _contrastLevel = (prefs.getDouble(_kContrastLevel) ?? 0.0).clamp(
@@ -266,6 +302,13 @@ class ExpressiveThemeController extends ChangeNotifier {
     } catch (_) {
       // 测试环境或无 SharedPreferences 实现时安全退回默认值。
     }
+  }
+
+  void setUiThemeStyle(AppUiThemeStyle value) {
+    if (_uiThemeStyle == value) return;
+    _uiThemeStyle = value;
+    _save((p) => p.setString(_kUiThemeStyle, value.name));
+    notifyListeners();
   }
 
   void setPaletteStyle(ExpressivePaletteStyle value) {
@@ -362,7 +405,8 @@ class ExpressiveThemeController extends ChangeNotifier {
     _generation += 1;
     _lastTriggerReason = reason;
     _sessionSeed = _mix(
-      _sessionSeed ^ (DateTime.now().millisecondsSinceEpoch + _generation * 0x9E3779B9),
+      _sessionSeed ^
+          (DateTime.now().millisecondsSinceEpoch + _generation * 0x9E3779B9),
     );
     notifyListeners();
   }
@@ -401,7 +445,9 @@ class ExpressiveThemeController extends ChangeNotifier {
     if (pool.length <= 1) return pool.firstOrNull ?? fixedFallback;
 
     final safeIndex = index.clamp(0, 64);
-    var state = _mix(_sessionSeed ^ (role.index * 0x517CC1B7) ^ (seed * 0x2545F491));
+    var state = _mix(
+      _sessionSeed ^ (role.index * 0x517CC1B7) ^ (seed * 0x2545F491),
+    );
     var prev = -1;
     var curr = 0;
     for (var step = 0; step <= safeIndex; step++) {
@@ -437,10 +483,6 @@ class ExpressiveThemeController extends ChangeNotifier {
   }
 
   void _save(Future<void> Function(SharedPreferences prefs) action) {
-    unawaited(
-      SharedPreferences.getInstance()
-          .then(action)
-          .catchError((_) {}),
-    );
+    unawaited(SharedPreferences.getInstance().then(action).catchError((_) {}));
   }
 }

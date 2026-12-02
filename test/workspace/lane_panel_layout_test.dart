@@ -14,8 +14,8 @@ import '../test_helper.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   testWidgets('真实统计面板保存尺寸立即更新局部导航首页，历史订阅保留', (tester) async {
     final cubit = WorkspaceCubit();

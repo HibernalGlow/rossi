@@ -12,11 +12,11 @@
 /// 是同一个判据，否则行上写着「本地」、点下去却进了详情页。
 library;
 
-import 'package:zephyr/i18n/strings.g.dart';
-
 import 'dart:convert';
 
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/model/comic_info_meta.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 
 /// 可排序的字段。四个字段都是「条目自己有的东西」，不需要问图源。
 enum ShelfSortField { title, author, source, time }
@@ -94,11 +94,12 @@ String formatShelfTime(DateTime time) {
   return '$month/$day $hour:$minute';
 }
 
-/// 库里的 `creator` 有两种历史形态：纯文本作者名，或者 `{"name": ...}` 的
-/// JSON 串。两种都要能搜到、能按作者排 —— `bookshelf_bloc.dart` 里那个同名
-/// 私有函数做的就是这件事，这里收成一份可用的。
-String shelfCreatorName(String raw) {
-  final trimmed = raw.trim();
+/// 库里的 `creator` 有三种形态：已反序列化的 [Creator]、纯文本作者名，或者
+/// `{"name": ...}` 的 JSON 串。
+String shelfCreatorName(Object? raw) {
+  if (raw == null) return '';
+  if (raw is Creator) return raw.name.trim();
+  final trimmed = raw.toString().trim();
   if (trimmed.isEmpty) return '';
   if (!trimmed.startsWith('{')) return trimmed;
   try {
@@ -212,23 +213,46 @@ String shelfSourceLabel({
 String joinShelfMeta(Iterable<String> parts) =>
     parts.where((part) => part.trim().isNotEmpty).join(' · ');
 
+String _shelfTitleMetaText(Object? raw) {
+  if (raw == null) return '';
+  if (raw is String) return raw;
+  if (raw is Iterable<ComicInfoActionItem>) {
+    return raw.map((item) => item.name).join(' ');
+  }
+  return raw.toString();
+}
+
+String _shelfMetadataText(Object? raw) {
+  if (raw == null) return '';
+  if (raw is String) return raw;
+  if (raw is Iterable<ComicInfoMetadata>) {
+    return raw
+        .map(
+          (meta) =>
+              '${meta.name} ${meta.value.map((item) => item.name).join(' ')}',
+        )
+        .join(' ');
+  }
+  return raw.toString();
+}
+
 /// 搜索要扫的那一坨文本。口径照抄书架那边：id、标题、简介、作者、
 /// 标题元数据、标签元数据全都在内。
 String shelfHaystack({
   required String comicId,
   required String title,
   required String description,
-  required String creator,
-  String titleMeta = '',
-  String metadata = '',
+  required Object? creator,
+  Object? titleMeta = '',
+  Object? metadata = '',
 }) {
   return [
     comicId,
     title,
     description,
     shelfCreatorName(creator),
-    titleMeta,
-    metadata,
+    _shelfTitleMetaText(titleMeta),
+    _shelfMetadataText(metadata),
   ].join();
 }
 

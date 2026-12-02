@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/global/doh_setting_page.dart';
+import 'package:zephyr/ui/ui.dart';
 
 class _TestGlobalSettingCubit extends GlobalSettingCubit {
   @override
@@ -32,24 +33,35 @@ void main() {
     // 上游 v3.0.38 起 DoH 默认关闭（deretame 72deec0d9「doh改为默认关闭」）。
     expect(cubit.state.dohSetting.enabled, isFalse);
     expect(cubit.state.dohSetting.providers, defaultDohProviders);
-    expect(find.text(t.settings.dohIpHint), findsOneWidget);
 
-    // 设置行用的是 M3E 开关（setting_group.dart 从 SwitchListTile 迁过去之后再没换回来）。
+    // 设置行用的是 M3E 开关（SettingGroup.switchTile）。
     await tester.tap(find.byType(M3ESwitch).first);
     await tester.pump();
     expect(cubit.state.dohSetting.enabled, isTrue);
 
-    await tester.tap(find.byIcon(Icons.delete_outline).first);
+    await tester.tap(find.byIcon(Icons.delete_outline_rounded).first);
     await tester.pump();
     expect(
       cubit.state.dohSetting.providers.length,
       defaultDohProviders.length - 1,
     );
 
+    await tester.scrollUntilVisible(
+      find.text(t.settings.dohIpHint),
+      200,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text(t.settings.dohIpHint), findsOneWidget);
+
+    await tester.ensureVisible(find.text(t.settings.dohAdd));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(t.settings.dohAdd));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byType(TextField),
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
       'https://example.com/dns-query',
     );
     await tester.tap(find.text(t.common.ok));
@@ -64,7 +76,10 @@ void main() {
     await tester.tap(find.text(t.settings.dohAdd));
     await tester.pumpAndSettle();
     await tester.enterText(
-      find.byType(TextField),
+      find.descendant(
+        of: find.byType(Dialog),
+        matching: find.byType(TextField),
+      ),
       'http://insecure.example/dns-query',
     );
     await tester.tap(find.text(t.common.ok));

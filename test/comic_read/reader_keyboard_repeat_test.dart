@@ -45,6 +45,7 @@ class _ReaderState extends State<_Reader> {
       context: context,
       readerCubit: reader,
       pageController: pages,
+      scrollController: scroll,
       transformationController: transform,
       onToggleMenu: () => menuCalls++,
       onToggleDesktopFullscreen: () async {},
@@ -477,7 +478,7 @@ void main() {
       'keyboardPageTurnPagesPerSecond',
       'keyboardPageTurnHoldDelayMs',
     });
-    expect(jsonDecode(preference.overridesJson), {
+    expect(preference.overrides, {
       'keyboardPageTurnPagesPerSecond': 7.5,
       'keyboardPageTurnHoldDelayMs': 600,
     });

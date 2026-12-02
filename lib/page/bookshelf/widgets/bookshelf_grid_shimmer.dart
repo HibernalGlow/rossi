@@ -1,35 +1,40 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_animate/flutter_animate.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart'
+    show kComicCardBorderRadius;
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 
+/// 书架首屏骨架屏：与真实网格同列宽/同间距的轻盈骨架块，逐块呼吸淡入淡出。
 class BookshelfGridShimmer extends StatelessWidget {
-  const BookshelfGridShimmer({super.key, this.itemCount = 12});
+  const BookshelfGridShimmer({
+    super.key,
+    this.itemCount = 12,
+    this.crossAxisCount,
+  });
 
   final int itemCount;
 
+  /// 与真实网格一致的固定列数；null 时按屏宽自适应。
+  final int? crossAxisCount;
+
   @override
   Widget build(BuildContext context) {
-    final baseColor = Theme.of(context).colorScheme.surfaceContainerHighest;
-    final shimmerColor = Theme.of(context).colorScheme.surface;
-
     return GridView.builder(
       padding: const EdgeInsets.all(10),
-      gridDelegate: buildComicSimplifyEntryGridDelegate(),
+      gridDelegate: buildComicSimplifyEntryGridDelegate(
+        crossAxisCount: crossAxisCount,
+      ),
       itemCount: itemCount,
       physics: const NeverScrollableScrollPhysics(),
       shrinkWrap: true,
       itemBuilder: (context, index) {
-        return Container(
-              decoration: BoxDecoration(
-                color: baseColor,
-                borderRadius: BorderRadius.circular(12),
-              ),
-            )
-            .animate(onPlay: (controller) => controller.repeat())
-            .shimmer(
-              duration: 1200.ms,
-              color: shimmerColor.withValues(alpha: 0.4),
-            );
+        // 网格单元是紧约束：直接铺满，圆角与漫画卡片保持一致。
+        return LayoutBuilder(
+          builder: (context, constraints) => CalmSkeletonBox(
+            height: constraints.maxHeight,
+            radius: kComicCardBorderRadius,
+          ),
+        );
       },
     );
   }

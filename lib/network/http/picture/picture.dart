@@ -4,22 +4,23 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as file_path;
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/network/http/picture/picture_inflight.dart';
 import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
+import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
-
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/decode/decode.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 
 export 'package:zephyr/service/download/download_asset_store.dart'
@@ -78,13 +79,15 @@ Future<bool> _shouldApplyJmDeobfuscation({
 /// 调用插件 `isJm` 函数；任何错误都吞掉并视为 false。
 Future<bool> _queryPluginIsJm(String pluginId, String? runtimeName) async {
   try {
-    final raw = await executeQjsCall(
+    final result = await executeQjsCall(
       pluginId: pluginId,
       runtimeName: runtimeName,
       fnPath: _kJmCheckFnPath,
       argsJson: '{}',
     );
-    return _parseIsJmResult(jsonDecode(raw));
+    return _parseIsJmResult(
+      jsonDecode(utf8.decode(result.bytes, allowMalformed: true)),
+    );
   } catch (_) {
     return false;
   }
@@ -320,23 +323,13 @@ Future<void> _syncToDownloadDirectoryIfEnabled({
 }) async {
   if (pictureType != PictureType.page) return;
   try {
-    final readWhileDownloading =
-        objectbox.userSettingBox
-            .get(1)
-            ?.globalSetting
-            .readSetting
-            .readWhileDownloading ??
-        true;
+    final readWhileDownloading = globalSetting.readSetting.readWhileDownloading;
     if (!readWhileDownloading) return;
 
     final taskKey = buildDownloadTaskKey(from, cartoonId);
     final hasTask =
-        DownloadQueueManager.instance.taskExists(from, cartoonId) ||
-        objectbox.unifiedDownloadBox
-                .query(UnifiedComicDownload_.uniqueKey.equals(taskKey))
-                .build()
-                .findFirst() !=
-            null;
+        await DownloadQueueManager.instance.taskExists(from, cartoonId) ||
+        (await database.downloads.getByKey(taskKey)) != null;
     if (!hasTask) return;
 
     final canonicalDownloadPath = await assetStore.canonicalDownloadPath();

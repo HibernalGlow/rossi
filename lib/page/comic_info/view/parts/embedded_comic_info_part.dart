@@ -23,8 +23,9 @@ class EmbeddedComicInfo extends StatelessWidget {
   @override
   Widget build(BuildContext context) => MultiBlocProvider(
     providers: [
+      BlocProvider(create: (_) => StringSelectCubit()),
       BlocProvider(
-        create: (_) => GetComicInfoBloc()
+        create: (context) => GetComicInfoBloc(context.read<StringSelectCubit>())
           ..add(
             GetComicInfoEvent(
               comicId: comicId,
@@ -34,7 +35,6 @@ class EmbeddedComicInfo extends StatelessWidget {
             ),
           ),
       ),
-      BlocProvider(create: (_) => StringSelectCubit()),
     ],
     child: _ComicInfo(
       comicId: comicId,

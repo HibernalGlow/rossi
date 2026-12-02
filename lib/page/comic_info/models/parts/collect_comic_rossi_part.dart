@@ -13,10 +13,7 @@ Future<bool> ensureLocalComicCollected({
   final comicInfo = normalInfo.comicInfo;
   final pluginId = (from).trim();
   final key = '$pluginId:${comicInfo.id}';
-  final unified = objectbox.unifiedFavoriteBox
-      .query(UnifiedComicFavorite_.uniqueKey.equals(key))
-      .build()
-      .findFirst();
+  final unified = await database.favorites.getByKey(key);
 
   if (unified != null && unified.deleted == false) {
     return false;
@@ -24,9 +21,8 @@ Future<bool> ensureLocalComicCollected({
 
   final now = DateTime.now().toUtc();
   final createdAt = unified?.createdAt ?? now;
-  final coverMap = _comicImageToMap(comicInfo.cover);
 
-  objectbox.unifiedFavoriteBox.put(
+  await database.favorites.put(
     UnifiedComicFavorite(
       id: unified?.id ?? 0,
       uniqueKey: key,
@@ -34,10 +30,10 @@ Future<bool> ensureLocalComicCollected({
       comicId: comicInfo.id,
       title: comicInfo.title,
       description: comicInfo.description,
-      cover: jsonEncode(coverMap),
-      creator: jsonEncode(_creatorToMap(comicInfo.creator)),
-      titleMeta: jsonEncode(comicInfo.titleMeta.map(_titleMetaToMap).toList()),
-      metadata: jsonEncode(comicInfo.metadata.map(_metadataToMap).toList()),
+      cover: comicInfo.cover,
+      creator: comicInfo.creator,
+      titleMeta: comicInfo.titleMeta,
+      metadata: comicInfo.metadata,
       createdAt: createdAt,
       updatedAt: now,
       deleted: false,
@@ -45,13 +41,11 @@ Future<bool> ensureLocalComicCollected({
     ),
   );
 
-  ComicLinkService.addComic(key, null, ComicFolderType.favorite);
+  await ComicLinkService.addComic(key, null, ComicFolderType.favorite);
 
   // 联动自动追更
   try {
-    final autoFollow =
-        objectbox.userSettingBox.get(1)?.globalSetting.autoFollowOnCollect ??
-        false;
+    final autoFollow = globalSetting.autoFollowOnCollect;
     final cubit =
         followCubit ??
         (context != null && context.mounted
@@ -88,9 +82,7 @@ Future<void> autoFavoriteComicOnDownloadIfEnabled({
   BuildContext? context,
   ComicFollowCubit? followCubit,
 }) async {
-  final enabled =
-      objectbox.userSettingBox.get(1)?.globalSetting.autoFavoriteOnDownload ??
-      false;
+  final enabled = globalSetting.autoFavoriteOnDownload;
   if (!enabled) return;
 
   final cubit =

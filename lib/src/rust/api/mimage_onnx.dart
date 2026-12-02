@@ -7,7 +7,7 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `acquire`, `ai_cpu_pool`, `ai_cpu_threads`, `blend_tile_into_rgb`, `coreml_cache_dir`, `decode_input`, `ensure_eviction_hook`, `ensure_session_sweeper`, `evict_all_sessions_sync`, `extract_output_into_pooled_buffer`, `init_ort`, `input_tensor_is_fp16`, `is_near_monochrome_rgb`, `model_kind_file`, `model_output_scale`, `new`, `required_mono_inliers`, `resolve_upscale_with_manga_overlay`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`, `select_mangajanai_model_id`, `validate_output_shape`
+// These functions are ignored because they are not marked as `pub`: `acquire`, `ai_cpu_pool`, `ai_cpu_threads`, `blend_tile_into_rgb`, `coreml_cache_dir`, `decode_input`, `ensure_eviction_hook`, `ensure_session_sweeper`, `evict_all_sessions_sync`, `extract_output_into_pooled_buffer`, `init_ort`, `input_tensor_is_fp16`, `is_mangajanai_model_id`, `is_near_monochrome_rgb`, `mangajanai_eviction_keys`, `model_kind_file`, `model_output_scale`, `new`, `required_mono_inliers`, `resolve_tile_size`, `resolve_upscale_with_manga_overlay`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`, `select_mangajanai_model_id`, `validate_output_shape`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedSession`, `RawBufferPool`, `TileWork`
 
 /// Run one mImage ONNX model and write a PNG. Upscalers output 4x (or 2x for

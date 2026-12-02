@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -31,7 +32,7 @@ class PluginCard extends StatelessWidget {
   final String pluginUuid;
   final PluginRuntimeState pluginState;
 
-  /// 全局 cubit 的 infos[uuid]：null 表示尚未加载（后台 warmup 会补上）。
+  /// 全局 cubit 的 infos[uuid]：null 表示 DB 也没有缓存，等待补拉或手动重试。
   final Map<String, dynamic>? info;
 
   /// 全局 cubit 的 infoErrors[uuid]：有值表示最近一次 getInfo 失败。
@@ -55,6 +56,7 @@ class PluginCard extends StatelessWidget {
     return _buildLoaded(context, data);
   }
 
+  /// 加载态：轻盈骨架行，避免整卡片转圈造成的跳动感。
   Widget _buildLoading(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Padding(
@@ -100,6 +102,7 @@ class PluginCard extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 16),
       child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
         children: [
           M3EShapeContainer(
             kind: M3EShapeKind.cookie4Sided,
@@ -114,7 +117,7 @@ class PluginCard extends StatelessWidget {
               ),
             ),
           ),
-          const SizedBox(width: 16),
+          const SizedBox(width: 11),
           Expanded(
             child: Text(
               t.discover.pluginInfoLoadFailed(error: error ?? ''),
@@ -141,7 +144,50 @@ class PluginCard extends StatelessWidget {
     );
   }
 
+  String _resolveVersion(Map<String, dynamic> info) {
+    final raw = pluginState.version.trim().isNotEmpty
+        ? pluginState.version.trim()
+        : (info['version']?.toString().trim() ?? '');
+    if (raw.isEmpty) return '';
+    if (raw.startsWith('v') || raw.startsWith('V')) return raw;
+    return 'v$raw';
+  }
+
+  Widget _buildIconPlaceholder(
+    BuildContext context,
+    String title,
+    bool isEnabled,
+  ) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final trimmed = title.trim();
+    final initial = trimmed.isNotEmpty
+        ? trimmed.characters.first.toUpperCase()
+        : '';
+    return ColoredBox(
+      color: isEnabled ? c.accentSoft : c.surface2,
+      child: Center(
+        child: initial.isNotEmpty
+            ? Text(
+                initial,
+                textHeightBehavior: kCalmTextHeightBehavior,
+                strutStyle: calmStrut(m.titleMedium),
+                style: TextStyle(
+                  fontSize: m.titleMedium,
+                  fontWeight: FontWeight.w700,
+                  color: isEnabled ? c.accent : c.text3,
+                  height: 1.2,
+                  leadingDistribution: TextLeadingDistribution.even,
+                ),
+              )
+            : Icon(Icons.extension_outlined, size: 19, color: c.text3),
+      ),
+    );
+  }
+
   Widget _buildLoaded(BuildContext context, Map<String, dynamic> info) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     final isEnabled = pluginState.isEnabled;
     final theme = Theme.of(context);
     final colorScheme = theme.colorScheme;

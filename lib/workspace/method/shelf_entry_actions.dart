@@ -7,8 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
@@ -164,37 +164,20 @@ Future<bool> confirmShelfEntryRemoval(
 ///
 /// 菜单打开的那一刻才查 —— 列表里每一条都提前查一遍属于「为一个可能永远不打开的
 /// 菜单，把整张列表过一遍数据库」。
-bool isShelfEntryFavorite(String uniqueKey) {
+Future<bool> isShelfEntryFavorite(String uniqueKey) async {
   if (uniqueKey.isEmpty) return false;
-  final query = objectbox.unifiedFavoriteBox
-      .query(UnifiedComicFavorite_.uniqueKey.equals(uniqueKey))
-      .build();
-  try {
-    final found = query.findFirst();
-    // 软删过的记录仍在库里，但它不算「已收藏」。
-    return found != null && !found.deleted;
-  } finally {
-    query.close();
-  }
+  final found = await database.favorites.getByKey(uniqueKey);
+  // 软删过的记录仍在库里，但它不算「已收藏」。
+  return found != null && !found.deleted;
 }
 
 /// 历史条目 → 收藏。
-///
-/// 直接把历史里已经存好的那些 JSON 串搬过去：历史记录写库时就已经把
-/// `cover` / `creator` / `titleMeta` / `metadata` 存成了**与收藏同形的**字符串
-/// （见 `reader_history_service.dart` 的 `_normalizeWorker*String`），所以这里
-/// 不需要再去问一次图源 —— 离线也能收藏。
-void addHistoryEntryToFavorites(UnifiedComicHistory item) {
+Future<void> addHistoryEntryToFavorites(UnifiedComicHistory item) async {
   final now = DateTime.now().toUtc();
-  final existing = objectbox.unifiedFavoriteBox
-      .query(UnifiedComicFavorite_.uniqueKey.equals(item.uniqueKey))
-      .build()
-      .findFirst();
+  final existing = await database.favorites.getByKey(item.uniqueKey);
 
-  objectbox.unifiedFavoriteBox.put(
+  await database.favorites.put(
     UnifiedComicFavorite(
-      // 命中软删过的旧记录就复活它，别新建一条同 key 的 —— `uniqueKey` 上有
-      // Unique 约束，重复写会抛。
       id: existing?.id ?? 0,
       uniqueKey: item.uniqueKey,
       source: item.source,
@@ -213,16 +196,19 @@ void addHistoryEntryToFavorites(UnifiedComicHistory item) {
   );
 
   // 与 `collect_comic.dart` 的口径对齐：新收藏要有一条根目录链接。
-  // 少了这一条，它只出现在「全部」里，书签面板的每一个列表都会跳过它。
-  ComicLinkService.addComic(item.uniqueKey, null, ComicFolderType.favorite);
+  await ComicLinkService.addComic(
+    item.uniqueKey,
+    null,
+    ComicFolderType.favorite,
+  );
 }
 
 String localFavoriteUniqueKey(String path) =>
     'local:${normalizeLocalComicPath(path)}';
 
-bool isLocalEntryFavorite(String path) {
+Future<bool> isLocalEntryFavorite(String path) async {
   try {
-    return isShelfEntryFavorite(localFavoriteUniqueKey(path));
+    return await isShelfEntryFavorite(localFavoriteUniqueKey(path));
   } catch (_) {
     return false;
   }
@@ -236,20 +222,17 @@ Future<bool> toggleLocalEntryFavorite({
 }) async {
   final localPath = normalizeLocalComicPath(path);
   final key = 'local:$localPath';
-  if (isShelfEntryFavorite(key)) {
-    removeShelfEntryFromFavorites(key);
+  if (await isShelfEntryFavorite(key)) {
+    await removeShelfEntryFromFavorites(key);
     return false;
   }
   final rawTitle = isDirectory ? name : p.basenameWithoutExtension(localPath);
   final title = rawTitle.trim().isEmpty ? name : rawTitle;
   final coverPath = await ensureLocalComicCover(localPath) ?? '';
   final now = DateTime.now().toUtc();
-  final existing = objectbox.unifiedFavoriteBox
-      .query(UnifiedComicFavorite_.uniqueKey.equals(key))
-      .build()
-      .findFirst();
+  final existing = await database.favorites.getByKey(key);
 
-  objectbox.unifiedFavoriteBox.put(
+  await database.favorites.put(
     UnifiedComicFavorite(
       id: existing?.id ?? 0,
       uniqueKey: key,
@@ -257,55 +240,52 @@ Future<bool> toggleLocalEntryFavorite({
       comicId: localPath,
       title: title,
       description: localPath,
-      cover: jsonEncode({
-        'id': localPath,
-        'url': '',
-        'name': title,
-        'path': coverPath,
-        'extern': {'isLocal': true, 'localPath': coverPath},
-      }),
-      creator: jsonEncode({
-        'id': 'local',
-        'name': '本地',
-        'avatar': {'id': '', 'url': '', 'name': ''},
-      }),
-      titleMeta: '[]',
-      metadata: '[]',
+      cover: ComicImage(
+        id: localPath,
+        url: '',
+        name: title,
+        path: coverPath,
+        extern: {'isLocal': true, 'localPath': coverPath},
+      ),
+      creator: const Creator(
+        id: 'local',
+        name: '本地',
+        avatar: ComicImage(id: '', url: '', name: ''),
+      ),
+      titleMeta: const [],
+      metadata: const [],
       createdAt: existing?.createdAt ?? now,
       updatedAt: now,
       deleted: false,
       schemaVersion: 2,
     ),
   );
-  ComicLinkService.addComic(key, null, ComicFolderType.favorite);
+  await ComicLinkService.addComic(key, null, ComicFolderType.favorite);
   return true;
 }
 
 /// 取消收藏：软删 + 摘掉它在所有收藏文件夹里的成员关系 + 清掉跨文件夹链接。
-void removeShelfEntryFromFavorites(String uniqueKey) {
-  final item = objectbox.unifiedFavoriteBox
-      .query(UnifiedComicFavorite_.uniqueKey.equals(uniqueKey))
-      .build()
-      .findFirst();
+Future<void> removeShelfEntryFromFavorites(String uniqueKey) async {
+  final item = await database.favorites.getByKey(uniqueKey);
   if (item == null) return;
   item.deleted = true;
   item.updatedAt = DateTime.now().toUtc();
-  objectbox.unifiedFavoriteBox.put(item);
-  ComicLinkService.removeComicFromAll(uniqueKey, ComicFolderType.favorite);
+  await database.favorites.put(item);
+  await ComicLinkService.removeComicFromAll(
+    uniqueKey,
+    ComicFolderType.favorite,
+  );
 }
 
 /// 从阅读历史移除：软删 + 清掉跨文件夹链接。
 ///
 /// **只删记录，不碰源文件** —— 这条在确认对话框里也写明了
 /// （见 [confirmShelfEntryRemoval]）。
-void removeShelfEntryFromHistory(String uniqueKey) {
-  final item = objectbox.unifiedHistoryBox
-      .query(UnifiedComicHistory_.uniqueKey.equals(uniqueKey))
-      .build()
-      .findFirst();
+Future<void> removeShelfEntryFromHistory(String uniqueKey) async {
+  final item = await database.histories.getByKey(uniqueKey);
   if (item == null) return;
   item.deleted = true;
   item.updatedAt = DateTime.now().toUtc();
-  objectbox.unifiedHistoryBox.put(item);
-  ComicLinkService.removeComicFromAll(uniqueKey, ComicFolderType.history);
+  await database.histories.put(item);
+  await ComicLinkService.removeComicFromAll(uniqueKey, ComicFolderType.history);
 }

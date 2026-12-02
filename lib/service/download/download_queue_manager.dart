@@ -2,10 +2,10 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/service/download/comic_download_task.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
@@ -20,8 +20,8 @@ import 'package:zephyr/service/download/download_task_scheduler.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
 
-import 'package:zephyr/util/error_filter.dart';
-import 'package:zephyr/util/macos_activity.dart';
+import 'package:zephyr/util/error/error_filter.dart';
+import 'package:zephyr/util/system/macos_activity.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -87,36 +87,39 @@ class DownloadQueueManager {
 
   /// 同时下载几个章节（1 = 逐个下载）。
   int _maxParallelTasks() {
-    final val = objectbox.userSettingBox
-        .get(1)
-        ?.globalSetting
-        .downloadTaskConcurrency;
-    return (val != null && val >= 1 && val <= kMaxParallelChapters) ? val : 1;
+    final val = globalSetting.downloadTaskConcurrency;
+    return (val >= 1 && val <= kMaxParallelChapters) ? val : 1;
   }
 
   /// 取消所有正在执行的下载任务（前台服务通知栏的「取消」）。
   ///
   /// 如果当前没有运行中的任务，此方法无任何副作用。
   void cancelCurrentTask() {
+    unawaited(_cancelCurrentTaskFromQueue());
+  }
+
+  Future<void> _cancelCurrentTaskFromQueue() async {
     final runningTasks = <DownloadTask>[];
     for (final taskKey in _runningTaskKeys.toList()) {
-      final task = _taskRepository.findByTaskKey(taskKey, incompleteOnly: true);
+      final task = await _taskRepository.findByTaskKey(
+        taskKey,
+        incompleteOnly: true,
+      );
       if (task != null) runningTasks.add(task);
     }
 
     if (runningTasks.isEmpty) {
       // 调度态与库不一致时的兜底：库里有「下载中」标记的行仍然取消。
-      final downloadingTasks = _taskRepository
-          .getAll(incompleteOnly: true)
-          .where((task) => task.isDownloading)
-          .toList();
+      final downloadingTasks = (await _taskRepository.getAll(
+        incompleteOnly: true,
+      )).where((task) => task.isDownloading).toList();
       if (downloadingTasks.isEmpty) return;
       runningTasks.add(downloadingTasks.first);
     }
 
     for (final task in runningTasks) {
       logger.i('收到取消请求，正在取消任务: ${task.comicName}');
-      unawaited(_cancelTask(task));
+      await _cancelTask(task);
     }
   }
 
@@ -130,14 +133,17 @@ class DownloadQueueManager {
     required String chapterKey,
   }) async {
     final taskKey = buildDownloadChapterTaskKey(from, comicId, chapterKey);
-    final dbTask = _taskRepository.findByTaskKey(taskKey, incompleteOnly: true);
+    final dbTask = await _taskRepository.findByTaskKey(
+      taskKey,
+      incompleteOnly: true,
+    );
     if (dbTask == null) return;
     await _cancelOrRemoveTask(dbTask);
   }
 
   /// 按任务 id 取消（下载任务列表每行的取消按钮）。
   Future<void> cancelTaskById(int taskId) async {
-    final dbTask = objectbox.downloadTaskBox.get(taskId);
+    final dbTask = await database.downloadTasks.getById(taskId);
     if (dbTask == null) return;
     await _cancelOrRemoveTask(dbTask);
   }
@@ -150,8 +156,8 @@ class DownloadQueueManager {
       return;
     }
 
-    logger.i('收到取消请求(排队中)，直接摘除任务: ${dbTask.comicName}');
-    objectbox.downloadTaskBox.remove(dbTask.id);
+    logger.i('收到章节取消请求(排队中)，直接摘除任务: ${dbTask.comicName}');
+    await database.downloadTasks.removeById(dbTask.id);
     await _deleteTaskChapterFiles(dbTask);
     try {
       await cleanupDownloadTaskTemporaryFiles(taskKey);
@@ -187,16 +193,16 @@ class DownloadQueueManager {
     // 取消态必须写进 payload：状态文字是 i18n 文案，不能当判据；且残留行要靠
     // stateCode 在下次启动时被认出并摘除。worker 后续的检查点会 copyWith 保留它。
     final payload = _taskRepository.readPayload(dbTask);
-    _taskRepository.putState(
-      dbTask,
-      payload: payload?.copyWith(
+    if (payload != null) {
+      dbTask.taskInfo = payload.copyWith(
         stateCode: 'cancelled',
         phaseCode: 'cancelled',
-      ),
-      status: t.download.statusCancelling,
-      isDownloading: false,
-      isCompleted: true,
-    );
+      );
+    }
+    dbTask.status = t.download.statusCancelling;
+    dbTask.isDownloading = false;
+    dbTask.isCompleted = true;
+    await database.downloadTasks.put(dbTask);
     _autoRetryingTaskKeys.remove(taskKey);
     triggerDownloadCancelSignal(taskKey);
 
@@ -214,14 +220,10 @@ class DownloadQueueManager {
   }
 
   /// 队列中剩余任务数
-  int get queueLength => objectbox.downloadTaskBox
-      .query(DownloadTask_.isCompleted.equals(false))
-      .build()
-      .find()
-      .length;
+  Future<int> get queueLength => database.downloadTasks.countIncomplete();
 
-  List<DownloadTask> _runnableTasks() {
-    return _taskRepository.getAll(incompleteOnly: true).where((task) {
+  Future<List<DownloadTask>> _runnableTasks() async {
+    return (await _taskRepository.getAll(incompleteOnly: true)).where((task) {
       final payload = _taskRepository.readPayload(task);
       final stateCode = payload?.stateCode;
       final key = payload?.taskKey ?? '';
@@ -231,8 +233,12 @@ class DownloadQueueManager {
   }
 
   /// 检查指定章节的任务是否已存在（未完成的任务）
-  bool chapterTaskExists(String from, String comicId, String chapterKey) {
-    return _taskRepository.findByChapterKey(
+  Future<bool> chapterTaskExists(
+    String from,
+    String comicId,
+    String chapterKey,
+  ) async {
+    return await _taskRepository.findByChapterKey(
           from: from,
           comicId: comicId,
           chapterKey: chapterKey,
@@ -246,7 +252,7 @@ class DownloadQueueManager {
   /// 具体执行体在 [_runTask]；本方法只做挑选与占位，占位（[_runningTaskKeys]）
   /// 同步完成，所以重复调用不会重复启动同一个任务。
   Future<void> _processQueue({bool bypassStartupResumeDelay = false}) async {
-    final allPendingTasks = _runnableTasks();
+    final allPendingTasks = await _runnableTasks();
     final pendingTasks = bypassStartupResumeDelay || !_startupResumeWaiting
         ? allPendingTasks
         : allPendingTasks
@@ -293,7 +299,7 @@ class DownloadQueueManager {
       if (task == null) {
         logger.w("任务 ${dbTask.comicName} 无任务信息，跳过");
         dbTask.isCompleted = true;
-        objectbox.downloadTaskBox.put(dbTask);
+        await database.downloadTasks.put(dbTask);
         skippedAny = true;
         continue;
       }
@@ -340,7 +346,7 @@ class DownloadQueueManager {
       lastErrorMessage: '',
     );
     logger.d("dbTask.status: ${dbTask.status}");
-    objectbox.downloadTaskBox.put(dbTask);
+    await database.downloadTasks.put(dbTask);
 
     final displayName = _taskDisplayName(task);
     _progressController.add(
@@ -360,7 +366,7 @@ class DownloadQueueManager {
       // 不能把进入队列时保存的旧 dbTask 再写回去，否则可能覆盖掉最新的
       // 进度 / stateCode。先排空后台写，保证读到的是最新提交。
       await _taskRepository.flushTaskWrites(taskKey);
-      final completedDbTask = _taskRepository.findByTaskKey(taskKey);
+      final completedDbTask = await _taskRepository.findByTaskKey(taskKey);
       if (completedDbTask != null) {
         final completedPayload =
             _taskRepository.readPayload(completedDbTask) ?? task;
@@ -371,7 +377,7 @@ class DownloadQueueManager {
             stateCode: 'completed',
             phaseCode: 'completed',
           );
-        objectbox.downloadTaskBox.put(completedDbTask);
+        await database.downloadTasks.put(completedDbTask);
       }
 
       _progressController.add(
@@ -395,11 +401,13 @@ class DownloadQueueManager {
       );
 
       // 下载成功后清理所有已完成的任务记录
-      _removeAllCompletedTasks();
+      await _removeAllCompletedTasks();
       logger.d('_runTask: 任务完成并清理');
     } catch (e, s) {
       // 暂停与否以中断原因为准：DB 里的 stateCode 可能被在途旧写盖回 running。
-      final currentDbTaskForPauseCheck = _taskRepository.findByTaskKey(taskKey);
+      final currentDbTaskForPauseCheck = await _taskRepository.findByTaskKey(
+        taskKey,
+      );
       final payloadStateCode = currentDbTaskForPauseCheck == null
           ? null
           : _taskRepository.readPayload(currentDbTaskForPauseCheck)?.stateCode;
@@ -414,9 +422,9 @@ class DownloadQueueManager {
             message: t.reader.downloadStatusPaused,
           ),
         );
-      } else if (_isTaskCancelledOrMarked(taskKey, e)) {
+      } else if (await _isTaskCancelledOrMarked(taskKey, e)) {
         logger.i('任务已取消: $displayName');
-        await _removeCancelledTaskRecord(taskKey);
+        await _removeCancelledTaskRecord(taskKey, taskId: dbTask.id);
 
         _progressController.add(
           DownloadProgress(
@@ -425,9 +433,13 @@ class DownloadQueueManager {
           ),
         );
       } else {
-        if (_isTaskGoneOrCompleted(taskKey)) {
+        if (await _isTaskGoneOrCompleted(taskKey)) {
           logger.i('任务状态已变更，跳过失败回写: $displayName');
-          await _removeCancelledTaskRecord(taskKey);
+          // 行还在（暂停/已完成/被重新排队）就只跳过回写，不能顺手删掉；
+          // 只有行确实已经消失时才需要收尾临时文件。
+          if (await _taskRepository.findByTaskKey(taskKey) == null) {
+            await _removeCancelledTaskRecord(taskKey, taskId: dbTask.id);
+          }
           _progressController.add(
             DownloadProgress(
               comicName: displayName,
@@ -440,13 +452,14 @@ class DownloadQueueManager {
         logger.e("任务 $displayName 失败", error: e, stackTrace: s);
 
         await _taskRepository.flushTaskWrites(taskKey);
-        final currentDbTask = _taskRepository.findByTaskKey(taskKey) ?? dbTask;
+        final currentDbTask =
+            await _taskRepository.findByTaskKey(taskKey) ?? dbTask;
         final currentPayload =
             _taskRepository.readPayload(currentDbTask) ?? task;
 
-        final userSetting = objectbox.userSettingBox.get(1)?.globalSetting;
-        final retryForever = userSetting?.retryDownloadUntilSuccess ?? false;
-        final maxAutoRetries = userSetting?.downloadAutoRetryCount ?? 3;
+        final userSetting = globalSetting;
+        final retryForever = userSetting.retryDownloadUntilSuccess;
+        final maxAutoRetries = userSetting.downloadAutoRetryCount;
         final currentAttempt = currentPayload.attempt;
 
         final errorStr = e.toString().toLowerCase();
@@ -482,7 +495,7 @@ class DownloadQueueManager {
             lastErrorCode: e.runtimeType.toString(),
             lastErrorMessage: e.toString(),
           );
-          objectbox.downloadTaskBox.put(currentDbTask);
+          await database.downloadTasks.put(currentDbTask);
 
           _autoRetryingTaskKeys.add(taskKey);
 
@@ -505,7 +518,7 @@ class DownloadQueueManager {
           lastErrorCode: e.runtimeType.toString(),
           lastErrorMessage: e.toString(),
         );
-        objectbox.downloadTaskBox.put(currentDbTask);
+        await database.downloadTasks.put(currentDbTask);
 
         _progressController.add(
           DownloadProgress(
@@ -606,10 +619,10 @@ class DownloadQueueManager {
   /// 添加一个单章节下载任务到队列。
   ///
   /// 同一章节已有未完成任务时直接返回；已有失败任务时自动重置为排队。
-  /// 任务会被持久化到 ObjectBox，随后 [watchTasks] 的 query watcher 会触发
+  /// 任务会被持久化到数据库，随后 [watchTasks] 的表变更流会触发
   /// [_processQueue] 开始执行。
-  void addTask(DownloadTaskJson task) {
-    final existing = _taskRepository.findByChapterKey(
+  Future<void> addTask(DownloadTaskJson task) async {
+    final existing = await _taskRepository.findByChapterKey(
       from: task.from,
       comicId: task.comicId,
       chapterKey: task.chapterKey,
@@ -619,7 +632,7 @@ class DownloadQueueManager {
       final payload = _taskRepository.readPayload(existing);
       if (payload?.stateCode == 'failed') {
         logger.i('章节任务失败残留，自动重新排队: ${task.taskKey}');
-        retryTask(existing.id);
+        await retryTask(existing.id);
         return;
       }
       logger.w("任务 ${task.comicName} ${task.chapterRef.title} 已存在，跳过添加");
@@ -629,7 +642,6 @@ class DownloadQueueManager {
       return;
     }
 
-    final box = objectbox.downloadTaskBox;
     final downloadTask = DownloadTask()
       ..comicId = task.comicId
       ..comicName = task.comicName
@@ -638,20 +650,20 @@ class DownloadQueueManager {
       ..status = t.download.statusWaiting
       ..taskInfo = task;
 
-    final id = box.put(downloadTask);
+    final id = await database.downloadTasks.put(downloadTask);
     logger.d('addTask: 已添加任务 id=$id, taskKey=${task.taskKey}');
   }
 
   /// 批量添加单章节任务（多选下载）。逐个走 [addTask] 的判重逻辑。
-  void addTasks(List<DownloadTaskJson> tasks) {
+  Future<void> addTasks(List<DownloadTaskJson> tasks) async {
     for (final task in tasks) {
-      addTask(task);
+      await addTask(task);
     }
   }
 
   /// 手动重试一个已失败任务。
   Future<void> retryTask(int taskId) async {
-    final task = objectbox.downloadTaskBox.get(taskId);
+    final task = await database.downloadTasks.getById(taskId);
     if (task == null || task.isCompleted) return;
     final payload = _taskRepository.readPayload(task);
     if (payload == null) return;
@@ -661,7 +673,7 @@ class DownloadQueueManager {
     final taskKey = payload.taskKey;
     _autoRetryingTaskKeys.remove(taskKey);
 
-    _taskRepository.putPayload(
+    await _taskRepository.putPayload(
       task,
       payload.copyWith(
         stateCode: 'queued',
@@ -683,36 +695,39 @@ class DownloadQueueManager {
   /// 该漫画是否仍有未完成的下载任务（任一章节还在队列里）。
   ///
   /// 「边下边读」的目录同步用它判断要不要把图片同步到下载目录。
-  bool taskExists(String from, String comicId) {
-    return _taskRepository
-        .findTasksForComic(from: from, comicId: comicId, incompleteOnly: true)
-        .isNotEmpty;
+  Future<bool> taskExists(String from, String comicId) async {
+    return (await _taskRepository.findTasksForComic(
+      from: from,
+      comicId: comicId,
+      incompleteOnly: true,
+    )).isNotEmpty;
   }
 
   /// 获取指定漫画当前最值得展示的下载任务。
   ///
   /// 单章节任务模型下一本漫画可能同时挂着多个章节任务，整本徽标只需要一个代表：
   /// 下载中 > 暂停 > 排队 > 失败 > 其它。没有任何任务时返回 null。
-  DownloadTask? getTaskByComic(String from, String comicId) {
+  Future<DownloadTask?> getTaskByComic(String from, String comicId) async {
     return _pickComicTask(
-      _taskRepository.findTasksForComic(from: from, comicId: comicId),
+      await _taskRepository.findTasksForComic(from: from, comicId: comicId),
     );
   }
 
   /// 实时监听指定漫画的下载任务状态（代表任务同 [getTaskByComic]）。
   Stream<DownloadTask?> watchTaskByComic(String from, String comicId) {
+    final db = databaseOrNull;
+    if (db == null) return Stream<DownloadTask?>.value(null);
     final normalizedFrom = from.trim();
-    return objectbox.downloadTaskBox
-        .query(DownloadTask_.comicId.equals(comicId.trim()))
-        .watch(triggerImmediately: true)
-        .map((query) {
-          return _pickComicTask(
-            query.find().where((task) {
-              final payload = _taskRepository.readPayload(task);
-              return payload != null && payload.from.trim() == normalizedFrom;
-            }).toList(),
-          );
-        });
+    final normalizedComicId = comicId.trim();
+    return db.downloadTasks.watchIncomplete().map((tasks) {
+      return _pickComicTask(
+        tasks.where((task) {
+          if (task.comicId.trim() != normalizedComicId) return false;
+          final payload = _taskRepository.readPayload(task);
+          return payload != null && payload.from.trim() == normalizedFrom;
+        }).toList(),
+      );
+    });
   }
 
   DownloadTask? _pickComicTask(List<DownloadTask> tasks) {
@@ -751,7 +766,10 @@ class DownloadQueueManager {
     // 先排空在途写，防止旧的 checkpoint 把暂停态覆盖回 running，
     // 否则下游会把「暂停」误判成「取消」并删掉任务与散图。
     await _taskRepository.flushTaskWrites(taskKey);
-    final task = _taskRepository.findByTaskKey(taskKey, incompleteOnly: true);
+    final task = await _taskRepository.findByTaskKey(
+      taskKey,
+      incompleteOnly: true,
+    );
     if (task == null) return;
     final payload = _taskRepository.readPayload(task);
     if (payload == null) return;
@@ -759,7 +777,7 @@ class DownloadQueueManager {
     logger.i('收到暂停请求: taskKey=$taskKey, comicName=${task.comicName}');
     final isRunning = task.isDownloading || _runningTaskKeys.contains(taskKey);
 
-    _taskRepository.putPayload(
+    await _taskRepository.putPayload(
       task,
       payload.copyWith(stateCode: 'paused', phaseCode: 'paused'),
       status: t.reader.downloadStatusPaused,
@@ -793,12 +811,15 @@ class DownloadQueueManager {
   Future<void> _resumeTask(String taskKey) async {
     // 同暂停：旧写在途时不能被它盖回暂停/运行态。
     await _taskRepository.flushTaskWrites(taskKey);
-    final task = _taskRepository.findByTaskKey(taskKey, incompleteOnly: true);
+    final task = await _taskRepository.findByTaskKey(
+      taskKey,
+      incompleteOnly: true,
+    );
     if (task == null) return;
     final payload = _taskRepository.readPayload(task);
     if (payload == null) return;
 
-    _taskRepository.putPayload(
+    await _taskRepository.putPayload(
       task,
       payload.copyWith(
         stateCode: 'queued',
@@ -832,7 +853,7 @@ class DownloadQueueManager {
     required String from,
     required String comicId,
   }) async {
-    final tasks = _taskRepository.findTasksForComic(
+    final tasks = await _taskRepository.findTasksForComic(
       from: from,
       comicId: comicId,
       incompleteOnly: true,
@@ -853,14 +874,16 @@ class DownloadQueueManager {
   /// `isDownloading == true` 任务永远无法被调度；取消的删行那一步是靠当时在飞
   /// 的 worker 收尾的，进程没了就没人补删，只能在这里按取消态清掉，否则它会
   /// 永远挂在库里的同时把那本漫画报成「已下载」。
-  void resetStuckTasks() {
-    _taskRepository.resetInterruptedTasks();
-    unawaited(_sweepCancelledTaskRecords());
+  Future<void> resetStuckTasks() async {
+    await _taskRepository.resetInterruptedTasks();
+    // 删行必须在启动流程里同步完成；临时文件清理是尽力而为，失败不影响启动。
+    final removedTaskKeys = await _taskRepository.removeCancelledTaskRecords();
+    unawaited(_sweepCancelledTaskFiles(removedTaskKeys));
   }
 
-  /// 摘掉上次进程留下的「取消中」残留行，并清掉它的临时文件。
-  Future<void> _sweepCancelledTaskRecords() async {
-    for (final taskKey in _taskRepository.removeCancelledTaskRecords()) {
+  /// 清掉已摘掉的取消残留行的临时文件。
+  Future<void> _sweepCancelledTaskFiles(List<String> taskKeys) async {
+    for (final taskKey in taskKeys) {
       try {
         await cleanupDownloadTaskTemporaryFiles(taskKey);
         logger.i('已清理取消残留任务的临时文件: $taskKey');
@@ -870,30 +893,12 @@ class DownloadQueueManager {
     }
   }
 
-  void watchTasks({Duration startupResumeDelay = Duration.zero}) {
+  Future<void> watchTasks({Duration startupResumeDelay = Duration.zero}) async {
     stopWatchingTasks();
 
-    final startupQuery = objectbox.downloadTaskBox
-        .query(
-          DownloadTask_.isCompleted
-              .equals(false)
-              .and(DownloadTask_.isDownloading.equals(false)),
-        )
-        .build();
-    late final List<DownloadTask> startupTasks;
-    try {
-      startupTasks = startupQuery.find();
-    } finally {
-      startupQuery.close();
-    }
-
-    final watchedQuery = objectbox.downloadTaskBox
-        .query(
-          DownloadTask_.isCompleted
-              .equals(false)
-              .and(DownloadTask_.isDownloading.equals(false)),
-        )
-        .watch(triggerImmediately: startupResumeDelay == Duration.zero);
+    final startupTasks = (await database.downloadTasks.listIncomplete())
+        .where((task) => !task.isDownloading)
+        .toList();
 
     _startupResumeTaskIds
       ..clear()
@@ -909,12 +914,14 @@ class DownloadQueueManager {
         _startupResumeTaskIds.clear();
         _startupResumeTimer = null;
         logger.i('应用启动下载恢复延迟结束，开始处理下载队列');
-        _processQueue();
+        unawaited(_processQueue());
       });
     }
 
-    _watchSubscription = watchedQuery.listen((query) {
-      final pendingTasks = query.find();
+    _watchSubscription = database.downloadTasks.watchIncomplete().listen((
+      tasks,
+    ) {
+      final pendingTasks = tasks.where((task) => !task.isDownloading).toList();
       if (pendingTasks.isEmpty) return;
       // 并发额度满了就不叫调度，等在跑的任务收尾时再来。
       if (_runningTaskKeys.length >= _maxParallelTasks()) return;
@@ -922,7 +929,9 @@ class DownloadQueueManager {
           _startupResumeWaiting &&
           pendingTasks.any((task) => !_startupResumeTaskIds.contains(task.id));
       if (!_startupResumeWaiting || hasNewTaskDuringStartupDelay) {
-        _processQueue(bypassStartupResumeDelay: hasNewTaskDuringStartupDelay);
+        unawaited(
+          _processQueue(bypassStartupResumeDelay: hasNewTaskDuringStartupDelay),
+        );
       }
     });
   }
@@ -941,15 +950,20 @@ class DownloadQueueManager {
     stopWatchingTasks();
   }
 
-  Future<void> _removeCancelledTaskRecord(String taskKey) async {
+  /// 摘掉这次运行实际在下载的那一行，并清掉它的临时文件。
+  ///
+  /// [taskId] 是该次 `_runTask` 启动时的行 id：同一 taskKey 可能已经被用户
+  /// 取消后又重新加入队列，只按键去找会误删新行。
+  Future<void> _removeCancelledTaskRecord(String taskKey, {int? taskId}) async {
     // 先排空在途写，再删记录，防止旧写复活已删除的任务。
     await _taskRepository.flushTaskWrites(taskKey);
-    final cancelledTask = _taskRepository.findByTaskKey(taskKey);
+    final cancelledTask = await _taskRepository.findByTaskKey(taskKey);
     final resolvedTaskKey = cancelledTask == null
         ? taskKey
         : downloadTaskKeyOf(cancelledTask);
-    if (cancelledTask != null) {
-      objectbox.downloadTaskBox.remove(cancelledTask.id);
+    if (cancelledTask != null &&
+        (taskId == null || cancelledTask.id == taskId)) {
+      await database.downloadTasks.removeById(cancelledTask.id);
     }
     try {
       await cleanupDownloadTaskTemporaryFiles(resolvedTaskKey);
@@ -964,14 +978,11 @@ class DownloadQueueManager {
   }
 
   /// 删除所有已完成的任务记录
-  void _removeAllCompletedTasks() {
-    final completedTasks = objectbox.downloadTaskBox
-        .query(DownloadTask_.isCompleted.equals(true))
-        .build()
-        .find();
+  Future<void> _removeAllCompletedTasks() async {
+    final completedTasks = await database.downloadTasks.listCompleted();
 
     if (completedTasks.isNotEmpty) {
-      objectbox.downloadTaskBox.removeMany(
+      await database.downloadTasks.removeByIds(
         completedTasks.map((e) => e.id).toList(),
       );
       logger.d('清理了 ${completedTasks.length} 个已完成的任务记录');
@@ -983,13 +994,13 @@ bool _isTaskCancelledError(Object error) {
   return error.toString().contains(downloadTaskCancelledMessage);
 }
 
-bool _isTaskCancelledOrMarked(String taskKey, Object error) {
+Future<bool> _isTaskCancelledOrMarked(String taskKey, Object error) async {
   if (_isTaskCancelledError(error) ||
       error.toString().contains(_kQjsRuntimeCancelledMessage)) {
     return true;
   }
 
-  final task = const DownloadTaskRepository().findByTaskKey(taskKey);
+  final task = await const DownloadTaskRepository().findByTaskKey(taskKey);
 
   if (task == null) {
     return true;
@@ -1003,8 +1014,8 @@ bool _isTaskCancelledOrMarked(String taskKey, Object error) {
   return isMarkedCancelled;
 }
 
-bool _isTaskGoneOrCompleted(String taskKey) {
-  final task = const DownloadTaskRepository().findByTaskKey(taskKey);
+Future<bool> _isTaskGoneOrCompleted(String taskKey) async {
+  final task = await const DownloadTaskRepository().findByTaskKey(taskKey);
 
   if (task == null) {
     return true;
@@ -1022,7 +1033,7 @@ Future<void> startDownloadTask(DownloadTaskJson task) async {
     'startDownloadTask: comicId=${task.comicId}, chapter=${task.chapterKey}',
   );
 
-  DownloadQueueManager.instance.addTask(task);
+  await DownloadQueueManager.instance.addTask(task);
 
   if (Platform.isAndroid) {
     await ForegroundTaskService.instance.start();
@@ -1037,7 +1048,7 @@ Future<void> startDownloadTasks(List<DownloadTaskJson> tasks) async {
     );
   }
 
-  DownloadQueueManager.instance.addTasks(tasks);
+  await DownloadQueueManager.instance.addTasks(tasks);
 
   if (tasks.isNotEmpty && Platform.isAndroid) {
     await ForegroundTaskService.instance.start();

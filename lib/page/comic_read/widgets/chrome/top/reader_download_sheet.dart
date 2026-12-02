@@ -10,7 +10,6 @@ import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/download/method/comic_download_entry.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -124,74 +123,78 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
                     widget.from,
                     widget.comicId,
                   ),
-                  initialData: DownloadQueueManager.instance.getTaskByComic(
-                    widget.from,
-                    widget.comicId,
-                  ),
                   builder: (context, snapshot) {
                     final dbTask = snapshot.data;
                     final payload = dbTask?.taskInfo;
 
-                    // 检查本地已下载记录
-                    final isDownloaded =
-                        objectbox.unifiedDownloadBox
-                            .query(
-                              UnifiedComicDownload_.uniqueKey.equals(recordKey),
-                            )
-                            .build()
-                            .findFirst() !=
-                        null;
+                    return StreamBuilder<bool>(
+                      stream: watchComicDownloadRecord(
+                        from: widget.from,
+                        comicId: widget.comicId,
+                      ),
+                      initialData: false,
+                      builder: (context, recordSnapshot) {
+                        final isDownloaded = recordSnapshot.data ?? false;
 
-                    return CustomScrollView(
-                      shrinkWrap: true,
-                      slivers: [
-                        SliverToBoxAdapter(
-                          child: Center(
-                            child: Container(
-                              width: 32,
-                              height: 4,
-                              margin: const EdgeInsets.only(top: 12, bottom: 4),
-                              decoration: BoxDecoration(
-                                color: colorScheme.onSurfaceVariant.withValues(
-                                  alpha: 0.4,
+                        return CustomScrollView(
+                          shrinkWrap: true,
+                          slivers: [
+                            SliverToBoxAdapter(
+                              child: Center(
+                                child: Container(
+                                  width: 32,
+                                  height: 4,
+                                  margin: const EdgeInsets.only(
+                                    top: 12,
+                                    bottom: 4,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: colorScheme.onSurfaceVariant
+                                        .withValues(alpha: 0.4),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
                                 ),
-                                borderRadius: BorderRadius.circular(2),
                               ),
                             ),
-                          ),
-                        ),
-                        SliverToBoxAdapter(
-                          child: _buildHeader(context, colorScheme),
-                        ),
-                        SliverToBoxAdapter(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 20),
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                _buildStatusCard(
-                                  context,
-                                  colorScheme,
-                                  dbTask,
-                                  payload,
-                                  isDownloaded,
-                                ),
-                                const SizedBox(height: 16),
-                                _buildActions(
-                                  context,
-                                  colorScheme,
-                                  dbTask,
-                                  payload,
-                                  isDownloaded,
-                                ),
-                                const SizedBox(height: 16),
-                                _buildSettingsSwitches(context, colorScheme),
-                                const SizedBox(height: 16),
-                              ],
+                            SliverToBoxAdapter(
+                              child: _buildHeader(context, colorScheme),
                             ),
-                          ),
-                        ),
-                      ],
+                            SliverToBoxAdapter(
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 20,
+                                ),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    _buildStatusCard(
+                                      context,
+                                      colorScheme,
+                                      dbTask,
+                                      payload,
+                                      isDownloaded,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildActions(
+                                      context,
+                                      colorScheme,
+                                      dbTask,
+                                      payload,
+                                      isDownloaded,
+                                    ),
+                                    const SizedBox(height: 16),
+                                    _buildSettingsSwitches(
+                                      context,
+                                      colorScheme,
+                                    ),
+                                    const SizedBox(height: 16),
+                                  ],
+                                ),
+                              ),
+                            ),
+                          ],
+                        );
+                      },
                     );
                   },
                 ),

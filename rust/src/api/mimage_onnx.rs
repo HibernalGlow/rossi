@@ -34,7 +34,12 @@ struct CachedSession {
     session: Session,
     model_bytes: u64,
     last_used: Instant,
+    is_mangajanai: bool,
 }
+
+/// 非低内存环境下 MangaJaNai 会话的 LRU 上限（与 mImageViewer v5.10.1 `model_sessions.rs` 对齐）：
+/// 防止按页面高度切换 14 个 MangaJaNai 模型时持续堆积显存/内存。
+const MANGAJANAI_SESSION_LIMIT: usize = 2;
 
 /// 会话空闲多久后释放：macOS/iOS 内存预算偏紧，90 秒空闲即释放（CoreML 编译产物
 /// 落在 `.coreml_cache`，重载无需重编译）；其他平台保留 10 分钟。
@@ -230,6 +235,10 @@ fn model_kind_file(model_id: &str) -> Result<&'static str> {
     }
 }
 
+fn is_mangajanai_model_id(model_id: &str) -> bool {
+    model_id.starts_with("mangajanai_")
+}
+
 fn model_output_scale(model_id: &str) -> u32 {
     if model_id == "denoise_realplksr" {
         1
@@ -238,6 +247,63 @@ fn model_output_scale(model_id: &str) -> u32 {
     } else {
         4
     }
+}
+
+/// 模型瓦片尺寸解析（与 mImageViewer v5.11.0 `§1.948` `model_tile_size` 对齐）：
+/// - MangaJaNai 在 192 瓦片下会导致网点出现灰色斑驳，全后端固定 2x=512、4x=256（重叠加宽保持 32）；
+/// - RealPLKSR 为 256 固定输入；RealESR-General-v3 默认 512；其余常规模型默认 192。
+fn resolve_tile_size(model_id: &str, fixed_tile: Option<usize>, requested_tile_size: u32) -> usize {
+    if let Some(tile) = fixed_tile {
+        return tile;
+    }
+    if model_id.starts_with("mangajanai_2x_") {
+        return 512;
+    }
+    if model_id.starts_with("mangajanai_4x_") {
+        return 256;
+    }
+    if requested_tile_size > 0 {
+        return requested_tile_size.clamp(64, 512) as usize;
+    }
+    match model_id {
+        "realesr_general_v3" => 512,
+        "denoise_realplksr" => 256,
+        _ => 192,
+    }
+}
+
+/// 计算插入新会话前需要按 LRU 驱逐的 MangaJaNai 会话键列表。
+/// 仅在插入新的 MangaJaNai 会话时触发，普通模型会话不受该上限影响。
+fn mangajanai_eviction_keys<T, F>(
+    entries: &HashMap<String, T>,
+    incoming_is_mangajanai: bool,
+    limit: usize,
+    meta_of: F,
+) -> Vec<String>
+where
+    F: Fn(&T) -> (bool, Instant),
+{
+    if !incoming_is_mangajanai {
+        return Vec::new();
+    }
+    let keep = limit.saturating_sub(1);
+    let mut manga_entries: Vec<(&String, Instant)> = entries
+        .iter()
+        .filter_map(|(k, v)| {
+            let (is_manga, last_used) = meta_of(v);
+            is_manga.then_some((k, last_used))
+        })
+        .collect();
+    if manga_entries.len() <= keep {
+        return Vec::new();
+    }
+    manga_entries.sort_by_key(|(_, last_used)| *last_used);
+    let drop_count = manga_entries.len() - keep;
+    manga_entries
+        .into_iter()
+        .take(drop_count)
+        .map(|(k, _)| k.clone())
+        .collect()
 }
 
 /// 每次超分请求维护最多 4 个可复用原始输出缓冲区，消除每块 Tile 反复 `Vec` 分配与释放。
@@ -503,6 +569,7 @@ fn run_model_on_rgb(
         .lock()
         .map_err(|_| anyhow!("mImage ONNX session cache poisoned"))?;
     sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
+    let incoming_is_mangajanai = is_mangajanai_model_id(model_id);
     let session_created = if !sessions.contains_key(&session_key) {
         if rossi_local_core::compute_budget::is_low_memory_budget() {
             // 单槽 LRU：低内存 Mac 上降噪与超分不同时常驻，先清旧会话再建新的。
@@ -510,6 +577,16 @@ fn run_model_on_rgb(
         } else {
             let prefix = format!("{model_path}:");
             sessions.retain(|key, _| !key.starts_with(&prefix));
+            // 与 mImageViewer v5.10.1 对齐：MangaJaNai 会话最多保留 2 个（按 LRU 驱逐最旧）。
+            let evict_keys = mangajanai_eviction_keys(
+                &sessions,
+                incoming_is_mangajanai,
+                MANGAJANAI_SESSION_LIMIT,
+                |cached| (cached.is_mangajanai, cached.last_used),
+            );
+            for key in evict_keys {
+                sessions.remove(&key);
+            }
         }
         let builder = Session::builder()
             .map_err(|e| anyhow!("session builder: {e:?}"))?
@@ -533,6 +610,7 @@ fn run_model_on_rgb(
                 session,
                 model_bytes: meta.len(),
                 last_used: Instant::now(),
+                is_mangajanai: incoming_is_mangajanai,
             },
         );
         true
@@ -552,18 +630,7 @@ fn run_model_on_rgb(
         .and_then(|shape| shape.get(2).copied())
         .filter(|size| *size >= 64 && *size <= 512)
         .map(|size| size as usize);
-    let recommended_tile = if model_id == "realesr_general_v3" {
-        512
-    } else {
-        192
-    };
-    let tile = fixed_tile.unwrap_or_else(|| {
-        if tile_size == 0 {
-            recommended_tile
-        } else {
-            tile_size.clamp(64, 512) as usize
-        }
-    });
+    let tile = resolve_tile_size(model_id, fixed_tile, tile_size);
     let session_ms = session_start.elapsed().as_millis();
     let mut prepare_time = Duration::ZERO;
     let mut inference_time = Duration::ZERO;
@@ -1262,6 +1329,69 @@ mod tests {
             select_mangajanai_model_id(1980, "2x"),
             "mangajanai_2x_1920p"
         );
+    }
+
+    #[test]
+    fn mangajanai_tile_size_is_fixed_for_halftone_quality_and_other_models_unchanged() {
+        for id in [
+            "mangajanai_2x_1200p",
+            "mangajanai_2x_1300p",
+            "mangajanai_2x_1400p",
+            "mangajanai_2x_1500p",
+            "mangajanai_2x_1600p",
+            "mangajanai_2x_1920p",
+            "mangajanai_2x_2048p",
+        ] {
+            assert_eq!(super::resolve_tile_size(id, None, 0), 512);
+            assert_eq!(super::resolve_tile_size(id, None, 192), 512);
+        }
+        for id in [
+            "mangajanai_4x_1200p",
+            "mangajanai_4x_1300p",
+            "mangajanai_4x_1400p",
+            "mangajanai_4x_1500p",
+            "mangajanai_4x_1600p",
+            "mangajanai_4x_1920p",
+            "mangajanai_4x_2048p",
+        ] {
+            assert_eq!(super::resolve_tile_size(id, None, 0), 256);
+            assert_eq!(super::resolve_tile_size(id, None, 192), 256);
+        }
+        assert_eq!(super::resolve_tile_size("realesr_general_v3", None, 0), 512);
+        assert_eq!(super::resolve_tile_size("denoise_realplksr", None, 0), 256);
+        assert_eq!(super::resolve_tile_size("realcugan_4x", None, 0), 192);
+        assert_eq!(super::resolve_tile_size("realcugan_4x", None, 320), 320);
+        assert_eq!(
+            super::resolve_tile_size("mangajanai_2x_1200p", Some(384), 0),
+            384
+        );
+    }
+
+    #[test]
+    fn mangajanai_session_lru_caps_at_two_without_evicting_ordinary_sessions() {
+        let t0 = std::time::Instant::now();
+        let t1 = t0 + std::time::Duration::from_secs(1);
+        let t2 = t0 + std::time::Duration::from_secs(2);
+        let mut entries = std::collections::HashMap::new();
+        entries.insert("ordinary".to_string(), (false, t0));
+        entries.insert("manga_old".to_string(), (true, t1));
+        entries.insert("manga_new".to_string(), (true, t2));
+
+        // 插入第 3 个 MangaJaNai 模型时，只驱逐最旧的 MangaJaNai 会话，不碰普通模型。
+        let evict =
+            super::mangajanai_eviction_keys(&entries, true, super::MANGAJANAI_SESSION_LIMIT, |v| {
+                *v
+            });
+        assert_eq!(evict, vec!["manga_old".to_string()]);
+
+        // 插入普通模型时，不驱逐任何 MangaJaNai 会话。
+        let evict_ordinary = super::mangajanai_eviction_keys(
+            &entries,
+            false,
+            super::MANGAJANAI_SESSION_LIMIT,
+            |v| *v,
+        );
+        assert!(evict_ordinary.is_empty());
     }
 
     #[tokio::test]

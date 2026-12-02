@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_download_status_cubit.dart';
 import 'package:zephyr/page/comic_info/cubit/episode_selection_cubit.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
@@ -14,7 +13,7 @@ import 'package:zephyr/service/download/download_delete_service.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 /// 漫画详情页章节下载状态 + 长按多选控制器。
@@ -26,7 +25,6 @@ import 'package:zephyr/widgets/toast.dart';
 class EpisodeDownloadController {
   EpisodeDownloadController();
 
-  static const _repository = DownloadTaskRepository();
   static const _adapter = DownloadChapterAdapter();
 
   /// 多选态版本号 cubit：只在进入/切换/全选/清空/退出选择时 bump。
@@ -79,7 +77,7 @@ class EpisodeDownloadController {
     // attach 在 _EpisodeBoard 的 initState/didUpdateWidget 里调用，
     // 这里同步算初值后 emit 一次；后续变化由订阅回调异步 emit。
     _resubscribe();
-    _loadInitial();
+    unawaited(_loadInitial());
   }
 
   void _updateStatus({
@@ -93,6 +91,8 @@ class EpisodeDownloadController {
   static Set<String> _resolveDownloadedIds(UnifiedComicDownload? record) =>
       downloadedChapterIdsOf(record);
 
+  static const _downloadTaskRepository = DownloadTaskRepository();
+
   void _resubscribe() {
     unawaited(_recordSubscription?.cancel());
     unawaited(_taskSubscription?.cancel());
@@ -100,31 +100,47 @@ class EpisodeDownloadController {
     _taskSubscription = null;
     if (!downloadUiEnabled) return;
 
-    final recordQuery = objectbox.unifiedDownloadBox
-        .query(UnifiedComicDownload_.uniqueKey.equals(_recordKey))
-        .watch();
-    _recordSubscription = recordQuery.listen((query) {
-      _updateStatus(downloadedIds: _resolveDownloadedIds(query.findFirst()));
-    });
+    final recordKey = _recordKey;
+    final comicId = _comicId;
+    final from = _from;
+    // 只订阅已下载章节 id：整条记录（含 chapters/detailJson）留在 worker 侧，
+    // 图片信息多的漫画不会在 UI isolate 解析大 JSON。
+    _recordSubscription = _downloadTaskRepository
+        .watchDownloadedChapterIds(from: from, comicId: comicId)
+        .listen((ids) {
+          if (recordKey != _recordKey) return;
+          _updateStatus(downloadedIds: ids);
+        });
 
-    final taskQuery = objectbox.downloadTaskBox
-        .query(DownloadTask_.comicId.equals(_comicId))
-        .watch();
-    _taskSubscription = taskQuery.listen((query) {
-      _updateStatus(taskSnaps: _buildTaskSnaps(query.find()));
+    _taskSubscription = database.downloadTasks.watchIncomplete().listen((
+      tasks,
+    ) {
+      if (comicId != _comicId) return;
+      _updateStatus(taskSnaps: _buildTaskSnaps(_tasksOfComic(tasks, comicId)));
     });
   }
 
-  void _loadInitial() {
-    final record = _repository.findDownloadRecord(_from, _comicId);
-    final tasks = objectbox.downloadTaskBox
-        .query(DownloadTask_.comicId.equals(_comicId))
-        .build()
-        .find();
+  Future<void> _loadInitial() async {
+    final recordKey = _recordKey;
+    final comicId = _comicId;
+    final from = _from;
+    final downloadedIds = await _downloadTaskRepository.downloadedChapterIds(
+      from: from,
+      comicId: comicId,
+    );
+    final tasks = await database.downloadTasks.listByComicId(comicId);
+    if (recordKey != _recordKey || comicId != _comicId) return;
     _updateStatus(
-      downloadedIds: _resolveDownloadedIds(record),
+      downloadedIds: downloadedIds,
       taskSnaps: _buildTaskSnaps(tasks),
     );
+  }
+
+  static List<DownloadTask> _tasksOfComic(
+    List<DownloadTask> tasks,
+    String comicId,
+  ) {
+    return tasks.where((task) => task.comicId.trim() == comicId).toList();
   }
 
   Map<String, ChapterTaskSnap> _buildTaskSnaps(List<DownloadTask> tasks) {
@@ -388,23 +404,34 @@ class EpisodeDownloadController {
     String title,
     String content,
   ) async {
-    final result = await showPopupPanel<bool>(
-      context: context,
-      presentation: PopupPresentation.modal,
-      builder: (dialogContext) => PopupPanel(
-        title: Text(title),
-        content: Text(content),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t.common.cancel),
+    final result = await showCalmDialog<bool>(
+      context,
+      title: title,
+      icon: Icons.help_outline_rounded,
+      bodyBuilder: (ctx) {
+        final c = ctx.calm;
+        final m = ctx.calmMetrics;
+        return Align(
+          alignment: Alignment.centerLeft,
+          child: Text(
+            content,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            style: TextStyle(fontSize: m.body, height: 1.5, color: c.text2),
           ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t.common.ok),
-          ),
-        ],
-      ),
+        );
+      },
+      actionsBuilder: (ctx) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(ctx).pop(false),
+        ),
+        CalmButton(
+          label: t.common.ok,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(ctx).pop(true),
+        ),
+      ],
     );
     return result == true;
   }

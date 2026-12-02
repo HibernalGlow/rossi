@@ -15,8 +15,8 @@ import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/video/model/animated_video_mode.dart';
 import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/video/service/video_materializer.dart';
@@ -25,7 +25,7 @@ import 'package:zephyr/video/service/video_waveform_service.dart';
 import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
-export 'package:zephyr/util/path_util.dart'
+export 'package:zephyr/util/storage/path_util.dart'
     show isLocalComicSource, isLocalPictureRequest, normalizeLocalComicPath;
 
 /// 管理当前活跃的本地 GPU 呈现阅读会话。

@@ -1,21 +1,30 @@
 import 'dart:async';
 
+import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_presentation_cubit.dart';
+import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/reader_presentation.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_online_translated_page_chip.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_button.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_layout_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_magnifier_panel.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_online_translated_page_chip.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_page_order_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_rotate_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_slideshow_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_upscale_status_chip.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_translated_page_chip.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_upscale_status_chip.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_zoom_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reading_mode_capsule.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
@@ -23,17 +32,10 @@ import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.da
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/reader/reader_top_bar_style.dart';
-import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
-import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
-import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_button.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_sheet.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
+import 'package:zephyr/widgets/toast.dart';
 
 part 'reader_toolbar_rows_part.dart';
 
@@ -599,5 +601,46 @@ class _ReaderMenuDivider extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     return Divider(height: 9, thickness: 1, color: colorScheme.outlineVariant);
+  }
+}
+
+/// 阅读器标题：单行、超长可横向拖动，颜色跟随 [context.calm] 的正文色。
+class _ScrollableReaderTitle extends StatelessWidget {
+  final String text;
+
+  const _ScrollableReaderTitle({required this.text});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return Align(
+      alignment: Alignment.centerLeft,
+      // 桌面端也能用鼠标直接拖看超长章节名（默认鼠标不可拖动）。
+      child: ScrollConfiguration(
+        behavior: ScrollConfiguration.of(context).copyWith(
+          scrollbars: false,
+          dragDevices: const {
+            PointerDeviceKind.touch,
+            PointerDeviceKind.mouse,
+            PointerDeviceKind.trackpad,
+            PointerDeviceKind.stylus,
+          },
+        ),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Text(
+            text,
+            maxLines: 1,
+            style: TextStyle(
+              fontSize: m.appBarTitle,
+              fontWeight: FontWeight.w600,
+              color: c.text,
+            ),
+          ),
+        ),
+      ),
+    );
   }
 }

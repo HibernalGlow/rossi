@@ -36,7 +36,11 @@ impl<'a> SourceInput<'a> {
     }
 
     pub(super) fn bytes_per_pixel(self) -> u32 {
-        if self.is_luma8() { 1 } else { 4 }
+        if self.is_luma8() {
+            1
+        } else {
+            4
+        }
     }
 
     pub(super) fn raw_bytes(self) -> &'a [u8] {
@@ -51,12 +55,14 @@ impl<'a> SourceInput<'a> {
         match self {
             Self::Slice { .. } => false,
             #[cfg(not(target_arch = "wasm32"))]
-            Self::Page(page) => cached.is_luma8 == page.is_luma8()
-                && cached
-                    .owner
-                    .as_ref()
-                    .and_then(Weak::upgrade)
-                    .is_some_and(|previous| Arc::ptr_eq(&previous, page)),
+            Self::Page(page) => {
+                cached.is_luma8 == page.is_luma8()
+                    && cached
+                        .owner
+                        .as_ref()
+                        .and_then(Weak::upgrade)
+                        .is_some_and(|previous| Arc::ptr_eq(&previous, page))
+            }
         }
     }
 }

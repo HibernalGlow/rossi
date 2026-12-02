@@ -1,22 +1,19 @@
-import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/util/proxy_setting.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/util/network/proxy_setting.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 Widget changeThemeColor(BuildContext context) {
-  return ListTile(
-    leading: const GlyphIcon(AppGlyphs.palette),
-    title: Text(t.settings.themeColor),
-    subtitle: Text(t.settings.themeColorSubtitle),
-    trailing: const GlyphIcon(AppGlyphs.chevronForward),
+  return settingActionTile(
+    icon: Icons.palette_outlined,
+    title: t.settings.themeColor,
+    subtitle: t.settings.themeColorSubtitle,
     onTap: () {
       AutoRouter.of(context).push(const ThemeColorRoute());
     },
@@ -31,11 +28,12 @@ Widget proxyToggle(
 }) {
   return Column(
     mainAxisSize: MainAxisSize.min,
+    crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
-      SettingGroup.switchTile(
-        leading: const GlyphIcon(AppGlyphs.router),
-        title: Text(t.settings.proxy),
-        subtitle: Text(t.settings.proxyEnabledSubtitle),
+      settingSwitchTile(
+        icon: Icons.router_outlined,
+        title: t.settings.proxy,
+        subtitle: t.settings.proxyEnabledSubtitle,
         value: enabled,
         onChanged: (value) async {
           final globalSettingCubit = context.read<GlobalSettingCubit>();
@@ -60,10 +58,10 @@ Widget proxyTypeEdit(BuildContext context, ProxyType type) {
     ProxyType.http: t.settings.proxyTypeHttp,
     ProxyType.socks5: t.settings.proxyTypeSocks5,
   };
-  return ListTile(
-    leading: const GlyphIcon(AppGlyphs.router),
-    title: Text(t.settings.proxyType),
-    subtitle: Text(t.settings.proxyTypeSubtitle),
+  return CalmListTile(
+    leading: settingTileIcon(Icons.lan_outlined),
+    title: t.settings.proxyType,
+    subtitle: t.settings.proxyTypeSubtitle,
     trailing: FluentDropdown<ProxyType>(
       value: type,
       displayValue: items[type]!,
@@ -85,47 +83,46 @@ Widget proxyTypeEdit(BuildContext context, ProxyType type) {
 }
 
 Widget proxyAddressEdit(BuildContext context, String currentProxy) {
-  return ListTile(
-    leading: const GlyphIcon(AppGlyphs.link),
-    title: Text(t.settings.proxyAddress),
-    subtitle: Text(
-      currentProxy.isEmpty
-          ? t.settings.proxySubtitle
-          : t.settings.proxyCurrent(currentProxy: currentProxy),
-      maxLines: 1,
-      overflow: TextOverflow.ellipsis,
-    ),
-    trailing: const GlyphIcon(AppGlyphs.chevronForward),
+  return settingActionTile(
+    icon: Icons.link_outlined,
+    title: t.settings.proxyAddress,
+    subtitle: currentProxy.isEmpty
+        ? t.settings.proxySubtitle
+        : t.settings.proxyCurrent(currentProxy: currentProxy),
     onTap: () async {
       final globalSettingCubit = context.read<GlobalSettingCubit>();
-      var inputValue = currentProxy;
+      final controller = TextEditingController(text: currentProxy);
 
-      final result = await showPopupPanel<String>(
-        presentation: PopupPresentation.relative,
-        context: context,
-        builder: (context) => PopupPanel(
-          title: Text(t.settings.proxyAddress),
-          content: TextFormField(
-            initialValue: currentProxy,
-            autofocus: true,
-            onChanged: (value) => inputValue = value.trim(),
-            decoration: InputDecoration(
-              hintText: t.settings.proxyHint,
-              border: const OutlineInputBorder(),
-            ),
-          ),
-          actions: [
-            TextButton(
-              child: Text(t.common.cancel),
-              onPressed: () => Navigator.pop(context),
-            ),
-            TextButton(
-              child: Text(t.common.ok),
-              onPressed: () => Navigator.pop(context, inputValue),
-            ),
-          ],
+      final result = await showCalmDialog<String>(
+        context,
+        title: t.settings.proxyAddress,
+        subtitle: t.settings.proxySubtitle,
+        icon: Icons.link_outlined,
+        bodyBuilder: (dialogContext) => CalmTextField(
+          controller: controller,
+          hintText: t.settings.proxyHint,
+          prefixIcon: Icons.link_rounded,
+          onSubmitted: (value) => Navigator.of(dialogContext).pop(value.trim()),
         ),
+        actionsBuilder: (dialogContext) => [
+          CalmButton(
+            label: t.common.cancel,
+            variant: CalmButtonVariant.ghost,
+            onPressed: () => Navigator.of(dialogContext).pop(),
+          ),
+          CalmButton(
+            label: t.common.ok,
+            variant: CalmButtonVariant.primary,
+            onPressed: () =>
+                Navigator.of(dialogContext).pop(controller.text.trim()),
+          ),
+        ],
       );
+
+      if (!context.mounted) {
+        controller.dispose();
+        return;
+      }
 
       if (result != null && result != currentProxy) {
         final next = globalSettingCubit.state.proxySetting.copyWith(
@@ -137,6 +134,7 @@ Widget proxyAddressEdit(BuildContext context, String currentProxy) {
         applyProxySetting(next);
         showSuccessToast(t.common.settingSaved);
       }
+      controller.dispose();
     },
   );
 }
@@ -153,36 +151,94 @@ Widget webdavSync(BuildContext context, SyncServiceType syncServiceType) {
     ),
   };
 
-  return ListTile(
-    leading: const GlyphIcon(AppGlyphs.cloud),
-    title: Text(title),
-    subtitle: Text(t.settings.syncConfigSubtitle),
-    trailing: const GlyphIcon(AppGlyphs.chevronForward),
+  return settingActionTile(
+    icon: Icons.cloud_outlined,
+    title: title,
+    subtitle: t.settings.syncConfigSubtitle,
     onTap: () {
       AutoRouter.of(context).push(const WebDavSyncRoute());
     },
   );
 }
 
+typedef _KeywordListSelector = List<String> Function(GlobalSettingState state);
+typedef _KeywordListUpdater = GlobalSettingState Function(
+  GlobalSettingState state,
+  List<String> keywords,
+);
+
 Widget editMaskedKeywords(BuildContext context) {
-  return ListTile(
-    leading: const GlyphIcon(AppGlyphs.shield),
-    title: Text(t.settings.maskedKeywords),
-    subtitle: Text(t.settings.maskedKeywordsSubtitle),
-    trailing: const GlyphIcon(AppGlyphs.chevronForward),
+  return _keywordManagementTile(
+    context,
+    icon: Icons.shield_outlined,
+    title: t.settings.maskedKeywords,
+    subtitle: t.settings.maskedKeywordsSubtitle,
+    emptyText: t.settings.maskedKeywordsEmpty,
+    inputHint: t.settings.maskedKeywordsInputHint,
+    readKeywords: (state) => state.maskedKeywords,
+    writeKeywords: (state, keywords) =>
+        state.copyWith(maskedKeywords: keywords),
+  );
+}
+
+Widget editMaskedCommentKeywords(BuildContext context) {
+  return _keywordManagementTile(
+    context,
+    icon: Icons.comment_outlined,
+    title: t.settings.maskedCommentKeywords,
+    subtitle: t.settings.maskedCommentKeywordsSubtitle,
+    emptyText: t.settings.maskedCommentKeywordsEmpty,
+    inputHint: t.settings.maskedCommentKeywordsInputHint,
+    readKeywords: (state) => state.maskedCommentKeywords,
+    writeKeywords: (state, keywords) =>
+        state.copyWith(maskedCommentKeywords: keywords),
+  );
+}
+
+Widget _keywordManagementTile(
+  BuildContext context, {
+  required IconData icon,
+  required String title,
+  required String subtitle,
+  required String emptyText,
+  required String inputHint,
+  required _KeywordListSelector readKeywords,
+  required _KeywordListUpdater writeKeywords,
+}) {
+  return settingActionTile(
+    icon: icon,
+    title: title,
+    subtitle: subtitle,
     onTap: () {
-      showPopupPanel(
-        context: context,
-        // 设置里的一条表单：宽屏上从这一行设置项飞出来。
-        presentation: PopupPresentation.relative,
-        builder: (context) => const _KeywordManagementDialog(),
+      showCalmDialog<void>(
+        context,
+        title: title,
+        subtitle: subtitle,
+        icon: icon,
+        bodyBuilder: (dialogContext) => _KeywordManagementDialog(
+          emptyText: emptyText,
+          inputHint: inputHint,
+          readKeywords: readKeywords,
+          writeKeywords: writeKeywords,
+        ),
       );
     },
   );
 }
 
+/// 关键词管理弹窗主体（CalmUI 胶囊标签 + 输入框 + 圆形加号按钮）。
 class _KeywordManagementDialog extends StatefulWidget {
-  const _KeywordManagementDialog();
+  const _KeywordManagementDialog({
+    required this.emptyText,
+    required this.inputHint,
+    required this.readKeywords,
+    required this.writeKeywords,
+  });
+
+  final String emptyText;
+  final String inputHint;
+  final _KeywordListSelector readKeywords;
+  final _KeywordListUpdater writeKeywords;
 
   @override
   State<_KeywordManagementDialog> createState() =>
@@ -200,159 +256,77 @@ class _KeywordManagementDialogState extends State<_KeywordManagementDialog> {
 
   @override
   Widget build(BuildContext context) {
-    // 只需要在这里获取 Cubit
+    final c = context.calm;
+    final m = context.calmMetrics;
     final globalSettingCubit = context.read<GlobalSettingCubit>();
 
     return BlocBuilder<GlobalSettingCubit, GlobalSettingState>(
       builder: (context, state) {
-        return PopupPanel(
-          title: Text(t.settings.maskedKeywords),
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                t.settings.maskedKeywordsSubtitle,
-                style: TextStyle(
-                  fontSize: 13,
-                  color: Theme.of(context).colorScheme.onSurfaceVariant,
-                ),
+        final keywords = widget.readKeywords(state);
+        return Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Container(
+              constraints: const BoxConstraints(minHeight: 96, maxHeight: 240),
+              width: double.infinity,
+              padding: const EdgeInsets.all(12),
+              decoration: BoxDecoration(
+                color: c.bg,
+                borderRadius: BorderRadius.circular(14),
               ),
-              const SizedBox(height: 20),
-              Container(
-                decoration: BoxDecoration(
-                  color: Theme.of(context).colorScheme.surfaceContainerHighest
-                      .withValues(alpha: 0.5),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                padding: const EdgeInsets.all(12),
-                constraints: const BoxConstraints(
-                  minHeight: 120,
-                  maxHeight: 240,
-                ),
-                width: double.infinity,
-                child: SingleChildScrollView(
-                  child: state.maskedKeywords.isEmpty
-                      ? Center(
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 36),
-                            child: Text(
-                              t.settings.maskedKeywordsEmpty,
-                              style: const TextStyle(
-                                color: Colors.grey,
-                                fontSize: 13,
-                              ),
+              child: SingleChildScrollView(
+                child: keywords.isEmpty
+                    ? Center(
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 28),
+                          child: Text(
+                            widget.emptyText,
+                            style: TextStyle(
+                              fontSize: m.bodyCompact,
+                              color: c.text3,
                             ),
                           ),
-                        )
-                      : Wrap(
-                          spacing: 8,
-                          runSpacing: 8,
-                          children: List.generate(state.maskedKeywords.length, (
-                            index,
-                          ) {
-                            return Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Theme.of(context)
-                                    .colorScheme
-                                    .primaryContainer,
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              constraints: const BoxConstraints(maxWidth: 280),
-                              child: Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      state.maskedKeywords[index],
-                                      maxLines: 1,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: TextStyle(
-                                        fontSize: 13,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onPrimaryContainer,
-                                      ),
-                                    ),
-                                  ),
-                                  const SizedBox(width: 4),
-                                  MouseRegion(
-                                    cursor: SystemMouseCursors.click,
-                                    child: GestureDetector(
-                                      onTap: () {
-                                        final newList = List<String>.from(
-                                          state.maskedKeywords,
-                                        );
-                                        newList.removeAt(index);
-                                        globalSettingCubit.updateState(
-                                          (current) => current.copyWith(
-                                            maskedKeywords: newList,
-                                          ),
-                                        );
-                                      },
-                                      child: GlyphIcon(
-                                        AppGlyphs.close,
-                                        size: 14,
-                                        color: Theme.of(context)
-                                            .colorScheme
-                                            .onPrimaryContainer
-                                            .withValues(alpha: 0.7),
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                          }),
                         ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Expanded(
-                    child: TextField(
-                      controller: _controller,
-                      style: const TextStyle(fontSize: 14),
-                      decoration: InputDecoration(
-                        hintText: t.settings.maskedKeywordsInputHint,
-                        hintStyle: const TextStyle(fontSize: 14),
-                        filled: true,
-                        fillColor: Theme.of(context)
-                            .colorScheme
-                            .surfaceContainerHighest
-                            .withValues(alpha: 0.5),
-                        isDense: true,
-                        contentPadding: const EdgeInsets.symmetric(
-                          horizontal: 16,
-                          vertical: 12,
-                        ),
-                        border: OutlineInputBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          borderSide: BorderSide.none,
-                        ),
+                      )
+                    : Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: List.generate(keywords.length, (index) {
+                          return CalmInputChip(
+                            label: keywords[index],
+                            onDeleted: () {
+                              globalSettingCubit.updateState((current) {
+                                final newList = List<String>.from(
+                                  widget.readKeywords(current),
+                                )..removeAt(index);
+                                return widget.writeKeywords(current, newList);
+                              });
+                            },
+                          );
+                        }),
                       ),
-                      onSubmitted: (_) =>
-                          _addKeyword(globalSettingCubit, state),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  IconButton.filledTonal(
-                    onPressed: () => _addKeyword(globalSettingCubit, state),
-                    icon: const GlyphIcon(AppGlyphs.add, size: 20),
-                  ),
-                ],
               ),
-            ],
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(context).pop(),
-              child: Text(t.common.done),
+            ),
+            const SizedBox(height: 14),
+            Row(
+              children: [
+                Expanded(
+                  child: CalmTextField(
+                    controller: _controller,
+                    hintText: widget.inputHint,
+                    prefixIcon: Icons.tag_rounded,
+                    onSubmitted: (_) => _addKeyword(globalSettingCubit, state),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                CalmIconButton(
+                  icon: Icons.add_rounded,
+                  tooltip: t.common.add,
+                  selected: true,
+                  onPressed: () => _addKeyword(globalSettingCubit, state),
+                ),
+              ],
             ),
           ],
         );
@@ -362,10 +336,15 @@ class _KeywordManagementDialogState extends State<_KeywordManagementDialog> {
 
   void _addKeyword(GlobalSettingCubit cubit, GlobalSettingState state) {
     final text = _controller.text.trim();
-    if (text.isNotEmpty && !state.maskedKeywords.contains(text)) {
-      final newList = [...state.maskedKeywords, text];
-      cubit.updateState((current) => current.copyWith(maskedKeywords: newList));
-      _controller.clear();
+    if (text.isEmpty || widget.readKeywords(state).contains(text)) {
+      return;
     }
+    cubit.updateState(
+      (current) => widget.writeKeywords(current, [
+        ...widget.readKeywords(current),
+        text,
+      ]),
+    );
+    _controller.clear();
   }
 }

@@ -864,7 +864,6 @@ class CollapsibleCard extends StatelessWidget {
   }
 }
 
-
 /// 标题行上那颗「这台机器做不到」的小标签。
 class _DisabledTag extends StatelessWidget {
   final String text;

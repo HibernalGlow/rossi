@@ -1,11 +1,15 @@
 // 全局设置
 
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 // `JsonKey`（下面 `readerBackgroundMode` 上的跨版本降级要用）由 freezed_annotation
 // 一并重导出，不必单独 import json_annotation。
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/color_theme_types.dart';
+import 'package:zephyr/config/global/setting_updated_at.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
@@ -56,6 +60,9 @@ enum ReaderTapPageTurnMode { fullScreen, leftHand, rightHand }
 
 enum SyncServiceType { none, webdav, s3 }
 
+/// 自动同步间隔单位。
+enum SyncIntervalUnit { second, minute, hour }
+
 /// 代理协议类型。
 enum ProxyType { http, socks5 }
 
@@ -77,6 +84,32 @@ extension SyncServiceTypeExtension on SyncServiceType {
         return 'WebDAV';
       case SyncServiceType.s3:
         return 'S3';
+    }
+  }
+}
+
+extension SyncIntervalUnitExtension on SyncIntervalUnit {
+  String get label {
+    switch (this) {
+      case SyncIntervalUnit.second:
+        return t.settings.syncIntervalUnitSecond;
+      case SyncIntervalUnit.minute:
+        return t.settings.syncIntervalUnitMinute;
+      case SyncIntervalUnit.hour:
+        return t.settings.syncIntervalUnitHour;
+    }
+  }
+
+  /// 把设置值换算成定时器间隔；0/负数按 1 处理，避免忙循环。
+  Duration durationFor(int value) {
+    final safeValue = value < 1 ? 1 : value;
+    switch (this) {
+      case SyncIntervalUnit.second:
+        return Duration(seconds: safeValue);
+      case SyncIntervalUnit.minute:
+        return Duration(minutes: safeValue);
+      case SyncIntervalUnit.hour:
+        return Duration(hours: safeValue);
     }
   }
 }
@@ -185,14 +218,29 @@ extension ReadSettingStateBackgroundColor on ReadSettingState {
       readerBackgroundMode == ReaderBackgroundMode.adaptiveEdge;
 }
 
-GlobalSettingState get globalSetting {
-  return objectbox.userSettingBox.get(1)!.globalSetting;
+GlobalSettingState _globalSettingState = const GlobalSettingState();
+
+GlobalSettingState get globalSetting => _globalSettingState;
+
+/// 桌面平台（含 Web）：滚动条可以靠鼠标悬停重新唤出并拖动。
+bool get isDesktopScrollbarPlatform {
+  if (kIsWeb) return true;
+  return defaultTargetPlatform == TargetPlatform.windows ||
+      defaultTargetPlatform == TargetPlatform.linux ||
+      defaultTargetPlatform == TargetPlatform.macOS;
 }
+
+/// 触摸平台（Android / iOS / OHOS）：没有悬停唤出，且 Android 默认
+/// `interactive: false`，滚动停止后 thumb 既不可见也无法命中。
+bool get isTouchScrollbarPlatform => !isDesktopScrollbarPlatform;
+
+/// 滚动条显示开关的平台默认值：桌面端显示，移动端隐藏。
+bool get defaultShowScrollbar => isDesktopScrollbarPlatform;
 
 @freezed
 abstract class GlobalSettingState with _$GlobalSettingState {
   const factory GlobalSettingState({
-    @Default(true) bool dynamicColor,
+    @Default(false) bool dynamicColor,
     @Default(ThemeMode.system) ThemeMode themeMode,
     @Default(true) bool isAMOLED,
     // 全局动效等级：默认标准平衡（流畅且显著降低 Ticker / 内存开销）。
@@ -215,8 +263,17 @@ abstract class GlobalSettingState with _$GlobalSettingState {
     @Default(true) bool showPluginHome,
     @Default(true) bool showPluginCloudFavorite,
     @Default(true) bool showSearchBookmark,
+    // null = 跟随平台默认值（桌面端显示、移动端隐藏），用户切换后写入显式值。
+    bool? showScrollbar,
+    @Default(false) bool alwaysShowScrollbar,
+
+    /// 每个设置项的最近修改时间（UTC 毫秒时间戳），键为设置 JSON 路径，
+    /// 例如 `themeMode`、`readSetting.readMode`。只记录改动过的项，未记录
+    /// 的项在同步时回退到旧版块级时间。
+    @Default(<String, int>{}) Map<String, int> settingUpdatedAt,
     @Default(SyncSettingState()) SyncSettingState syncSetting,
     @Default([]) List<String> maskedKeywords,
+    @Default([]) List<String> maskedCommentKeywords,
     @Default(true) bool socks5ProxyEnabled,
     @Default('') String socks5Proxy,
     @Default(false) bool needCleanCache,
@@ -357,10 +414,17 @@ abstract class GlobalSettingState with _$GlobalSettingState {
     // `parts/global_setting_context_menu_part.dart` 里带说明。
     @Default(ContextMenuSettingState())
     ContextMenuSettingState contextMenuSetting,
+    @Default(ComicDetailSettingState())
+    ComicDetailSettingState comicDetailSetting,
   }) = _GlobalSettingState;
 
   factory GlobalSettingState.fromJson(Map<String, dynamic> json) =>
       _$GlobalSettingStateFromJson(json);
+}
+
+extension GlobalSettingStateScrollbarX on GlobalSettingState {
+  /// 实际是否显示滚动条；用户未切换过时按平台默认值。
+  bool get effectiveShowScrollbar => showScrollbar ?? defaultShowScrollbar;
 }
 
 @freezed
@@ -466,16 +530,50 @@ abstract class S3SettingState with _$S3SettingState {
 abstract class SyncSettingState with _$SyncSettingState {
   const factory SyncSettingState({
     @Default(SyncServiceType.none) SyncServiceType syncServiceType,
+
+    /// 自定义同步加密密钥；空串使用内置默认密钥，兼容旧同步数据。
+    @Default('') String encryptionKey,
     @Default(WebDavSettingState()) WebDavSettingState webdavSetting,
     @Default(S3SettingState()) S3SettingState s3Setting,
     @Default(false) bool syncSettings,
     @Default(false) bool syncPlugins,
     @Default(true) bool autoSync,
+
+    /// 自动同步间隔数值 + 单位，默认 5 分钟。
+    @Default(5) int syncInterval,
+    @Default(SyncIntervalUnit.minute) SyncIntervalUnit syncIntervalUnit,
+    @Default(true) bool syncNotify,
     @Default(0) int settingsSyncTime,
   }) = _SyncSettingState;
 
   factory SyncSettingState.fromJson(Map<String, dynamic> json) =>
       _$SyncSettingStateFromJson(json);
+}
+
+/// 漫画详情页显示样式。
+///
+/// 功能按钮区固定有四个按钮，各自独立控制显隐；隐藏只影响展示，
+/// 不影响收藏、点赞等实际状态与自动逻辑。
+@freezed
+abstract class ComicDetailSettingState with _$ComicDetailSettingState {
+  const factory ComicDetailSettingState({
+    @Default(true) bool showLikeAction,
+    @Default(true) bool showCommentAction,
+    @Default(true) bool showLocalCollectAction,
+    @Default(true) bool showCloudCollectAction,
+  }) = _ComicDetailSettingState;
+
+  factory ComicDetailSettingState.fromJson(Map<String, dynamic> json) =>
+      _$ComicDetailSettingStateFromJson(json);
+}
+
+extension ComicDetailSettingStateX on ComicDetailSettingState {
+  /// 四个功能按钮是否至少显示一个；全关时详情页整块操作区（含分隔线）不占位。
+  bool get hasVisibleActions =>
+      showLikeAction ||
+      showCommentAction ||
+      showLocalCollectAction ||
+      showCloudCollectAction;
 }
 
 class GlobalSettingCubit extends Cubit<GlobalSettingState> {
@@ -489,12 +587,22 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     // 收藏 tag 的自动别名要靠 EhTagTranslation 表；不 await —— 加载失败或
     // 没加载完都只是退回「只有登记别名」，不该拖住设置的首帧。
     TagTranslation.ensureLoaded();
-    final original = objectbox.userSettingBox.get(1)!.globalSetting;
-    final persisted = migrateOperationBindingsInSettings(original);
-    if (!identical(original, persisted)) _updateDataBase(persisted);
+    final userSetting = await database.userSettings.getOrCreate();
+    final migrated = migrateOperationBindingsInSettings(
+      userSetting.globalSetting,
+    );
+    final persisted = _hydrateUpdatedAt(migrated);
+    _globalSettingState = persisted;
     _applyLayoutOverflowGuard(persisted);
     _syncRuntimeFlags(persisted);
     emit(persisted);
+    if (!identical(userSetting.globalSetting, migrated) ||
+        !mapEquals(
+          persisted.settingUpdatedAt,
+          userSetting.globalSetting.settingUpdatedAt,
+        )) {
+      unawaited(_persistGlobalSetting(persisted));
+    }
   }
 
   GlobalSettingState get defaults => _defaults;
@@ -809,6 +917,16 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     );
   }
 
+  void updateComicDetailSetting(
+    ComicDetailSettingState Function(ComicDetailSettingState current) updates,
+  ) {
+    updateState(
+      (current) => current.copyWith(
+        comicDetailSetting: updates(current.comicDetailSetting),
+      ),
+    );
+  }
+
   /// 设置应用显示语言。
   ///
   /// [locale] 为目标 Flutter Locale；[followsSystem] 为 true 时表示跟随系统。
@@ -862,13 +980,23 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
         : migrateOperationBindingsInSettings(newState, fallback: state);
     final normalizedState = _preserveCompatibleVersion(incoming, state);
     _syncRuntimeFlags(normalizedState);
-    if (_withoutSettingsSyncTime(normalizedState) ==
-        _withoutSettingsSyncTime(state)) {
+    if (_withoutSyncMetadata(normalizedState) == _withoutSyncMetadata(state)) {
       return;
     }
 
     final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
+    final updatedTimestamps = updateSettingUpdatedAt(
+      previous: state.toJson(),
+      next: normalizedState.toJson(),
+      current: state.settingUpdatedAt,
+      now: nowMs,
+    );
     final persistedState = normalizedState.copyWith(
+      settingUpdatedAt: hydrateSettingUpdatedAt(
+        stateJson: normalizedState.toJson(),
+        current: updatedTimestamps,
+        baseline: normalizedState.syncSetting.settingsSyncTime,
+      ),
       syncSetting: normalizedState.syncSetting.copyWith(
         settingsSyncTime: nowMs,
       ),
@@ -879,9 +1007,11 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   }
 
   void applySyncedState(GlobalSettingState value) {
-    final normalized = _preserveCompatibleVersion(
-      migrateOperationBindingsInSettings(value, fallback: state),
-      state,
+    final normalized = _hydrateUpdatedAt(
+      _preserveCompatibleVersion(
+        migrateOperationBindingsInSettings(value, fallback: state),
+        state,
+      ),
     );
     _syncRuntimeFlags(normalized);
     _updateDataBase(normalized);
@@ -895,6 +1025,26 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   /// `applySyncedState` 三条 emit 路径都得过一遍，否则云同步回来的值不生效）。
   void _applyLayoutOverflowGuard(GlobalSettingState state) {
     setLayoutOverflowStripesEnabled(enabled: state.showLayoutOverflowStripes);
+  }
+
+  /// 备份导入：数据库已由导入 worker 按原始 JSON 写好，这里只替换内存状态。
+  void adoptRestoredState(GlobalSettingState value) {
+    _applyLayoutOverflowGuard(value);
+    _syncRuntimeFlags(value);
+    _globalSettingState = value;
+    emit(value);
+  }
+
+  GlobalSettingState _hydrateUpdatedAt(GlobalSettingState value) {
+    final hydrated = hydrateSettingUpdatedAt(
+      stateJson: value.toJson(),
+      current: value.settingUpdatedAt,
+      baseline: value.syncSetting.settingsSyncTime,
+    );
+    if (mapEquals(hydrated, value.settingUpdatedAt)) {
+      return value;
+    }
+    return value.copyWith(settingUpdatedAt: hydrated);
   }
 
   void _syncRuntimeFlags(GlobalSettingState value) {
@@ -917,22 +1067,27 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     return incoming.copyWith(compatibleVersion: preserved);
   }
 
-  GlobalSettingState _withoutSettingsSyncTime(GlobalSettingState value) {
+  GlobalSettingState _withoutSyncMetadata(GlobalSettingState value) {
     return value.copyWith(
+      settingUpdatedAt: const <String, int>{},
       syncSetting: value.syncSetting.copyWith(settingsSyncTime: 0),
     );
   }
 
   void _updateDataBase(GlobalSettingState state) {
-    // logger.d(state.toJson());
-    final userBox = objectbox.userSettingBox;
-    var dbSettings = userBox.get(1)!;
+    _globalSettingState = state;
+    unawaited(_persistGlobalSetting(state));
+  }
+
+  Future<void> _persistGlobalSetting(GlobalSettingState state) async {
+    final userSetting = await database.userSettings.get();
+    if (userSetting == null) return;
     var toSave = state;
-    final existingVersion = dbSettings.globalSetting.compatibleVersion.trim();
+    final existingVersion = userSetting.globalSetting.compatibleVersion.trim();
     if (toSave.compatibleVersion.trim().isEmpty && existingVersion.isNotEmpty) {
       toSave = toSave.copyWith(compatibleVersion: existingVersion);
     }
-    dbSettings.globalSetting = toSave;
-    userBox.put(dbSettings);
+    userSetting.globalSetting = toSave;
+    await database.userSettings.put(userSetting);
   }
 }

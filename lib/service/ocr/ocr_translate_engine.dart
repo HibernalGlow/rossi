@@ -118,10 +118,7 @@ class AppleTranslateBackend {
         target: config.targetLanguage,
         source: defaultSource,
       );
-      return applyGlossary(
-        translated,
-        glossary: config.glossary,
-      );
+      return applyGlossary(translated, glossary: config.glossary);
     } on OcrTranslationException {
       rethrow;
     } catch (e) {
@@ -141,9 +138,7 @@ class AppleTranslateBackend {
     if (translated.isEmpty || glossary.trim().isEmpty) return translated;
     final rules = parseGlossaryRules(glossary);
     if (rules.isEmpty) return translated;
-    return [
-      for (final line in translated) _applyRules(line, rules),
-    ];
+    return [for (final line in translated) _applyRules(line, rules)];
   }
 
   /// 解析输出端替换规则并按键长降序排序。

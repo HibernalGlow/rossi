@@ -4,7 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:coreml_upscale/coreml_upscale.dart';
 import 'package:crypto/crypto.dart';
-import 'package:zephyr/util/coreml_model_loader.dart';
+import 'package:zephyr/util/coreml/coreml_model_loader.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 
 import 'package:device_info_plus/device_info_plus.dart';
@@ -34,7 +34,9 @@ import 'package:zephyr/src/rust/api/image.dart';
 import 'package:zephyr/src/rust/api/mimage_onnx.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/coreml/coreml_model_config.dart';
+import 'package:zephyr/util/coreml/coreml_model_loader.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 

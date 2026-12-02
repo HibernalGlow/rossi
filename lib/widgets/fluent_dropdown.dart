@@ -1,6 +1,9 @@
+import 'package:zephyr/ui/ui.dart';
+
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -270,9 +273,12 @@ class _FluentPopupMenuButtonState<T> extends State<FluentPopupMenuButton<T>>
 
 /// A Fluent UI-style dropdown button.
 ///
-/// The trigger looks like a bordered input box. Tapping it opens an overlay
-/// menu with rounded corners, a border, and a scale + fade open animation.
-/// The menu is automatically aligned to stay within the screen bounds.
+/// The trigger looks like a bordered input box with hover/pressed/focus
+/// states. Tapping it opens an overlay menu with rounded corners, a border,
+/// and a scale + fade animation. The selected row is marked by a 3px accent
+/// bar on the left (no Material checkmark). The menu flips above the trigger
+/// and shrinks when there is not enough room, and supports keyboard
+/// navigation (arrows, Home/End, Enter/Space, Esc).
 class FluentDropdown<T> extends StatefulWidget {
   const FluentDropdown({
     super.key,
@@ -297,7 +303,8 @@ class FluentDropdown<T> extends StatefulWidget {
   /// Map of selectable values to their display labels.
   final Map<T, String> items;
 
-  /// Called when the user selects a different value.
+  /// Called when the user selects a different value. `null` disables the
+  /// dropdown.
   final ValueChanged<T>? onChanged;
 
   final FluentDropdownIndicator indicator;
@@ -356,9 +363,10 @@ class _FluentDropdownState<T> extends State<FluentDropdown<T>>
 
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     final colorScheme = Theme.of(context).colorScheme;
     final textColor = context.textColor;
-
     final textStyle = Theme.of(context).textTheme.bodyMedium;
 
     return GestureDetector(

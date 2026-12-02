@@ -30,44 +30,6 @@ import 'package:zephyr/page/discover/view/plugin_function_dialog.dart';
 class DiscoverRouter {
   DiscoverRouter._();
 
-  static Future<void> route(
-    BuildContext context, {
-    required Map<String, dynamic> action,
-    required String currentFrom,
-    DiscoverTabs? tabs,
-  }) async {
-    final type = action['type']?.toString() ?? '';
-
-    if (type == 'none' || type.isEmpty) {
-      return;
-    }
-
-    switch (type) {
-      case 'openSearch':
-        await _openSearch(context, asJsonMap(action['payload']), tabs: tabs);
-      case 'openWeb':
-        await _openWeb(context, asJsonMap(action['payload']), tabs: tabs);
-      case 'openPluginFunction':
-        await _openPluginFunction(
-          context,
-          asJsonMap(action['payload']),
-          currentFrom: currentFrom,
-          tabs: tabs,
-        );
-      case 'openCloudFavorite':
-        await _openCloudFavorite(
-          context,
-          asJsonMap(action['payload']),
-          currentFrom: currentFrom,
-          tabs: tabs,
-        );
-      case 'openComicList':
-        await _openComicList(context, asJsonMap(action['payload']), tabs: tabs);
-      case 'openComicInfo':
-        await _openComicInfo(context, asJsonMap(action['payload']), tabs: tabs);
-    }
-  }
-
   /// 为需要插件来源的动作自动补全 source。
   static Map<String, dynamic> attachSource(
     Map<String, dynamic> action,
@@ -94,12 +56,69 @@ class DiscoverRouter {
     return Map<String, dynamic>.from(action)..['payload'] = payload;
   }
 
+  static Future<void> route(
+    BuildContext context, {
+    required Map<String, dynamic> action,
+    required String currentFrom,
+    DiscoverTabs? tabs,
+  }) async {
+    final type = action['type']?.toString() ?? '';
+
+    if (type == 'none' || type.isEmpty) {
+      return;
+    }
+
+    switch (type) {
+      case 'openSearch':
+        await _openSearch(
+          context,
+          asJsonMap(action['payload']),
+          currentFrom: currentFrom,
+          tabs: tabs,
+        );
+      case 'openWeb':
+        await _openWeb(context, asJsonMap(action['payload']), tabs: tabs);
+      case 'openPluginFunction':
+        await _openPluginFunction(
+          context,
+          asJsonMap(action['payload']),
+          currentFrom: currentFrom,
+          tabs: tabs,
+        );
+      case 'openCloudFavorite':
+        await _openCloudFavorite(
+          context,
+          asJsonMap(action['payload']),
+          currentFrom: currentFrom,
+          tabs: tabs,
+        );
+      case 'openComicList':
+        await _openComicList(
+          context,
+          asJsonMap(action['payload']),
+          currentFrom: currentFrom,
+          tabs: tabs,
+        );
+      case 'openComicInfo':
+        await _openComicInfo(
+          context,
+          asJsonMap(action['payload']),
+          currentFrom: currentFrom,
+          tabs: tabs,
+        );
+    }
+  }
+
   static Future<void> _openSearch(
     BuildContext context,
     Map<String, dynamic> payload, {
+    required String currentFrom,
     DiscoverTabs? tabs,
   }) async {
-    final source = _sourceFromString(payload['source']?.toString());
+    final payloadSource = _sourceFromString(payload['source']?.toString());
+    final source = payloadSource.isNotEmpty
+        ? payloadSource
+        : currentFrom.trim();
     final extern = _normalizeOpenSearchExtern(payload);
     final keywordFromPayload = payload['keyword']?.toString() ?? '';
     final keywordFromExtern = extern['keyword']?.toString() ?? '';
@@ -161,7 +180,7 @@ class DiscoverRouter {
     required String currentFrom,
     DiscoverTabs? tabs,
   }) async {
-    final source = _sourceFromString(payload['source']?.toString());
+    final source = currentFrom.trim();
     if (source.isEmpty) {
       showErrorToast(t.error.missingPluginSource(action: t.oldHome.function));
       return;
@@ -235,8 +254,7 @@ class DiscoverRouter {
     required String currentFrom,
     DiscoverTabs? tabs,
   }) async {
-    final parsed = _sourceFromString(payload['source']?.toString());
-    final source = parsed.isEmpty ? currentFrom : parsed;
+    final source = currentFrom.trim();
     if (source.isEmpty) {
       showErrorToast(
         t.error.missingPluginSource(action: t.oldHome.cloudFavorite),
@@ -275,9 +293,13 @@ class DiscoverRouter {
   static Future<void> _openComicList(
     BuildContext context,
     Map<String, dynamic> payload, {
+    required String currentFrom,
     DiscoverTabs? tabs,
   }) async {
-    final scene = ComicListScene.fromMap(asJsonMap(payload['scene']));
+    final scene = ComicListScene.fromMap(
+      asJsonMap(payload['scene']),
+      source: currentFrom,
+    );
 
     if (!context.mounted) {
       return;
@@ -296,6 +318,7 @@ class DiscoverRouter {
   static Future<void> _openComicInfo(
     BuildContext context,
     Map<String, dynamic> payload, {
+    required String currentFrom,
     DiscoverTabs? tabs,
   }) async {
     final comicId = payload['comicId']?.toString().trim() ?? '';
@@ -303,7 +326,7 @@ class DiscoverRouter {
       return;
     }
 
-    final source = _sourceFromString(payload['source']?.toString());
+    final source = currentFrom.trim();
     if (source.isEmpty) {
       return;
     }

@@ -1,4 +1,4 @@
-import 'package:zephyr/main.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/plugin/models/plugin_runtime_state.dart';
 import 'package:zephyr/plugin/source_visibility_policy.dart';
 
@@ -9,17 +9,7 @@ import 'package:zephyr/plugin/source_visibility_policy.dart';
 ///
 /// 读失败按「关闭」处理：宁可少列来源，也不要因为读不到配置把受限来源放出来。
 /// ObjectBox 未初始化时这里会抛，必须兜住。
-bool get showRestrictedSourcesOrFalse {
-  try {
-    return objectbox.userSettingBox
-            .get(1)
-            ?.globalSetting
-            .showRestrictedSources ??
-        false;
-  } catch (_) {
-    return false;
-  }
-}
+bool get showRestrictedSourcesOrFalse => globalSetting.showRestrictedSources;
 
 /// 按开关过滤插件列表，顺序保持不变。
 Iterable<PluginRuntimeState> filterRestrictedPlugins(

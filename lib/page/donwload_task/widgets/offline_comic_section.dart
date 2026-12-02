@@ -2,7 +2,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/service/download/download_storage_layout.dart';
 import 'package:zephyr/service/download/download_storage_summary.dart';
 import 'package:zephyr/type/enum.dart';
@@ -14,7 +13,7 @@ import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/method/open_comic_item.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/workspace/model/shelf_library_query.dart';
 import 'package:zephyr/workspace/model/shelf_view_state.dart';
 import 'package:zephyr/workspace/service/shelf_view_state_store.dart';
@@ -27,12 +26,19 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 
 /// 已离线（有下载记录）的漫画，按最近下载排序。
-Stream<List<UnifiedComicDownload>> watchOfflineComics() {
-  return objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.deleted.equals(false))
-      .order(UnifiedComicDownload_.downloadedAt, flags: Order.descending)
-      .watch(triggerImmediately: true)
-      .map((query) => query.find());
+Stream<List<UnifiedComicDownload>> watchOfflineComics() async* {
+  Future<List<UnifiedComicDownload>> load() async {
+    final items = await database.downloads.listActive();
+    items.sort((a, b) => b.downloadedAt.compareTo(a.downloadedAt));
+    return items;
+  }
+
+  yield await load();
+  await for (final tables in database.changes) {
+    if (tables.contains('unified_comic_download')) {
+      yield await load();
+    }
+  }
 }
 
 /// 离线漫画区复用书签与历史的六档视图和时间线。
@@ -362,7 +368,7 @@ class _OfflineComicLibraryState extends State<OfflineComicLibrary> {
               Navigator.of(dialogContext).pop();
               try {
                 await deleteComicDownloadDirectory(item.source, item.comicId);
-                objectbox.unifiedDownloadBox.remove(item.id);
+                await database.downloads.removeById(item.id);
               } catch (_) {
                 showErrorToast(t.comicEntry.deleteFailed);
               }

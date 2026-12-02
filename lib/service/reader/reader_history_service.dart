@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/object_box.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
+import 'package:zephyr/util/async/worker_pool.dart';
+import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
@@ -59,6 +61,20 @@ class ReaderHistoryService {
   /// [_history] —— 否则新会话读到的是上一次绑定的页码。
   int _generation = 0;
 
+  ComicImage _cachedCover = const ComicImage(id: '', url: '', name: '');
+  Creator _cachedCreator = const Creator(
+    id: '',
+    name: '',
+    avatar: ComicImage(id: '', url: '', name: ''),
+  );
+  List<ComicInfoActionItem> _cachedTitleMeta = const [];
+  List<ComicInfoMetadata> _cachedMetadata = const [];
+  String _downloadTitle = '';
+  ComicImage? _downloadCover;
+  bool _hasTitleOverride = false;
+  bool _hasCoverOverride = false;
+  DateTime? _lastOverrideRefresh;
+
   /// 加载指定漫画的历史记录，并解析 comicInfo 供后续写入使用。
   Future<void> loadHistory({
     required String source,
@@ -73,7 +89,7 @@ class ReaderHistoryService {
 
     _source = source;
     _comicId = resolvedComicId;
-    final resolvedComicInfo = await _resolveNormalComicInfo(
+    final resolvedComicInfo = await _resolveComicInfo(
       source: source,
       comicId: resolvedComicId,
       comicInfo: comicInfo,
@@ -83,16 +99,37 @@ class ReaderHistoryService {
     _isLoading = true;
     _markedChapterId = null;
 
-    final query = objectbox.unifiedHistoryBox
-        .query(
-          UnifiedComicHistory_.uniqueKey.equals('$source:$resolvedComicId'),
-        )
-        .build();
-    try {
-      _history = await query.findFirstAsync();
-    } finally {
-      query.close();
+    final loadedHistory = await database.histories.getByKey(
+      '$source:$resolvedComicId',
+    );
+    if (generation != _generation) return;
+    _history = loadedHistory;
+
+    final info = _comicInfo;
+    if (info != null) {
+      _cachedCover = info.cover;
+      _cachedCreator = info.creator;
+      _cachedTitleMeta = info.titleMeta;
+      _cachedMetadata = info.metadata;
     }
+    await _refreshDownloadOverrides();
+    _lastOverrideRefresh = DateTime.now();
+  }
+
+  Future<void> _refreshDownloadOverrides() async {
+    final source = _source;
+    final comicId = _comicId;
+    if (source == null || comicId == null) return;
+    // 只取覆盖字段相关的轻量列：不把 chapters/detailJson 拉进 UI isolate。
+    final rows = await database.downloads.getShelfByKeys(['$source:$comicId']);
+    final download = rows.isEmpty ? null : rows.first;
+    final active = download != null && !download.deleted;
+    final titleOverride = active ? (download.titleOverride?.trim() ?? '') : '';
+    final coverOverride = active ? download.coverOverride : null;
+    _hasTitleOverride = titleOverride.isNotEmpty;
+    _hasCoverOverride = coverOverride != null;
+    _downloadTitle = _hasTitleOverride ? download!.title : '';
+    _downloadCover = _hasCoverOverride ? download!.cover : null;
   }
 
   /// 上次加载到的历史页码，未加载或为 null 时返回 0。
@@ -105,26 +142,29 @@ class ReaderHistoryService {
   void markCurrentChapterRead() {
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;
-    _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
+    unawaited(_markChapterRead(snapshot.epInfo, snapshot.chapterOrder));
   }
 
   /// 章节切换时由周期保存顺带记录；同一章只写一次。
-  void _markChapterRead(NormalComicEpInfo epInfo, int chapterOrder) {
+  Future<void> _markChapterRead(
+    NormalComicEpInfo epInfo,
+    int chapterOrder,
+  ) async {
     final source = _source;
     final comicId = _comicId;
     final chapterId = epInfo.epId.trim();
     if (source == null || comicId == null || chapterId.isEmpty) return;
     if (_markedChapterId == chapterId) return;
 
+    _markedChapterId = chapterId;
     try {
-      ComicReadChapterRepository.instance.markRead(
+      await ComicReadChapterRepository.instance.markRead(
         source: source,
         comicId: comicId,
         chapterId: chapterId,
         chapterTitle: epInfo.epName,
         chapterOrder: chapterOrder,
       );
-      _markedChapterId = chapterId;
     } catch (e, s) {
       logger.w('mark chapter read failed', error: e);
       logger.d(s);
@@ -161,7 +201,7 @@ class ReaderHistoryService {
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;
 
-    _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
+    await _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
 
     final currentTime = DateTime.now().toLocal().toString().substring(0, 19);
     _statusController.add(
@@ -171,25 +211,64 @@ class ReaderHistoryService {
 
     _isInserting = true;
     try {
-      final timestamp = DateTime.now().toUtc();
-      final payload = <String, dynamic>{
-        'source': _source,
-        'comicId': _comicId,
-        'normalInfo': _serializeComicInfo(_comicInfo!),
-        'chapterId': snapshot.epInfo.epId,
-        'chapterTitle': snapshot.epInfo.epName,
-        'chapterOrder': snapshot.chapterOrder,
-        'pageIndex': snapshot.pageIndex,
-        'timestamp': timestamp.toIso8601String(),
-      };
-      final storeRef = objectbox.store.reference;
-      final historyJson = await runInWorker(
-        () => withAttachedObjectBox(
-          storeRef,
-          (box) => _upsertUnifiedHistoryOnWorker(box, payload),
-        ),
-      );
-      _history = UnifiedComicHistory.fromJson(historyJson);
+      final now = DateTime.now();
+      if (_lastOverrideRefresh == null ||
+          now.difference(_lastOverrideRefresh!).inSeconds >= 10) {
+        await _refreshDownloadOverrides();
+        _lastOverrideRefresh = now;
+      }
+
+      final timestamp = now.toUtc();
+      final source = _source!;
+      final comicId = _comicId!;
+      final info = _comicInfo!;
+      final existing = _history;
+      final title = _hasTitleOverride ? _downloadTitle : info.title;
+      final effectiveCover = _hasCoverOverride ? _downloadCover! : _cachedCover;
+      final nextCover = existing != null && _isLocalCover(existing.cover)
+          ? existing.cover
+          : effectiveCover;
+      final entity =
+          existing ??
+          UnifiedComicHistory(
+            uniqueKey: '$source:$comicId',
+            source: source,
+            comicId: comicId,
+            title: title,
+            description: info.description,
+            cover: nextCover,
+            creator: _cachedCreator,
+            titleMeta: _cachedTitleMeta,
+            metadata: _cachedMetadata,
+            chapterId: snapshot.epInfo.epId,
+            chapterTitle: snapshot.epInfo.epName,
+            chapterOrder: snapshot.chapterOrder,
+            pageIndex: snapshot.pageIndex,
+            createdAt: timestamp,
+            lastReadAt: timestamp,
+            updatedAt: timestamp,
+            deleted: false,
+            schemaVersion: 2,
+          );
+
+      entity
+        ..title = title
+        ..description = info.description
+        ..cover = nextCover
+        ..creator = _cachedCreator
+        ..titleMeta = _cachedTitleMeta
+        ..metadata = _cachedMetadata
+        ..chapterId = snapshot.epInfo.epId
+        ..chapterTitle = snapshot.epInfo.epName
+        ..chapterOrder = snapshot.chapterOrder
+        ..pageIndex = snapshot.pageIndex
+        ..lastReadAt = timestamp
+        ..updatedAt = timestamp
+        ..deleted = false;
+
+      final id = await database.histories.putInWorker(entity);
+      if (entity.id != id) entity.id = id;
+      _history = entity;
     } catch (e, s) {
       logger.w('后台写入历史记录失败', error: e);
       logger.d(s);
@@ -199,24 +278,23 @@ class ReaderHistoryService {
     }
   }
 
-  Future<normal.ComicInfo> _resolveNormalComicInfo({
+  /// 下载记录只取 detailJson，并在后台 isolate 内解析成 ComicInfo。
+  Future<normal.ComicInfo> _resolveComicInfo({
     required String source,
     required String comicId,
     required dynamic comicInfo,
   }) async {
-    if (comicInfo is normal.ComicInfo) {
-      return comicInfo;
-    }
-    if (comicInfo is normal.NormalComicAllInfo) {
-      return comicInfo.comicInfo;
-    }
-    if (comicInfo is PluginComicDetailSource) {
-      return comicInfo.normalInfo.comicInfo;
-    }
     if (comicInfo is UnifiedComicDownload) {
-      return runInIsolate(_parseComicInfoFromDetailJson, comicInfo.detailJson);
+      final handle = database.db.handle;
+      final info = await runInIsolate(
+        _resolveDownloadComicInfoInWorker,
+        _HistoryDetailTask(handle: handle, downloadKey: '$source:$comicId'),
+      );
+      if (info == null) {
+        throw StateError('本地下载信息不存在: $source:$comicId');
+      }
+      return info;
     }
-
     if (isLocalComicSource(source, comicId) || comicInfo is String) {
       final localPath = normalizeLocalComicPath(
         comicInfo is String && comicInfo.trim().isNotEmpty
@@ -245,7 +323,19 @@ class ReaderHistoryService {
         metadata: const [],
       );
     }
+    return _resolveNormalComicInfo(comicInfo);
+  }
 
+  normal.ComicInfo _resolveNormalComicInfo(dynamic comicInfo) {
+    if (comicInfo is normal.ComicInfo) {
+      return comicInfo;
+    }
+    if (comicInfo is normal.NormalComicAllInfo) {
+      return comicInfo.comicInfo;
+    }
+    if (comicInfo is PluginComicDetailSource) {
+      return comicInfo.normalInfo.comicInfo;
+    }
     final map = _toDynamicMap(comicInfo);
     final comicInfoMap = _toDynamicMap(map['comicInfo']);
     if (comicInfoMap.isNotEmpty) {
@@ -280,162 +370,25 @@ class ReaderHistoryService {
         map['cover'] is Map &&
         map['creator'] is Map;
   }
-
-  Map<String, dynamic> _serializeComicInfo(normal.ComicInfo info) {
-    final normalized = jsonDecode(jsonEncode(info.toJson()));
-    if (normalized is Map) {
-      return Map<String, dynamic>.from(normalized);
-    }
-    throw StateError('Failed to serialize ComicInfo');
-  }
 }
 
-Future<Map<String, dynamic>> _upsertUnifiedHistoryOnWorker(
-  ObjectBox objectbox,
-  Map<String, dynamic> payload,
+class _HistoryDetailTask {
+  const _HistoryDetailTask({required this.handle, required this.downloadKey});
+
+  final int handle;
+  final String downloadKey;
+}
+
+/// 只读 detailJson 并解析：阅读页打开时那次 2ms 的同步解析移到这里。
+Future<normal.ComicInfo?> _resolveDownloadComicInfoInWorker(
+  _HistoryDetailTask task,
 ) async {
-  final source = payload['source']?.toString() ?? '';
-  final comicId = payload['comicId']?.toString() ?? '';
-  final normalInfo = normal.ComicInfo.fromJson(
-    _toWorkerMap(payload['normalInfo']),
-  );
-  final chapterId = payload['chapterId']?.toString() ?? '';
-  final chapterTitle = payload['chapterTitle']?.toString() ?? '';
-  final chapterOrder = (payload['chapterOrder'] as num?)?.toInt() ?? 0;
-  final pageIndex = (payload['pageIndex'] as num?)?.toInt() ?? 0;
-  final timestamp = DateTime.parse(
-    payload['timestamp']?.toString() ??
-        DateTime.now().toUtc().toIso8601String(),
-  ).toUtc();
-
-  final key = '$source:$comicId';
-  final downloadQuery = objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.uniqueKey.equals(key))
-      .build();
-  final download = downloadQuery.findFirst();
-  downloadQuery.close();
-  final titleOverride = download != null && !download.deleted
-      ? download.titleOverride?.trim() ?? ''
-      : '';
-  final coverOverride = download != null && !download.deleted
-      ? download.coverOverride?.trim() ?? ''
-      : '';
-  final effectiveTitle = titleOverride.isNotEmpty
-      ? download!.title
-      : normalInfo.title;
-  final effectiveCover = coverOverride.isNotEmpty
-      ? download!.cover
-      : _normalizeWorkerFlexMapString(normalInfo.cover);
-  final query = objectbox.unifiedHistoryBox
-      .query(UnifiedComicHistory_.uniqueKey.equals(key))
-      .build();
-
-  try {
-    final existing = query.findFirst();
-    final nextCover = existing != null && _isLocalCover(existing.cover)
-        ? existing.cover
-        : effectiveCover;
-    final entity =
-        existing ??
-        UnifiedComicHistory(
-          uniqueKey: key,
-          source: source,
-          comicId: comicId,
-          title: effectiveTitle,
-          description: normalInfo.description,
-          cover: nextCover,
-          creator: _normalizeWorkerFlexMapString(normalInfo.creator),
-          titleMeta: _normalizeWorkerFlexListString(normalInfo.titleMeta),
-          metadata: _normalizeWorkerMetadataString(normalInfo.metadata),
-          chapterId: chapterId,
-          chapterTitle: chapterTitle,
-          chapterOrder: chapterOrder,
-          pageIndex: pageIndex,
-          createdAt: timestamp,
-          lastReadAt: timestamp,
-          updatedAt: timestamp,
-          deleted: false,
-          schemaVersion: 2,
-        );
-
-    entity
-      ..title = effectiveTitle
-      ..description = normalInfo.description
-      ..cover = nextCover
-      ..creator = _normalizeWorkerFlexMapString(normalInfo.creator)
-      ..titleMeta = _normalizeWorkerFlexListString(normalInfo.titleMeta)
-      ..metadata = _normalizeWorkerMetadataString(normalInfo.metadata)
-      ..chapterId = chapterId
-      ..chapterTitle = chapterTitle
-      ..chapterOrder = chapterOrder
-      ..pageIndex = pageIndex
-      ..lastReadAt = timestamp
-      ..updatedAt = timestamp
-      ..deleted = false;
-
-    entity.id = objectbox.unifiedHistoryBox.put(entity);
-    return entity.toJson();
-  } finally {
-    query.close();
-  }
-}
-
-bool _isLocalCover(String raw) {
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is Map) {
-      final extern = decoded['extern'];
-      return extern is Map && extern['local'] == true;
-    }
-  } catch (_) {}
-  return false;
-}
-
-Map<String, dynamic> _toWorkerMap(dynamic value) {
-  if (value is Map<String, dynamic>) {
-    return value;
-  }
-  if (value is Map) {
-    return Map<String, dynamic>.from(value);
-  }
-  return const <String, dynamic>{};
-}
-
-Map<String, dynamic> _normalizeWorkerFlexMap(dynamic value) {
-  final encoded = jsonEncode(value);
-  final decoded = jsonDecode(encoded);
-  if (decoded is Map) {
-    return Map<String, dynamic>.from(decoded);
-  }
-  return <String, dynamic>{};
-}
-
-List<Map<String, dynamic>> _normalizeWorkerFlexList(List<dynamic> value) {
-  final encoded = jsonEncode(value);
-  final decoded = jsonDecode(encoded);
-  if (decoded is List) {
-    return decoded
-        .whereType<Map>()
-        .map((item) => Map<String, dynamic>.from(item))
-        .toList();
-  }
-  return <Map<String, dynamic>>[];
-}
-
-String _normalizeWorkerFlexMapString(dynamic value) {
-  return jsonEncode(_normalizeWorkerFlexMap(value));
-}
-
-String _normalizeWorkerFlexListString(List<dynamic> value) {
-  return jsonEncode(_normalizeWorkerFlexList(value));
-}
-
-String _normalizeWorkerMetadataString(List<dynamic> value) {
-  final normalized = _normalizeWorkerFlexList(value);
-  return jsonEncode(normalized);
-}
-
-normal.ComicInfo _parseComicInfoFromDetailJson(String detailJson) {
+  await initRustLib();
+  final detailJson = await Database.fromHandle(task.handle).downloads
+      .getDetailJson(task.downloadKey);
+  if (detailJson == null || detailJson.isEmpty) return null;
   final detail = jsonDecode(detailJson) as Map<String, dynamic>;
   return normal.NormalComicAllInfo.fromJson(detail).comicInfo;
 }
+
+bool _isLocalCover(ComicImage cover) => cover.extern['local'] == true;

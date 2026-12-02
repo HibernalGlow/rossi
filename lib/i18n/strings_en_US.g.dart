@@ -277,6 +277,10 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	// Translations
 	@override String get title => 'Settings';
 	@override String get globalTitle => 'Settings';
+	@override String get sectionDisplayAndReading => 'Display & Reading';
+	@override String get sectionGeneralAndNetwork => 'General & Network';
+	@override String get sectionDataAndStorage => 'Data & Storage';
+	@override String get sectionAdvanced => 'Advanced';
 	@override String get appearance => 'Appearance';
 	@override String get theme => 'Theme mode';
 	@override String get themeSubtitle => 'Choose strategy to switch light/dark theme';
@@ -302,6 +306,10 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get showPluginCloudFavoriteSubtitle => 'Hide the cloud favorites tab in the bottom navigation when off';
 	@override String get showSearchBookmark => 'Show search bookmarks';
 	@override String get showSearchBookmarkSubtitle => 'Hide the search bookmarks entry in More and the add button in search results when off';
+	@override String get showScrollbar => 'Show scrollbars';
+	@override String get showScrollbarSubtitle => 'On by default on desktop, off by default on mobile';
+	@override String get alwaysShowScrollbar => 'Always show scrollbars';
+	@override String get alwaysShowScrollbarSubtitle => 'Keep scrollbar thumbs visible after scrolling stops';
 	@override String get contentAndNetwork => 'Content & Network';
 	@override String get content => 'Content';
 	@override String get network => 'Network';
@@ -309,6 +317,10 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get maskedKeywordsSubtitle => 'Add keywords to filter unwanted content (search only)';
 	@override String get maskedKeywordsEmpty => 'No masked keywords';
 	@override String get maskedKeywordsInputHint => 'Enter new keyword...';
+	@override String get maskedCommentKeywords => 'Masked comment keywords';
+	@override String get maskedCommentKeywordsSubtitle => 'Add keywords to hide comments containing them (replies included)';
+	@override String get maskedCommentKeywordsEmpty => 'No masked comment keywords';
+	@override String get maskedCommentKeywordsInputHint => 'Enter a keyword to mask...';
 	@override String get chineseConvert => 'Chinese conversion';
 	@override String get chineseConvertSubtitle => 'Convert comic titles, descriptions, chapters and comments';
 	@override String get chineseConvertOff => 'Off';
@@ -351,17 +363,37 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get syncServiceS3 => 'S3';
 	@override String get autoSync => 'Auto sync';
 	@override String get autoSyncSubtitle => 'Sync configuration periodically in background';
+	@override String get syncInterval => 'Sync interval';
+	@override String get syncIntervalSubtitle => 'How often auto sync runs; 5 minutes by default';
+	@override String get syncIntervalValue => 'Interval value';
+	@override String get syncIntervalUnitLabel => 'Unit';
+	@override String get syncIntervalUnitSecond => 'Seconds';
+	@override String get syncIntervalUnitMinute => 'Minutes';
+	@override String get syncIntervalUnitHour => 'Hours';
+	@override String get syncIntervalInvalid => 'Enter a positive integer';
 	@override String get syncNotify => 'Sync notifications';
 	@override String get syncNotifySubtitle => 'Notify when sync starts and completes';
 	@override String get syncSettings => 'Sync settings';
-	@override String get syncSettingsSubtitle => 'Use cloud settings to override local settings';
+	@override String get syncSettingsSubtitle => 'Sync each setting by its own modification time';
+	@override String get customEncryptionKey => 'Custom sync key';
+	@override String get customEncryptionKeyDefault => 'Not set, using default key';
+	@override String get customEncryptionKeySet => 'Configured';
+	@override String get customEncryptionKeySubtitle => 'All devices must use the same key, at least 8 characters and no spaces. Leave empty for the legacy default key; after changing it, manually upload to replace cloud data.';
+	@override String get customEncryptionKeyHint => 'Enter sync key; leave empty for default';
+	@override String get customEncryptionKeyChanged => 'Sync key updated';
+	@override String customEncryptionKeyTooShort({required Object min}) => 'Sync key must be at least ${min} characters';
+	@override String get customEncryptionKeyNoSpaces => 'Sync key cannot contain spaces';
+	@override String get syncKeyErrorTitle => 'Wrong sync key';
+	@override String get syncKeyErrorCannotDecrypt => 'The current key cannot decrypt cloud data. Check the custom sync key in sync settings.';
+	@override String get syncKeyOverwriteConfirm => 'The current key cannot decrypt cloud data. Continuing will overwrite the cloud with local data and the remote data cannot be recovered. Continue?';
+	@override String get syncKeyContinueUpload => 'Continue upload';
 	@override String get syncPlugins => 'Sync plugins';
 	@override String get syncPluginsSubtitle => 'Sync plugin configuration and installation status';
 	@override String get manualSyncSection => 'Manual sync';
 	@override String get uploadToCloud => 'Upload to cloud';
-	@override String get uploadToCloudSubtitle => 'Use local data as the source of truth and overwrite the cloud';
+	@override String get uploadToCloudSubtitle => 'Comics use local data to overwrite the cloud; settings and plugins sync by each item\'s modification time';
 	@override String get downloadFromCloud => 'Download from cloud';
-	@override String get downloadFromCloudSubtitle => 'Use cloud data as the source of truth and apply it locally';
+	@override String get downloadFromCloudSubtitle => 'Comics merge locally; settings and plugins sync by each item\'s modification time';
 	@override String get manualUpload => 'Upload now';
 	@override String get manualDownload => 'Sync now';
 	@override String get manualUploadSuccess => 'Uploaded to cloud';
@@ -392,7 +424,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get backPressExit => 'Exit on back';
 	@override String get backPressExitSubtitle => 'When enabled, pressing back on the home page exits the app; when disabled, it only returns to the home page';
 	@override String get bookshelf => 'Bookshelf';
-	@override String get bookshelfSubtitle => 'Home tab & remember sort';
+	@override String get bookshelfSubtitle => 'Home tab · Remember sort';
 	@override String get bookshelfHomePage => 'Bookshelf home';
 	@override String get bookshelfHomePageSubtitle => 'Choose the default tab';
 	@override String get bookshelfRememberFavoriteSort => 'Remember favorite sort';
@@ -405,6 +437,17 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get detailLayoutSubtitle => 'Show comic lists as horizontal detail rows with author and category info';
 	@override String get reverseChapters => 'Reverse chapters';
 	@override String get reverseChaptersSubtitle => 'Show chapters in reverse order by default on the detail page';
+	@override String get comicDetail => 'Comic detail page';
+	@override String get comicDetailSubtitle => 'Customize action buttons and display style of the detail page';
+	@override String get comicDetailActions => 'Action buttons';
+	@override String get comicDetailShowLike => 'Like';
+	@override String get comicDetailShowLikeSubtitle => 'Show the like button in the action bar';
+	@override String get comicDetailShowComment => 'Comments';
+	@override String get comicDetailShowCommentSubtitle => 'Show the comments button in the action bar';
+	@override String get comicDetailShowLocalCollect => 'Local favorite';
+	@override String get comicDetailShowLocalCollectSubtitle => 'Show the local favorite button in the action bar';
+	@override String get comicDetailShowCloudCollect => 'Cloud favorite';
+	@override String get comicDetailShowCloudCollectSubtitle => 'Show the cloud favorite button in the action bar';
 	@override String get storage => 'Storage';
 	@override String get cache => 'Cache';
 	@override String get clearCache => 'Clear cache';
@@ -1055,10 +1098,26 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String get history => 'History';
 	@override String get download => 'Downloads';
 	@override String get filter => 'Filter';
+	@override String get display => 'Display';
+	@override String get hideFolders => 'Hide folders';
+	@override String get gridColumns => 'Grid columns';
+	@override String get gridColumnsAuto => 'Auto';
+	@override String gridColumnsCount({required Object count}) => '${count} columns';
 	@override String get searchList => 'Search list';
 	@override String get newFolder => 'New folder';
+	@override String get changeFolderCover => 'Change cover';
+	@override String get folderCoverAuto => 'Auto (newest comic)';
+	@override String get folderCoverEmpty => 'No comics in this folder yet';
 	@override String get manage => 'Manage';
 	@override String get importComic => 'Import comic';
+	@override String get importExternalComic => 'Import external comic';
+	@override String get importExternalStarted => 'Importing external comic';
+	@override String get importExternalFolder => 'Choose folder';
+	@override String get importExternalFolderHint => 'Scan images and archives in a folder';
+	@override String get importExternalArchive => 'Choose archive';
+	@override String get importExternalArchiveHint => 'Supports CBZ / CBR / CB7 / CBT';
+	@override String importExternalCompleted({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)';
+	@override String get importUncategorized => 'Uncategorized';
 	@override String get folderHint => 'Bookshelf hints';
 	@override String get removeFromFolder => 'Remove from folder';
 	@override String get deleteFavorite => 'Remove favorite';
@@ -1189,6 +1248,14 @@ class _Translations$comicEdit$en_US extends Translations$comicEdit$zh_CN {
 	@override String get coverUpdated => 'Cover updated';
 	@override String get chapterAdded => 'Chapter added';
 	@override String get chapterRenamed => 'Chapter renamed';
+	@override String get importChapters => 'Import chapters';
+	@override String get importImages => 'Import pages';
+	@override String get chaptersImported => 'Chapters imported';
+	@override String imagesImported({required Object count}) => 'Imported ${count} pages';
+	@override String get editVolume => 'Edit volume';
+	@override String get volumeHint => 'Enter a volume name; leave empty for no grouping';
+	@override String volumeLabel({required Object name}) => 'Volume: ${name}';
+	@override String get volumeUpdated => 'Volume updated';
 	@override String get imageMissing => 'Image file missing';
 	@override String get busy => 'Working...';
 	@override String get notFound => 'Download record not found';
@@ -1455,6 +1522,9 @@ class _Translations$reader$en_US extends Translations$reader$zh_CN {
 	@override String get volumeKeyPageTurn => 'Volume key page turn';
 	@override String get enableVolumeKeyPageTurn => 'Enable volume key page turn';
 	@override String get volumeKeyPageTurnSubtitle => 'Use volume keys to turn pages/scroll';
+	@override String get experimentalFeatures => 'Experimental features';
+	@override String get zoomedContinuousScroll => 'Continuous scrolling while zoomed';
+	@override String get zoomedContinuousScrollSubtitle => 'Webtoon mode only. After zooming, drag vertically with one finger to keep scrolling; turn off if gestures misbehave';
 	@override String get screenHeightPercent => '% screen height';
 	@override String get milliseconds => 'ms';
 	@override String get percent => '%';
@@ -2589,6 +2659,7 @@ class _Translations$search$en_US extends Translations$search$zh_CN {
 	@override String get descending => 'Newest first';
 	@override String get ascending => 'Oldest first';
 	@override String get noHistory => 'No search history';
+	@override String get noMatchingHistory => 'No matching search history';
 	@override String get tipsTitle => '🔍 Search Tips';
 	@override String get exactSearchTitle => 'Exact search (AND)';
 	@override String get exactSearchExample => 'colorful + married';
@@ -4401,6 +4472,10 @@ extension on TranslationsEnUs {
 			'navigation.gpuPresent' => 'GPU present',
 			'settings.title' => 'Settings',
 			'settings.globalTitle' => 'Settings',
+			'settings.sectionDisplayAndReading' => 'Display & Reading',
+			'settings.sectionGeneralAndNetwork' => 'General & Network',
+			'settings.sectionDataAndStorage' => 'Data & Storage',
+			'settings.sectionAdvanced' => 'Advanced',
 			'settings.appearance' => 'Appearance',
 			'settings.theme' => 'Theme mode',
 			'settings.themeSubtitle' => 'Choose strategy to switch light/dark theme',
@@ -4426,6 +4501,10 @@ extension on TranslationsEnUs {
 			'settings.showPluginCloudFavoriteSubtitle' => 'Hide the cloud favorites tab in the bottom navigation when off',
 			'settings.showSearchBookmark' => 'Show search bookmarks',
 			'settings.showSearchBookmarkSubtitle' => 'Hide the search bookmarks entry in More and the add button in search results when off',
+			'settings.showScrollbar' => 'Show scrollbars',
+			'settings.showScrollbarSubtitle' => 'On by default on desktop, off by default on mobile',
+			'settings.alwaysShowScrollbar' => 'Always show scrollbars',
+			'settings.alwaysShowScrollbarSubtitle' => 'Keep scrollbar thumbs visible after scrolling stops',
 			'settings.contentAndNetwork' => 'Content & Network',
 			'settings.content' => 'Content',
 			'settings.network' => 'Network',
@@ -4433,6 +4512,10 @@ extension on TranslationsEnUs {
 			'settings.maskedKeywordsSubtitle' => 'Add keywords to filter unwanted content (search only)',
 			'settings.maskedKeywordsEmpty' => 'No masked keywords',
 			'settings.maskedKeywordsInputHint' => 'Enter new keyword...',
+			'settings.maskedCommentKeywords' => 'Masked comment keywords',
+			'settings.maskedCommentKeywordsSubtitle' => 'Add keywords to hide comments containing them (replies included)',
+			'settings.maskedCommentKeywordsEmpty' => 'No masked comment keywords',
+			'settings.maskedCommentKeywordsInputHint' => 'Enter a keyword to mask...',
 			'settings.chineseConvert' => 'Chinese conversion',
 			'settings.chineseConvertSubtitle' => 'Convert comic titles, descriptions, chapters and comments',
 			'settings.chineseConvertOff' => 'Off',
@@ -4475,17 +4558,37 @@ extension on TranslationsEnUs {
 			'settings.syncServiceS3' => 'S3',
 			'settings.autoSync' => 'Auto sync',
 			'settings.autoSyncSubtitle' => 'Sync configuration periodically in background',
+			'settings.syncInterval' => 'Sync interval',
+			'settings.syncIntervalSubtitle' => 'How often auto sync runs; 5 minutes by default',
+			'settings.syncIntervalValue' => 'Interval value',
+			'settings.syncIntervalUnitLabel' => 'Unit',
+			'settings.syncIntervalUnitSecond' => 'Seconds',
+			'settings.syncIntervalUnitMinute' => 'Minutes',
+			'settings.syncIntervalUnitHour' => 'Hours',
+			'settings.syncIntervalInvalid' => 'Enter a positive integer',
 			'settings.syncNotify' => 'Sync notifications',
 			'settings.syncNotifySubtitle' => 'Notify when sync starts and completes',
 			'settings.syncSettings' => 'Sync settings',
-			'settings.syncSettingsSubtitle' => 'Use cloud settings to override local settings',
+			'settings.syncSettingsSubtitle' => 'Sync each setting by its own modification time',
+			'settings.customEncryptionKey' => 'Custom sync key',
+			'settings.customEncryptionKeyDefault' => 'Not set, using default key',
+			'settings.customEncryptionKeySet' => 'Configured',
+			'settings.customEncryptionKeySubtitle' => 'All devices must use the same key, at least 8 characters and no spaces. Leave empty for the legacy default key; after changing it, manually upload to replace cloud data.',
+			'settings.customEncryptionKeyHint' => 'Enter sync key; leave empty for default',
+			'settings.customEncryptionKeyChanged' => 'Sync key updated',
+			'settings.customEncryptionKeyTooShort' => ({required Object min}) => 'Sync key must be at least ${min} characters',
+			'settings.customEncryptionKeyNoSpaces' => 'Sync key cannot contain spaces',
+			'settings.syncKeyErrorTitle' => 'Wrong sync key',
+			'settings.syncKeyErrorCannotDecrypt' => 'The current key cannot decrypt cloud data. Check the custom sync key in sync settings.',
+			'settings.syncKeyOverwriteConfirm' => 'The current key cannot decrypt cloud data. Continuing will overwrite the cloud with local data and the remote data cannot be recovered. Continue?',
+			'settings.syncKeyContinueUpload' => 'Continue upload',
 			'settings.syncPlugins' => 'Sync plugins',
 			'settings.syncPluginsSubtitle' => 'Sync plugin configuration and installation status',
 			'settings.manualSyncSection' => 'Manual sync',
 			'settings.uploadToCloud' => 'Upload to cloud',
-			'settings.uploadToCloudSubtitle' => 'Use local data as the source of truth and overwrite the cloud',
+			'settings.uploadToCloudSubtitle' => 'Comics use local data to overwrite the cloud; settings and plugins sync by each item\'s modification time',
 			'settings.downloadFromCloud' => 'Download from cloud',
-			'settings.downloadFromCloudSubtitle' => 'Use cloud data as the source of truth and apply it locally',
+			'settings.downloadFromCloudSubtitle' => 'Comics merge locally; settings and plugins sync by each item\'s modification time',
 			'settings.manualUpload' => 'Upload now',
 			'settings.manualDownload' => 'Sync now',
 			'settings.manualUploadSuccess' => 'Uploaded to cloud',
@@ -4516,7 +4619,7 @@ extension on TranslationsEnUs {
 			'settings.backPressExit' => 'Exit on back',
 			'settings.backPressExitSubtitle' => 'When enabled, pressing back on the home page exits the app; when disabled, it only returns to the home page',
 			'settings.bookshelf' => 'Bookshelf',
-			'settings.bookshelfSubtitle' => 'Home tab & remember sort',
+			'settings.bookshelfSubtitle' => 'Home tab · Remember sort',
 			'settings.bookshelfHomePage' => 'Bookshelf home',
 			'settings.bookshelfHomePageSubtitle' => 'Choose the default tab',
 			'settings.bookshelfRememberFavoriteSort' => 'Remember favorite sort',
@@ -4529,6 +4632,17 @@ extension on TranslationsEnUs {
 			'settings.detailLayoutSubtitle' => 'Show comic lists as horizontal detail rows with author and category info',
 			'settings.reverseChapters' => 'Reverse chapters',
 			'settings.reverseChaptersSubtitle' => 'Show chapters in reverse order by default on the detail page',
+			'settings.comicDetail' => 'Comic detail page',
+			'settings.comicDetailSubtitle' => 'Customize action buttons and display style of the detail page',
+			'settings.comicDetailActions' => 'Action buttons',
+			'settings.comicDetailShowLike' => 'Like',
+			'settings.comicDetailShowLikeSubtitle' => 'Show the like button in the action bar',
+			'settings.comicDetailShowComment' => 'Comments',
+			'settings.comicDetailShowCommentSubtitle' => 'Show the comments button in the action bar',
+			'settings.comicDetailShowLocalCollect' => 'Local favorite',
+			'settings.comicDetailShowLocalCollectSubtitle' => 'Show the local favorite button in the action bar',
+			'settings.comicDetailShowCloudCollect' => 'Cloud favorite',
+			'settings.comicDetailShowCloudCollectSubtitle' => 'Show the cloud favorite button in the action bar',
 			'settings.storage' => 'Storage',
 			'settings.cache' => 'Cache',
 			'settings.clearCache' => 'Clear cache',
@@ -4722,6 +4836,8 @@ extension on TranslationsEnUs {
 			'settings.fmNewTabShowHidden' => 'Show hidden items by default',
 			'settings.fmNewTabPassthrough' => 'Passthrough by default',
 			'settings.fmNewTabStartup' => 'New tab startup options',
+			_ => null,
+		} ?? switch (path) {
 			'settings.importFileTxtJsonEmm' => 'Import file (TXT/JSON/EMM setting.json)',
 			'settings.searchArtistHint' => 'Search artists...',
 			'settings.importFileTxtJson' => 'Import file (TXT/JSON)',
@@ -4765,8 +4881,6 @@ extension on TranslationsEnUs {
 			'settings.transparentTitleBarOverlaySubtitle' => 'Content extends to the window top and the bar floats over it',
 			'settings.toastStyle' => 'Toast style',
 			'settings.toastStyleSubtitle' => 'Position, duration and size of in-app toasts',
-			_ => null,
-		} ?? switch (path) {
 			'settings.toastSectionLayout' => 'Position & size',
 			'settings.toastSectionAppearance' => 'Appearance & behavior',
 			'settings.toastSectionBehavior' => 'Duration & motion',
@@ -5172,10 +5286,26 @@ extension on TranslationsEnUs {
 			'bookshelf.history' => 'History',
 			'bookshelf.download' => 'Downloads',
 			'bookshelf.filter' => 'Filter',
+			'bookshelf.display' => 'Display',
+			'bookshelf.hideFolders' => 'Hide folders',
+			'bookshelf.gridColumns' => 'Grid columns',
+			'bookshelf.gridColumnsAuto' => 'Auto',
+			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
 			'bookshelf.searchList' => 'Search list',
 			'bookshelf.newFolder' => 'New folder',
+			'bookshelf.changeFolderCover' => 'Change cover',
+			'bookshelf.folderCoverAuto' => 'Auto (newest comic)',
+			'bookshelf.folderCoverEmpty' => 'No comics in this folder yet',
 			'bookshelf.manage' => 'Manage',
 			'bookshelf.importComic' => 'Import comic',
+			'bookshelf.importExternalComic' => 'Import external comic',
+			'bookshelf.importExternalStarted' => 'Importing external comic',
+			'bookshelf.importExternalFolder' => 'Choose folder',
+			'bookshelf.importExternalFolderHint' => 'Scan images and archives in a folder',
+			'bookshelf.importExternalArchive' => 'Choose archive',
+			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
+			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
+			'bookshelf.importUncategorized' => 'Uncategorized',
 			'bookshelf.folderHint' => 'Bookshelf hints',
 			'bookshelf.removeFromFolder' => 'Remove from folder',
 			'bookshelf.deleteFavorite' => 'Remove favorite',
@@ -5220,6 +5350,8 @@ extension on TranslationsEnUs {
 			'bookshelf.moveTo' => 'Move to',
 			'bookshelf.addToFolder' => 'Add to folder',
 			'bookshelf.folderName' => 'Folder name',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.helpContent' => '• Favorites and bookshelf are linked: favoriting a comic adds it to the bookshelf; only removing it from all favorite folders unfavorites it.\n• On comic detail page, unfavorite removes it from all favorite folders at once.\n• Same for downloads: only removing a comic from all download folders deletes its downloaded files.',
 			'bookshelf.folderCreated' => 'Folder created',
 			'bookshelf.noComic' => 'No comics yet',
@@ -5279,8 +5411,6 @@ extension on TranslationsEnUs {
 			'comicEdit.chapterNameEmpty' => 'Chapter name cannot be empty',
 			'comicEdit.addChapter' => 'Add chapter',
 			'comicEdit.addChapterHint' => 'Enter a new chapter name',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.renameChapter' => 'Rename chapter',
 			'comicEdit.pagesCount' => ({required Object count}) => '${count} pages',
 			'comicEdit.emptyChapter' => 'No pages in this chapter',
@@ -5299,6 +5429,14 @@ extension on TranslationsEnUs {
 			'comicEdit.coverUpdated' => 'Cover updated',
 			'comicEdit.chapterAdded' => 'Chapter added',
 			'comicEdit.chapterRenamed' => 'Chapter renamed',
+			'comicEdit.importChapters' => 'Import chapters',
+			'comicEdit.importImages' => 'Import pages',
+			'comicEdit.chaptersImported' => 'Chapters imported',
+			'comicEdit.imagesImported' => ({required Object count}) => 'Imported ${count} pages',
+			'comicEdit.editVolume' => 'Edit volume',
+			'comicEdit.volumeHint' => 'Enter a volume name; leave empty for no grouping',
+			'comicEdit.volumeLabel' => ({required Object name}) => 'Volume: ${name}',
+			'comicEdit.volumeUpdated' => 'Volume updated',
 			'comicEdit.imageMissing' => 'Image file missing',
 			'comicEdit.busy' => 'Working...',
 			'comicEdit.notFound' => 'Download record not found',
@@ -5547,6 +5685,9 @@ extension on TranslationsEnUs {
 			'reader.volumeKeyPageTurn' => 'Volume key page turn',
 			'reader.enableVolumeKeyPageTurn' => 'Enable volume key page turn',
 			'reader.volumeKeyPageTurnSubtitle' => 'Use volume keys to turn pages/scroll',
+			'reader.experimentalFeatures' => 'Experimental features',
+			'reader.zoomedContinuousScroll' => 'Continuous scrolling while zoomed',
+			'reader.zoomedContinuousScrollSubtitle' => 'Webtoon mode only. After zooming, drag vertically with one finger to keep scrolling; turn off if gestures misbehave',
 			'reader.screenHeightPercent' => '% screen height',
 			'reader.milliseconds' => 'ms',
 			'reader.percent' => '%',
@@ -5723,6 +5864,8 @@ extension on TranslationsEnUs {
 			'reader.loupe' => 'Loupe',
 			'reader.slideshowAdvanceChapter' => 'At chapter end, go on to the next chapter; stop when there is none',
 			'reader.slideshowLoopInChapter' => 'At chapter end, jump back to the first page and keep playing',
+			_ => null,
+		} ?? switch (path) {
 			'reader.slideshowStopAtChapterEnd' => 'Stop at the last page of the chapter and turn the slideshow off',
 			'reader.inference' => 'Inference',
 			'reader.onDemandTranslateOcr' => 'On-demand inset translation and on-device OCR',
@@ -5793,8 +5936,6 @@ extension on TranslationsEnUs {
 			'reader.singlePage' => 'Single page',
 			'reader.trimSideLimit' => 'Max trim per side',
 			'reader.animatedNotProcessed' => 'Animated pages are not processed. Model strength is fixed; original, denoised and upscaled results are cached separately.',
-			_ => null,
-		} ?? switch (path) {
 			'reader.animated' => 'Animated',
 			'reader.toggleReaderFilter' => 'Toggle the reading filter and eye-comfort overlay',
 			'reader.resolution' => 'Resolution',
@@ -6237,6 +6378,8 @@ extension on TranslationsEnUs {
 			'realSr.modelDeleteFailed' => 'Failed to delete model',
 			'realSr.modelNotDownloaded' => 'Model not downloaded',
 			'realSr.modelNotDownloadedSubtitle' => 'Download model before using super-resolution',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.downloadModel' => 'Download Model',
 			'realSr.manualDownload' => 'Manual model download',
 			'realSr.manualDownloadUnsupported' => 'Manual model download is not supported on this platform',
@@ -6307,8 +6450,6 @@ extension on TranslationsEnUs {
 			'realSr.hardwareAcceleration' => 'Hardware acceleration',
 			'realSr.upscaleEngine' => 'Upscale engine',
 			'realSr.preUpscaleHint' => 'One page at a time to avoid memory contention; set both to 0 to disable pre-upscaling.',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.pageCount' => ({required Object n}) => '${n} pages',
 			'realSr.preUpscaleCurrentFirst' => 'Pre-upscale (current page first)',
 			'realSr.enableTta' => 'Enable TTA',
@@ -6577,6 +6718,7 @@ extension on TranslationsEnUs {
 			'search.descending' => 'Newest first',
 			'search.ascending' => 'Oldest first',
 			'search.noHistory' => 'No search history',
+			'search.noMatchingHistory' => 'No matching search history',
 			'search.tipsTitle' => '🔍 Search Tips',
 			'search.exactSearchTitle' => 'Exact search (AND)',
 			'search.exactSearchExample' => 'colorful + married',
@@ -6750,6 +6892,8 @@ extension on TranslationsEnUs {
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '${count} followed comics have updates',
 			'comicFollow.updateBodySingle' => '1 followed comic has updates',
 			'changelog.title' => 'Changelog',
+			_ => null,
+		} ?? switch (path) {
 			'changelog.loadFailed' => 'Load failed',
 			'changelog.loadFailedWithError' => ({required Object error}) => 'Load failed: ${error}',
 			'changelog.cannotOpenLink' => ({required Object url}) => 'Cannot open link: ${url}',
@@ -6821,8 +6965,6 @@ extension on TranslationsEnUs {
 			'fontSetting.familyEmpty' => 'No matching fonts',
 			'fontSetting.familyLoading' => 'Reading system fonts…',
 			'fontSetting.defaultFont' => 'Default font',
-			_ => null,
-		} ?? switch (path) {
 			'fontSetting.defaultFontHint' => 'One file for the whole app; bolder weights are synthesized by the system.',
 			'fontSetting.overrides' => 'Weight overrides',
 			'fontSetting.overridesHint' => 'Optional: assign different files to specific weights; uncovered weights fall back to the nearest configured one.',
@@ -7264,6 +7406,8 @@ extension on TranslationsEnUs {
 			'workspace.noMatchingPages' => 'No matching pages',
 			'workspace.noMatchingHistory' => 'No matching reading records',
 			'workspace.noMatchingBookmarks' => 'No matching bookmarks',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.immersiveWorkhole' => 'Immersive workhole',
 			'workspace.deleteForeverQuestion' => 'Delete permanently?',
 			'workspace.deleteForever' => 'Delete permanently',
@@ -7335,8 +7479,6 @@ extension on TranslationsEnUs {
 			'workspace.collapseSearch' => 'Collapse search',
 			'workspace.collapseChildren' => 'Collapse children',
 			'workspace.collapseSubfolders' => 'Collapse subfolders',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.collapseInformation' => 'Collapse info',
 			'workspace.favouriteTime' => 'Favourited at',
 			'workspace.favouriteList' => 'Favourites',
@@ -7778,6 +7920,8 @@ extension on TranslationsEnUs {
 			'contextMenu.restore' => 'Show',
 			'contextMenu.resetScope' => 'Restore this menu',
 			'contextMenu.resetAll' => 'Restore all',
+			_ => null,
+		} ?? switch (path) {
 			'contextMenu.topStripEnabled' => 'Menu icon strip',
 			'contextMenu.topStripEnabledHint' => 'Items pinned to the top or bottom with "icon only" are shown as a row of small icons',
 			'contextMenu.customizeEntryVisible' => 'Show "Customize this menu…" at the bottom',
@@ -7849,8 +7993,6 @@ extension on TranslationsEnUs {
 			'video.brightness' => 'Brightness',
 			'video.contrast' => 'Contrast',
 			'video.saturation' => 'Saturation',
-			_ => null,
-		} ?? switch (path) {
 			'video.abLoop' => 'A-B loop',
 			'video.abClear' => 'Clear A-B',
 			'video.screenshot' => 'Screenshot',

@@ -1,8 +1,9 @@
+import 'dart:convert';
 import 'dart:io';
 
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
+import 'package:zephyr/object_box/model_json_codec.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/workspace/model/bookmark_library_portable.dart';
@@ -14,48 +15,44 @@ import 'package:zephyr/workspace/model/bookmark_library_portable.dart';
 class BookmarkLibraryService {
   /// 导出用的当前书签库。软删掉的不导出 —— 那是「已经取消收藏」，
   /// 不是「暂时藏起来」。
-  static List<BookmarkLibraryItem> collect() {
-    final query = objectbox.unifiedFavoriteBox
-        .query(UnifiedComicFavorite_.deleted.equals(false))
-        .order(UnifiedComicFavorite_.updatedAt, flags: Order.descending)
-        .build();
+  static Future<List<BookmarkLibraryItem>> collect() async {
+    final favorites = await database.favorites.listActive();
+    favorites.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
     final folders = <String, ComicFolder>{
-      for (final folder in ComicFolderService.listAllFolders(
+      for (final folder in await ComicFolderService.listAllFolders(
         ComicFolderType.favorite,
       ))
         folder.syncId: folder,
     };
-    try {
-      return [
-        for (final favorite in query.find())
-          _itemOf(favorite, folders: folders),
-      ];
-    } finally {
-      query.close();
+    final result = <BookmarkLibraryItem>[];
+    for (final favorite in favorites) {
+      result.add(await _itemOf(favorite, folders: folders));
     }
+    return result;
   }
 
-  static BookmarkLibraryItem _itemOf(
+  static Future<BookmarkLibraryItem> _itemOf(
     UnifiedComicFavorite favorite, {
     required Map<String, ComicFolder> folders,
-  }) {
+  }) async {
+    final links = await ComicLinkService.linksOfComic(
+      favorite.uniqueKey,
+      ComicFolderType.favorite,
+    );
     return BookmarkLibraryItem(
       uniqueKey: favorite.uniqueKey,
       source: favorite.source,
       comicId: favorite.comicId,
       title: favorite.title,
       description: favorite.description,
-      cover: favorite.cover,
-      creator: favorite.creator,
-      titleMeta: favorite.titleMeta,
-      metadata: favorite.metadata,
+      cover: jsonEncode(favorite.cover.toJson()),
+      creator: jsonEncode(favorite.creator.toJson()),
+      titleMeta: jsonEncode(favorite.titleMeta.map((e) => e.toJson()).toList()),
+      metadata: jsonEncode(favorite.metadata.map((e) => e.toJson()).toList()),
       createdAt: favorite.createdAt,
       updatedAt: favorite.updatedAt,
       lists: [
-        for (final link in ComicLinkService.linksOfComic(
-          favorite.uniqueKey,
-          ComicFolderType.favorite,
-        ))
+        for (final link in links)
           if (link.folderSyncId != null) _pathOf(link.folderSyncId!, folders),
       ],
     );
@@ -68,56 +65,46 @@ class BookmarkLibraryService {
   }
 
   /// 本地库里这些键的状态：值 = 是否已被软删。不在字典里 = 没有这条。
-  static Map<String, bool> localStateOf(Iterable<String> keys) {
+  static Future<Map<String, bool>> localStateOf(Iterable<String> keys) async {
     final result = <String, bool>{};
     for (final key in keys.toSet()) {
-      final found = objectbox.unifiedFavoriteBox
-          .query(UnifiedComicFavorite_.uniqueKey.equals(key))
-          .build()
-          .findFirst();
+      final found = await database.favorites.getByKey(key);
       if (found != null) result[key] = found.deleted;
     }
     return result;
   }
 
   /// 读文件并定出合并计划，**不写库**。
-  ///
-  /// 分成两步是为了先给用户看一眼结论（新增几条、复活几条、跳过几条为什么），
-  /// 而不是点一下文件对话框就闷头改库。
   static Future<BookmarkMergePlan> planFromFile(String path) async {
     final raw = await File(path).readAsString();
     final parsed = parseBookmarkLibrary(raw);
     return planBookmarkImport(
       items: parsed.items,
-      localState: localStateOf(parsed.items.map((item) => item.uniqueKey)),
+      localState: await localStateOf(
+        parsed.items.map((item) => item.uniqueKey),
+      ),
       rejected: parsed.rejected,
     );
   }
 
-  static void applyPlan(BookmarkMergePlan plan) {
+  static Future<void> applyPlan(BookmarkMergePlan plan) async {
     for (final decision in plan.decisions) {
       if (decision.action == BookmarkMergeAction.duplicate) continue;
-      _write(decision.item);
+      await _write(decision.item);
     }
   }
 
   static Future<BookmarkMergePlan> importFrom(String path) async {
     final plan = await planFromFile(path);
-    applyPlan(plan);
+    await applyPlan(plan);
     return plan;
   }
 
-  /// 写一条书签。字段口径照抄 `collect_comic.dart` 与
-  /// `shelf_entry_actions.dart` 的两条既有路径：软删过的旧记录要**复活**
-  /// （`uniqueKey` 上有 Unique 约束，另起一条会抛），并且补一条根目录链接。
-  static void _write(BookmarkLibraryItem item) {
+  static Future<void> _write(BookmarkLibraryItem item) async {
     final now = DateTime.now().toUtc();
-    final existing = objectbox.unifiedFavoriteBox
-        .query(UnifiedComicFavorite_.uniqueKey.equals(item.uniqueKey))
-        .build()
-        .findFirst();
+    final existing = await database.favorites.getByKey(item.uniqueKey);
 
-    objectbox.unifiedFavoriteBox.put(
+    await database.favorites.put(
       UnifiedComicFavorite(
         id: existing?.id ?? 0,
         uniqueKey: item.uniqueKey,
@@ -125,10 +112,10 @@ class BookmarkLibraryService {
         comicId: item.comicId,
         title: item.title,
         description: item.description,
-        cover: item.cover,
-        creator: item.creator,
-        titleMeta: item.titleMeta,
-        metadata: item.metadata,
+        cover: comicImageFromField(item.cover),
+        creator: creatorFromField(item.creator),
+        titleMeta: comicTitleMetaFromField(item.titleMeta),
+        metadata: comicMetadataFromField(item.metadata),
         createdAt: existing?.createdAt ?? item.createdAt ?? now,
         updatedAt: now,
         deleted: false,
@@ -136,13 +123,15 @@ class BookmarkLibraryService {
       ),
     );
 
-    // 新收藏至少要有一条根目录链接，否则它出现在「全部」里却不在任何列表，
-    // 面板的列表轨会把它整个跳过。
-    ComicLinkService.addComic(item.uniqueKey, null, ComicFolderType.favorite);
+    await ComicLinkService.addComic(
+      item.uniqueKey,
+      null,
+      ComicFolderType.favorite,
+    );
     for (final listPath in item.lists) {
-      final resolved = _ensureFolderPath(listPath);
+      final resolved = await _ensureFolderPath(listPath);
       if (resolved != null) {
-        ComicLinkService.addComic(
+        await ComicLinkService.addComic(
           item.uniqueKey,
           resolved,
           ComicFolderType.favorite,
@@ -153,7 +142,7 @@ class BookmarkLibraryService {
 
   /// 按路径把缺失的书签列表建出来（逐级）。返回最终可用的路径，
   /// 名称非法建不出来时退回上一级而不是丢掉整条归属。
-  static String? _ensureFolderPath(String path) {
+  static Future<String?> _ensureFolderPath(String path) async {
     final segments = path
         .split('/')
         .map((segment) => segment.trim())
@@ -166,10 +155,13 @@ class BookmarkLibraryService {
       final target = current == kComicFolderRootPath
           ? '/$name'
           : '$current/$name';
-      if (ComicFolderService.folderName(target, ComicFolderType.favorite) ==
+      if (await ComicFolderService.folderName(
+            target,
+            ComicFolderType.favorite,
+          ) ==
           null) {
         try {
-          ComicFolderService.createFolder(
+          await ComicFolderService.createFolder(
             current,
             name,
             ComicFolderType.favorite,
@@ -188,10 +180,11 @@ class BookmarkLibraryService {
 
   // ── 书签列表（ComicFolder / ComicLink） ───────────────────────────────────
 
-  static List<ComicFolder> lists() => ComicFolderService.listChildFolders(
-    kComicFolderRootPath,
-    ComicFolderType.favorite,
-  );
+  static Future<List<ComicFolder>> lists() =>
+      ComicFolderService.listChildFolders(
+        kComicFolderRootPath,
+        ComicFolderType.favorite,
+      );
 
   /// [lists] 那一集的变更流：新建 / 重命名 / 删除（无论从哪儿发起）都会推一次事件。
   ///
@@ -209,49 +202,43 @@ class BookmarkLibraryService {
   /// 根下（`parentSyncId` 为空）、未删除、`typeData == favorite`。事件只当触发器
   /// 用，内容仍由 [lists] 重读 —— 排序口径留在服务侧那一份，不在这里再排一次。
   static Stream<void> watchListsChanged() {
-    final events = objectbox.comicFolderBox
-        .query(
-          ComicFolder_.typeData
-              .equals(ComicFolderType.favorite.name)
-              .and(ComicFolder_.deletedAt.isNull())
-              .and(ComicFolder_.parentSyncId.isNull()),
-        )
-        .watch(triggerImmediately: false);
-    return events.map((query) {});
+    return database.changes
+        .where((tables) => tables.contains('ComicFolder'))
+        .map((_) {});
   }
 
-  static void createList(String name) => ComicFolderService.createFolder(
-    kComicFolderRootPath,
-    name,
-    ComicFolderType.favorite,
-  );
+  static Future<void> createList(String name) =>
+      ComicFolderService.createFolder(
+        kComicFolderRootPath,
+        name,
+        ComicFolderType.favorite,
+      );
 
-  static void renameList(String path, String name) =>
+  static Future<void> renameList(String path, String name) =>
       ComicFolderService.renameFolder(path, name, ComicFolderType.favorite);
 
   /// 删除列表本身，列表里的书签**不跟着取消收藏** —— 它们回到未分类。
-  static void deleteList(String path) {
-    final members = ComicLinkService.listLinks(path, ComicFolderType.favorite);
+  static Future<void> deleteList(String path) async {
+    final members = await ComicLinkService.listLinks(
+      path,
+      ComicFolderType.favorite,
+    );
     for (final member in members) {
-      ComicLinkService.addComic(
+      await ComicLinkService.addComic(
         member.comicUniqueKey,
         kComicFolderRootPath,
         ComicFolderType.favorite,
       );
     }
-    ComicFolderService.deleteFolder(path, ComicFolderType.favorite);
+    await ComicFolderService.deleteFolder(path, ComicFolderType.favorite);
   }
 
   /// 某个列表的成员键。传 [kComicFolderRootPath] 即「未分类」。
-  ///
-  /// 「全部」不走这里：那是直接查书签表，调用方自己传 `null` 表示不过滤。
-  static Set<String> membersOf(String path) {
-    return {
-      for (final link in ComicLinkService.listLinks(
-        path,
-        ComicFolderType.favorite,
-      ))
-        link.comicUniqueKey,
-    };
+  static Future<Set<String>> membersOf(String path) async {
+    final links = await ComicLinkService.listLinks(
+      path,
+      ComicFolderType.favorite,
+    );
+    return {for (final link in links) link.comicUniqueKey};
   }
 }

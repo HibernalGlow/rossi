@@ -1,9 +1,11 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:markdown_widget/widget/markdown_block.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/webdav_sync/webdav_sync.dart';
 
 import 'package:zephyr/main.dart';
@@ -37,7 +39,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
   @override
   void initState() {
     super.initState();
-    final settings = objectbox.userSettingBox.get(1)!.globalSetting;
+    final settings = globalSetting;
     _webdavHost.text = settings.syncSetting.webdavSetting.host;
     _webdavUsername.text = settings.syncSetting.webdavSetting.username;
     _webdavPassword.text = settings.syncSetting.webdavSetting.password;
@@ -127,119 +129,146 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
   }
 
   Widget _buildNoneTip() {
-    return Padding(
-      padding: const EdgeInsets.only(top: 24),
-      child: Text(t.webdavSync.noneTip, style: const TextStyle(fontSize: 16)),
+    return CalmEmptyState(
+      icon: Icons.cloud_off_rounded,
+      title: t.webdavSync.noneTip,
+      subtitle: t.settings.syncServiceSubtitle,
     );
   }
 
   Widget _buildWebDavForm() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _webdavHost,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.webdavHost,
-            border: const OutlineInputBorder(),
+    return CalmCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          _fieldLabel(t.webdavSync.webdavHost),
+          CalmTextField(
+            controller: _webdavHost,
+            hintText: t.webdavSync.webdavHost,
+            prefixIcon: Icons.cloud_outlined,
+            keyboardType: TextInputType.url,
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _webdavUsername,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.username,
-            border: const OutlineInputBorder(),
+          const SizedBox(height: 14),
+          _fieldLabel(t.webdavSync.username),
+          CalmTextField(
+            controller: _webdavUsername,
+            hintText: t.webdavSync.username,
+            prefixIcon: Icons.person_outline_rounded,
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _webdavPassword,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.password,
-            border: const OutlineInputBorder(),
+          const SizedBox(height: 14),
+          _fieldLabel(t.webdavSync.password),
+          CalmTextField(
+            controller: _webdavPassword,
+            hintText: t.webdavSync.password,
+            prefixIcon: Icons.lock_outline_rounded,
+            obscureText: true,
           ),
-          obscureText: true,
-        ),
-      ],
+        ],
+      ),
     );
   }
 
   Widget _buildS3Form() {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        TextField(
-          controller: _s3Endpoint,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.s3Endpoint,
-            hintText: t.webdavSync.s3EndpointHint,
-            border: const OutlineInputBorder(),
+    return CalmCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _fieldLabel(t.webdavSync.s3Endpoint),
+                CalmTextField(
+                  controller: _s3Endpoint,
+                  hintText: t.webdavSync.s3EndpointHint,
+                  prefixIcon: Icons.link_rounded,
+                  keyboardType: TextInputType.url,
+                ),
+                const SizedBox(height: 14),
+                _fieldLabel('Access Key'),
+                CalmTextField(
+                  controller: _s3AccessKey,
+                  hintText: 'Access Key',
+                  prefixIcon: Icons.vpn_key_outlined,
+                ),
+                const SizedBox(height: 14),
+                _fieldLabel('Secret Key'),
+                CalmTextField(
+                  controller: _s3SecretKey,
+                  hintText: 'Secret Key',
+                  prefixIcon: Icons.password_rounded,
+                  obscureText: true,
+                ),
+                const SizedBox(height: 14),
+                _fieldLabel(t.webdavSync.s3Bucket),
+                CalmTextField(
+                  controller: _s3Bucket,
+                  hintText: t.webdavSync.s3Bucket,
+                  prefixIcon: Icons.folder_outlined,
+                ),
+                const SizedBox(height: 14),
+                _fieldLabel(t.webdavSync.s3Region),
+                CalmTextField(
+                  controller: _s3Region,
+                  hintText: t.webdavSync.s3Region,
+                  prefixIcon: Icons.public_rounded,
+                ),
+                const SizedBox(height: 14),
+                _fieldLabel(t.webdavSync.s3Port),
+                CalmTextField(
+                  controller: _s3Port,
+                  hintText: t.webdavSync.s3Port,
+                  prefixIcon: Icons.numbers_rounded,
+                  keyboardType: TextInputType.number,
+                ),
+                const SizedBox(height: 8),
+              ],
+            ),
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _s3AccessKey,
-          decoration: const InputDecoration(
-            labelText: 'Access Key',
-            border: OutlineInputBorder(),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: CalmDivider(),
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _s3SecretKey,
-          decoration: const InputDecoration(
-            labelText: 'Secret Key',
-            border: OutlineInputBorder(),
+          settingSwitchTile(
+            icon: Icons.lock_rounded,
+            title: t.webdavSync.useSsl,
+            value: _s3UseSSL,
+            onChanged: (value) {
+              setState(() {
+                _s3UseSSL = value;
+              });
+            },
           ),
-          obscureText: true,
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _s3Bucket,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.s3Bucket,
-            border: const OutlineInputBorder(),
+          settingSwitchTile(
+            icon: Icons.route_outlined,
+            title: t.webdavSync.pathStyle,
+            subtitle: t.webdavSync.pathStyleSubtitle,
+            value: _s3PathStyle,
+            onChanged: (value) {
+              setState(() {
+                _s3PathStyle = value;
+              });
+            },
           ),
+        ],
+      ),
+    );
+  }
+
+  Widget _fieldLabel(String label) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4, bottom: 6),
+      child: Text(
+        label,
+        style: TextStyle(
+          fontSize: context.calmMetrics.label,
+          color: context.calm.text2,
         ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _s3Region,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.s3Region,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _s3Port,
-          keyboardType: TextInputType.number,
-          decoration: InputDecoration(
-            labelText: t.webdavSync.s3Port,
-            border: const OutlineInputBorder(),
-          ),
-        ),
-        const SizedBox(height: 4),
-        SettingGroup.switchTile(
-          title: Text(t.webdavSync.useSsl),
-          value: _s3UseSSL,
-          onChanged: (value) {
-            setState(() {
-              _s3UseSSL = value;
-            });
-          },
-        ),
-        SettingGroup.switchTile(
-          title: Text(t.webdavSync.pathStyle),
-          subtitle: Text(t.webdavSync.pathStyleSubtitle),
-          value: _s3PathStyle,
-          onChanged: (value) {
-            setState(() {
-              _s3PathStyle = value;
-            });
-          },
-        ),
-      ],
+      ),
     );
   }
 
@@ -295,23 +324,33 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
     }
   }
 
-  Future<void> _testWebDavServer() async {
+  VoidCallback _showConnectingDialog(String message) {
+    BuildContext? dialogContext;
     showPopupPanel(
       context: context,
-      // 原来 barrierDismissible: false（连接结果返回前不可关闭），新入口不支持该参数，点遮罩即可关闭
-      builder: (BuildContext context) {
+      builder: (BuildContext ctx) {
+        dialogContext = ctx;
         return PopupPanel(
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
               const CircularProgressIndicator(),
               const SizedBox(height: 16),
-              Text(t.webdavSync.connectingWebdav),
+              Text(message),
             ],
           ),
         );
       },
     );
+    return () {
+      final ctx = dialogContext;
+      if (ctx == null || !ctx.mounted) return;
+      Navigator.of(ctx).pop();
+    };
+  }
+
+  Future<void> _testWebDavServer() async {
+    final closeLoading = _showConnectingDialog(t.webdavSync.connectingWebdav);
 
     try {
       await testWebDavServer(
@@ -320,9 +359,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
         _webdavPassword.text,
       );
 
-      if (mounted) {
-        context.pop();
-      }
+      closeLoading();
 
       logger.d('WebDAV连接成功');
 
@@ -344,9 +381,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
       commonDialog(context, t.webdavSync.success, t.webdavSync.webdavConnected);
     } catch (e) {
       logger.e(e);
-      if (mounted) {
-        context.pop();
-      }
+      closeLoading();
 
       if (!mounted) return;
       commonDialog(
@@ -365,22 +400,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
       return;
     }
 
-    showPopupPanel(
-      context: context,
-      // 原来 barrierDismissible: false（连接结果返回前不可关闭），新入口不支持该参数，点遮罩即可关闭
-      builder: (BuildContext context) {
-        return PopupPanel(
-          content: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const CircularProgressIndicator(),
-              const SizedBox(height: 16),
-              Text(t.webdavSync.connectingS3),
-            ],
-          ),
-        );
-      },
-    );
+    final closeLoading = _showConnectingDialog(t.webdavSync.connectingS3);
 
     try {
       await testS3Server(
@@ -394,9 +414,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
         region: _s3Region.text.trim(),
       );
 
-      if (mounted) {
-        context.pop();
-      }
+      closeLoading();
 
       if (!mounted) return;
 
@@ -422,9 +440,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
       commonDialog(context, t.webdavSync.success, t.webdavSync.s3Connected);
     } catch (e) {
       logger.e(e);
-      if (mounted) {
-        context.pop();
-      }
+      closeLoading();
 
       if (!mounted) return;
       commonDialog(

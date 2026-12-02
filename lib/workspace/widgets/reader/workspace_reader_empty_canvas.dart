@@ -4,7 +4,6 @@ import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/gpu/local_file_tree_sheet.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
@@ -38,12 +37,9 @@ class _WorkspaceReaderEmptyCanvasState
     _loadLatestHistory();
   }
 
-  void _loadLatestHistory() {
-    final history = objectbox.unifiedHistoryBox
-        .query(UnifiedComicHistory_.deleted.equals(false))
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending)
-        .build()
-        .findFirst();
+  Future<void> _loadLatestHistory() async {
+    final list = await database.histories.listActive(limit: 1);
+    final history = list.isEmpty ? null : list.first;
     if (!mounted) return;
     setState(() => _latestHistory = history);
   }

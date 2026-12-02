@@ -20,20 +20,23 @@ import 'package:zephyr/service/lifecycle/notification_service.dart';
 import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/service/open_intent/open_intent_consumer.dart';
 import 'package:zephyr/service/update/check_update.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/error_filter.dart';
-import 'package:zephyr/util/manage_cache.dart';
-import 'package:zephyr/gpu/local_file_tree_sheet.dart';
 import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/gpu/local_file_tree_sheet.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/util/error/error_filter.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/widgets/memory/memory_overlay_widget.dart';
 import 'package:zephyr/widgets/image_sleep.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:zephyr/main.dart';
+import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/util/async/debouncer.dart';
+import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
@@ -84,12 +87,15 @@ class _NavigationBarState extends State<NavigationBar> {
   DateTime? _lastLoginNavigateAt;
   String? _lastLoginPluginId;
   late HideOnScrollSettings hideOnScrollSettings;
+  Timer? _autoSyncTimer;
+  StreamSubscription<GlobalSettingState>? _globalSettingSubscription;
+  StreamSubscription<NoticeSync>? _noticeSyncSubscription;
+  StreamSubscription<NeedLogin>? _needLoginSubscription;
+  late Duration _autoSyncInterval;
+  bool _autoSyncRunning = false;
 
   /// 系统右键菜单递来的路径（见 `lib/service/open_intent/`）。
   StreamSubscription<List<String>>? _openIntentSubscription;
-  Timer? _autoSyncTimer;
-  StreamSubscription<NoticeSync>? _noticeSyncSubscription;
-  StreamSubscription<NeedLogin>? _needLoginSubscription;
 
   static bool _notificationsInitialized = false; // ← 使用静态变量，跨实例共享
   bool _isInitializingNotifications = false;
@@ -105,38 +111,48 @@ class _NavigationBarState extends State<NavigationBar> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) async {
+      if (!mounted) return;
       checkUpdate(context);
       _autoSync();
       manageCacheSize(context);
-      DownloadQueueManager.instance.resetStuckTasks();
-      DownloadQueueManager.instance.watchTasks(
+      await DownloadQueueManager.instance.resetStuckTasks();
+      await DownloadQueueManager.instance.watchTasks(
         startupResumeDelay: const Duration(minutes: 1),
       );
       if (Platform.isAndroid) {
         await ForegroundTaskService.instance.syncOnAppStart();
       }
     });
-    final globalSetting = objectbox.userSettingBox.get(1)!.globalSetting;
+    final globalSetting = context.read<GlobalSettingCubit>().state;
     // 开屏页存的仍然是**下标**（`welcomePageNum`，可能带着云端同步来的旧值），
-    // 这里按**出厂清单**解成身份。解成身份而不是直接当下标用，是为了让
-    // 「用户改过导航清单」之后，「启动落在第 2 页」不会突然指到别的页上 ——
-    // 下标只在某一支布局的清单里才有意义（见 `_pageIdForWelcomeIndex`）。
+    // 这里按**出厂清单**解成身份。
     _currentPageId = _entryForWelcomeIndex(globalSetting.welcomePageNum);
     _controller = PersistentTabController(initialIndex: 0);
-    // 启动落点。开关关着、或本机没有工作台入口时它逐字不动
-    // （见 `resolveStartupLanding`）。
+    // 启动落点。开关关着、或本机没有工作台入口时它逐字不动。
     _maybeOpenWorkspaceOnStart(globalSetting.startWithWorkspace);
     ForegroundTaskService.instance.init();
 
     initializeNotificationsOnce();
     _scheduleFollowUpdateCheck(context);
 
-    // 每隔 5 分钟执行一次
-    const duration = Duration(minutes: 5);
-    _autoSyncTimer = Timer.periodic(duration, (Timer timer) async {
-      if (!mounted) return;
-      await _autoSync();
-    });
+    // 自动同步间隔来自同步设置；设置变化时重建定时器。
+    _autoSyncInterval = globalSetting.syncSetting.syncIntervalUnit.durationFor(
+      globalSetting.syncSetting.syncInterval,
+    );
+    _restartAutoSyncTimer();
+    _globalSettingSubscription = context
+        .read<GlobalSettingCubit>()
+        .stream
+        .listen((state) {
+          final next = state.syncSetting.syncIntervalUnit.durationFor(
+            state.syncSetting.syncInterval,
+          );
+          if (next == _autoSyncInterval) {
+            return;
+          }
+          _autoSyncInterval = next;
+          _restartAutoSyncTimer();
+        });
 
     // 用来手动触发同步
     _noticeSyncSubscription = eventBus.on<NoticeSync>().listen((event) {
@@ -154,6 +170,7 @@ class _NavigationBarState extends State<NavigationBar> {
 
   @override
   void dispose() {
+    _globalSettingSubscription?.cancel();
     _autoSyncTimer?.cancel();
     _noticeSyncSubscription?.cancel();
     _needLoginSubscription?.cancel();
@@ -314,9 +331,6 @@ class _NavigationBarState extends State<NavigationBar> {
     _visitedPages
       ..removeWhere((id) => !entries.contains(id))
       ..add(entries[selectedIndex]);
-    // 工作台在场 ⇒ 首页壳整个被盖住：把页面栈声明成「休眠」，
-    // 里面的图片组件（ImageSleep）据此让出解码位图。scope 只包这一块 ——
-    // 工作台内嵌的页面在别的路由子树里，拿不到它，不会跟着变灰。
     return ListenableBuilder(
       listenable: WorkspacePresence.present,
       builder: (context, _) {
@@ -410,21 +424,6 @@ class _NavigationBarState extends State<NavigationBar> {
 
   // ── 新版：悬浮 Dock（窄屏 / 手机） ─────────────────────────────────────────
 
-  /// 移动端这一支：底部悬浮胶囊 Dock + 内容。
-  ///
-  /// **内容从胶囊底下穿过去**（`extendBody: true`）：页面铺到屏幕底部，
-  /// 胶囊四周因此是透的，而不是一块与页面同色的空带。留位不用各页自己算 ——
-  /// 框架会给 body 的 `MediaQuery.padding.bottom` 设成底栏的**实际高度**
-  /// （`_BodyBuilder`，`flutter/lib/src/material/scaffold.dart`），
-  /// `SafeArea` 与 `padding: null` 的滚动视图（`MorePage` 是前者，
-  /// 书架 / 发现是后者）都会照它让位。
-  ///
-  /// 与上游 FlClash 的差别在这里收窄了：上游把 dock 用 `Positioned` 浮在
-  /// 每一页之上、由各页自己按 `NavigationDock.insetOf` 垫脚；本仓把这件
-  /// 事交给 Scaffold 的 `extendBody`，得到同一观感而不必逐页改滚动内边距。
-  ///
-  /// [bottomEntries] 是**底部快捷区** —— 它在这一支里横排成胶囊尾部的一只
-  /// 分组槽（与侧栏那一支同一份清单，只换排布方向）。那几条全隐藏时槽整个消失。
   Widget _buildDockLayout({
     required List<NavigationEntryId> entries,
     required int selectedIndex,
@@ -448,18 +447,8 @@ class _NavigationBarState extends State<NavigationBar> {
         ],
         selectedIndex: selectedIndex,
         onSelected: (index) => _handleToEntry(entries[index]),
-        // 长按任一目的地直接进导航自定义 —— 底部快捷区没摆「自定义导航」
-        // 时的发现路径（那个动作是可选条目，多数出厂配置里没有）。
-        // 开关与阈值都在「设置 → 外观 → 导航」（阈值出厂 2400ms,
-        // 比平台的 500ms 长得多 —— 500 常常是「想切页却弹了设置」）。
         onLongPress: longPressCustomize ? _openNavigationCustomization : null,
         longPressDuration: longPressDuration,
-        // 底部快捷区在 Dock 这一支里**横排**成一只分组槽。
-        //
-        // 与侧栏那一支是**同一份清单、同一只槽**，只换 `ActionGroup.axis`
-        // （侧栏竖排、这里横排）。原先这里是「一颗 FAB 弹底部弹层」：清单要再点
-        // 一次才看得见，弹层里还是竖排的列表 —— 同一条清单在两支里长得完全不像
-        // 一回事。清单为空时槽整个不出现（而不是留一颗点了没反应的键）。
         trailing: bottomEntries.isEmpty
             ? null
             : ActionGroup(
@@ -476,9 +465,6 @@ class _NavigationBarState extends State<NavigationBar> {
                 ],
               ),
       ),
-      // 这一支没有 `PersistentTabView` 兜返回键了，自己接一下。
-      // 开关关着时不拦（默认：交给系统退到上一页 / 退出应用）；开着时
-      // 「先回第一条」由 `_handleExitOnBack` 判。
       body: backPressExitEnabled
           ? PopScope(
               canPop: false,
@@ -494,14 +480,6 @@ class _NavigationBarState extends State<NavigationBar> {
 
   // ── 旧布局（开关关掉时的退路） ─────────────────────────────────────────────
 
-  /// 改造前的桌面 / 平板布局（`NavigationRail`），关掉侧栏开关时出现。
-  ///
-  /// 底部动作区与搜索按钮与改造前逐字一致 —— 「关掉」的意思应当是回到
-  /// 改造前那一屏，而不是「侧栏没了、那几颗按钮也没了」。所以这里接的是
-  /// **全部**动作 [actions]，而不是「没被摆进清单的那些」。
-  ///
-  /// 清单里的动作条目在这一支里不出现（`NavigationRail` 没有那种格子），
-  /// 页面清单交给 `_pageEntries` 收窄。
   Widget _buildLegacyRailLayout({
     required List<NavigationEntryId> entries,
     required List<NavigationEntryId> actions,
@@ -511,6 +489,7 @@ class _NavigationBarState extends State<NavigationBar> {
     return Scaffold(
       backgroundColor: context.backgroundColor,
       body: Row(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           Column(
             children: [
@@ -529,11 +508,6 @@ class _NavigationBarState extends State<NavigationBar> {
                         label: Text(id.label),
                       ),
                   ],
-                  // v0.1 判据 A 的观察窗口。放在 `trailing`（默认 `trailingAtBottom:
-                  // false`，渲染在最后一个 destination 正下方）而**不是**第四个
-                  // destination：它不是 tab —— 加进去会连带改手机端底部导航的信息架构，
-                  // 且会被常驻，把本地会话一直挂在那儿。这里是「动作」不是「视图」，
-                  // 所以走 push。
                   trailing: Padding(
                     padding: const EdgeInsets.only(top: 4),
                     child: Column(
@@ -560,11 +534,7 @@ class _NavigationBarState extends State<NavigationBar> {
               ),
             ],
           ),
-          const VerticalDivider(thickness: 1, width: 1),
           Expanded(
-            // 这里传的是 `pages` 而不是 `entries`：`selectedIndex` 由
-            // `_indexInPages` 算出来，是**页面空间**里的下标 —— 传全员清单
-            // 会让"当前页"整体前移（动作插在中间时指到另一条上）。
             child: _buildPageSwitcher(
               entries: pages,
               selectedIndex: selectedIndex,
@@ -575,18 +545,12 @@ class _NavigationBarState extends State<NavigationBar> {
     );
   }
 
-  /// 改造前的移动端布局（`PersistentTabView` 自带底栏），关掉 Dock 开关时出现。
-  ///
-  /// `PersistentTabView` 只认页面（它那条底栏没有「点了不换页」的格子），
-  /// 且构造断言要求 2..6 条 —— 页面全集最多 5 条，收窄之后一定在范围内。
   Widget _buildLegacyTabView({
     required List<NavigationEntryId> entries,
     required bool backPressExitEnabled,
   }) {
     final pages = _pageEntries(entries);
     final selectedIndex = _indexInPages(pages);
-    // 底栏的高亮是包自己的状态（`_controller.index`），而这里的真相是身份 ——
-    // 把下标推回去，用户改过清单之后底栏才不会指着上一页。
     if (_controller.index != selectedIndex) {
       _controller.index = selectedIndex;
     }
@@ -606,8 +570,6 @@ class _NavigationBarState extends State<NavigationBar> {
           ),
       ],
       backgroundColor: context.backgroundColor,
-      // 由组件自身的 PopScope 接收返回事件。此前把 PopScope 包在组件外层，
-      // 容易被每个 tab 的内部 Navigator 先消费，导致开关看起来没有效果。
       handleAndroidBackButtonPress: !backPressExitEnabled,
       onWillPop: backPressExitEnabled ? _handleExitOnBack : null,
       resizeToAvoidBottomInset: false,
@@ -708,60 +670,75 @@ class _NavigationBarState extends State<NavigationBar> {
     );
   }
 
-  /// 开屏页。
-  ///
-  /// `welcomePageNum` 存的仍是**下标**（可能带着云端同步来的旧值），这里按
-  /// **出厂清单**解成身份。用出厂清单而不是用户自己那份：那个数字是改造前
-  /// 记下来的「第几个标签」，当时的清单就是出厂清单 —— 拿去套用户改过的清单
-  /// 会指到别的页上。默认值取 `-1` 的是「工作台」哨兵，不是这里的取值。
-  ///
-  /// 出厂清单里全是页面，所以这里解出来的身份一定是个页面。
   NavigationEntryId _entryForWelcomeIndex(int rawIndex) {
     final defaults = defaultNavigationEntries();
     return defaults[rawIndex.clamp(0, defaults.length - 1)];
   }
 
+  void _restartAutoSyncTimer() {
+    _autoSyncTimer?.cancel();
+    _autoSyncTimer = Timer.periodic(_autoSyncInterval, (_) async {
+      if (!mounted) {
+        _autoSyncTimer?.cancel();
+        return;
+      }
+      await _autoSync();
+    });
+  }
+
   Future<void> _autoSync({bool force = false}) async {
-    final globalSettingCubit = context.read<GlobalSettingCubit>();
-    final globalState = globalSettingCubit.state;
-
-    if (!force && globalState.syncSetting.autoSync == false) {
+    if (!mounted || _autoSyncRunning) {
       return;
     }
-
-    if (!isSyncServiceConfigured(globalState)) {
-      return;
-    }
-
-    // 这两条腿过去一条有门禁（成功）、一条裸奔（失败）：同步配错或断网时，
-    // 失败提示每 5 分钟敲一次且永不停 —— 用户手上那个「同步通知」开关根本管不到它。
-    // 现在两条都登记成事项，由逐事项开关与 10 分钟合并窗口一起管（见 ADR-0020）。
-    // `force`（同步设置页里点出来的立即同步）按操作反馈直通。
+    _autoSyncRunning = true;
     try {
-      await autoSync(
-        globalState,
-        globalSettingCubit: globalSettingCubit,
-        comicFollowCubit: context.read<ComicFollowCubit>(),
-      );
-      notifyAmbient(
-        NotifyTopic.syncAutoSuccess,
-        force ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,
-        type: ToastType.success,
-        userInitiated: force,
-      );
-    } catch (e, stackTrace) {
-      logger.e(e.toString(), stackTrace: stackTrace);
-      notifyAmbient(
-        NotifyTopic.syncAutoFailure,
-        t.navigation.syncFailedMessage(error: normalizeSearchErrorMessage(e)),
-        title: force ? t.navigation.syncFailed : t.navigation.autoSyncFailed,
-        type: ToastType.error,
-        userInitiated: force,
-      );
+      final globalSettingCubit = context.read<GlobalSettingCubit>();
+      final globalState = globalSettingCubit.state;
+
+      if (!force && globalState.syncSetting.autoSync == false) {
+        return;
+      }
+
+      if (!isSyncServiceConfigured(globalState)) {
+        return;
+      }
+
+      try {
+        await autoSync(
+          globalState,
+          globalSettingCubit: globalSettingCubit,
+          comicFollowCubit: context.read<ComicFollowCubit>(),
+        );
+        notifyAmbient(
+          NotifyTopic.syncAutoSuccess,
+          force ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,
+          type: ToastType.success,
+          userInitiated: force,
+        );
+      } catch (e, stackTrace) {
+        logger.e(e.toString(), stackTrace: stackTrace);
+        final isKeyError = e is SyncDecryptionException;
+        notifyAmbient(
+          NotifyTopic.syncAutoFailure,
+          isKeyError
+              ? t.settings.syncKeyErrorCannotDecrypt
+              : t.navigation.syncFailedMessage(
+                  error: normalizeSearchErrorMessage(e),
+                ),
+          title: isKeyError
+              ? t.settings.syncKeyErrorTitle
+              : (force ? t.navigation.syncFailed : t.navigation.autoSyncFailed),
+          type: ToastType.error,
+          userInitiated: force || isKeyError,
+        );
+      }
+    } finally {
+      _autoSyncRunning = false;
     }
   }
 
   void _goToLoginPage(String from, {String? message}) {
+    if (!mounted) return;
     try {
       final pluginId = from.trim();
       if (pluginId.isEmpty) {
@@ -808,23 +785,31 @@ class _NavigationBarState extends State<NavigationBar> {
     if (!mounted) {
       return;
     }
-    final goLogin = await showPopupPanel<bool>(
-      context: context,
-      presentation: PopupPresentation.modal,
-      builder: (dialogContext) => PopupPanel(
-        title: Text(t.navigation.needLoginTitle),
-        content: Text(message ?? t.navigation.loginExpired),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t.common.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t.navigation.goLogin),
-          ),
-        ],
+    final goLogin = await showCalmDialog<bool>(
+      context,
+      title: t.navigation.needLoginTitle,
+      icon: Icons.lock_outline_rounded,
+      tone: CalmTone.warning,
+      bodyBuilder: (ctx) => Text(
+        message ?? t.navigation.loginExpired,
+        style: TextStyle(
+          fontSize: ctx.calmMetrics.bodyLarge,
+          color: ctx.calm.text2,
+          height: 1.45,
+        ),
       ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.navigation.goLogin,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
     );
     if (goLogin != true || !mounted) {
       return;

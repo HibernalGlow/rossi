@@ -92,10 +92,9 @@ SearchState _state({
 
 void main() {
   setUpAll(() async {
-    await TestObjectBoxHelper.setUpTestObjectBox();
-    objectbox.userSettingBox.put(UserSetting());
+    await TestDatabaseHelper.setUpTestDatabase();
   });
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
   testWidgets('搜索默认使用展墙新封面，信息键原位展开与收起，不打开新页签', (tester) async {

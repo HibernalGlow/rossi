@@ -3,6 +3,8 @@ import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_state.dart';
 import 'package:zephyr/page/comic_info/models/chapter_read_state.dart';
 
+import '../support/comic_fixtures.dart';
+
 /// 追更页状态级的阅读统计测试：`ComicFollowState.hasUnreadUpdate` /
 /// `unreadChapterCount` 在有人为标记之后必须怎么算。
 ///
@@ -53,10 +55,10 @@ ComicFollow _follow({
     comicId: '1',
     title: 't',
     description: '',
-    cover: '',
-    creator: '',
-    titleMeta: '[]',
-    metadata: '[]',
+    cover: emptyComicImage,
+    creator: emptyComicCreator,
+    titleMeta: emptyComicTitleMeta,
+    metadata: emptyComicMetadata,
     lastChapterCount: lastChapterCount,
     detectedChapterCount: detected,
     detectedChapterTitle: '',
@@ -77,10 +79,10 @@ UnifiedComicHistory _history(int chapterOrder) {
     comicId: '1',
     title: 't',
     description: '',
-    cover: '',
-    creator: '',
-    titleMeta: '[]',
-    metadata: '[]',
+    cover: emptyComicImage,
+    creator: emptyComicCreator,
+    titleMeta: emptyComicTitleMeta,
+    metadata: emptyComicMetadata,
     chapterId: 'c$chapterOrder',
     chapterTitle: 'ch $chapterOrder',
     chapterOrder: chapterOrder,

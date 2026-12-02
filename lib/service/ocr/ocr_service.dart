@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/service/ocr/ocr_models.dart';
 import 'package:zephyr/src/rust/api/ocr.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 模型没就绪时抛这个 —— 调用方据此弹「去下载」而不是把一个看不懂的 Rust 错误直接抛给用户。
 class OcrModelsMissing implements Exception {

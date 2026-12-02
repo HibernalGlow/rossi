@@ -110,15 +110,12 @@ Future<void> _pump(
 
 void main() {
   // 设置页的开关会经 `GlobalSettingCubit` 落库，没库就只能验到默认那半屏。
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
     // cubit 的写库路径固定读 id=1 那行；测试库里没有就按 main 的做法种一行。
-    if (objectbox.userSettingBox.get(1) == null) {
-      objectbox.userSettingBox.put(UserSetting());
-    }
   });
 
   for (final (name, page, needsWebdavConfig: needsWebdavConfig)

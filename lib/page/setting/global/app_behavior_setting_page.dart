@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 
 import 'dart:io';
@@ -496,6 +497,7 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
     );
   }
 
+  /// 应用锁分组：启用开关 + 手势重设 + 重置 PIN + 删除锁定。
   Widget _appLockSetting(GlobalSettingState state, GlobalSettingCubit cubit) {
     final lockSetting = state.appLockSetting;
     final isReady = lockSetting.isReady;

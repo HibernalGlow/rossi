@@ -11,8 +11,15 @@ extension _FolderShelfEditorialPart on _FolderShelfPageContentState {
   }) {
     // 选择态继续使用原有卡片与网格，避免将信息展开混入批量操作手势。
     if (state.selectionMode) return legacyBuilder(context);
+    final rawHistories = () {
+      try {
+        return context.read<ComicFollowCubit>().state.histories.values;
+      } catch (_) {
+        return const <UnifiedComicHistory>[];
+      }
+    }();
     final histories = {
-      for (final h in objectbox.unifiedHistoryBox.getAll())
+      for (final h in rawHistories)
         if (!h.deleted) h.uniqueKey: h,
     };
     final type = _FolderShelfPageContentState._comicEntryTypeOf(state.mode);

@@ -1,43 +1,112 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/color_theme_types.dart';
-import 'package:zephyr/util/theme/tweakcn_color.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
+import 'package:zephyr/util/theme/tweakcn_color.dart';
 
-/// 预设色块：圆形样本 + 下方名称，选中的那颗用 primary 描边并打勾。
-///
-/// 宽度是定值，不再按屏宽切四份 —— 这一屏可能被塞进窄面板，按屏宽算出的
-/// 单项宽度会超过可用宽度，让 [Wrap] 退化成一行一个。每行排几颗交给 [Wrap]。
+/// 预设色块：
+/// - 默认 Expressive 主题：圆形样本 + 主色描边与自适应对比度勾选；
+/// - 可选 CalmUI 原版主题：柔和圆角色卡 + 选中描边与角标。
 class ColorThemeItem extends StatelessWidget {
-  /// 圆样本的直径；外层再留 8px 给选中时加粗的描边。
-  static const double _swatchSize = 40.0;
-  static const double _itemWidth = 72.0;
-
-  final ColorThemeInfo colorInfo;
-  final Color currentColor;
-  final ValueChanged<Color> onColorSelected;
-
   const ColorThemeItem({
     super.key,
     required this.colorInfo,
     required this.currentColor,
     required this.onColorSelected,
+    this.swatchSize = 46,
+    this.itemWidth = 72,
   });
+
+  final ColorThemeInfo colorInfo;
+  final Color currentColor;
+  final ValueChanged<Color> onColorSelected;
+  final double swatchSize;
+  final double itemWidth;
 
   @override
   Widget build(BuildContext context) {
+    final selected = currentColor.toARGB32() == colorInfo.color.toARGB32();
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      final c = context.calm;
+      final m = context.calmMetrics;
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => onColorSelected(colorInfo.color),
+          child: SizedBox(
+            width: itemWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: swatchSize,
+                  height: swatchSize,
+                  decoration: BoxDecoration(
+                    color: colorInfo.color,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected ? c.accent : c.border,
+                      width: selected ? 2.4 : 1,
+                    ),
+                    boxShadow: selected ? c.shadowSm : null,
+                  ),
+                  child: selected
+                      ? Align(
+                          alignment: Alignment.bottomRight,
+                          child: Container(
+                            width: 17,
+                            height: 17,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.surface, width: 1.6),
+                            ),
+                            alignment: Alignment.center,
+                            child: Icon(
+                              Icons.check_rounded,
+                              size: 10,
+                              color: c.accentFg,
+                            ),
+                          ),
+                        )
+                      : null,
+                ),
+                const SizedBox(height: 6),
+                Text(
+                  colorInfo.localizedLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  textHeightBehavior: kCalmTextHeightBehavior,
+                  strutStyle: calmStrut(m.caption),
+                  style: TextStyle(
+                    fontSize: m.caption,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? c.accent : c.text2,
+                    height: 1.2,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      );
+    }
+
     final colorScheme = Theme.of(context).colorScheme;
     final textTheme = Theme.of(context).textTheme;
     final swatch = colorInfo.color;
-    final selected = currentColor == swatch;
-
     return SizedBox(
-      width: _itemWidth,
+      width: itemWidth,
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           SizedBox(
-            width: _swatchSize + 8,
-            height: _swatchSize + 8,
+            width: swatchSize + 6,
+            height: swatchSize + 6,
             child: Tooltip(
               message: colorInfo.localizedLabel,
               child: InkWell(
@@ -45,8 +114,8 @@ class ColorThemeItem extends StatelessWidget {
                 customBorder: const CircleBorder(),
                 child: Center(
                   child: Container(
-                    width: _swatchSize,
-                    height: _swatchSize,
+                    width: swatchSize,
+                    height: swatchSize,
                     decoration: BoxDecoration(
                       shape: BoxShape.circle,
                       color: swatch,
@@ -57,7 +126,6 @@ class ColorThemeItem extends StatelessWidget {
                         width: selected ? 2 : 1,
                       ),
                     ),
-                    // 勾的颜色按样本自身亮度算，浅底配深色才不会看不见。
                     child: selected
                         ? GlyphIcon(
                             AppGlyphs.check,

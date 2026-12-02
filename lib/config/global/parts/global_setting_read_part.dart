@@ -61,6 +61,7 @@ abstract class ReadSettingState with _$ReadSettingState {
     @Default(72) int volumeKeyPageTurnDistancePercent,
     @Default(false) bool doubleTapZoom,
     @Default(false) bool doubleTapOpenMenu,
+    @Default(false) bool zoomedContinuousScroll,
     @Default(true) bool pageInfoShowPage,
     @Default(true) bool pageInfoShowNetwork,
     @Default(false) bool pageInfoShowBattery,
@@ -254,6 +255,8 @@ abstract class BookshelfSettingState with _$BookshelfSettingState {
     @Default('dd') String historySort,
     @Default(false) bool rememberDownloadSort,
     @Default('dd') String downloadSort,
+    @Default(false) bool hideFavoriteFolders,
+    @Default(false) bool hideDownloadFolders,
     // 漫画列表横排详情样式（web 风）：开启后列表显示为含作者/分类的横排详情行。
     // 默认关，保持网格观感；上游在设置-外观页放了开关。
     @Default(false) bool detailLayout,
