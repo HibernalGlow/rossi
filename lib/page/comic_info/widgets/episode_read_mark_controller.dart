@@ -73,7 +73,7 @@ class EpisodeReadMarkController {
     if (!enabled) return;
     final revision = _marksRevision;
     final marks = await _service.marksOf(_from, _comicId);
-    if (revision != _marksRevision) return;
+    if (revision != _marksRevision || cubit.isClosed) return;
     cubit.update(marks: marks);
   }
 
@@ -82,6 +82,7 @@ class EpisodeReadMarkController {
     final history = await database.histories.getByKey(
       _service.comicKey(_from, _comicId),
     );
+    if (cubit.isClosed) return;
     cubit.update(
       bookmarkOrder: _bookmarkOrderOf(
         history == null ? const <UnifiedComicHistory>[] : [history],

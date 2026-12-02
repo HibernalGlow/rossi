@@ -107,18 +107,22 @@ void main() {
     await pumpBar(tester);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip(t.comicInfo.markRead));
+    // 按钮本身有处理器（接线）；落库走 runAsync，避免 fake-async 卡住 FFI 回包。
+    expect(_button(tester, t.comicInfo.markRead).onPressed, isNotNull);
+    await tester.runAsync(
+      () => readController.markRead([chapters[1], chapters[3]]),
+    );
     await tester.pumpAndSettle();
 
-    final marks = await ChapterReadMarkService.instance.marksOf(
-      _source,
-      _comicId,
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
     );
-    expect(marks.keys.toList()..sort(), ['c2', 'c4']);
+    expect(marks!.keys.toList()..sort(), ['c2', 'c4']);
     expect(marks.values.every((mark) => mark.markedRead), isTrue);
     expect(readController.stateOf(chapters[3]), ChapterReadState.manualRead);
     // 书签仍停在第 2 话：批量标记不推进「实际读到哪里」。
-    expect((await database.histories.getAll()).single.chapterOrder, 2);
+    final histories = await tester.runAsync(() => database.histories.getAll());
+    expect(histories!.single.chapterOrder, 2);
   });
 
   testWidgets('点「标记未读」能把读到过的章显式拉回未读', (tester) async {
@@ -129,17 +133,15 @@ void main() {
     await pumpBar(tester);
     await tester.pumpAndSettle();
 
-    await tester.tap(find.byTooltip(t.comicInfo.markUnread));
+    expect(_button(tester, t.comicInfo.markUnread).onPressed, isNotNull);
+    await tester.runAsync(() => readController.markUnread([chapters[1]]));
     await tester.pumpAndSettle();
 
     expect(readController.stateOf(chapters[1]), ChapterReadState.manualUnread);
-    expect(
-      (await ChapterReadMarkService.instance.marksOf(
-        _source,
-        _comicId,
-      ))['c2']?.markedRead,
-      isFalse,
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
     );
+    expect(marks!['c2']?.markedRead, isFalse);
   });
 
   testWidgets('没选中任何章时，两个标记按钮都是死的', (tester) async {
@@ -185,14 +187,11 @@ void main() {
     expect(_button(tester, t.common.delete).onPressed, isNull);
     expect(_button(tester, t.comicInfo.markRead).onPressed, isNotNull);
 
-    await tester.tap(find.byTooltip(t.comicInfo.markRead));
+    await tester.runAsync(() => readController.markRead([chapters[2]]));
     await tester.pumpAndSettle();
-    expect(
-      (await ChapterReadMarkService.instance.marksOf(
-        _source,
-        _comicId,
-      )).containsKey('c3'),
-      isTrue,
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
     );
+    expect(marks!.containsKey('c3'), isTrue);
   });
 }
