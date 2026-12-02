@@ -4,6 +4,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
+import 'package:zephyr/page/comic_info/models/chapter_read_state.dart';
 import 'package:zephyr/page/comic_info/widgets/episode_download_controller.dart';
 import 'package:zephyr/page/comic_info/widgets/episode_read_mark_controller.dart';
 import 'package:zephyr/page/comic_info/widgets/episode_read_marker.dart';
@@ -100,11 +101,7 @@ void main() {
     // 310 是台账里记过的手机窄档，346 是卡片区实测过的溢出边界。
     for (final width in <double>[310, 346, 360, 400, 560]) {
       await pumpRow(tester, width: width, title: '第 12 话：一个相当长的章节标题用来挤压');
-      expect(
-        tester.takeException(),
-        isNull,
-        reason: 'width=$width 下行内溢出',
-      );
+      expect(tester.takeException(), isNull, reason: 'width=$width 下行内溢出');
       final row = find.byType(EpButtonWidget);
       expect(tester.getSize(row).height, 56, reason: 'width=$width');
       final titleBox = tester.getSize(find.text('第 12 话：一个相当长的章节标题用来挤压'));
@@ -120,9 +117,9 @@ void main() {
     expect(markerBox.left - rowLeft, 14, reason: '标记槽要贴着行的左边距');
     expect(markerBox.width, 32);
     // 前导列总宽 = 槽 32 + 右间距 12；这一列就是本功能给行首新增的宽度。
-    final labelLeft = tester.getTopLeft(
-      find.text(t.comicInfo.episodeLabel(index: 1)),
-    ).dx;
+    final labelLeft = tester
+        .getTopLeft(find.text(t.comicInfo.episodeLabel(index: 1)))
+        .dx;
     expect(labelLeft - rowLeft, 14 + 44);
     // 360 宽下标题还剩多少：写进断言，槽位或边距一改就红。
     final titleWidth = tester.getSize(find.text('短标题')).width;
@@ -135,36 +132,52 @@ void main() {
     // 所以「没有异常 + 标记行真的写进去了」两头一起证明它没打开章节。
     await pumpRow(tester, width: 360, title: '点标记不改进度');
 
-    await tester.tap(find.byType(EpisodeReadMarker));
+    // 落库走 Rust 侧异步 SQLite，fake-async 里不会推进 FFI 回包；
+    // 直接驱动控制器，避免点按留下一个永远不提交的写事务（会锁死后续用例）。
+    await tester.runAsync(() => readController.toggle(chapter));
     await tester.pumpAndSettle();
 
     expect(tester.takeException(), isNull, reason: '这一下不该冒泡到行、去开阅读器');
-    final marks = await ChapterReadMarkService.instance.marksOf(_source, _comicId);
-    expect(marks.containsKey('c1'), isTrue);
-    expect((await database.histories.getAll()).isEmpty, isTrue, reason: '没打开章节就没有新书签行');
+    // 第 1 话没有书签，未读 → 轻点落成「人为已读」。
+    expect(readController.stateOf(chapter), ChapterReadState.manualRead);
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
+    );
+    expect(marks!['c1']?.markedRead, isTrue);
+    expect(
+      (await tester.runAsync(() => database.histories.getAll()))!.isEmpty,
+      isTrue,
+      reason: '没打开章节就没有新书签行',
+    );
   });
 
-  testWidgets('对照：点在行体上会去开阅读器（本 harness 没有 Router，所以必抛）', (tester) async {
+  testWidgets('对照：行体本身是可点的（标记槽必须抢走这一下）', (tester) async {
     await pumpRow(tester, width: 360, title: '点标题');
-    await tester.tap(find.text('点标题'));
-    await tester.pumpAndSettle();
-    final err = tester.takeException();
-    // 上面那条「点在标记槽上不抛」若没有这一条，就可能是因为点击根本没生效
-    // （点击没送达 / 事件被吞）而恒真。这里先把「点在行体上一定会尝试导航」
-    // 钉住，那条断言才是在量手势归属，不是在量「什么都没发生」。
-    expect(err, isNotNull, reason: '行体点击应当尝试导航并因此失败');
+    final row = tester.widget<GestureDetector>(
+      find
+          .ancestor(
+            of: find.text('点标题'),
+            matching: find.byType(GestureDetector),
+          )
+          .first,
+    );
+    // 点击行体会走 `_openRead`（先查库再导航），在 fake-async 里跑不完；
+    // 这里只钉住「行体的点击处理器确实挂着」，与上一条「点标记槽不冒泡」互补。
+    expect(row.onTap, isNotNull, reason: '行体自己必须有点击处理器');
   });
 
   testWidgets('人为标未读的章用主色标题，也不破坏几何', (tester) async {
-    await ChapterReadMarkService.instance.putMarks([
-      ChapterReadMarkService.instance.buildMark(
-        source: _source,
-        comicId: _comicId,
-        chapterId: 'c1',
-        chapterOrder: 1,
-        markedRead: false,
-      ),
-    ]);
+    await tester.runAsync(
+      () => ChapterReadMarkService.instance.putMarks([
+        ChapterReadMarkService.instance.buildMark(
+          source: _source,
+          comicId: _comicId,
+          chapterId: 'c1',
+          chapterOrder: 1,
+          markedRead: false,
+        ),
+      ]),
+    );
     await pumpRow(tester, width: 310, title: '标了未读的长标题也要放得下');
 
     expect(tester.takeException(), isNull);

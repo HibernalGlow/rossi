@@ -4,6 +4,7 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
@@ -130,7 +131,7 @@ class EpButtonWidget extends StatelessWidget {
                 width: double.infinity,
                 constraints: const BoxConstraints(minHeight: fixedHeight),
                 padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
+                  horizontal: 13,
                   vertical: 10,
                 ),
                 decoration: BoxDecoration(
@@ -148,17 +149,29 @@ class EpButtonWidget extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    if (selectionMode)
-                      Padding(
-                        padding: const EdgeInsets.only(right: 10),
-                        child: Icon(
-                          selected
-                              ? Icons.check_circle_rounded
-                              : Icons.radio_button_unchecked,
-                          color: selected ? c.accent : c.text3,
-                          size: m.isMobile ? 22 : 19,
-                        ),
-                      ),
+                    // 前导槽位：多选时是选中勾，平时是阅读标记。两者占同一个
+                    // 32 + 12 的槽，进/出多选不会让标题左右跳。
+                    Padding(
+                      padding: const EdgeInsets.only(right: 12),
+                      child: selectionMode
+                          ? SizedBox.square(
+                              dimension: 32,
+                              child: Center(
+                                child: GlyphIcon(
+                                  selected
+                                      ? AppGlyphs.checkCircle
+                                      : AppGlyphs.ring,
+                                  color: selected ? c.accent : c.text3,
+                                  size: 20,
+                                ),
+                              ),
+                            )
+                          : EpisodeReadMarker(
+                              controller: readController,
+                              chapter: chapter,
+                              onMarkThroughRead: onMarkThroughRead,
+                            ),
+                    ),
                     Text(
                       episodeLabel,
                       textHeightBehavior: kCalmTextHeightBehavior,
