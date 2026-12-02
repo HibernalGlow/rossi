@@ -10,7 +10,7 @@ import 'package:zephyr/reader/image_surface.dart';
 import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/src/rust/api/local.dart';
-import 'package:zephyr/util/rust_loader.dart';
+import 'package:zephyr/util/rust/rust_loader.dart';
 
 /// **真机引擎**上的 GPU 上屏探针（Windows / D3D12 共享纹理）。
 ///

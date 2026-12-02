@@ -29,8 +29,7 @@ class _RetainedPanelSwitcherState extends State<RetainedPanelSwitcher>
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _reduced =
-        eInkInstantRoutes || !ExpressiveMotion.isSpringEnabled(context);
+    _reduced = eInkInstantRoutes || !ExpressiveMotion.isSpringEnabled(context);
     _syncPanels();
     if (_reduced) {
       for (final entry in _panels.entries) {

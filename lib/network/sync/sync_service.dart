@@ -3,28 +3,32 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/global/setting_updated_at.dart';
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/service/operation_binding/operation_binding_migration.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/object_box.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
 import 'package:zephyr/network/sync/comic_sync_core.dart';
+import 'package:zephyr/network/sync/plugin_sync_merge.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
+import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/webdav_sync_service.dart';
 import 'package:zephyr/network/sync/workspace_sync_codec.dart';
+import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
 import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
 import 'package:zephyr/workspace/service/library_presentation_store.dart';
+
 part 'parts/sync_service_rossi_part.dart';
 part 'parts/sync_service_library_presentation_part.dart';
-part 'parts/sync_service_settings_models_part.dart';
 
-const String _settingsSyncSchemaVersion = 'v2';
+const String _settingsSyncSchemaVersion = 'v3';
 const String _settingsBlockMetaPrefsKey = 'sync.settings.block.meta.v3';
 
 const String _appearanceBlockName = 'appearance';
@@ -33,11 +37,11 @@ const String _readerBlockName = 'reader';
 
 const String _pluginsBlockName = 'plugins';
 
-/// 由「同步设置」总开关（`syncSetting.syncSettings`）统辖的全部块。
-const List<String> _syncableSettingsBlockNames = <String>[
-  ..._settingsStateBlockNames,
-  _workspaceBlockName,
-  _libraryPresentationBlockName,
+/// 旧版客户端认识的三个设置块；新版仍会生成，用于向后兼容。
+const List<String> _legacySettingsBlockNames = <String>[
+  _appearanceBlockName,
+  _libraryBlockName,
+  _readerBlockName,
 ];
 
 bool isSyncServiceConfigured(GlobalSettingState state) {
@@ -76,7 +80,7 @@ Future<void> autoSync(
     return;
   }
 
-  await runComicSync(adapter);
+  await runComicSync(adapter, passphrase: state.syncSetting.encryptionKey);
 
   // 同步后重新加载追更列表，确保内存状态与数据库一致。
   await comicFollowCubit?.loadFromDatabase();
@@ -93,31 +97,47 @@ Future<void> autoSync(
   );
 }
 
-/// 手动上传：以本机数据为准，覆盖云端。
+/// 手动上传：漫画数据按本机覆盖云端；设置/插件按逐项同步逻辑合并后上传。
 ///
 /// 包含漫画数据，以及开关已启用的设置 / 插件配置。
 Future<void> manualUploadToCloud({
   required GlobalSettingState state,
   GlobalSettingCubit? globalSettingCubit,
   ComicFollowCubit? comicFollowCubit,
+  bool forceOverwrite = false,
 }) async {
   final adapter = createSyncAdapter(state);
   if (adapter == null) {
     throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
   }
 
-  await uploadComicData(adapter);
-  await _manualUploadSettings(
-    adapter,
-    state: state,
-    globalSettingCubit: globalSettingCubit,
-  );
+  final passphrase = state.syncSetting.encryptionKey;
+  if (!forceOverwrite) {
+    // 先确认现有云端数据能解密；失败时交给 UI 提示，不能静默覆盖。
+    await ComicSyncCore.verifyRemoteComicDecryptable(
+      adapter,
+      passphrase: passphrase,
+    );
+    if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+      await _verifyRemoteSettingsDecryptable(adapter, passphrase: passphrase);
+    }
+  }
+
+  await uploadComicData(adapter, passphrase: passphrase);
+  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+    await _syncSettings(
+      adapter,
+      globalSettingCubit: globalSettingCubit,
+      currentGlobalSetting: state,
+      overwriteRemote: forceOverwrite,
+    );
+  }
 
   // 同步后重新加载追更列表，确保内存状态与数据库一致。
   await comicFollowCubit?.loadFromDatabase();
 }
 
-/// 手动下载：以云端数据为准，应用到本机。
+/// 手动下载：漫画数据合并到本机；设置/插件按逐项同步逻辑应用较新值。
 ///
 /// 包含漫画数据，以及开关已启用的设置 / 插件配置。
 Future<void> manualDownloadFromCloud({
@@ -130,58 +150,26 @@ Future<void> manualDownloadFromCloud({
     throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
   }
 
-  await downloadComicData(adapter);
-  await _manualDownloadSettings(
-    adapter,
-    state: state,
-    globalSettingCubit: globalSettingCubit,
-  );
+  await downloadComicData(adapter, passphrase: state.syncSetting.encryptionKey);
+  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+    await _syncSettings(
+      adapter,
+      globalSettingCubit: globalSettingCubit,
+      currentGlobalSetting: state,
+      uploadMerged: false,
+      cleanupRemote: false,
+    );
+  }
 
   // 同步后重新加载追更列表，确保内存状态与数据库一致。
   await comicFollowCubit?.loadFromDatabase();
 }
 
-/// 手动上传设置与插件数据（以本地为准，直接覆盖云端）。
-Future<void> _manualUploadSettings(
+/// 只验证云端设置文件能否用当前密钥解密，不合并、不上传。
+Future<void> _verifyRemoteSettingsDecryptable(
   ComicSyncRemoteAdapter adapter, {
-  required GlobalSettingState state,
-  GlobalSettingCubit? globalSettingCubit,
+  required String passphrase,
 }) async {
-  if (!state.syncSetting.syncSettings && !state.syncSetting.syncPlugins) {
-    return;
-  }
-
-  final localSnapshot = await _buildLocalSettingsSnapshot(state);
-  final localPayload = _buildSettingsPayload(state, localSnapshot);
-  final localBytes = await ComicSyncCore.encodeEncryptedPayload(
-    utf8.encode(jsonEncode(localPayload)),
-  );
-  final localMd5 = ComicSyncCore.calculateMd5(localBytes);
-
-  await _uploadSettingsPayload(
-    adapter,
-    payloadBytes: localBytes,
-    payloadMd5: localMd5,
-    syncTime: localSnapshot.syncTime,
-  );
-  await _updateLocalSettingsSyncTime(
-    state,
-    syncTime: localSnapshot.syncTime,
-    globalSettingCubit: globalSettingCubit,
-  );
-  await _cleanupRemoteSettingsFiles(adapter);
-}
-
-/// 手动下载设置与插件数据（以云端为准，应用到本机）。
-Future<void> _manualDownloadSettings(
-  ComicSyncRemoteAdapter adapter, {
-  required GlobalSettingState state,
-  GlobalSettingCubit? globalSettingCubit,
-}) async {
-  if (!state.syncSetting.syncSettings && !state.syncSetting.syncPlugins) {
-    return;
-  }
-
   final allRemote = await adapter.listRemoteDataFiles();
   final syncRootFiles = allRemote.where(ComicSyncCore.isSyncRootPath).toList();
   final remoteMd5 = await _downloadRemoteText(
@@ -195,89 +183,64 @@ Future<void> _manualDownloadSettings(
     remoteMd5,
   );
   if (remoteData == null) {
-    logger.d('[sync][settings] manual_download skipped reason=remote_missing');
     return;
   }
-
-  final remoteSnapshot = await _decodeSettingsPayload(
-    remoteData.bytes,
-    fallbackSyncTime: remoteData.timestamp,
-  );
-
-  final blocksToApply = <String, _SettingsBlockPayload>{};
-  if (state.syncSetting.syncSettings) {
-    for (final blockName in _syncableSettingsBlockNames) {
-      final block = remoteSnapshot.blocks[blockName];
-      if (block != null) {
-        blocksToApply[blockName] = block;
-      }
-    }
-  }
-  if (state.syncSetting.syncPlugins) {
-    final pluginBlock = remoteSnapshot.blocks[_pluginsBlockName];
-    if (pluginBlock != null) {
-      blocksToApply[_pluginsBlockName] = pluginBlock;
-    }
-  }
-  if (blocksToApply.isEmpty) {
-    return;
-  }
-
-  final mergedState = _applySyncableBlocksToState(state, blocksToApply)
-      .copyWith(
-        syncSetting: state.syncSetting.copyWith(
-          settingsSyncTime: remoteSnapshot.syncTime,
-        ),
-      );
-  await _applyMergedGlobalState(
-    mergedState,
-    globalSettingCubit: globalSettingCubit,
-  );
-
-  final pluginBlock = blocksToApply[_pluginsBlockName];
-  if (pluginBlock != null) {
-    await _applyPluginBlockData(pluginBlock.data);
-  }
-
-  // 手动下载 = 「以云端为准」，布局块不做时间戳比较，直接采纳。
-  final workspaceBlock = blocksToApply[_workspaceBlockName];
-  if (workspaceBlock != null) {
-    await _applyWorkspaceBlockData(workspaceBlock.data);
-  }
-
-  final presentationBlock = blocksToApply[_libraryPresentationBlockName];
-  if (presentationBlock != null) {
-    await _applyLibraryPresentationBlockData(
-      presentationBlock.data,
-      force: true,
+  try {
+    await _decodeSettingsPayload(
+      remoteData.bytes,
+      fallbackSyncTime: remoteData.timestamp,
+      passphrase: passphrase,
     );
+  } catch (_) {
+    throw const SyncDecryptionException();
   }
-
-  await _persistLocalSettingsBlockMeta({
-    for (final entry in blocksToApply.entries)
-      entry.key: _LocalSettingsBlockMeta.fromBlock(entry.value),
-  });
 }
 
 Future<void> _syncSettings(
   ComicSyncRemoteAdapter adapter, {
   required GlobalSettingState currentGlobalSetting,
   GlobalSettingCubit? globalSettingCubit,
+  bool uploadMerged = true,
+  bool cleanupRemote = true,
+  bool overwriteRemote = false,
 }) async {
   final localGlobal = globalSettingCubit?.state ?? currentGlobalSetting;
+  final passphrase = localGlobal.syncSetting.encryptionKey;
   final localSnapshot = await _buildLocalSettingsSnapshot(localGlobal);
   final localPayload = _buildSettingsPayload(localGlobal, localSnapshot);
   final localBytes = await ComicSyncCore.encodeEncryptedPayload(
     utf8.encode(jsonEncode(localPayload)),
+    passphrase: passphrase,
   );
   final localMd5 = ComicSyncCore.calculateMd5(localBytes);
 
+  if (overwriteRemote) {
+    logger.d('[sync][settings] decision=overwrite reason=manual_force');
+    await _uploadSettingsPayload(
+      adapter,
+      payloadBytes: localBytes,
+      payloadMd5: localMd5,
+      syncTime: localSnapshot.syncTime,
+    );
+    await _updateLocalSettingsSyncTime(
+      localGlobal,
+      syncTime: localSnapshot.syncTime,
+      globalSettingCubit: globalSettingCubit,
+    );
+    if (cleanupRemote) {
+      await _cleanupRemoteSettingsFiles(adapter);
+    }
+    return;
+  }
+
   final allRemote = await adapter.listRemoteDataFiles();
-  final legacyFiles = allRemote
-      .where(ComicSyncCore.isLegacyRemotePath)
-      .toList();
-  if (legacyFiles.isNotEmpty) {
-    await adapter.deleteRemoteFiles(legacyFiles);
+  if (cleanupRemote) {
+    final legacyFiles = allRemote
+        .where(ComicSyncCore.isLegacyRemotePath)
+        .toList();
+    if (legacyFiles.isNotEmpty) {
+      await adapter.deleteRemoteFiles(legacyFiles);
+    }
   }
   final syncRootFiles = allRemote.where(ComicSyncCore.isSyncRootPath).toList();
 
@@ -294,7 +257,9 @@ Future<void> _syncSettings(
 
   if (remoteMd5.isNotEmpty && remoteMd5 == localMd5) {
     logger.d('[sync][settings] decision=skip reason=md5_equal');
-    await _cleanupRemoteSettingsFiles(adapter);
+    if (cleanupRemote) {
+      await _cleanupRemoteSettingsFiles(adapter);
+    }
     await _updateLocalSettingsSyncTime(
       localGlobal,
       syncTime: localSnapshot.syncTime,
@@ -310,6 +275,10 @@ Future<void> _syncSettings(
   );
 
   if (remoteMd5.isEmpty || remoteData == null) {
+    if (!uploadMerged) {
+      logger.d('[sync][settings] decision=skip reason=remote_missing');
+      return;
+    }
     logger.d('[sync][settings] decision=upload reason=remote_missing');
     await _uploadSettingsPayload(
       adapter,
@@ -322,13 +291,16 @@ Future<void> _syncSettings(
       syncTime: localSnapshot.syncTime,
       globalSettingCubit: globalSettingCubit,
     );
-    await _cleanupRemoteSettingsFiles(adapter);
+    if (cleanupRemote) {
+      await _cleanupRemoteSettingsFiles(adapter);
+    }
     return;
   }
 
   final remoteSnapshot = await _decodeSettingsPayload(
     remoteData.bytes,
     fallbackSyncTime: remoteData.timestamp,
+    passphrase: passphrase,
   );
   final mergeResult = await _mergeSettingsSnapshots(
     localGlobal,
@@ -372,12 +344,18 @@ Future<void> _syncSettings(
 
   await _persistLocalSettingsBlockMeta(mergeResult.localBlockMeta);
 
+  if (!uploadMerged) {
+    logger.d('[sync][settings] decision=skip_upload reason=download_only');
+    return;
+  }
+
   final mergedPayload = _buildSettingsPayload(
     mergeResult.mergedState,
     mergeResult.mergedSnapshot,
   );
   final mergedBytes = await ComicSyncCore.encodeEncryptedPayload(
     utf8.encode(jsonEncode(mergedPayload)),
+    passphrase: passphrase,
   );
   final mergedMd5 = ComicSyncCore.calculateMd5(mergedBytes);
 
@@ -395,24 +373,18 @@ Future<void> _syncSettings(
     );
   }
 
-  await _cleanupRemoteSettingsFiles(adapter);
+  if (cleanupRemote) {
+    await _cleanupRemoteSettingsFiles(adapter);
+  }
 }
 
 Map<String, dynamic> _buildSettingsPayload(
   GlobalSettingState globalSetting,
   _SettingsSnapshot snapshot,
 ) {
-  final sanitizedGlobal = globalSetting.copyWith(
-    syncSetting: globalSetting.syncSetting.copyWith(settingsSyncTime: 0),
-  );
-
-  // 顶层 `globalSetting` 只是**老客户端**的兜底形状（`_snapshotFromPayload`
-  // 在块为空时才去读它），所以这里剔掉的仍是同一批「本机事实 / 安全」项。
-  // 喜欢画师名单不在其中：它已改判为跨端偏好，跟收藏 tag 一样走 `library` 块。
-  final globalSettingJson = sanitizedGlobal.toJson();
-  globalSettingJson.remove('customExportPath');
-  globalSettingJson.remove('appLockSetting');
-  globalSettingJson.remove('cacheSetting');
+  final globalSettingJson = globalSetting.toJson();
+  globalSettingJson.remove(settingUpdatedAtJsonKey);
+  removeSettingPaths(globalSettingJson, localOnlySettingPaths);
 
   final pluginBlock = snapshot.blocks[_pluginsBlockName];
   final pluginConfigs = pluginBlock == null
@@ -427,6 +399,10 @@ Map<String, dynamic> _buildSettingsPayload(
     'schemaVersion': _settingsSyncSchemaVersion,
     'syncTime': snapshot.syncTime,
     'globalSetting': globalSettingJson,
+    'settingItems': {
+      for (final entry in snapshot.items.entries)
+        entry.key: entry.value.toJson(),
+    },
     'pluginConfigs': pluginConfigs,
     'pluginInfos': pluginInfos,
     'blocks': {
@@ -442,31 +418,33 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
   final existingMeta = await _loadLocalSettingsBlockMeta();
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(existingMeta);
   final blockPayloads = <String, _SettingsBlockPayload>{};
+  final items = <String, SyncedSettingItem>{};
   final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-  final baseTimestamp = _normalizeTimestamp(
-    globalSetting.syncSetting.settingsSyncTime,
-    fallback: nowMs,
-  );
+  final baseTimestamp = globalSetting.syncSetting.settingsSyncTime > 0
+      ? globalSetting.syncSetting.settingsSyncTime
+      : 0;
 
   if (globalSetting.syncSetting.syncSettings) {
-    final blockData = _extractSyncableSettingsBlocks(globalSetting);
-    for (final entry in blockData.entries) {
-      final blockName = entry.key;
-      final data = entry.value;
-      final hash = _calculateStructuredMd5(data);
-      final previous = existingMeta[blockName];
-      final updatedAt = previous == null
-          ? baseTimestamp
-          : previous.hash == hash
-          ? _normalizeTimestamp(previous.updatedAt, fallback: baseTimestamp)
-          : nowMs;
-      final payload = _SettingsBlockPayload(
-        name: blockName,
-        updatedAt: updatedAt,
-        data: data,
-      );
-      blockPayloads[blockName] = payload;
-      nextMeta[blockName] = _LocalSettingsBlockMeta.fromBlock(payload);
+    final syncableData = extractSyncableSettingsData(globalSetting.toJson());
+    final itemUpdatedAt = _buildLocalSettingItemUpdatedAt(
+      state: globalSetting,
+      data: syncableData,
+      existingMeta: existingMeta,
+    );
+    items.addAll(
+      buildSyncedSettingItems(
+        data: syncableData,
+        updatedAtByPath: itemUpdatedAt,
+      ),
+    );
+
+    final legacyBlocks = _buildLegacySettingsBlocks(
+      globalSetting,
+      items: items,
+    );
+    for (final entry in legacyBlocks.entries) {
+      blockPayloads[entry.key] = entry.value;
+      nextMeta[entry.key] = _LocalSettingsBlockMeta.fromBlock(entry.value);
     }
 
     // 工作台布局单独抽一次：它的真相在 `workspace_layout.json`（活的 cubit 优先），
@@ -502,6 +480,7 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
     final pluginBlock = _SettingsBlockPayload(
       name: _pluginsBlockName,
       updatedAt: updatedAt,
+      fieldUpdatedAt: const <String, int>{},
       data: pluginData,
     );
     blockPayloads[_pluginsBlockName] = pluginBlock;
@@ -517,14 +496,88 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
   }
 
   await _persistLocalSettingsBlockMeta(nextMeta);
-  return _SettingsSnapshot(blocks: blockPayloads);
+  return _SettingsSnapshot(items: items, blocks: blockPayloads);
+}
+
+/// 优先使用 `GlobalSettingState.settingUpdatedAt`；旧版本没有逐项时间时，
+/// 旧三块里的字段回退到上次同步的块时间，其余字段回退到上次同步时间；
+/// 从未同步过则为 0 基准，仍然参与比较。
+Map<String, int> _buildLocalSettingItemUpdatedAt({
+  required GlobalSettingState state,
+  required Map<String, dynamic> data,
+  required Map<String, _LocalSettingsBlockMeta> existingMeta,
+}) {
+  final legacyBlockByPath = _legacyBlockByPath(state);
+  final result = <String, int>{};
+  for (final path in flattenSettingJson(data).keys) {
+    final explicit = state.settingUpdatedAt[path] ?? 0;
+    if (explicit > 0) {
+      result[path] = explicit;
+      continue;
+    }
+    final blockName = legacyBlockByPath[path];
+    final meta = blockName == null ? null : existingMeta[blockName];
+    final blockTime = meta == null
+        ? 0
+        : _normalizeTimestamp(meta.updatedAt, fallback: 0);
+    final baseline = state.syncSetting.settingsSyncTime;
+    result[path] = blockTime > 0 ? blockTime : (baseline > 0 ? baseline : 0);
+  }
+  return result;
+}
+
+Map<String, String> _legacyBlockByPath(GlobalSettingState state) {
+  final blocks = _extractSyncableSettingsBlocks(state);
+  final result = <String, String>{};
+  for (final entry in blocks.entries) {
+    final prefix = _settingsBlockPathPrefix(entry.key);
+    for (final path in flattenSettingJson(entry.value).keys) {
+      final statePath = prefix.isEmpty ? path : '$prefix.$path';
+      result[statePath] = entry.key;
+    }
+  }
+  return result;
+}
+
+/// 用逐项设置生成旧版三个块。
+///
+/// 旧客户端只认识 appearance / library / reader；这些块必须反映逐项合并
+/// 后的状态，但块时间只由块内字段的时间决定，不会被无关字段抬高。
+Map<String, _SettingsBlockPayload> _buildLegacySettingsBlocks(
+  GlobalSettingState state, {
+  required Map<String, SyncedSettingItem> items,
+}) {
+  final blocks = _extractSyncableSettingsBlocks(state);
+  final result = <String, _SettingsBlockPayload>{};
+  for (final entry in blocks.entries) {
+    final blockName = entry.key;
+    final data = entry.value;
+    final prefix = _settingsBlockPathPrefix(blockName);
+    final fieldUpdatedAt = <String, int>{};
+    for (final path in flattenSettingJson(data).keys) {
+      final statePath = prefix.isEmpty ? path : '$prefix.$path';
+      fieldUpdatedAt[path] = items[statePath]?.updatedAt ?? 0;
+    }
+    final updatedAt = _resolveBlockUpdatedAt(fieldUpdatedAt, fallback: 0);
+    result[blockName] = _SettingsBlockPayload(
+      name: blockName,
+      updatedAt: updatedAt,
+      fieldUpdatedAt: fieldUpdatedAt,
+      data: data,
+    );
+  }
+  return result;
 }
 
 Future<_SettingsSnapshot> _decodeSettingsPayload(
   List<int> payloadBytes, {
   required int fallbackSyncTime,
+  String passphrase = '',
 }) async {
-  final raw = await ComicSyncCore.decodeEncryptedPayload(payloadBytes);
+  final raw = await ComicSyncCore.decodeEncryptedPayload(
+    payloadBytes,
+    passphrase: passphrase,
+  );
   final payloadRaw = jsonDecode(utf8.decode(raw));
   return _snapshotFromPayload(
     _toJsonMap(payloadRaw),
@@ -542,6 +595,10 @@ _SettingsSnapshot _snapshotFromPayload(
     fallbackFromFileName: fallbackSyncTime,
   );
   final blocks = <String, _SettingsBlockPayload>{};
+  var items = parseSyncedSettingItems(
+    payload[settingItemsPayloadKey],
+    fallbackUpdatedAt: remoteSyncTime,
+  );
 
   for (final entry in blocksJson.entries) {
     final blockJson = _toJsonMap(entry.value);
@@ -549,12 +606,23 @@ _SettingsSnapshot _snapshotFromPayload(
     if (data.isEmpty) {
       continue;
     }
+    final blockUpdatedAt = _normalizeTimestamp(
+      int.tryParse(blockJson['updatedAt']?.toString() ?? ''),
+      fallback: remoteSyncTime,
+    );
     blocks[entry.key] = _SettingsBlockPayload(
       name: entry.key,
-      updatedAt: _normalizeTimestamp(
-        int.tryParse(blockJson['updatedAt']?.toString() ?? ''),
-        fallback: remoteSyncTime,
-      ),
+      updatedAt: blockUpdatedAt,
+      fieldUpdatedAt:
+          entry.key == _pluginsBlockName ||
+              entry.key == _workspaceBlockName ||
+              entry.key == _libraryPresentationBlockName
+          ? const <String, int>{}
+          : settingTimestampsFromPayload(
+              blockData: data,
+              rawFieldUpdatedAt: blockJson['fieldUpdatedAt'],
+              blockUpdatedAt: blockUpdatedAt,
+            ),
       data: data,
     );
   }
@@ -568,10 +636,24 @@ _SettingsSnapshot _snapshotFromPayload(
         blocks[entry.key] = _SettingsBlockPayload(
           name: entry.key,
           updatedAt: remoteSyncTime,
+          fieldUpdatedAt: settingTimestampsForBlock(
+            settingUpdatedAt: const <String, int>{},
+            blockData: entry.value,
+            pathPrefix: _settingsBlockPathPrefix(entry.key),
+            fallback: remoteSyncTime,
+          ),
           data: entry.value,
         );
       }
     }
+  }
+
+  if (items.isEmpty) {
+    items = _synthesizeSyncedSettingItems(
+      payload: payload,
+      blocks: blocks,
+      remoteSyncTime: remoteSyncTime,
+    );
   }
 
   if (!blocks.containsKey(_pluginsBlockName)) {
@@ -581,12 +663,90 @@ _SettingsSnapshot _snapshotFromPayload(
       blocks[_pluginsBlockName] = _SettingsBlockPayload(
         name: _pluginsBlockName,
         updatedAt: remoteSyncTime,
+        fieldUpdatedAt: const <String, int>{},
         data: {'pluginConfigs': pluginConfigs, 'pluginInfos': pluginInfos},
       );
     }
   }
 
-  return _SettingsSnapshot(blocks: blocks);
+  return _SettingsSnapshot(items: items, blocks: blocks);
+}
+
+/// 旧负载没有 `settingItems` 时，从 globalSetting + 旧版三个块合成逐项记录。
+///
+/// 只有旧版设置块（或完全没有块的远古负载）才合成；只有插件块时不能
+/// 把对方的 globalSetting 当成“开启了设置同步”。
+Map<String, SyncedSettingItem> _synthesizeSyncedSettingItems({
+  required Map<String, dynamic> payload,
+  required Map<String, _SettingsBlockPayload> blocks,
+  required int remoteSyncTime,
+}) {
+  final hasLegacySettingsBlock = _legacySettingsBlockNames.any(
+    blocks.containsKey,
+  );
+  if (!hasLegacySettingsBlock && blocks.isNotEmpty) {
+    return <String, SyncedSettingItem>{};
+  }
+
+  final globalSettingJson = _toJsonMap(payload['globalSetting']);
+  if (!hasLegacySettingsBlock && globalSettingJson.isEmpty) {
+    return <String, SyncedSettingItem>{};
+  }
+
+  final fullData = globalSettingJson.isEmpty
+      ? <String, dynamic>{}
+      : extractSyncableSettingsData(globalSettingJson);
+  for (final blockName in _legacySettingsBlockNames) {
+    final block = blocks[blockName];
+    if (block == null) {
+      continue;
+    }
+    if (blockName == _readerBlockName) {
+      fullData['readSetting'] = block.data;
+    } else {
+      fullData.addAll(block.data);
+    }
+  }
+  if (fullData.isEmpty) {
+    return <String, SyncedSettingItem>{};
+  }
+
+  final legacyTimestamps = <String, int>{};
+  for (final blockName in _legacySettingsBlockNames) {
+    final block = blocks[blockName];
+    if (block == null) {
+      continue;
+    }
+    final prefix = _settingsBlockPathPrefix(blockName);
+    for (final entry in block.fieldUpdatedAt.entries) {
+      final statePath = prefix.isEmpty ? entry.key : '$prefix.${entry.key}';
+      final existing = legacyTimestamps[statePath] ?? 0;
+      if (entry.value > existing) {
+        legacyTimestamps[statePath] = entry.value;
+      }
+    }
+  }
+
+  final explicitTimestamps = <String, int>{};
+  final rawTimestamps = _toJsonMap(globalSettingJson[settingUpdatedAtJsonKey]);
+  for (final entry in rawTimestamps.entries) {
+    final timestamp = int.tryParse(entry.value?.toString() ?? '') ?? 0;
+    if (timestamp > 0) {
+      explicitTimestamps[entry.key] = timestamp;
+    }
+  }
+
+  final itemUpdatedAt = <String, int>{};
+  for (final path in flattenSettingJson(fullData).keys) {
+    itemUpdatedAt[path] = _normalizeTimestamp(
+      legacyTimestamps[path] ?? explicitTimestamps[path],
+      fallback: remoteSyncTime,
+    );
+  }
+  return buildSyncedSettingItems(
+    data: fullData,
+    updatedAtByPath: itemUpdatedAt,
+  );
 }
 
 Future<_SettingsMergeResult> _mergeSettingsSnapshots(
@@ -595,29 +755,36 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
   _SettingsSnapshot remoteSnapshot,
 ) async {
   final mergedBlocks = <String, _SettingsBlockPayload>{};
+  final mergedItems = <String, SyncedSettingItem>{};
   final localBlockMeta = await _loadLocalSettingsBlockMeta();
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(localBlockMeta);
   var shouldApplyLocalState = false;
 
   if (localGlobal.syncSetting.syncSettings) {
-    // 只跑**住在 `GlobalSettingState` 内**的块。`workspace` 的数据源是布局
-    // （文件 / 活的 cubit），单独处理一段 —— 把它混进这里会被
-    // `_applySyncableBlocksToState` 当成「一批顶层键」平铺到全局设置 JSON 上。
-    for (final blockName in _settingsStateBlockNames) {
-      final localBlock = localSnapshot.blocks[blockName];
-      if (localBlock == null) {
-        continue;
-      }
-      final remoteBlock = remoteSnapshot.blocks[blockName];
-      final mergedBlock = _pickPreferredBlock(localBlock, remoteBlock)!;
-      mergedBlocks[blockName] = mergedBlock;
-      nextMeta[blockName] = _LocalSettingsBlockMeta.fromBlock(mergedBlock);
-      if (!_sameBlock(localBlock, mergedBlock)) {
-        shouldApplyLocalState = true;
-      }
+    mergedItems.addAll(
+      mergeSyncedSettingItems(localSnapshot.items, remoteSnapshot.items),
+    );
+    shouldApplyLocalState = settingItemsDiffer(
+      localSnapshot.items,
+      mergedItems,
+    );
+
+    final mergedStateForLegacy = _applySettingItemsToState(
+      localGlobal,
+      mergedItems,
+    );
+    final legacyBlocks = _buildLegacySettingsBlocks(
+      mergedStateForLegacy,
+      items: mergedItems,
+    );
+    for (final entry in legacyBlocks.entries) {
+      mergedBlocks[entry.key] = entry.value;
+      nextMeta[entry.key] = _LocalSettingsBlockMeta.fromBlock(entry.value);
     }
   } else {
-    for (final blockName in _settingsStateBlockNames) {
+    // 本地关闭设置同步时，云端逐项设置只保留在负载中，不应用到本机。
+    mergedItems.addAll(remoteSnapshot.items);
+    for (final blockName in _legacySettingsBlockNames) {
       final remoteBlock = remoteSnapshot.blocks[blockName];
       if (remoteBlock != null) {
         mergedBlocks[blockName] = remoteBlock;
@@ -724,28 +891,39 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
     }
   }
 
-  final syncTimeBlocks = <String, _SettingsBlockPayload>{
-    if (localGlobal.syncSetting.syncSettings)
-      for (final blockName in _syncableSettingsBlockNames)
-        if (mergedBlocks.containsKey(blockName))
-          blockName: mergedBlocks[blockName]!,
-  };
+  var mergedSyncTime = localGlobal.syncSetting.syncSettings
+      ? maxSyncedItemUpdatedAt(mergedItems)
+      : 0;
+  if (localGlobal.syncSetting.syncSettings) {
+    for (final extraName in const <String>[
+      _workspaceBlockName,
+      _libraryPresentationBlockName,
+    ]) {
+      final extraBlock = mergedBlocks[extraName];
+      if (extraBlock != null && extraBlock.updatedAt > mergedSyncTime) {
+        mergedSyncTime = extraBlock.updatedAt;
+      }
+    }
+  }
+  final pluginBlock = mergedBlocks[_pluginsBlockName];
   if (localGlobal.syncSetting.syncPlugins &&
-      mergedBlocks.containsKey(_pluginsBlockName)) {
-    syncTimeBlocks[_pluginsBlockName] = mergedBlocks[_pluginsBlockName]!;
+      pluginBlock != null &&
+      pluginBlock.updatedAt > mergedSyncTime) {
+    mergedSyncTime = pluginBlock.updatedAt;
   }
 
-  final mergedSyncTime = _computeSnapshotSyncTime(syncTimeBlocks);
-  final mergedState = _applySyncableBlocksToState(localGlobal, mergedBlocks)
-      .copyWith(
-        syncSetting: localGlobal.syncSetting.copyWith(
-          settingsSyncTime: mergedSyncTime,
-        ),
-      );
+  final mergedStateBase = localGlobal.syncSetting.syncSettings
+      ? _applySettingItemsToState(localGlobal, mergedItems)
+      : localGlobal;
+  final mergedState = mergedStateBase.copyWith(
+    syncSetting: localGlobal.syncSetting.copyWith(
+      settingsSyncTime: mergedSyncTime,
+    ),
+  );
 
   return _SettingsMergeResult(
     mergedState: mergedState,
-    mergedSnapshot: _SettingsSnapshot(blocks: mergedBlocks),
+    mergedSnapshot: _SettingsSnapshot(items: mergedItems, blocks: mergedBlocks),
     syncTime: mergedSyncTime,
     shouldApplyLocalState: shouldApplyLocalState,
     shouldApplyPluginData: shouldApplyPluginData,
@@ -761,34 +939,30 @@ Map<String, Map<String, dynamic>> _extractSyncableSettingsBlocks(
 ) {
   final json = _materializeJsonMap(state.toJson());
   return <String, Map<String, dynamic>>{
-    // 表驱动：想同步一个字段只在 `_settingsBlockKeys` 里加一个键，
-    // 抽块与应用两侧自动同时生效（从前是两份手工列表，漏改一边会得到
-    // 「上传带上去了、下载却不生效」）。
     for (final entry in _settingsBlockKeys.entries)
       entry.key: <String, dynamic>{
         for (final key in entry.value)
           if (json.containsKey(key))
             key: _stripNestedExclusions(key, json[key]),
       },
-    // reader 块的载荷形状是**冻结**的：老版本直接拿整个 `readSetting` 对象当块数据。
-    // 详见 `_settingsBlockKeys` 上那段说明 —— 统一成顶层键映射会让旧客户端
-    // 把所有阅读设置静默读成默认值。
     _readerBlockName: _toJsonMap(json['readSetting']),
   };
 }
 
 Future<Map<String, dynamic>> _buildPluginBlockData() {
-  final storeRef = objectbox.store.reference;
-  return runInIsolate(_buildPluginBlockDataInIsolate, storeRef);
+  final handle = database.db.handle;
+  return runInIsolate(buildPluginBlockDataInWorker, handle);
 }
 
-Future<Map<String, dynamic>> _buildPluginBlockDataInIsolate(ByteData storeRef) {
-  return withAttachedObjectBox(storeRef, _buildPluginBlockDataFromBox);
-}
+/// 后台 isolate 内组装插件同步块：`with-scripts` 查询与逐条 `toJson` 都不占 UI。
+Future<Map<String, dynamic>> buildPluginBlockDataInWorker(int handle) async {
+  await initRustLib();
+  final db = Database.fromHandle(handle);
+  // 同步负载必须带脚本，只有这条路径使用 with-scripts 查询。
+  final infos = await db.plugins.listInfosWithScripts();
+  final configs = await db.plugins.listConfigs();
 
-Map<String, dynamic> _buildPluginBlockDataFromBox(ObjectBox box) {
-  final deletedUuids = box.pluginInfoBox
-      .getAll()
+  final deletedUuids = infos
       .where((item) => item.isDeleted)
       .map((item) => item.uuid.trim())
       .where((uuid) => uuid.isNotEmpty)
@@ -798,8 +972,7 @@ Map<String, dynamic> _buildPluginBlockDataFromBox(ObjectBox box) {
       ..._buildPluginConfigNameCandidatesForSync(uuid),
   };
 
-  final pluginConfigs = box.pluginConfigBox
-      .getAll()
+  final pluginConfigs = configs
       .map((item) {
         final name = item.name.trim();
         if (name.isEmpty || blockedConfigNames.contains(name)) {
@@ -818,15 +991,11 @@ Map<String, dynamic> _buildPluginBlockDataFromBox(ObjectBox box) {
     return aName.compareTo(bName);
   });
 
-  final pluginInfos = box.pluginInfoBox
-      .getAll()
-      .where((item) => !item.isDeleted)
-      .map((item) {
-        final json = item.toJson();
-        json.remove('id');
-        return json;
-      })
-      .toList();
+  final pluginInfos = infos.where((item) => !item.isDeleted).map((item) {
+    final json = item.toJson();
+    json.remove('id');
+    return json;
+  }).toList();
   pluginInfos.sort((a, b) {
     final aKey = '${a['uuid'] ?? ''}:${a['version'] ?? ''}';
     final bKey = '${b['uuid'] ?? ''}:${b['version'] ?? ''}';
@@ -836,50 +1005,19 @@ Map<String, dynamic> _buildPluginBlockDataFromBox(ObjectBox box) {
   return {'pluginConfigs': pluginConfigs, 'pluginInfos': pluginInfos};
 }
 
-GlobalSettingState _applySyncableBlocksToState(
+GlobalSettingState _applySettingItemsToState(
   GlobalSettingState localState,
-  Map<String, _SettingsBlockPayload> blocks,
-) {
+  Map<String, SyncedSettingItem> items, {
+  bool keepNewerLocalTimestamps = true,
+}) {
   final json = _materializeJsonMap(localState.toJson());
+  applySyncedSettingItems(
+    json,
+    items,
+    keepNewerLocalTimestamps: keepNewerLocalTimestamps,
+  );
 
-  // 表驱动（与 `_extractSyncableSettingsBlocks` 共用同一张表）。
-  //
-  // **只认表里登记过的键**，不整块 `addAll`：块来自更新的版本时可能带着本版本
-  // 不认识的字段，整块铺进状态 JSON 会让它们从「被 `fromJson` 忽略」变成
-  // 「混进状态对象、再被写回本地库」—— 于是版本回退一次就留下一堆幽灵字段。
-  for (final entry in _settingsBlockKeys.entries) {
-    final data = blocks[entry.key]?.data;
-    if (data == null) continue;
-    for (final key in entry.value) {
-      if (data.containsKey(key)) json[key] = data[key];
-    }
-  }
-
-  final reader = blocks[_readerBlockName]?.data;
-  if (reader != null) {
-    json['readSetting'] = reader;
-  }
-
-  // 同步设置时，以下本地/安全相关配置保持本地值不变：
-  // - 自定义导出路径、文件管理器主页路径、开屏密码/PIN、缓存管理配置：
-  //   都是**本机事实**（路径在对方机器上多半不存在），不进云端；
-  // - 同步配置本身、调试日志开关/地址：仍可能出现在旧版或未来的云端块中，
-  //   这里显式跳过覆盖，确保本地值不被同步下来的内容修改。
-  //
-  // 喜欢画师名单**不在这份名单里**：它已改判为跨端偏好，与收藏 tag 一起走
-  // `library` 块（见 `_settingsBlockKeys` 与 `docs/settings-sync-scope.md`）。
-  // 与它相对的那一条不受影响：开屏密码仍属安全项，任何块都不进。
-  // 同步块整对象覆盖时，仍显式保留本机恢复数据等排除项。
-  final localJson = localState.toJson();
-  for (final entry in _blockNestedKeyExclusions.entries) {
-    final incoming = json[entry.key];
-    final local = localJson[entry.key];
-    if (incoming is! Map || local is! Map) continue;
-    json[entry.key] = <String, dynamic>{
-      ...Map<String, dynamic>.from(incoming),
-      for (final key in entry.value) key: local[key],
-    };
-  }
+  // 本地专属字段不在 items 中，这里再兜底一次，避免旧负载把它们带回来。
   final merged = GlobalSettingState.fromJson(json);
   return merged.copyWith(
     syncSetting: localState.syncSetting,
@@ -889,17 +1027,24 @@ GlobalSettingState _applySyncableBlocksToState(
     enableMemoryDebug: localState.enableMemoryDebug,
     blockRustHttpRequests: localState.blockRustHttpRequests,
     logAddress: localState.logAddress,
-    // 「黄黑溢出斜纹」也归这一档：它是本机的调试观感，不是跨端偏好
-    // （它不在 `_settingsBlockKeys` 里，本来就同步不出去；这里显式写回是为了
-    // 不依赖「块里恰好没这个键」这种巧合 —— 同上一条 `homePath` 的理由）。
     showLayoutOverflowStripes: localState.showLayoutOverflowStripes,
-    // 文件管理器那块只有 `homePath` 不同步（见 `_settingsBlockKeys`）。
-    // 这里**显式**按本位写回，而不是依赖上面那次逐键覆盖的巧合 ——
-    // 那条路保住 homePath 只是因为块里恰好没这个键，太隐晦：
-    // 改一次合并口径（比如换成整块替换）就会静默把对方的主页路径清空。
+    showRestrictedSources: localState.showRestrictedSources,
     fileManagerSetting: merged.fileManagerSetting.copyWith(
       homePath: localState.fileManagerSetting.homePath,
     ),
+    operationBindingSetting: merged.operationBindingSetting.copyWith(
+      bindingsMigrationBackupJson:
+          localState.operationBindingSetting.bindingsMigrationBackupJson,
+    ),
+    windowWidth: localState.windowWidth,
+    windowHeight: localState.windowHeight,
+    windowX: localState.windowX,
+    windowY: localState.windowY,
+    forceEnableImpeller: localState.forceEnableImpeller,
+    androidKeepAliveEnabled: localState.androidKeepAliveEnabled,
+    compatibleVersion: localState.compatibleVersion,
+    themeInitState: localState.themeInitState,
+    needCleanCache: localState.needCleanCache,
   );
 }
 
@@ -912,27 +1057,107 @@ Future<void> _applyMergedGlobalState(
     return;
   }
 
-  final user = objectbox.userSettingBox.get(1);
-  if (user != null) {
-    user.globalSetting = migrateOperationBindingsInSettings(
-      value,
-      fallback: user.globalSetting,
-    );
-    objectbox.userSettingBox.put(user);
-  }
+  final user = await database.userSettings.getOrCreate();
+  user.globalSetting = migrateOperationBindingsInSettings(
+    value,
+    fallback: user.globalSetting,
+  );
+  await database.userSettings.put(user);
 }
 
+/// 应用云端插件块：冲突判定、脚本合并与写回都在 worker 池内完成。
+///
+/// 只有注册表快照与 reconcile 留在 UI isolate——[PluginRegistryService] 是
+/// 进程级单例，worker 里拿不到同一份状态。
 Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
   final previousSnapshot = PluginRegistryService.I.snapshot;
-  final pluginConfigJsonList = _toJsonMapList(pluginBlockData['pluginConfigs']);
-  final pluginInfoJsonList = _toJsonMapList(pluginBlockData['pluginInfos']);
+  final result = await applyPluginBlockDataViaWorker(pluginBlockData);
+  for (final warning in result.warnings) {
+    logger.w('[sync][plugins] $warning');
+  }
   logger.d(
     '[sync][plugins] apply_remote '
-    'incomingInfos=${pluginInfoJsonList.length} incomingConfigs=${pluginConfigJsonList.length} '
+    'incomingInfos=${result.incomingInfos} incomingConfigs=${result.incomingConfigs} '
     'previousRegistry=${previousSnapshot.length}',
   );
+  logger.d(
+    '[sync][plugins] apply_remote_db '
+    'upsertInfos=${result.upsertedInfos} totalLocalInfos=${result.totalLocalInfos} '
+    'savedConfigs=${result.savedConfigs} '
+    'skippedDeletedLocal=${result.skippedDeletedLocal} '
+    'skippedBlockedConfig=${result.skippedBlockedConfig}',
+  );
 
-  final localPluginInfos = objectbox.pluginInfoBox.getAll();
+  await PluginRegistryService.I.reconcileAfterExternalSync(
+    previousSnapshot: previousSnapshot,
+    changedScriptUuids: result.changedScriptUuids.toSet(),
+  );
+}
+
+/// 通过 worker 池应用云端插件块。
+///
+/// [runInWorker] 的闭包在 worker isolate 执行；worker 里没有 `main.dart`
+/// 的全局 [database]（`_database` 为 null），因此 handle 必须在调用方
+/// isolate 取好再作为纯数据带进去。
+@visibleForTesting
+Future<PluginBlockApplyResult> applyPluginBlockDataViaWorker(
+  Map<String, dynamic> pluginBlockData,
+) {
+  final handle = database.db.handle;
+  return runInWorker(
+    () => applyPluginBlockDataInWorker(
+      PluginBlockApplyTask(handle: handle, pluginBlockData: pluginBlockData),
+    ),
+  );
+}
+
+class PluginBlockApplyTask {
+  const PluginBlockApplyTask({
+    required this.handle,
+    required this.pluginBlockData,
+  });
+
+  final int handle;
+  final Map<String, dynamic> pluginBlockData;
+}
+
+/// worker 池内应用到数据库后的统计；UI 侧只负责日志与注册表 reconcile。
+class PluginBlockApplyResult {
+  const PluginBlockApplyResult({
+    required this.incomingInfos,
+    required this.incomingConfigs,
+    required this.upsertedInfos,
+    required this.totalLocalInfos,
+    required this.savedConfigs,
+    required this.skippedDeletedLocal,
+    required this.skippedBlockedConfig,
+    required this.changedScriptUuids,
+    required this.warnings,
+  });
+
+  final int incomingInfos;
+  final int incomingConfigs;
+  final int upsertedInfos;
+  final int totalLocalInfos;
+  final int savedConfigs;
+  final int skippedDeletedLocal;
+  final int skippedBlockedConfig;
+  final List<String> changedScriptUuids;
+  final List<String> warnings;
+}
+
+Future<PluginBlockApplyResult> applyPluginBlockDataInWorker(
+  PluginBlockApplyTask task,
+) async {
+  await initRustLib();
+  final db = Database.fromHandle(task.handle);
+  final pluginBlockData = task.pluginBlockData;
+  final pluginConfigJsonList = _toJsonMapList(pluginBlockData['pluginConfigs']);
+  final pluginInfoJsonList = _toJsonMapList(pluginBlockData['pluginInfos']);
+  final warnings = <String>[];
+
+  // 冲突判定与写回都需要脚本，sync apply 是少数确实需要脚本的路径。
+  final localPluginInfos = await db.plugins.listInfosWithScripts();
   final localPluginByUuid = <String, PluginInfo>{
     for (final item in localPluginInfos)
       if (item.uuid.trim().isNotEmpty) item.uuid.trim(): item,
@@ -943,7 +1168,7 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
       .where((uuid) => uuid.isNotEmpty)
       .toSet();
 
-  final remotePluginInfos = <PluginInfo>[];
+  final remotePluginEntries = <({String uuid, Map<String, dynamic> json})>[];
   for (final json in pluginInfoJsonList) {
     try {
       final parsed = PluginInfo.fromJson(json);
@@ -951,75 +1176,56 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
       if (uuid.isEmpty || parsed.isDeleted) {
         continue;
       }
-      remotePluginInfos.add(
-        PluginInfo(
-          uuid: uuid,
-          version: parsed.version,
-          originScript: parsed.originScript,
-          insertedAt: parsed.insertedAt.toUtc(),
-          updatedAt: parsed.updatedAt.toUtc(),
-          isEnabled: parsed.isEnabled,
-          isDeleted: false,
-          deletedAt: null,
-          lastLoadSuccess: parsed.lastLoadSuccess,
-          lastLoadError: parsed.lastLoadError,
-          sortOrder: parsed.sortOrder,
-          debug: parsed.debug,
-          debugUrl: parsed.debugUrl,
-          getInfoJson: parsed.getInfoJson,
-        ),
-      );
+      final normalized = parsed.toJson()
+        ..remove('id')
+        ..['uuid'] = uuid;
+      remotePluginEntries.add((uuid: uuid, json: normalized));
     } catch (e) {
-      logger.w('[sync][plugins] 忽略无效插件信息: $e');
+      warnings.add('忽略无效插件信息: $e');
     }
   }
 
   final infoUpserts = <PluginInfo>[];
+  final changedScriptUuids = <String>{};
   var skippedDeletedLocal = 0;
-  for (final incoming in remotePluginInfos) {
-    final uuid = incoming.uuid.trim();
+  for (final remote in remotePluginEntries) {
+    final uuid = remote.uuid;
     if (localDeletedUuids.contains(uuid)) {
       skippedDeletedLocal++;
       continue;
     }
     final existing = localPluginByUuid[uuid];
-    if (existing != null &&
-        !_shouldApplyIncomingPluginInfo(existing, incoming)) {
+    final existingJson = existing == null
+        ? null
+        : (existing.toJson()..remove('id'));
+    final resolvedJson = resolvePluginInfoForApply(existingJson, remote.json);
+    final resolved = PluginInfo.fromJson(<String, dynamic>{
+      ...resolvedJson,
+      'id': existing?.id ?? 0,
+    });
+    final resolvedNormalized = resolved.toJson()..remove('id');
+    if (existingJson != null &&
+        samePluginInfoJson(existingJson, resolvedNormalized)) {
       continue;
     }
-    final upsert = PluginInfo(
-      id: existing?.id ?? 0,
-      uuid: uuid,
-      version: incoming.version,
-      originScript: incoming.originScript,
-      insertedAt: existing?.insertedAt ?? incoming.insertedAt,
-      updatedAt: incoming.updatedAt,
-      isEnabled: incoming.isEnabled,
-      isDeleted: false,
-      deletedAt: null,
-      lastLoadSuccess: incoming.lastLoadSuccess,
-      lastLoadError: incoming.lastLoadError,
-      sortOrder: incoming.sortOrder ?? existing?.sortOrder,
-      debug: incoming.debug,
-      debugUrl: incoming.debugUrl,
-      getInfoJson: incoming.getInfoJson.isNotEmpty
-          ? incoming.getInfoJson
-          : (existing?.getInfoJson ?? ''),
-    );
-    infoUpserts.add(upsert);
-    localPluginByUuid[uuid] = upsert;
+    if (existing == null || existing.originScript != resolved.originScript) {
+      changedScriptUuids.add(uuid);
+    }
+    infoUpserts.add(resolved);
+    localPluginByUuid[uuid] = resolved;
   }
   if (infoUpserts.isNotEmpty) {
-    objectbox.pluginInfoBox.putMany(infoUpserts);
+    await db.plugins.putInfosWithScripts(infoUpserts);
   }
 
   final blockedConfigNames = <String>{
     for (final uuid in localDeletedUuids)
       ..._buildPluginConfigNameCandidatesForSync(uuid),
   };
+  final existingConfigs = await db.plugins.listConfigs();
   final blockedConfigIds = <int>[];
   final localConfigByName = <String, PluginConfig>{
-    for (final item in objectbox.pluginConfigBox.getAll())
+    for (final item in existingConfigs)
       if (item.name.trim().isNotEmpty &&
           !blockedConfigNames.contains(item.name.trim()))
         item.name.trim(): PluginConfig(
@@ -1028,14 +1234,14 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
           config: item.config,
         ),
   };
-  for (final item in objectbox.pluginConfigBox.getAll()) {
+  for (final item in existingConfigs) {
     final name = item.name.trim();
     if (name.isNotEmpty && blockedConfigNames.contains(name)) {
       blockedConfigIds.add(item.id);
     }
   }
   if (blockedConfigIds.isNotEmpty) {
-    objectbox.pluginConfigBox.removeMany(blockedConfigIds);
+    await db.plugins.removeConfigByIds(blockedConfigIds);
   }
   var skippedBlockedConfig = 0;
   for (final json in pluginConfigJsonList) {
@@ -1056,21 +1262,23 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
         config: parsed.config,
       );
     } catch (e) {
-      logger.w('[sync][plugins] 忽略无效插件配置: $e');
+      warnings.add('忽略无效插件配置: $e');
     }
   }
   if (localConfigByName.isNotEmpty) {
-    objectbox.pluginConfigBox.putMany(localConfigByName.values.toList());
+    await db.plugins.putConfigs(localConfigByName.values.toList());
   }
-  logger.d(
-    '[sync][plugins] apply_remote_db '
-    'upsertInfos=${infoUpserts.length} totalLocalInfos=${localPluginByUuid.length} '
-    'savedConfigs=${localConfigByName.length} '
-    'skippedDeletedLocal=$skippedDeletedLocal skippedBlockedConfig=$skippedBlockedConfig',
-  );
 
-  await PluginRegistryService.I.reconcileAfterExternalSync(
-    previousSnapshot: previousSnapshot,
+  return PluginBlockApplyResult(
+    incomingInfos: pluginInfoJsonList.length,
+    incomingConfigs: pluginConfigJsonList.length,
+    upsertedInfos: infoUpserts.length,
+    totalLocalInfos: localPluginByUuid.length,
+    savedConfigs: localConfigByName.length,
+    skippedDeletedLocal: skippedDeletedLocal,
+    skippedBlockedConfig: skippedBlockedConfig,
+    changedScriptUuids: changedScriptUuids.toList(),
+    warnings: warnings,
   );
 }
 
@@ -1115,11 +1323,9 @@ Future<void> _updateLocalSettingsSyncTime(
   if (globalSettingCubit != null) {
     globalSettingCubit.applySyncedState(merged);
   } else {
-    final user = objectbox.userSettingBox.get(1);
-    if (user != null) {
-      user.globalSetting = merged;
-      objectbox.userSettingBox.put(user);
-    }
+    final user = await database.userSettings.getOrCreate();
+    user.globalSetting = merged;
+    await database.userSettings.put(user);
   }
 }
 
@@ -1335,7 +1541,7 @@ _SettingsBlockPayload? _mergePluginBlocks(
   }
 
   final preferRemoteOnConflict = remoteBlock.updatedAt > localBlock.updatedAt;
-  final mergedData = _mergePluginBlockData(
+  final mergedData = mergePluginBlockData(
     localBlock.data,
     remoteBlock.data,
     preferRemoteOnConflict: preferRemoteOnConflict,
@@ -1353,129 +1559,9 @@ _SettingsBlockPayload? _mergePluginBlocks(
     updatedAt: localBlock.updatedAt >= remoteBlock.updatedAt
         ? localBlock.updatedAt
         : remoteBlock.updatedAt,
+    fieldUpdatedAt: const <String, int>{},
     data: mergedData,
   );
-}
-
-Map<String, dynamic> _mergePluginBlockData(
-  Map<String, dynamic> localData,
-  Map<String, dynamic> remoteData, {
-  required bool preferRemoteOnConflict,
-}) {
-  final localInfos = _toJsonMapList(localData['pluginInfos'])
-      .where((item) {
-        final uuid = item['uuid']?.toString().trim() ?? '';
-        return uuid.isNotEmpty && item['isDeleted'] != true;
-      })
-      .map((item) {
-        final next = Map<String, dynamic>.from(item);
-        next['uuid'] = item['uuid']?.toString().trim() ?? '';
-        return next;
-      })
-      .toList();
-  final remoteInfos = _toJsonMapList(remoteData['pluginInfos'])
-      .where((item) {
-        final uuid = item['uuid']?.toString().trim() ?? '';
-        return uuid.isNotEmpty && item['isDeleted'] != true;
-      })
-      .map((item) {
-        final next = Map<String, dynamic>.from(item);
-        next['uuid'] = item['uuid']?.toString().trim() ?? '';
-        return next;
-      })
-      .toList();
-
-  final mergedInfoByUuid = <String, Map<String, dynamic>>{
-    for (final item in localInfos) item['uuid'] as String: item,
-  };
-  for (final remote in remoteInfos) {
-    final uuid = remote['uuid'] as String;
-    final local = mergedInfoByUuid[uuid];
-    if (local == null) {
-      mergedInfoByUuid[uuid] = remote;
-      continue;
-    }
-    final remoteUpdatedAt = _pluginInfoUpdatedAtMs(remote);
-    final localUpdatedAt = _pluginInfoUpdatedAtMs(local);
-    if (remoteUpdatedAt > localUpdatedAt ||
-        (preferRemoteOnConflict && remoteUpdatedAt == localUpdatedAt)) {
-      mergedInfoByUuid[uuid] = remote;
-    }
-  }
-
-  final localConfigs = _toJsonMapList(localData['pluginConfigs']);
-  final remoteConfigs = _toJsonMapList(remoteData['pluginConfigs']);
-  final mergedConfigByName = <String, Map<String, dynamic>>{};
-
-  for (final item in localConfigs) {
-    final name = item['name']?.toString().trim() ?? '';
-    if (name.isEmpty) {
-      continue;
-    }
-    final next = Map<String, dynamic>.from(item);
-    next['name'] = name;
-    mergedConfigByName[name] = next;
-  }
-  for (final item in remoteConfigs) {
-    final name = item['name']?.toString().trim() ?? '';
-    if (name.isEmpty) {
-      continue;
-    }
-    final next = Map<String, dynamic>.from(item);
-    next['name'] = name;
-    if (!mergedConfigByName.containsKey(name) || preferRemoteOnConflict) {
-      mergedConfigByName[name] = next;
-    }
-  }
-
-  final mergedInfos = mergedInfoByUuid.values.toList()
-    ..sort((a, b) {
-      final aKey = '${a['uuid'] ?? ''}:${a['version'] ?? ''}';
-      final bKey = '${b['uuid'] ?? ''}:${b['version'] ?? ''}';
-      return aKey.compareTo(bKey);
-    });
-  final mergedConfigs = mergedConfigByName.values.toList()
-    ..sort((a, b) {
-      final aName = a['name']?.toString() ?? '';
-      final bName = b['name']?.toString() ?? '';
-      return aName.compareTo(bName);
-    });
-
-  return <String, dynamic>{
-    'pluginConfigs': mergedConfigs,
-    'pluginInfos': mergedInfos,
-  };
-}
-
-int _pluginInfoUpdatedAtMs(Map<String, dynamic> item) {
-  final updatedAt = DateTime.tryParse(item['updatedAt']?.toString() ?? '');
-  final insertedAt = DateTime.tryParse(item['insertedAt']?.toString() ?? '');
-  final updatedAtMs = updatedAt?.toUtc().millisecondsSinceEpoch ?? 0;
-  final insertedAtMs = insertedAt?.toUtc().millisecondsSinceEpoch ?? 0;
-  return updatedAtMs > insertedAtMs ? updatedAtMs : insertedAtMs;
-}
-
-bool _shouldApplyIncomingPluginInfo(PluginInfo existing, PluginInfo incoming) {
-  if (existing.isDeleted) {
-    return false;
-  }
-
-  final remoteUpdatedAt = incoming.updatedAt.toUtc().millisecondsSinceEpoch;
-  final localUpdatedAt = existing.updatedAt.toUtc().millisecondsSinceEpoch;
-  if (remoteUpdatedAt > localUpdatedAt) {
-    return true;
-  }
-  if (remoteUpdatedAt < localUpdatedAt) {
-    return false;
-  }
-  return existing.version != incoming.version ||
-      existing.originScript != incoming.originScript ||
-      existing.isEnabled != incoming.isEnabled ||
-      existing.debug != incoming.debug ||
-      (existing.debugUrl ?? '') != (incoming.debugUrl ?? '') ||
-      existing.lastLoadSuccess != incoming.lastLoadSuccess ||
-      (existing.lastLoadError ?? '') != (incoming.lastLoadError ?? '') ||
-      existing.sortOrder != incoming.sortOrder;
 }
 
 Set<String> _buildPluginConfigNameCandidatesForSync(String uuid) {
@@ -1511,29 +1597,21 @@ Set<String> _normalizePluginNameCandidatesForSync(String raw) {
   return names;
 }
 
-_SettingsBlockPayload? _pickPreferredBlock(
-  _SettingsBlockPayload? localBlock,
-  _SettingsBlockPayload? remoteBlock,
-) {
-  if (localBlock == null) {
-    return remoteBlock;
-  }
-  if (remoteBlock == null) {
-    return localBlock;
-  }
+String _settingsBlockPathPrefix(String blockName) {
+  return blockName == _readerBlockName ? 'readSetting' : '';
+}
 
-  if (localBlock.updatedAt > remoteBlock.updatedAt) {
-    return localBlock;
+int _resolveBlockUpdatedAt(
+  Map<String, int> fieldUpdatedAt, {
+  required int fallback,
+}) {
+  var result = fallback;
+  for (final timestamp in fieldUpdatedAt.values) {
+    if (timestamp > result) {
+      result = timestamp;
+    }
   }
-  if (localBlock.updatedAt < remoteBlock.updatedAt) {
-    return remoteBlock;
-  }
-
-  if (_sameBlock(localBlock, remoteBlock)) {
-    return localBlock;
-  }
-
-  return localBlock;
+  return result;
 }
 
 bool _sameBlock(_SettingsBlockPayload? a, _SettingsBlockPayload? b) {
@@ -1543,16 +1621,6 @@ bool _sameBlock(_SettingsBlockPayload? a, _SettingsBlockPayload? b) {
   return a.contentMd5 == b.contentMd5;
 }
 
-int _computeSnapshotSyncTime(Map<String, _SettingsBlockPayload> blocks) {
-  var maxSyncTime = 0;
-  for (final block in blocks.values) {
-    if (block.updatedAt > maxSyncTime) {
-      maxSyncTime = block.updatedAt;
-    }
-  }
-  return maxSyncTime;
-}
-
 int _normalizeTimestamp(int? timestamp, {required int fallback}) {
   if (timestamp != null && timestamp > 0) {
     return timestamp;
@@ -1560,8 +1628,121 @@ int _normalizeTimestamp(int? timestamp, {required int fallback}) {
   return fallback;
 }
 
+/// 测试入口：完整执行一次“本地快照 + 远端负载解析 + 逐项合并 + 组装上传负载”。
+@visibleForTesting
+Future<({GlobalSettingState mergedState, Map<String, dynamic> payload})>
+mergeSyncSettingsForTest({
+  required GlobalSettingState local,
+  required Map<String, dynamic> remotePayload,
+  required int remoteFallbackSyncTime,
+}) async {
+  final localSnapshot = await _buildLocalSettingsSnapshot(local);
+  final remoteSnapshot = _snapshotFromPayload(
+    remotePayload,
+    fallbackSyncTime: remoteFallbackSyncTime,
+  );
+  final result = await _mergeSettingsSnapshots(
+    local,
+    localSnapshot,
+    remoteSnapshot,
+  );
+  return (
+    mergedState: result.mergedState,
+    payload: _buildSettingsPayload(result.mergedState, result.mergedSnapshot),
+  );
+}
+
 String get _remoteSettingsMd5Path =>
     '${ComicSyncCore.syncRemoteRootName}/${ComicSyncCore.settingsMd5FileName}';
+
+class _SettingsSnapshot {
+  const _SettingsSnapshot({required this.items, required this.blocks});
+
+  final Map<String, SyncedSettingItem> items;
+  final Map<String, _SettingsBlockPayload> blocks;
+
+  int get syncTime {
+    var result = maxSyncedItemUpdatedAt(items);
+    for (final block in blocks.values) {
+      if (block.updatedAt > result) {
+        result = block.updatedAt;
+      }
+    }
+    return result;
+  }
+}
+
+class _SettingsBlockPayload {
+  _SettingsBlockPayload({
+    required this.name,
+    required this.updatedAt,
+    this.fieldUpdatedAt = const <String, int>{},
+    required this.data,
+  }) : contentMd5 = _calculateStructuredMd5(data);
+
+  final String name;
+  final int updatedAt;
+  final Map<String, int> fieldUpdatedAt;
+  final Map<String, dynamic> data;
+  final String contentMd5;
+
+  Map<String, dynamic> toJson() {
+    return {
+      'updatedAt': updatedAt,
+      if (fieldUpdatedAt.isNotEmpty) 'fieldUpdatedAt': fieldUpdatedAt,
+      'data': data,
+    };
+  }
+}
+
+class _LocalSettingsBlockMeta {
+  const _LocalSettingsBlockMeta({required this.updatedAt, required this.hash});
+
+  factory _LocalSettingsBlockMeta.fromBlock(_SettingsBlockPayload block) {
+    return _LocalSettingsBlockMeta(
+      updatedAt: block.updatedAt,
+      hash: block.contentMd5,
+    );
+  }
+
+  factory _LocalSettingsBlockMeta.fromJson(Map<String, dynamic> json) {
+    return _LocalSettingsBlockMeta(
+      updatedAt: int.tryParse(json['updatedAt']?.toString() ?? '') ?? 0,
+      hash: json['hash']?.toString() ?? '',
+    );
+  }
+
+  final int updatedAt;
+  final String hash;
+
+  Map<String, dynamic> toJson() {
+    return {'updatedAt': updatedAt, 'hash': hash};
+  }
+}
+
+class _SettingsMergeResult {
+  const _SettingsMergeResult({
+    required this.mergedState,
+    required this.mergedSnapshot,
+    required this.syncTime,
+    required this.shouldApplyLocalState,
+    required this.shouldApplyPluginData,
+    required this.pluginBlockData,
+    required this.shouldApplyWorkspace,
+    required this.workspaceBlockData,
+    required this.localBlockMeta,
+  });
+
+  final GlobalSettingState mergedState;
+  final _SettingsSnapshot mergedSnapshot;
+  final int syncTime;
+  final bool shouldApplyLocalState;
+  final bool shouldApplyPluginData;
+  final Map<String, dynamic> pluginBlockData;
+  final bool shouldApplyWorkspace;
+  final Map<String, dynamic> workspaceBlockData;
+  final Map<String, _LocalSettingsBlockMeta> localBlockMeta;
+}
 
 class _RemoteSettingsData {
   const _RemoteSettingsData({required this.bytes, required this.timestamp});

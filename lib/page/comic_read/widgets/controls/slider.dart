@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -9,6 +10,8 @@ import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -73,6 +76,29 @@ class _SliderWidgetState extends State<SliderWidget> {
 
     // 与缩略图同处一张面板时复用父级材质。
     if (widget.embedded) return Expanded(child: content);
+
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      final c = context.calm;
+      return Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              height: 52,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.surface.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: c.border),
+                boxShadow: c.shadowMd,
+              ),
+              child: _SliderContents(configuration: widget, owner: this),
+            ),
+          ),
+        ),
+      );
+    }
 
     return Expanded(
       // 独立进度面板使用主题的 Expressive 实色表面。
@@ -241,6 +267,7 @@ class _SliderContents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
     final cubit = context.read<ReaderCubit>();
     final totalSlots = context.select(
       (ReaderCubit cubit) => cubit.state.totalSlots,
@@ -305,10 +332,18 @@ class _SliderContents extends StatelessWidget {
         trackShape: const GappedSliderTrackShape(),
         trackGap: 6,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-        activeTrackColor: context.theme.colorScheme.primary,
-        inactiveTrackColor: context.theme.colorScheme.secondaryContainer,
-        thumbColor: context.theme.colorScheme.primary,
-        overlayColor: context.theme.colorScheme.primary.withValues(alpha: 0.16),
+        activeTrackColor: ExpressiveThemeController.instance.isCalmTheme
+            ? context.calm.accent
+            : context.theme.colorScheme.primary,
+        inactiveTrackColor: ExpressiveThemeController.instance.isCalmTheme
+            ? context.calm.surface2
+            : context.theme.colorScheme.secondaryContainer,
+        thumbColor: ExpressiveThemeController.instance.isCalmTheme
+            ? context.calm.accent
+            : context.theme.colorScheme.primary,
+        overlayColor: ExpressiveThemeController.instance.isCalmTheme
+            ? context.calm.accentSoft
+            : context.theme.colorScheme.primary.withValues(alpha: 0.16),
         showValueIndicator: ShowValueIndicator.never,
       ),
       child: LayoutBuilder(

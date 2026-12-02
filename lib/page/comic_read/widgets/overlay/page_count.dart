@@ -1,15 +1,18 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/ohos/file_bridge.dart';
+import 'package:zephyr/util/ohos/platform.dart';
 
 class PageCountWidget extends StatefulWidget {
   final String epPages;
@@ -40,12 +43,17 @@ class _PageCountWidgetState extends State<PageCountWidget> {
   int _batteryLevel = 100;
   BatteryState _batteryState = BatteryState.full;
   StreamSubscription<BatteryState>? _batteryStateSubscription;
+  Timer? _ohosStatusTimer;
 
   @override
   void initState() {
     super.initState();
-    _initConnectivity();
-    _initBattery();
+    if (isOhos) {
+      _initOhosStatus();
+    } else {
+      _initConnectivity();
+      _initBattery();
+    }
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _updateTime();
@@ -56,9 +64,68 @@ class _PageCountWidgetState extends State<PageCountWidget> {
   @override
   void dispose() {
     _timer?.cancel();
+    _ohosStatusTimer?.cancel();
     _connectivitySubscription?.cancel();
     _batteryStateSubscription?.cancel();
     super.dispose();
+  }
+
+  void _initOhosStatus() {
+    _refreshOhosStatus();
+    _ohosStatusTimer = Timer.periodic(const Duration(seconds: 5), (_) {
+      _refreshOhosStatus();
+    });
+  }
+
+  Future<void> _refreshOhosStatus() async {
+    try {
+      final types = await getOhosConnectivity();
+      _updateConnectivityResult(
+        types.map(_mapOhosConnectivity).toList(growable: false),
+      );
+    } catch (_) {}
+
+    try {
+      final info = await getOhosBatteryInfo();
+      if (info != null && mounted) {
+        setState(() {
+          _batteryLevel = info.level;
+          _batteryState = _mapOhosBatteryState(info.state);
+        });
+      }
+    } catch (_) {}
+  }
+
+  ConnectivityResult _mapOhosConnectivity(String type) {
+    switch (type) {
+      case 'wifi':
+        return ConnectivityResult.wifi;
+      case 'mobile':
+        return ConnectivityResult.mobile;
+      case 'ethernet':
+        return ConnectivityResult.ethernet;
+      case 'bluetooth':
+        return ConnectivityResult.bluetooth;
+      case 'vpn':
+        return ConnectivityResult.vpn;
+      case 'none':
+        return ConnectivityResult.none;
+      default:
+        return ConnectivityResult.other;
+    }
+  }
+
+  BatteryState _mapOhosBatteryState(String state) {
+    switch (state) {
+      case 'charging':
+        return BatteryState.charging;
+      case 'full':
+        return BatteryState.full;
+      case 'discharging':
+        return BatteryState.discharging;
+      default:
+        return BatteryState.unknown;
+    }
   }
 
   void _initBattery() async {
@@ -83,18 +150,18 @@ class _PageCountWidgetState extends State<PageCountWidget> {
     } catch (_) {}
   }
 
-  Glyph getBatteryIcon() {
+  IconData getBatteryIcon() {
     if (_batteryState == BatteryState.charging) {
-      return AppGlyphs.batteryCharging;
+      return Icons.battery_charging_full_rounded;
     }
-    if (_batteryLevel >= 95) return AppGlyphs.battery6;
-    if (_batteryLevel >= 80) return AppGlyphs.battery6;
-    if (_batteryLevel >= 60) return AppGlyphs.battery5;
-    if (_batteryLevel >= 50) return AppGlyphs.battery4;
-    if (_batteryLevel >= 30) return AppGlyphs.battery3;
-    if (_batteryLevel >= 20) return AppGlyphs.battery2;
-    if (_batteryLevel >= 10) return AppGlyphs.battery1;
-    return AppGlyphs.batteryAlert;
+    if (_batteryLevel >= 95) return Icons.battery_full_rounded;
+    if (_batteryLevel >= 80) return Icons.battery_6_bar_rounded;
+    if (_batteryLevel >= 60) return Icons.battery_5_bar_rounded;
+    if (_batteryLevel >= 50) return Icons.battery_4_bar_rounded;
+    if (_batteryLevel >= 30) return Icons.battery_3_bar_rounded;
+    if (_batteryLevel >= 20) return Icons.battery_2_bar_rounded;
+    if (_batteryLevel >= 10) return Icons.battery_1_bar_rounded;
+    return Icons.battery_alert_rounded;
   }
 
   void _initConnectivity() async {
@@ -143,24 +210,24 @@ class _PageCountWidgetState extends State<PageCountWidget> {
   }
 
   // 获取网络状态图标
-  Glyph _getNetworkStatusIcon(ConnectivityResult result) {
+  IconData _getNetworkStatusIcon(ConnectivityResult result) {
     switch (result) {
       case ConnectivityResult.bluetooth:
-        return AppGlyphs.bluetooth;
+        return Icons.bluetooth_rounded;
       case ConnectivityResult.wifi:
-        return AppGlyphs.wifi;
+        return Icons.wifi_rounded;
       case ConnectivityResult.ethernet:
-        return AppGlyphs.router;
+        return Icons.settings_ethernet_rounded;
       case ConnectivityResult.mobile:
-        return AppGlyphs.signalBars;
+        return Icons.signal_cellular_alt_rounded;
       case ConnectivityResult.satellite:
-        return AppGlyphs.satellite;
+        return Icons.satellite_alt_rounded;
       case ConnectivityResult.none:
-        return AppGlyphs.wifiOff;
+        return Icons.wifi_off_rounded;
       case ConnectivityResult.vpn:
-        return AppGlyphs.key;
+        return Icons.vpn_key_rounded;
       case ConnectivityResult.other:
-        return AppGlyphs.signalBarsOff;
+        return Icons.signal_cellular_nodata_rounded;
     }
   }
 
@@ -172,13 +239,15 @@ class _PageCountWidgetState extends State<PageCountWidget> {
     if (formattedTime != _currentTime) {
       setState(() => _currentTime = formattedTime);
 
-      _battery.batteryLevel
-          .then((level) {
-            if (mounted && _batteryLevel != level) {
-              setState(() => _batteryLevel = level);
-            }
-          })
-          .catchError((_) {});
+      if (!isOhos) {
+        _battery.batteryLevel
+            .then((level) {
+              if (mounted && _batteryLevel != level) {
+                setState(() => _batteryLevel = level);
+              }
+            })
+            .catchError((_) {});
+      }
     }
   }
 
@@ -312,8 +381,8 @@ class _PageInfoPanel extends StatelessWidget {
   final bool showTime;
   final String currentTime;
   final int batteryLevel;
-  final Glyph networkIcon;
-  final Glyph batteryIcon;
+  final IconData networkIcon;
+  final IconData batteryIcon;
   final int opacityPercent;
   final double fontSize;
 
@@ -333,53 +402,55 @@ class _PageInfoPanel extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const textStyle = TextStyle(
-      color: Colors.white,
-      fontFamily: 'JetBrainsMonoNL-Regular',
+    final c = context.calm;
+    final alpha = (opacityPercent / 100).clamp(0.2, 1.0);
+    final radius = BorderRadius.circular(10);
+    final capsuleColor = c.surface.withValues(alpha: alpha);
+    final ink = c.text;
+    final mutedInk = ink.withValues(alpha: 0.74);
+    final borderColor = ink.withValues(alpha: 0.14 * alpha);
+    final shadows = [
+      for (final s in c.shadowSm)
+        s.copyWith(color: s.color.withValues(alpha: s.color.a * alpha)),
+    ];
+
+    final textStyle = TextStyle(
+      color: ink,
+      fontSize: fontSize,
+      fontWeight: FontWeight.w500,
+      height: 1.2,
+      fontFeatures: const [FontFeature.tabularFigures()],
     );
+    final iconSize = (fontSize + 1).clamp(10.0, 24.0);
 
     final items = <Widget>[];
     if (showPage) {
-      items.add(Text(pageText, style: textStyle.copyWith(fontSize: fontSize)));
+      items.add(Text(pageText, style: textStyle));
     }
     if (showNetwork) {
-      items.add(
-        GlyphIcon(
-          networkIcon,
-          color: Colors.white,
-          size: (fontSize + 1).clamp(10, 24),
-        ),
-      );
+      items.add(Icon(networkIcon, color: mutedInk, size: iconSize));
     }
     if (showBattery) {
       items.add(
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GlyphIcon(
-              batteryIcon,
-              color: Colors.white,
-              size: (fontSize + 1).clamp(10, 24),
-            ),
-            const SizedBox(width: 2),
-            Text(
-              '$batteryLevel%',
-              style: textStyle.copyWith(fontSize: fontSize),
-            ),
+            Icon(batteryIcon, color: mutedInk, size: iconSize),
+            const SizedBox(width: 3),
+            Text('$batteryLevel%', style: textStyle),
           ],
         ),
       );
     }
     if (showTime) {
-      items.add(
-        Text(currentTime, style: textStyle.copyWith(fontSize: fontSize)),
-      );
+      items.add(Text(currentTime, style: textStyle));
     }
 
-    return DecoratedBox(
+    final capsule = DecoratedBox(
       decoration: BoxDecoration(
-        color: Colors.black.withValues(alpha: opacityPercent / 100),
-        borderRadius: BorderRadius.circular(10),
+        color: capsuleColor,
+        borderRadius: radius,
+        border: Border.all(color: borderColor),
       ),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
@@ -392,6 +463,19 @@ class _PageInfoPanel extends StatelessWidget {
             ],
           ],
         ),
+      ),
+    );
+
+    return DecoratedBox(
+      decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
+      child: ClipRRect(
+        borderRadius: radius,
+        child: alpha < 1.0
+            ? BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                child: capsule,
+              )
+            : capsule,
       ),
     );
   }

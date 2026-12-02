@@ -95,8 +95,8 @@ void main() {
   });
 
   group('发现面板渲染', () {
-    setUp(TestObjectBoxHelper.setUpTestObjectBox);
-    tearDown(TestObjectBoxHelper.tearDownTestObjectBox);
+    setUp(TestDatabaseHelper.setUpTestDatabase);
+    tearDown(TestDatabaseHelper.tearDownTestDatabase);
 
     Future<void> pump(
       WidgetTester tester,

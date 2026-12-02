@@ -5,14 +5,13 @@ import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_info/models/go_to_comic_read.dart';
 import 'package:zephyr/page/comic_read/method/load_plugin_read_launch.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 /// 封面卡上「直接阅读」按钮的起读入口 —— 不经过详情页。
@@ -51,12 +50,14 @@ Future<void> startComicQuickRead(
   final startSw = Stopwatch()..start();
   try {
     if (isLocalComicSource(pluginId, id)) {
+      final hasLocalHistory = await _hasComicHistory('local', id);
+      if (!context.mounted) return;
       // 本地来源写历史时用的 from 就是 'local'（阅读器收到的就是这个值），
       // 所以续读记录也按 'local' 查，不能按卡片上的 source。
       _pushLocalComicRead(
         context,
         id,
-        hasHistory: _hasComicHistory('local', id),
+        hasHistory: hasLocalHistory,
         navigationToken: navigationToken,
         replaceCurrent: replaceCurrent,
       );
@@ -64,15 +65,17 @@ Future<void> startComicQuickRead(
       return;
     }
 
-    final record = _findDownloadRecord(pluginId, id);
+    final record = await _findDownloadRecord(pluginId, id);
     if (record != null) {
+      final hasHistory = await _hasComicHistory(pluginId, id);
+      if (!context.mounted) return;
       await pushComicReadRoute(
         context,
         allInfo: record,
         comicId: id,
         from: pluginId,
         isDownload: true,
-        hasHistory: _hasComicHistory(pluginId, id),
+        hasHistory: hasHistory,
         stringSelectCubit: StringSelectCubit(),
         navigationToken: navigationToken,
         replaceCurrent: replaceCurrent,
@@ -86,16 +89,19 @@ Future<void> startComicQuickRead(
     // 详情，进阅读器后 `getReadSnapshot` 再抓一遍 —— 同一本书回源三遍，封面按钮
     // 和阅读器里那两个转圈其实在等同一件事。
     final launchSw = Stopwatch()..start();
+    final launchHistory = await _findHistory(pluginId, id);
     final launch = await loadPluginReadLaunch(
       comicId: id,
       from: pluginId,
-      history: _findHistory(pluginId, id),
+      history: launchHistory,
     );
     launchSw.stop();
     // 等待期间用户可能已经退掉这一页；往死掉的 context 上 push 会抛。
     if (!context.mounted) return;
 
     if (launch != null) {
+      final hasLaunchHistory = await _hasComicHistory(pluginId, launch.comicId);
+      if (!context.mounted) return;
       // 仍然用插件返回的 id 查历史 —— 阅读器存历史用的就是它，卡片上的 id
       // 可能只是列表给的简写（`pushComicReadRoute` 内部选章也是按这个 id 查的）。
       await pushComicReadRoute(
@@ -104,7 +110,7 @@ Future<void> startComicQuickRead(
         comicId: launch.comicId,
         from: pluginId,
         isDownload: false,
-        hasHistory: _findHistory(pluginId, launch.comicId) != null,
+        hasHistory: hasLaunchHistory,
         stringSelectCubit: StringSelectCubit(),
         navigationToken: navigationToken,
         replaceCurrent: replaceCurrent,
@@ -120,13 +126,15 @@ Future<void> startComicQuickRead(
     if (!context.mounted) return;
     final resolvedId = detail.comicId.trim();
     final readId = resolvedId.isEmpty ? id : resolvedId;
+    final hasDetailHistory = await _hasComicHistory(pluginId, readId);
+    if (!context.mounted) return;
     await pushComicReadRoute(
       context,
       allInfo: detail.source,
       comicId: readId,
       from: pluginId,
       isDownload: false,
-      hasHistory: _hasComicHistory(pluginId, readId),
+      hasHistory: hasDetailHistory,
       stringSelectCubit: StringSelectCubit(),
       navigationToken: navigationToken,
       replaceCurrent: replaceCurrent,
@@ -156,35 +164,21 @@ String _flightKey(String from, String comicId) =>
     '${from.trim()}|${comicId.trim()}';
 
 /// 这本书的阅读记录（决定阅读器进「续读」还是从头读，以及续读该点哪一章）。
-UnifiedComicHistory? _findHistory(String from, String comicId) {
-  return objectbox.unifiedHistoryBox
-      .query(
-        UnifiedComicHistory_.uniqueKey.equals(
-          '${from.trim()}:${comicId.trim()}',
-        ),
-      )
-      .build()
-      .findFirst();
+Future<UnifiedComicHistory?> _findHistory(String from, String comicId) {
+  return database.histories.getByKey('${from.trim()}:${comicId.trim()}');
 }
 
 /// 这本书有没有阅读记录。
-bool _hasComicHistory(String from, String comicId) =>
-    _findHistory(from, comicId) != null;
+Future<bool> _hasComicHistory(String from, String comicId) async =>
+    (await _findHistory(from, comicId)) != null;
 
 /// 这本书的下载记录（里面有整本章节目录，零网络就能起读）。
 ///
 /// key 的口径用 [buildDownloadTaskKey] —— 与下载角标判断「这本书下过没有」
 /// 用的是同一把钥匙。两边各写一份拼接的话，一旦分隔符变了就会变成
 /// 「明明下过却回源去问插件」，而且看不出来。
-UnifiedComicDownload? _findDownloadRecord(String from, String comicId) {
-  return objectbox.unifiedDownloadBox
-      .query(
-        UnifiedComicDownload_.uniqueKey.equals(
-          buildDownloadTaskKey(from, comicId),
-        ),
-      )
-      .build()
-      .findFirst();
+Future<UnifiedComicDownload?> _findDownloadRecord(String from, String comicId) {
+  return database.downloads.getByKey(buildDownloadTaskKey(from, comicId));
 }
 
 void _pushLocalComicRead(

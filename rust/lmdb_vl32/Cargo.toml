@@ -1,0 +1,9 @@
+[package]
+name = "breeze-lmdb"
+version = "0.1.0"
+edition = "2024"
+publish = false
+description = "Minimal LMDB 1.0 FFI for Breeze's legacy ObjectBox import (MDB_VL32 on 32-bit)"
+
+[build-dependencies]
+cc = "1"

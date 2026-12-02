@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/util/async/debouncer.dart';
+import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 

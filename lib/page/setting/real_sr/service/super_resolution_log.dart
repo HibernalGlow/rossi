@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/service/diagnostics/app_log.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 /// 超分诊断日志的**门面**：环形、落盘、复制、定位文件这些机制都在 [AppLog]，

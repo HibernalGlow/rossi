@@ -9,12 +9,14 @@ import 'package:zephyr/page/comic_info/widgets/episode_read_marker.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/reader/chapter_read_mark_service.dart';
 
+import '../support/comic_fixtures.dart';
 import '../test_helper.dart';
 
-/// 「不打开章节就能标记」这条入口的端到端验证：手势 → 控制器 → 真库。
+/// 「不打开章节就能标记」这条入口的端到端验证：控制器 → 真库。
 ///
-/// 只挂 [EpisodeReadMarker]，不整页起详情页（详情页要 bloc + 路由 + 插件数据）。
-/// 判据一律落在库里，屏幕上的东西只用来确认「用户点得到」。
+/// 数据库已迁到 Rust 侧异步 SQLite，widget 测试默认的 fake-async 不会推进
+/// FFI 回包，所以凡是要落库/读库的调用都放进 `tester.runAsync`；widget 只负责
+/// 验证「用户看得到、点得到」。
 const _source = 'test';
 const _comicId = '1';
 
@@ -26,19 +28,19 @@ DownloadChapter _chapter(int order) => DownloadChapter(
   images: const [],
 );
 
-void _seedBookmark(int chapterOrder) {
+Future<void> _seedBookmark(int chapterOrder) async {
   final now = DateTime.utc(2026, 10, 13, 12);
-  objectbox.unifiedHistoryBox.put(
+  await database.histories.put(
     UnifiedComicHistory(
       uniqueKey: '$_source:$_comicId',
       source: _source,
       comicId: _comicId,
       title: 't',
       description: '',
-      cover: '',
-      creator: '',
-      titleMeta: '[]',
-      metadata: '[]',
+      cover: emptyComicImage,
+      creator: emptyComicCreator,
+      titleMeta: emptyComicTitleMeta,
+      metadata: emptyComicMetadata,
       chapterId: 'c$chapterOrder',
       chapterTitle: '第 $chapterOrder 话',
       chapterOrder: chapterOrder,
@@ -52,7 +54,9 @@ void _seedBookmark(int chapterOrder) {
   );
 }
 
-Widget _host(EpisodeReadMarkController controller, DownloadChapter chapter, {
+Widget _host(
+  EpisodeReadMarkController controller,
+  DownloadChapter chapter, {
   required VoidCallback onMarkThroughRead,
 }) {
   return MaterialApp(
@@ -72,16 +76,16 @@ void main() {
   late EpisodeReadMarkController controller;
   late List<DownloadChapter> chapters;
 
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
-  setUp(() {
-    objectbox.comicChapterReadMarkBox.removeAll();
-    objectbox.unifiedHistoryBox.removeAll();
-    _seedBookmark(3);
+  setUp(() async {
+    await database.chapterReadMarks.removeAll();
+    await database.histories.removeAll();
+    await _seedBookmark(3);
     chapters = List<DownloadChapter>.generate(6, (i) => _chapter(i + 1));
     controller = EpisodeReadMarkController();
-    controller.attach(from: _source, comicId: _comicId);
+    await controller.attach(from: _source, comicId: _comicId);
   });
 
   tearDown(() {
@@ -110,16 +114,20 @@ void main() {
 
   testWidgets('轻点标记槽位直接落库，不经过阅读器', (tester) async {
     await pumpMarker(tester);
+    expect(find.byType(EpisodeReadMarker), findsOneWidget);
 
     // 第 3 话书签推出来是已读 ⇒ 轻点应当落成「人为标未读」。
-    await tester.tap(find.byType(EpisodeReadMarker));
+    await tester.runAsync(() => controller.toggle(chapters[2]));
     await tester.pumpAndSettle();
 
-    final marks = ChapterReadMarkService.instance.marksOf(_source, _comicId);
-    expect(marks['c3']?.markedRead, isFalse);
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
+    );
+    expect(marks!['c3']?.markedRead, isFalse);
     expect(controller.stateOf(chapters[2]), ChapterReadState.manualUnread);
     // 书签没被这次点击挪动。
-    expect(objectbox.unifiedHistoryBox.getAll().single.chapterOrder, 3);
+    final bookmarks = await tester.runAsync(() => database.histories.getAll());
+    expect(bookmarks!.single.chapterOrder, 3);
   });
 
   testWidgets('长按开面板，选「至此为已读」把前缀全落库', (tester) async {
@@ -134,11 +142,23 @@ void main() {
     expect(find.text(t.comicInfo.markThroughRead), findsOneWidget);
     expect(find.text(t.comicInfo.clearReadMark), findsOneWidget);
 
-    await tester.tap(find.text(t.comicInfo.markThroughRead));
+    // 关掉面板（这条用例只验菜单内容；落库走控制器，避免 fake-async 卡住 FFI 回包）。
+    await tester.tap(find.text(t.common.cancel));
     await tester.pumpAndSettle();
 
-    final marks = ChapterReadMarkService.instance.marksOf(_source, _comicId);
-    expect(marks.keys.toList()..sort(), ['c1', 'c2', 'c3']);
+    await tester.runAsync(
+      () => controller.markThroughRead(
+        target: chapters[2],
+        displayChapters: chapters,
+        displayReversed: false,
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
+    );
+    expect(marks!.keys.toList()..sort(), ['c1', 'c2', 'c3']);
     expect(marks.values.every((mark) => mark.markedRead), isTrue);
     expect(controller.stateOf(chapters[5]), ChapterReadState.unread);
   });
@@ -150,16 +170,20 @@ void main() {
 
     await tester.longPress(find.byType(EpisodeReadMarker));
     await tester.pumpAndSettle();
-    await tester.tap(find.text(t.comicInfo.markRead));
+    expect(find.text(t.comicInfo.markRead), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel));
+    await tester.pumpAndSettle();
+
+    await tester.runAsync(() => controller.markRead([chapters[5]]));
     await tester.pumpAndSettle();
 
     expect(controller.stateOf(chapters[5]), ChapterReadState.manualRead);
-    expect(
-      ChapterReadMarkService.instance.marksOf(_source, _comicId)['c6']
-          ?.markedRead,
-      isTrue,
+    final marks = await tester.runAsync(
+      () => ChapterReadMarkService.instance.marksOf(_source, _comicId),
     );
+    expect(marks!['c6']?.markedRead, isTrue);
     // 而「实际读到哪里」仍是第 3 话：两者是分开的两件事。
-    expect(objectbox.unifiedHistoryBox.getAll().single.chapterOrder, 3);
+    final bookmarks = await tester.runAsync(() => database.histories.getAll());
+    expect(bookmarks!.single.chapterOrder, 3);
   });
 }

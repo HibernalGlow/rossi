@@ -11,7 +11,6 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/plugin/utils/plugin_display_name.dart';
 import 'package:zephyr/type/enum.dart';
@@ -101,22 +100,33 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
 
   /// 书签列表（`ComicFolder` 里 `type == favorite` 那一族）的变更流。
   StreamSubscription<void>? _foldersSub;
+  StreamSubscription<Set<String>>? _linksSub;
 
   /// 上一次读到的列表标识，用来把「别的类型也写这张表」造成的空转挡掉。
   String _foldersSignature = '';
 
+  Set<String>? _memberKeys;
+  int _memberLoadSerial = 0;
+
   @override
   void initState() {
     super.initState();
-    _loadLists();
+    unawaited(_loadLists());
     unawaited(_restoreViewState());
     // **必须订阅，不能只在 initState 读一次。** 这张面板是常驻的（切面板走
     // `RetainedPanelSwitcher`，State 不重建），而书架页的「收藏」模式同样能新建
     // 书签列表。早先版本只在自己增删改之后刷新，于是在书架页建的列表永远进不了
     // 这条分类轨 —— 看着就是「tab 少了」。口径与不刷新的后果都写在服务侧。
     _foldersSub = BookmarkLibraryService.watchListsChanged().listen((_) {
-      _loadLists();
+      unawaited(_loadLists());
     });
+    _linksSub = database.changes
+        .where((tables) => tables.contains('ComicLink'))
+        .listen((_) {
+          if (_selectedList != _kAllLists) {
+            unawaited(_loadMemberKeys());
+          }
+        });
   }
 
   Future<void> _restoreViewState() async {
@@ -147,19 +157,37 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
   @override
   void dispose() {
     _foldersSub?.cancel();
+    _linksSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
 
-  void _loadLists() {
+  Future<void> _loadLists() async {
     if (!mounted) return;
-    final folders = BookmarkLibraryService.lists();
+    final folders = await BookmarkLibraryService.lists();
+    if (!mounted) return;
     final signature = folders.map((folder) => folder.name).join('|');
     // `comicFolderBox` 是所有类型的收藏夹共用的一张表，书架 / 本地那侧的写也会
     // 推到这条流上；名称集合没变就不 setState，免得每次动书架都在重建这条轨。
     if (signature == _foldersSignature) return;
     _foldersSignature = signature;
     setState(() => _folders = folders);
+  }
+
+  Future<void> _loadMemberKeys() async {
+    final target = _selectedList;
+    final serial = ++_memberLoadSerial;
+    if (target == _kAllLists) {
+      if (mounted && _memberKeys != null) {
+        setState(() => _memberKeys = null);
+      }
+      return;
+    }
+    final keys = await BookmarkLibraryService.membersOf(target);
+    if (!mounted || serial != _memberLoadSerial || target != _selectedList) {
+      return;
+    }
+    setState(() => _memberKeys = keys);
   }
 
   /// 繁简同搜：口径与书架那边一致（trim + 小写 + t2s）。
@@ -179,12 +207,8 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
         .bookshelfSetting
         .shelfCardContextMenu;
 
-    final queryBuilder = objectbox.unifiedFavoriteBox
-        .query(UnifiedComicFavorite_.deleted.equals(false))
-        .order(UnifiedComicFavorite_.updatedAt, flags: Order.descending);
-
     return StreamBuilder<List<UnifiedComicFavorite>>(
-      stream: queryBuilder.watch(triggerImmediately: true).map((q) => q.find()),
+      stream: database.favorites.watchActive(),
       builder: (context, snapshot) {
         final body = _buildBody(
           context,
@@ -222,7 +246,7 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
     };
     final memberKeys = _selectedList == _kAllLists
         ? null
-        : BookmarkLibraryService.membersOf(_selectedList);
+        : (_memberKeys ?? const <String>{});
     final visible = searchAndSortShelf(
       selectShelf([
         for (final item in all) _searchable(item),
@@ -396,7 +420,13 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
       // （见 `ShelfListChip.identity`）。
       identity: path,
       selected: path == _selectedList,
-      onTap: () => setState(() => _selectedList = path),
+      onTap: () {
+        setState(() {
+          _selectedList = path;
+          if (path == _kAllLists) _memberKeys = null;
+        });
+        unawaited(_loadMemberKeys());
+      },
     );
   }
 
@@ -424,19 +454,23 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
     try {
       if (result.delete) {
         if (current == null) return;
-        BookmarkLibraryService.deleteList(current);
-        setState(() => _selectedList = _kAllLists);
+        await BookmarkLibraryService.deleteList(current);
+        setState(() {
+          _selectedList = _kAllLists;
+          _memberKeys = null;
+        });
       } else if (current != null) {
-        BookmarkLibraryService.renameList(current, result.name);
+        await BookmarkLibraryService.renameList(current, result.name);
         final renamed = '/${result.name}';
         if (_selectedList == current) setState(() => _selectedList = renamed);
       } else {
-        BookmarkLibraryService.createList(result.name);
+        await BookmarkLibraryService.createList(result.name);
       }
     } on Object catch (e) {
-      showErrorToast('$e', context: context);
+      if (mounted) showErrorToast('$e', context: context);
     }
-    _loadLists();
+    await _loadLists();
+    await _loadMemberKeys();
   }
 
   // ── 导入 / 导出 ───────────────────────────────────────────────────────────
@@ -450,7 +484,7 @@ class _FavoriteShelfCardState extends State<FavoriteShelfCard> {
   }
 
   Future<void> _export() async {
-    final items = BookmarkLibraryService.collect();
+    final items = await BookmarkLibraryService.collect();
     await exportShelfDocument(
       context: context,
       label: t.workspace.bookmarks,

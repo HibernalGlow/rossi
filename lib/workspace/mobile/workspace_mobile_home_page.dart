@@ -5,7 +5,6 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/workspace/method/open_comic_item.dart';
 import 'package:zephyr/workspace/model/history_insights.dart';
 import 'package:zephyr/workspace/model/history_week_heatline.dart';
@@ -53,13 +52,16 @@ class _WorkspaceMobileHomePageState extends State<WorkspaceMobileHomePage> {
   /// 与 [HistoryInsightsWindow] 同一条查询:最近 500 条、最近优先。
   /// 首页 hero / 小组件 / 热力条 / 历史条目读这一份,不再各查各的。
   void _subscribe() {
-    final builder = objectbox.unifiedHistoryBox
-        .query(UnifiedComicHistory_.deleted.equals(false))
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending);
-    _events = builder.watch(triggerImmediately: true).map((query) {
-      query.limit = kHistoryInsightWindow;
+    database.downloads.count().then((value) {
+      _mobileHomeDownloadCount = value;
+      if (mounted) setState(() {});
+    }).ignore();
+    _events = database.histories.watchActive().map((items) {
+      _mobileHomeHistoryByComicId
+        ..clear()
+        ..addEntries(items.map((item) => MapEntry(item.comicId, item)));
       return [
-        for (final item in query.find())
+        for (final item in items.take(kHistoryInsightWindow))
           HistoryInsightEvent(
             at: item.lastReadAt,
             source: item.source,
@@ -271,14 +273,7 @@ class _ContinueHero extends StatelessWidget {
 
   UnifiedComicHistory? _latestRecord() {
     if (latest == null) return null;
-    final builder = objectbox.unifiedHistoryBox
-        .query(
-          UnifiedComicHistory_.deleted
-              .equals(false)
-              .and(UnifiedComicHistory_.comicId.equals(latest!.comicId)),
-        )
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending);
-    return builder.build().findFirst();
+    return _mobileHomeHistoryByComicId[latest!.comicId];
   }
 
   String _relativeDay(DateTime at) {
@@ -474,10 +469,7 @@ class _WidgetGrid extends StatelessWidget {
     final streak = buildReadingStreak(events);
     final trend = buildDailyTrend(events);
     final readingNow = events.map((e) => e.comicId).toSet().length;
-    final downloads = objectbox.unifiedDownloadBox
-        .query(UnifiedComicDownload_.deleted.equals(false))
-        .build()
-        .count();
+    final downloads = _mobileHomeDownloadCount;
     return Column(
       children: [
         Row(
@@ -744,17 +736,13 @@ class _HistoryRows extends StatelessWidget {
     );
   }
 
-  UnifiedComicHistory? _find(String comicId) {
-    final builder = objectbox.unifiedHistoryBox
-        .query(
-          UnifiedComicHistory_.deleted
-              .equals(false)
-              .and(UnifiedComicHistory_.comicId.equals(comicId)),
-        )
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending);
-    return builder.build().findFirst();
-  }
+  UnifiedComicHistory? _find(String comicId) =>
+      _mobileHomeHistoryByComicId[comicId];
 }
+
+final Map<String, UnifiedComicHistory> _mobileHomeHistoryByComicId =
+    <String, UnifiedComicHistory>{};
+int _mobileHomeDownloadCount = 0;
 
 class _HistoryRow extends StatelessWidget {
   const _HistoryRow({required this.record});

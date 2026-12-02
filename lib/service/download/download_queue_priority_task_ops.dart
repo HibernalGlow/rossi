@@ -22,7 +22,7 @@ extension DownloadQueuePriorityTaskOps on DownloadQueueManager {
     // 前者决定这次动作有没有对象，后者用来清掉已经不存在的置顶项。
     DownloadTask? target;
     final queuedKeys = <String>{};
-    for (final task in repository.getAll(incompleteOnly: true)) {
+    for (final task in await repository.getAll(incompleteOnly: true)) {
       if (task.id == taskId) target = task;
       final key = downloadTaskKeyOf(task);
       if (key.isNotEmpty) queuedKeys.add(key);

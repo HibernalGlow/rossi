@@ -40,8 +40,7 @@ class OcrSettings {
   /// - **macOS 默认优先 Apple 系统翻译**：端侧离线、0 额外进程常驻内存（适配 16 GB Mac
   ///   高内存占用下与超分共存），且已补齐输出端术语表后处理替换；
   /// - 其他平台默认 API 端点。
-  static OcrTranslateEngine get defaultEngine =>
-      (!kIsWeb && Platform.isMacOS)
+  static OcrTranslateEngine get defaultEngine => (!kIsWeb && Platform.isMacOS)
       ? OcrTranslateEngine.appleOnDevice
       : OcrTranslateEngine.endpoint;
   static const engineChoices = <(OcrTranslateEngine, String)>[

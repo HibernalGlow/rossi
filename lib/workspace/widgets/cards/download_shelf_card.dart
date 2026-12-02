@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/donwload_task/view/download_task.dart';
 import 'package:zephyr/workspace/widgets/collapsible_card.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -37,180 +36,183 @@ class DownloadShelfCard extends StatelessWidget {
 
     final theme = Theme.of(context);
 
-    // 查询已下载总数
-    final downloadedCount = objectbox.unifiedDownloadBox.count();
+    final streamWidget = FutureBuilder<int>(
+      future: database.downloads.count(),
+      initialData: 0,
+      builder: (context, countSnap) {
+        final downloadedCount = countSnap.data ?? 0;
+        return StreamBuilder<List<DownloadTask>>(
+          stream: database.downloadTasks.watchIncomplete(),
+          builder: (context, snapshot) {
+            final tasks = snapshot.data ?? [];
+            final activeTasks = tasks.where((t) => t.isDownloading).toList();
+            final pendingTasks = tasks
+                .where((t) => !t.isCompleted && !t.isDownloading)
+                .toList();
 
-    // 监听正在下载/排队中的任务
-    final queryBuilder = objectbox.downloadTaskBox.query().order(
-      DownloadTask_.id,
-      flags: Order.descending,
-    );
-
-    final streamWidget = StreamBuilder<List<DownloadTask>>(
-      stream: queryBuilder.watch(triggerImmediately: true).map((q) => q.find()),
-      builder: (context, snapshot) {
-        final tasks = snapshot.data ?? [];
-        final activeTasks = tasks.where((t) => t.isDownloading).toList();
-        final pendingTasks = tasks
-            .where((t) => !t.isCompleted && !t.isDownloading)
-            .toList();
-
-        if (isStandalone) {
-          final taskList = tasks.isEmpty
-              ? Center(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 24.0),
-                    child: Text(
-                      '暂无下载任务',
-                      style: theme.textTheme.bodySmall?.copyWith(
-                        color: theme.colorScheme.onSurfaceVariant,
+            if (isStandalone) {
+              final taskList = tasks.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 24.0),
+                        child: Text(
+                          '暂无下载任务',
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            color: theme.colorScheme.onSurfaceVariant,
+                          ),
+                        ),
                       ),
+                    )
+                  : ListView.builder(
+                      itemCount: tasks.length,
+                      itemBuilder: (context, index) =>
+                          _buildActiveTaskItem(context, tasks[index]),
+                    );
+
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 概览统计条
+                  Container(
+                    padding: const EdgeInsets.all(10),
+                    decoration: BoxDecoration(
+                      color: theme.colorScheme.surface,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceAround,
+                      children: [
+                        _buildStatItem(
+                          context,
+                          '已离线漫画',
+                          t.workspace.booksCount(n: downloadedCount),
+                          AppGlyphs.box,
+                          onTap: () =>
+                              context.pushRoute(const DownloadTaskRoute()),
+                        ),
+                        Container(
+                          height: 24,
+                          width: 1,
+                          color: theme.colorScheme.outlineVariant.withValues(
+                            alpha: 0.3,
+                          ),
+                        ),
+                        _buildStatItem(
+                          context,
+                          t.workspace.runningTasks,
+                          t.workspace.tasksCount(
+                            n: activeTasks.length + pendingTasks.length,
+                          ),
+                          AppGlyphs.downloading,
+                        ),
+                      ],
                     ),
                   ),
-                )
-              : ListView.builder(
-                  itemCount: tasks.length,
-                  itemBuilder: (context, index) =>
-                      _buildActiveTaskItem(context, tasks[index]),
-                );
+                  const SizedBox(height: 10),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Row(
+                      children: [
+                        Text(
+                          t.workspace.downloadTaskList,
+                          style: theme.textTheme.labelMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                        ),
+                        const Spacer(),
+                        TextButton.icon(
+                          onPressed: () =>
+                              context.pushRoute(const DownloadTaskRoute()),
+                          icon: const GlyphIcon(
+                            AppGlyphs.openExternal,
+                            size: 14,
+                          ),
+                          label: Text(t.workspace.manageAll),
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 6,
+                              vertical: 2,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 6),
+                  Expanded(child: taskList),
+                ],
+              );
+            }
 
-          return Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              // 概览统计条
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: theme.colorScheme.surface,
-                  borderRadius: BorderRadius.circular(8),
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // 概览统计条
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(
+                    color: theme.colorScheme.surface,
+                    borderRadius: BorderRadius.circular(8),
+                  ),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.spaceAround,
+                    children: [
+                      _buildStatItem(
+                        context,
+                        '已离线漫画',
+                        t.workspace.booksCount(n: downloadedCount),
+                        AppGlyphs.box,
+                        onTap: () =>
+                            context.pushRoute(const DownloadTaskRoute()),
+                      ),
+                      Container(
+                        height: 24,
+                        width: 1,
+                        color: theme.colorScheme.outlineVariant.withValues(
+                          alpha: 0.3,
+                        ),
+                      ),
+                      _buildStatItem(
+                        context,
+                        t.workspace.runningTasks,
+                        t.workspace.tasksCount(
+                          n: activeTasks.length + pendingTasks.length,
+                        ),
+                        AppGlyphs.downloading,
+                      ),
+                    ],
+                  ),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceAround,
-                  children: [
-                    _buildStatItem(
-                      context,
-                      '已离线漫画',
-                      t.workspace.booksCount(n: downloadedCount),
-                      AppGlyphs.box,
-                      onTap: () => context.pushRoute(const DownloadTaskRoute()),
+
+                if (activeTasks.isNotEmpty) ...[
+                  const SizedBox(height: 10),
+                  Text(
+                    '正在下载',
+                    style: theme.textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
-                    Container(
-                      height: 24,
-                      width: 1,
-                      color: theme.colorScheme.outlineVariant.withValues(
-                        alpha: 0.3,
-                      ),
-                    ),
-                    _buildStatItem(
-                      context,
-                      t.workspace.runningTasks,
-                      t.workspace.tasksCount(
-                        n: activeTasks.length + pendingTasks.length,
-                      ),
-                      AppGlyphs.downloading,
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 10),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 4),
-                child: Row(
-                  children: [
-                    Text(
-                      t.workspace.downloadTaskList,
-                      style: theme.textTheme.labelMedium?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const Spacer(),
-                    TextButton.icon(
-                      onPressed: () =>
-                          context.pushRoute(const DownloadTaskRoute()),
-                      icon: const GlyphIcon(AppGlyphs.openExternal, size: 14),
-                      label: Text(t.workspace.manageAll),
-                      style: TextButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
+                  ),
+                  const SizedBox(height: 6),
+                  ...activeTasks
+                      .take(3)
+                      .map((task) => _buildActiveTaskItem(context, task)),
+                ] else if (tasks.isEmpty) ...[
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 16.0),
+                    child: Center(
+                      child: Text(
+                        '暂无下载任务',
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: theme.colorScheme.onSurfaceVariant,
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Expanded(child: taskList),
-            ],
-          );
-        }
-
-        return Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 概览统计条
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: theme.colorScheme.surface,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceAround,
-                children: [
-                  _buildStatItem(
-                    context,
-                    '已离线漫画',
-                    t.workspace.booksCount(n: downloadedCount),
-                    AppGlyphs.box,
-                    onTap: () => context.pushRoute(const DownloadTaskRoute()),
-                  ),
-                  Container(
-                    height: 24,
-                    width: 1,
-                    color: theme.colorScheme.outlineVariant.withValues(
-                      alpha: 0.3,
-                    ),
-                  ),
-                  _buildStatItem(
-                    context,
-                    t.workspace.runningTasks,
-                    t.workspace.tasksCount(
-                      n: activeTasks.length + pendingTasks.length,
-                    ),
-                    AppGlyphs.downloading,
                   ),
                 ],
-              ),
-            ),
-
-            if (activeTasks.isNotEmpty) ...[
-              const SizedBox(height: 10),
-              Text(
-                '正在下载',
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
-                ),
-              ),
-              const SizedBox(height: 6),
-              ...activeTasks
-                  .take(3)
-                  .map((task) => _buildActiveTaskItem(context, task)),
-            ] else if (tasks.isEmpty) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16.0),
-                child: Center(
-                  child: Text(
-                    '暂无下载任务',
-                    style: theme.textTheme.bodySmall?.copyWith(
-                      color: theme.colorScheme.onSurfaceVariant,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ],
+              ],
+            );
+          },
         );
       },
     );

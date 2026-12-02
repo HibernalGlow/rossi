@@ -33,7 +33,7 @@ import 'package:zephyr/page/comic_read/widgets/reader_auto_translate_page.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
 import 'package:zephyr/platform/eink/eink_refresh.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scope.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -341,6 +341,7 @@ class _ComicReadPageState extends State<_ComicReadPage>
     _slideshowController.dispose();
     _magnifierSource.dispose();
     _pageController.dispose();
+    scrollController.dispose();
     _transformationController.dispose();
     unawaited(_orientationController.restorePortrait());
     if (isLocalComicSource(widget.from, comicId)) {

@@ -112,6 +112,7 @@ class _ReaderState extends State<_Reader> {
       context: context,
       readerCubit: reader,
       pageController: pages,
+      scrollController: scroll,
       transformationController: transform,
       onToggleMenu: () {},
       onToggleDesktopFullscreen: () async {},

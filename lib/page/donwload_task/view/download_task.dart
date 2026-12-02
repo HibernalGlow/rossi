@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -283,6 +284,26 @@ class _TaskSectionHeader extends StatelessWidget {
   }
 }
 
+/// 单行任务标题：漫画名 + 章节名（宽度不足时省略，不再撑高整张卡片）。
+Widget _taskTitle(BuildContext context, DownloadTask task) {
+  final c = context.calm;
+  final m = context.calmMetrics;
+  return Text(
+    _chapterTaskTitle(task),
+    maxLines: 1,
+    overflow: TextOverflow.ellipsis,
+    textHeightBehavior: kCalmTextHeightBehavior,
+    strutStyle: calmStrut(m.bodyLarge),
+    style: TextStyle(
+      fontSize: m.bodyLarge,
+      fontWeight: FontWeight.w600,
+      color: c.text,
+      height: 1.25,
+      leadingDistribution: TextLeadingDistribution.even,
+    ),
+  );
+}
+
 /// 单章节任务标题：漫画名 + 章节名（老任务无章节名时只显示漫画名）。
 String _chapterTaskTitle(DownloadTask task) {
   String? chapterTitle;
@@ -297,20 +318,26 @@ String _chapterTaskTitle(DownloadTask task) {
 }
 
 void _showDownloadFailureDetails(BuildContext context, String message) {
-  showDialog<void>(
-    context: context,
-    builder: (dialogContext) => AlertDialog(
-      title: Text(t.download.notificationFailedTitle),
-      content: SizedBox(
-        width: 720,
-        child: SingleChildScrollView(child: SelectableText(message)),
+  showCalmDialog<void>(
+    context,
+    title: t.download.notificationFailedTitle,
+    icon: Icons.error_outline_rounded,
+    tone: CalmTone.danger,
+    maxWidth: 720,
+    bodyBuilder: (dialogContext) => SelectableText(
+      message,
+      style: TextStyle(
+        fontSize: dialogContext.calmMetrics.bodyCompact,
+        color: dialogContext.calm.text2,
+        height: 1.5,
       ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.of(dialogContext).pop(),
-          child: Text(t.common.ok),
-        ),
-      ],
     ),
+    actionsBuilder: (dialogContext) => [
+      CalmButton(
+        label: t.common.ok,
+        variant: CalmButtonVariant.primary,
+        onPressed: () => Navigator.of(dialogContext).pop(),
+      ),
+    ],
   );
 }

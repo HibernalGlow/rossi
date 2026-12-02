@@ -1,3 +1,5 @@
+import 'package:zephyr/ui/ui.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -5,7 +7,6 @@ import 'package:auto_route/auto_route.dart';
 import 'package:zephyr/plugin/utils/plugin_local_file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
@@ -15,15 +16,17 @@ import 'package:zephyr/page/plugin_settings/cubit/plugin_settings_cubit.dart';
 import 'package:zephyr/page/plugin_settings/method/plugin_settings_web_login.dart';
 import 'package:zephyr/page/plugin_settings/widgets/delete_plugin_confirm_dialog.dart';
 import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_content.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
 import 'package:zephyr/plugin/plugin_install_service.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/plugin/utils/plugin_cloud_download_utils.dart';
 import 'package:zephyr/util/event/event.dart';
+import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/event/webview_observe_bus.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/plugin/bridge/plugin_config_bridge.dart';
+import 'package:zephyr/database/plugin_config.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -278,9 +281,8 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
       logger.d('[WebLoginFallback] session start failed, open chrome download');
       showErrorToast(t.plugin.chromiumNotFound);
       unawaited(
-        launchUrl(
+        openExternalUrl(
           Uri.parse(ExternalChromiumLoginSession.chromeDownloadUrl),
-          mode: LaunchMode.externalApplication,
         ),
       );
       return;
@@ -432,7 +434,7 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
         core: {'cookie': cookie, 'url': url},
         extern: const <String, dynamic>{},
       );
-      final message = result['message']?.toString().trim();
+      final message = result.data['message']?.toString().trim();
       showSuccessToast(
         message?.isNotEmpty == true ? message! : t.plugin.cookieSynced,
       );
@@ -493,7 +495,6 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
             debugUrl: debugUrl,
             deleted: deleted,
             pluginVersion: pluginVersion,
-            colorScheme: colorScheme,
             onUpdateDebugConfig: _updateDebugConfig,
             onConfirmDeletePlugin: _confirmDeletePlugin,
             onUpdatePlugin: _updatePlugin,
@@ -546,20 +547,29 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
     final choice = await showPopupPanel<String>(
       presentation: PopupPresentation.relative,
       context: context,
-      builder: (context) => PopupPanel(
+      builder: (dialogContext) => PopupPanel(
         title: Text(t.plugin.updateChooseSource),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            FilledButton.tonalIcon(
+              icon: const GlyphIcon(AppGlyphs.cloudDownload),
+              label: Text(t.plugin.updateFromNetwork),
+              onPressed: () => Navigator.of(dialogContext).pop('network'),
+            ),
+            const SizedBox(height: 8),
+            OutlinedButton.icon(
+              icon: const GlyphIcon(AppGlyphs.folder),
+              label: Text(t.plugin.updateFromLocal),
+              onPressed: () => Navigator.of(dialogContext).pop('local'),
+            ),
+          ],
+        ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(t.common.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('local'),
-            child: Text(t.plugin.updateFromLocal),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop('network'),
-            child: Text(t.plugin.updateFromNetwork),
           ),
         ],
       ),
@@ -612,12 +622,12 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
   Future<String?> _showUrlInputDialog({
     required String title,
     required String hintText,
-  }) {
+  }) async {
     final controller = TextEditingController();
-    return showPopupPanel<String>(
+    final result = await showPopupPanel<String>(
       presentation: PopupPresentation.relative,
       context: context,
-      builder: (context) => PopupPanel(
+      builder: (dialogContext) => PopupPanel(
         title: Text(title),
         content: TextField(
           controller: controller,
@@ -626,16 +636,18 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(context).pop(),
+            onPressed: () => Navigator.of(dialogContext).pop(),
             child: Text(t.common.cancel),
           ),
           TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
+            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
             child: Text(t.plugin.startInstall),
           ),
         ],
       ),
     );
+    controller.dispose();
+    return result;
   }
 
   Future<void> _updatePluginFromLocal() async {
@@ -719,10 +731,10 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
         core: const <String, dynamic>{},
         extern: const <String, dynamic>{},
       );
-      final startedWebLogin = await _maybeHandleWebLoginResult(result);
+      final startedWebLogin = await _maybeHandleWebLoginResult(result.data);
       if (!startedWebLogin) {
         final message =
-            result['message']?.toString() ?? t.plugin.executeSuccess;
+            result.data['message']?.toString() ?? t.plugin.executeSuccess;
         showSuccessToast(message);
       }
       if (!mounted) return;
@@ -749,7 +761,7 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
           core: {'key': key, 'value': value},
           extern: const <String, dynamic>{},
         );
-        startedWebLogin = await _maybeHandleWebLoginResult(result);
+        startedWebLogin = await _maybeHandleWebLoginResult(result.data);
       }
 
       if (persist && key.isNotEmpty) {

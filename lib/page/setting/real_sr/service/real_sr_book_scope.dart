@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 
 /// 书级超分开关：**这本书自己的选择**，压在全局默认（`realsr_auto_upscale`）之上。
 ///

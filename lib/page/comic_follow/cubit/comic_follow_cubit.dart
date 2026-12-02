@@ -1,5 +1,3 @@
-import 'dart:convert';
-
 import 'package:bloc/bloc.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -22,9 +20,10 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
   Future<void> loadFromDatabase() async {
     emit(state.copyWith(status: ComicFollowStatus.loading));
     try {
-      final items = ComicFollowService.instance.listActiveFollows();
-      final histories = ComicFollowService.instance.listActiveHistories();
-      final chapterMarks = ChapterReadMarkService.instance.allMarksByComic();
+      final items = await ComicFollowService.instance.listActiveFollows();
+      final histories = await ComicFollowService.instance.listActiveHistories();
+      final chapterMarks = await ChapterReadMarkService.instance
+          .allMarksByComic();
       emit(
         state.copyWith(
           status: ComicFollowStatus.success,
@@ -70,8 +69,9 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
   }
 
   Future<void> refreshHistories() async {
-    final histories = ComicFollowService.instance.listActiveHistories();
-    final chapterMarks = ChapterReadMarkService.instance.allMarksByComic();
+    final histories = await ComicFollowService.instance.listActiveHistories();
+    final chapterMarks = await ChapterReadMarkService.instance
+        .allMarksByComic();
     emit(state.copyWith(histories: histories, chapterMarks: chapterMarks));
   }
 
@@ -94,7 +94,9 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
     final latestChapterTitle = latest == null ? '' : latest.name;
 
     // 直接从数据库查询，避免仅依赖内存状态导致重复插入违反唯一约束
-    final existing = ComicFollowService.instance.getFollowByUniqueKey(key);
+    final existing = await ComicFollowService.instance.getFollowByUniqueKey(
+      key,
+    );
     ComicFollow follow;
     if (existing != null) {
       follow = existing.copyWith(
@@ -102,14 +104,10 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
         comicId: comicId.trim(),
         title: comicInfo.title,
         description: comicInfo.description,
-        cover: jsonEncode(comicInfo.cover.toJson()),
-        creator: jsonEncode(comicInfo.creator.toJson()),
-        titleMeta: jsonEncode(
-          comicInfo.titleMeta.map((e) => e.toJson()).toList(),
-        ),
-        metadata: jsonEncode(
-          comicInfo.metadata.map((e) => e.toJson()).toList(),
-        ),
+        cover: comicInfo.cover,
+        creator: comicInfo.creator,
+        titleMeta: comicInfo.titleMeta,
+        metadata: comicInfo.metadata,
         lastChapterCount: detected,
         detectedChapterCount: detected,
         detectedChapterTitle: latestChapterTitle,
@@ -126,14 +124,10 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
         comicId: comicId.trim(),
         title: comicInfo.title,
         description: comicInfo.description,
-        cover: jsonEncode(comicInfo.cover.toJson()),
-        creator: jsonEncode(comicInfo.creator.toJson()),
-        titleMeta: jsonEncode(
-          comicInfo.titleMeta.map((e) => e.toJson()).toList(),
-        ),
-        metadata: jsonEncode(
-          comicInfo.metadata.map((e) => e.toJson()).toList(),
-        ),
+        cover: comicInfo.cover,
+        creator: comicInfo.creator,
+        titleMeta: comicInfo.titleMeta,
+        metadata: comicInfo.metadata,
         lastChapterCount: detected,
         detectedChapterCount: detected,
         detectedChapterTitle: latestChapterTitle,
@@ -147,7 +141,7 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
       );
     }
 
-    ComicFollowService.instance.putFollow(follow);
+    await ComicFollowService.instance.putFollow(follow);
 
     final newItems = List<ComicFollow>.from(state.items);
     final index = newItems.indexWhere(
@@ -173,12 +167,12 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
   /// （`PluginComicDetailSource.eps`），下载快照/本地记录不要传——
   /// 那是已下载数，语义不对，只增不减的守卫也救不了。
   /// 无需同步（未追更/已删除/数没变大）时返回 null。
-  ComicFollow? syncFollowFromDetailAndPersist({
+  Future<ComicFollow?> syncFollowFromDetailAndPersist({
     required String source,
     required String comicId,
     required int onlineChapterCount,
     required String onlineLatestTitle,
-  }) {
+  }) async {
     final updated = resolveFollowSyncFromDetail(
       follow: getFollow(source, comicId),
       onlineChapterCount: onlineChapterCount,
@@ -186,7 +180,7 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
       now: DateTime.now().toUtc(),
     );
     if (updated == null) return null;
-    ComicFollowService.instance.putFollow(updated);
+    await ComicFollowService.instance.putFollow(updated);
     final newItems = List<ComicFollow>.from(state.items);
     final index = newItems.indexWhere(
       (item) => item.uniqueKey == updated.uniqueKey,
@@ -207,7 +201,7 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
     }
     final now = DateTime.now().toUtc();
     final removed = existing.copyWith(deleted: true, updatedAt: now);
-    ComicFollowService.instance.putFollow(removed);
+    await ComicFollowService.instance.putFollow(removed);
 
     final newItems = state.items
         .where((item) => item.uniqueKey != removed.uniqueKey || item.deleted)
@@ -224,9 +218,11 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
   Future<void> markAllAsRead() async {
     final now = DateTime.now().toUtc();
     final marksAfter = <String, Map<String, ChapterMark>>{};
-    final newItems = state.items.map((item) {
+    final newItems = <ComicFollow>[];
+    for (final item in state.items) {
       if (item.deleted || !state.hasUnreadUpdate(item)) {
-        return item;
+        newItems.add(item);
+        continue;
       }
       final marks = state.marksFor(item);
       if (marks.isNotEmpty) {
@@ -235,7 +231,7 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
             if (!entry.value.markedRead) entry.key,
         ];
         if (unreadChapterIds.isNotEmpty) {
-          ChapterReadMarkService.instance.removeMarksOf(
+          await ChapterReadMarkService.instance.removeMarksOf(
             item.source,
             item.comicId,
             unreadChapterIds,
@@ -251,9 +247,9 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
         hasUpdate: false,
         updatedAt: now,
       );
-      ComicFollowService.instance.putFollow(marked);
-      return marked;
-    }).toList();
+      await ComicFollowService.instance.putFollow(marked);
+      newItems.add(marked);
+    }
     emit(
       state.copyWith(
         items: newItems,
@@ -342,7 +338,7 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
       );
     }
 
-    ComicFollowService.instance.putFollow(updated);
+    await ComicFollowService.instance.putFollow(updated);
 
     final newItems = List<ComicFollow>.from(state.items);
     final index = newItems.indexWhere(

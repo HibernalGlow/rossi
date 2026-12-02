@@ -10,7 +10,7 @@ import 'package:zephyr/page/setting/real_sr/service/download_retry.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/src/rust/api/mimage_onnx.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 abstract final class ImageDenoiseModel {
   // 与 vendor/mimageviewer 的已审计权重一致；更新上游时显式更新版本和摘要。

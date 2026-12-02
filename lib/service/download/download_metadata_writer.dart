@@ -5,7 +5,6 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
@@ -21,10 +20,7 @@ const String downloadProcessedComicInfoFile = 'processed_comic_info.json';
 /// 让目录自身可被识别。[downloadProcessedComicInfoFile] 里的章节目录名与图片文件名
 /// 写的是**磁盘上的真实名字**而不是展示名，否则照着 JSON 找不到文件。
 Future<void> writeDownloadComicMetadata(String uniqueKey) async {
-  final download = objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.uniqueKey.equals(uniqueKey))
-      .build()
-      .findFirst();
+  final download = await database.downloads.getByKey(uniqueKey);
   if (download == null) {
     throw StateError('找不到下载记录: $uniqueKey');
   }

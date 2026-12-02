@@ -121,9 +121,9 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _loadCjk();
-    TestObjectBoxHelper.setUpTestObjectBox();
+    await TestDatabaseHelper.setUpTestDatabase();
   });
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   final boundary = GlobalKey();
 

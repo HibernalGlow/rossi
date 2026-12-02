@@ -63,7 +63,6 @@ void main() {
             pluginState: PluginRuntimeState(
               uuid: 'e-hentai',
               version: '1.0.0',
-              originScript: '',
               isEnabled: true,
               isDeleted: false,
               debug: false,

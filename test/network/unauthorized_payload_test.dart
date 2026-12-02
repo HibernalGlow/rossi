@@ -70,7 +70,7 @@ void main() {
       );
 
       expect(result, isNotNull);
-      expect(result!.pluginId, 'bika');
+      expect(result!.pluginId, 'fallback');
       expect(result.message, '登录已过期');
       // scheme/data 已从载荷里退役（登录页跳转后自己现取 getLoginBundle）：
       // 旧插件带上这两段时只要求「照样解析成功」，不再读出内容。
@@ -86,7 +86,7 @@ void main() {
       );
 
       expect(result, isNotNull);
-      expect(result!.pluginId, 'bika');
+      expect(result!.pluginId, 'fallback');
       expect(result.message, '登录已过期');
     });
 

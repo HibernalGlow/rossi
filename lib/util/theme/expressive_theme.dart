@@ -1,10 +1,58 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/ui/theme/calm_theme.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
+/// 将 Rossi 的 Material 3 Expressive [ColorScheme] 映射为 [CalmColors] 扩展令牌。
+///
+/// 这样在默认 Expressive 主题下，所有上游 CalmUI 基础组件（CalmButton / CalmDialog /
+/// CalmCard / CalmEmptyState / CalmTextField 等）都能零割裂跟随 Rossi 色板与主题色。
+CalmColors calmColorsFromExpressiveScheme(
+  ColorScheme scheme, {
+  bool isAMOLED = false,
+  CalmDensity density = CalmDensity.compact,
+}) {
+  final isDark = scheme.brightness == Brightness.dark;
+  final bg = isDark && isAMOLED ? Colors.black : scheme.surface;
+  final surface = isDark && isAMOLED
+      ? const Color(0xFF101216)
+      : scheme.surfaceContainerLow;
+  final surface2 = isDark && isAMOLED
+      ? const Color(0xFF181B21)
+      : scheme.surfaceContainerHigh;
+  final hoverOverlay = isDark
+      ? Colors.white.withValues(alpha: 0.06)
+      : scheme.onSurface.withValues(alpha: 0.05);
+  return CalmColors(
+    bg: bg,
+    surface: surface,
+    surface2: surface2,
+    surfaceHover: Color.alphaBlend(hoverOverlay, surface2),
+    border: scheme.outlineVariant.withValues(alpha: isDark ? 0.35 : 0.45),
+    borderStrong: scheme.outline.withValues(alpha: isDark ? 0.50 : 0.45),
+    text: scheme.onSurface,
+    text2: scheme.onSurfaceVariant,
+    text3: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+    accent: scheme.primary,
+    accentFg: scheme.onPrimary,
+    accentSoft: scheme.primaryContainer.withValues(alpha: isDark ? 0.45 : 0.65),
+    accentBorder: scheme.primary.withValues(alpha: 0.35),
+    success: isDark ? const Color(0xFF4ADE80) : const Color(0xFF10B981),
+    successSoft: (isDark ? const Color(0xFF4ADE80) : const Color(0xFF10B981))
+        .withValues(alpha: isDark ? 0.16 : 0.12),
+    warning: isDark ? const Color(0xFFFBBF24) : const Color(0xFFD97706),
+    warningSoft: (isDark ? const Color(0xFFFBBF24) : const Color(0xFFF59E0B))
+        .withValues(alpha: 0.16),
+    danger: scheme.error,
+    dangerSoft: scheme.errorContainer.withValues(alpha: isDark ? 0.35 : 0.60),
+    shadowColor: scheme.shadow,
+    density: density,
+  );
+}
+
 /// Material 3 Expressive 统一色板生成入口。
 ///
-/// 支持全部 8 种 [ExpressivePaletteStyle]（默认 `expressive`）与 `contrastLevel`（-1.0..1.0），
+/// 支持全部 8 种 [ExpressivePaletteStyle]（默认 `tonalSpot`）与 `contrastLevel`（-1.0..1.0），
 /// 1:1 对齐 Ptilo 的动态配色架构。
 ColorScheme expressiveColorSchemeFromSeed({
   required Color seedColor,
@@ -14,8 +62,10 @@ ColorScheme expressiveColorSchemeFromSeed({
 }) {
   final controller = ExpressiveThemeController.instance;
   final effectiveStyle = paletteStyle ?? controller.paletteStyle;
-  final effectiveContrast =
-      (contrastLevel ?? controller.contrastLevel).clamp(-1.0, 1.0);
+  final effectiveContrast = (contrastLevel ?? controller.contrastLevel).clamp(
+    -1.0,
+    1.0,
+  );
   return ColorScheme.fromSeed(
     seedColor: seedColor,
     brightness: brightness,
@@ -39,19 +89,47 @@ TextTheme applyExpressiveTypography(TextTheme base) {
       fontWeight: FontWeight.w700,
       letterSpacing: -0.15,
     ),
-    headlineSmall: base.headlineSmall?.copyWith(
-      fontWeight: FontWeight.w700,
-    ),
-    titleLarge: base.titleLarge?.copyWith(
-      fontWeight: FontWeight.w700,
-    ),
-    titleMedium: base.titleMedium?.copyWith(
-      fontWeight: FontWeight.w600,
-    ),
+    headlineSmall: base.headlineSmall?.copyWith(fontWeight: FontWeight.w700),
+    titleLarge: base.titleLarge?.copyWith(fontWeight: FontWeight.w700),
+    titleMedium: base.titleMedium?.copyWith(fontWeight: FontWeight.w600),
     labelLarge: base.labelLarge?.copyWith(
       fontWeight: FontWeight.w600,
       letterSpacing: 0.1,
     ),
+  );
+}
+
+/// 按当前激活的界面设计语言构建应用级 [ThemeData]：
+/// - 默认 [AppUiThemeStyle.expressive]：Rossi MD3 Expressive 主题 + 同步桥接的 [CalmColors] 扩展；
+/// - 可选 [AppUiThemeStyle.calm]：上游原版 [CalmTheme.build]。
+ThemeData buildAppThemeData({
+  required ColorScheme expressiveColorScheme,
+  required Color calmSeedColor,
+  required TextTheme Function(TextTheme) textThemeTransform,
+  required bool eInkEnabled,
+  bool isAMOLED = false,
+  AppUiThemeStyle? uiThemeStyle,
+}) {
+  final effectiveStyle =
+      uiThemeStyle ?? ExpressiveThemeController.instance.uiThemeStyle;
+  final brightness = expressiveColorScheme.brightness;
+  if (effectiveStyle == AppUiThemeStyle.calm) {
+    return CalmTheme.build(
+      brightness: brightness,
+      seedColor: calmSeedColor,
+      isAmoled: isAMOLED,
+      textThemeTransform: textThemeTransform,
+    );
+  }
+  final baseTheme = brightness == Brightness.dark
+      ? ThemeData.dark()
+      : ThemeData.light();
+  return buildExpressiveThemeData(
+    colorScheme: expressiveColorScheme,
+    textTheme: textThemeTransform(baseTheme.textTheme),
+    primaryTextTheme: textThemeTransform(baseTheme.primaryTextTheme),
+    eInkEnabled: eInkEnabled,
+    isAMOLED: isAMOLED,
   );
 }
 
@@ -69,13 +147,19 @@ ThemeData buildExpressiveThemeData({
   bool isAMOLED = false,
 }) {
   final isDark = colorScheme.brightness == Brightness.dark;
-  final base = isDark ? ThemeData.dark() : ThemeData.light();
   final expressiveTextTheme = applyExpressiveTypography(textTheme);
-  final expressivePrimaryTextTheme = applyExpressiveTypography(primaryTextTheme);
+  final expressivePrimaryTextTheme = applyExpressiveTypography(
+    primaryTextTheme,
+  );
   final scaffoldBg = isDark && isAMOLED ? Colors.black : colorScheme.surface;
+  final bridgedCalm = calmColorsFromExpressiveScheme(
+    colorScheme,
+    isAMOLED: isAMOLED,
+  );
 
-  return base.copyWith(
+  return ThemeData(
     useMaterial3: true,
+    brightness: colorScheme.brightness,
     splashFactory: eInkEnabled ? NoSplash.splashFactory : null,
     primaryColor: colorScheme.primary,
     colorScheme: colorScheme,
@@ -84,6 +168,7 @@ ThemeData buildExpressiveThemeData({
     canvasColor: colorScheme.surfaceContainer,
     textTheme: expressiveTextTheme,
     primaryTextTheme: expressivePrimaryTextTheme,
+    extensions: [bridgedCalm],
     appBarTheme: AppBarTheme(
       backgroundColor: scaffoldBg,
       foregroundColor: colorScheme.onSurface,

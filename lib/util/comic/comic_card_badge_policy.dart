@@ -1,4 +1,4 @@
-import 'package:zephyr/util/path_util.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 
 /// 漫画卡片封面角标的显示策略。
 ///

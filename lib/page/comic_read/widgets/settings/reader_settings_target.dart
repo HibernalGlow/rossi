@@ -80,13 +80,25 @@ class _SettingsSection extends StatelessWidget {
         );
       } else {
         i++;
+        final bool isChoiceRow =
+            (child is Wrap &&
+                child.children.isNotEmpty &&
+                child.children.every((w) => w is _SettingsChoiceChip)) ||
+            (child is _SettingsChipRow &&
+                child.children.isNotEmpty &&
+                child.children.every((w) => w is _SettingsChoiceChip));
+        final List<_SettingsChoiceChip>? choices = switch (child) {
+          Wrap(:final children) when isChoiceRow =>
+            children.cast<_SettingsChoiceChip>(),
+          _SettingsChipRow(:final children) when isChoiceRow =>
+            children.cast<_SettingsChoiceChip>(),
+          _ => null,
+        };
         content.add(
-          child is Wrap && child.children.every((w) => w is _SettingsChoiceChip)
+          choices != null
               ? Padding(
                   padding: const EdgeInsets.all(12),
-                  child: _SettingsChoiceGroup(
-                    choices: child.children.cast<_SettingsChoiceChip>(),
-                  ),
+                  child: _SettingsChoiceGroup(choices: choices),
                 )
               : child is _SettingsDropdownTile || child is _SettingsSliderCard
               ? child
@@ -341,9 +353,34 @@ class _SettingsSliderCard extends StatelessWidget {
 
 class _SettingsNoticeCard extends StatelessWidget {
   final String text;
-  const _SettingsNoticeCard({required this.text});
+  final CalmTone tone;
+
+  const _SettingsNoticeCard({required this.text, this.tone = CalmTone.info});
+
   @override
-  Widget build(BuildContext context) => SettingsNoticeCard(text: text);
+  Widget build(BuildContext context) {
+    if (tone == CalmTone.info) {
+      return SettingsNoticeCard(text: text);
+    }
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(0, 4, 0, 8),
+      child: CalmStatusBanner(title: text, tone: tone),
+    );
+  }
+}
+
+class _SettingsChipRow extends StatelessWidget {
+  final List<Widget> children;
+
+  const _SettingsChipRow(this.children);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+      child: Wrap(spacing: 8, runSpacing: 8, children: children),
+    );
+  }
 }
 
 Widget _settingsToggleGroup(List<_SettingsSwitchTile> toggles) =>

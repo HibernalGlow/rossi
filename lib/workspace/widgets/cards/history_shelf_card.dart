@@ -9,7 +9,6 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/plugin/utils/plugin_display_name.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
@@ -89,11 +88,18 @@ class _HistoryShelfCardState extends State<HistoryShelfCard> {
   /// 视图档位与排序的落盘。卡片会被面板回收重建（换泳道、收起再展开、重启），
   /// 那两个值原先只是 State 字段，于是每次重建都回到出厂的「封面列表 + 按时间」。
   final _viewMemory = ShelfViewMemory(WorkspacePanelId.history);
+  StreamSubscription<List<UnifiedComicFavorite>>? _favoritesSub;
+  Set<String> _favoriteKeys = const <String>{};
 
   @override
   void initState() {
     super.initState();
     unawaited(_restoreViewState());
+    _favoritesSub = database.favorites.watchActive().listen((items) {
+      if (!mounted) return;
+      final keys = {for (final item in items) item.uniqueKey};
+      setState(() => _favoriteKeys = keys);
+    });
   }
 
   Future<void> _restoreViewState() async {
@@ -125,6 +131,7 @@ class _HistoryShelfCardState extends State<HistoryShelfCard> {
 
   @override
   void dispose() {
+    _favoritesSub?.cancel();
     _searchController.dispose();
     super.dispose();
   }
@@ -147,12 +154,8 @@ class _HistoryShelfCardState extends State<HistoryShelfCard> {
         .bookshelfSetting
         .shelfCardContextMenu;
 
-    final queryBuilder = objectbox.unifiedHistoryBox
-        .query(UnifiedComicHistory_.deleted.equals(false))
-        .order(UnifiedComicHistory_.lastReadAt, flags: Order.descending);
-
     return StreamBuilder<List<UnifiedComicHistory>>(
-      stream: queryBuilder.watch(triggerImmediately: true).map((q) => q.find()),
+      stream: database.histories.watchActive(),
       builder: (context, snapshot) {
         final body = _buildBody(
           context,
@@ -335,7 +338,7 @@ class _HistoryShelfCardState extends State<HistoryShelfCard> {
   }
 
   Future<void> _export() async {
-    final items = HistoryLibraryService.collect();
+    final items = await HistoryLibraryService.collect();
     await exportShelfDocument(
       context: context,
       label: t.workspace.readingHistory,
@@ -490,36 +493,41 @@ class _HistoryShelfCardState extends State<HistoryShelfCard> {
     return ShelfEntryMenuInput(
       kind: ShelfEntryKind.history,
       canOpenInFileManagerTab: resolveFileManagerTabPath(item.comicId) != null,
-      isFavorite: isShelfEntryFavorite(item.uniqueKey),
+      isFavorite: _favoriteKeys.contains(item.uniqueKey),
     );
   }
 
-  void _onMenuAction(
+  Future<void> _onMenuAction(
     BuildContext context,
     UnifiedComicHistory item,
     ShelfEntryAction action,
     String navigationToken,
-  ) {
+  ) async {
     switch (action) {
       case ShelfEntryAction.open:
         _open(context, item, navigationToken);
       case ShelfEntryAction.openInFileManagerTab:
-        openShelfEntryInFileManagerTab(context, comicId: item.comicId);
+        await openShelfEntryInFileManagerTab(context, comicId: item.comicId);
       case ShelfEntryAction.copyTitle:
-        copyShelfEntryTitle(context, title: item.title);
+        await copyShelfEntryTitle(context, title: item.title);
       case ShelfEntryAction.copyLink:
-        copyShelfEntryLink(context, source: item.source, comicId: item.comicId);
+        await copyShelfEntryLink(
+          context,
+          source: item.source,
+          comicId: item.comicId,
+        );
       case ShelfEntryAction.toggleFavorite:
         // 菜单里这一项在「已收藏」时是灰的，走到这里就一定是「还没收藏」。
         // 还是再查一次：菜单弹出与用户点下之间隔着一次数据库写入不是不可能。
-        if (isShelfEntryFavorite(item.uniqueKey)) return;
-        addHistoryEntryToFavorites(item);
+        if (await isShelfEntryFavorite(item.uniqueKey)) return;
+        await addHistoryEntryToFavorites(item);
+        if (!context.mounted) return;
         showSuccessToast(
           t.shelfMenu.favoriteAdded(title: item.title),
           context: context,
         );
       case ShelfEntryAction.remove:
-        _remove(context, item);
+        await _remove(context, item);
     }
   }
 

@@ -12,14 +12,11 @@ import 'package:zephyr/page/comic_info/bloc/comic_preview_bloc.dart';
 import 'package:zephyr/page/comic_info/bloc/get_comic_info_bloc.dart';
 import 'package:zephyr/page/comic_info/models/comic_magnet.dart';
 import 'package:zephyr/page/comic_info/models/unified_plugin_preview.dart';
-import 'package:zephyr/page/search_result/widgets/bottom_loader.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/widgets/image_sleep.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 class ComicPreviewSliver extends StatelessWidget {
   const ComicPreviewSliver({super.key});
@@ -59,7 +56,12 @@ class ComicPreviewSliver extends StatelessWidget {
             _header(context),
             if (state.status == ComicPreviewStatus.initial &&
                 state.items.isEmpty)
-              const SliverToBoxAdapter(child: BottomLoader())
+              const SliverToBoxAdapter(
+                child: Padding(
+                  padding: EdgeInsets.symmetric(vertical: 14),
+                  child: Center(child: CalmLoading()),
+                ),
+              )
             else ...[
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -83,7 +85,12 @@ class ComicPreviewSliver extends StatelessWidget {
                 ),
               ),
               if (state.status == ComicPreviewStatus.loadingMore)
-                const SliverToBoxAdapter(child: BottomLoader()),
+                const SliverToBoxAdapter(
+                  child: Padding(
+                    padding: EdgeInsets.symmetric(vertical: 14),
+                    child: Center(child: CalmLoading()),
+                  ),
+                ),
               _footer(context, state),
             ],
           ],
@@ -96,22 +103,22 @@ class ComicPreviewSliver extends StatelessWidget {
     return SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.only(top: 12, bottom: 12),
-        child: Text(
-          t.comicInfo.preview,
-          style: context.theme.textTheme.titleLarge?.copyWith(
-            fontWeight: FontWeight.w800,
-          ),
-        ),
+        child: CalmSectionHeader(title: t.comicInfo.preview),
       ),
     );
   }
 
   Widget _initialFailure(BuildContext context) {
-    return Center(
-      child: TextButton(
-        onPressed: () =>
-            context.read<ComicPreviewBloc>().add(const LoadComicPreview()),
-        child: Text(t.searchResult.retry),
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 14),
+      child: Center(
+        child: CalmButton(
+          label: t.searchResult.retry,
+          icon: Icons.refresh_rounded,
+          variant: CalmButtonVariant.tonal,
+          onPressed: () =>
+              context.read<ComicPreviewBloc>().add(const LoadComicPreview()),
+        ),
       ),
     );
   }
@@ -122,12 +129,18 @@ class ComicPreviewSliver extends StatelessWidget {
     }
     if (state.status == ComicPreviewStatus.getMoreFailure) {
       return SliverToBoxAdapter(
-        child: Center(
-          child: TextButton(
-            onPressed: () => context.read<ComicPreviewBloc>().add(
-              const LoadComicPreview(loadMore: true),
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          child: Center(
+            child: CalmButton(
+              label: t.oldHome.loadMoreFailed,
+              icon: Icons.refresh_rounded,
+              variant: CalmButtonVariant.tonal,
+              size: CalmButtonSize.xs,
+              onPressed: () => context.read<ComicPreviewBloc>().add(
+                const LoadComicPreview(loadMore: true),
+              ),
             ),
-            child: Text(t.oldHome.loadMoreFailed),
           ),
         ),
       );
@@ -136,15 +149,17 @@ class ComicPreviewSliver extends StatelessWidget {
       return const SliverToBoxAdapter(child: SizedBox.shrink());
     }
     return SliverToBoxAdapter(
-      child: Center(
-        child: Padding(
-          padding: const EdgeInsets.only(top: 6, bottom: 14),
-          child: TextButton.icon(
+      child: Padding(
+        padding: const EdgeInsets.only(top: 6, bottom: 14),
+        child: Center(
+          child: CalmButton(
+            label: t.oldHome.loadMore,
+            trailingIcon: Icons.keyboard_arrow_down_rounded,
+            variant: CalmButtonVariant.ghost,
+            size: CalmButtonSize.xs,
             onPressed: () => context.read<ComicPreviewBloc>().add(
               const LoadComicPreview(loadMore: true),
             ),
-            icon: const GlyphIcon(AppGlyphs.chevronDown),
-            label: Text(t.oldHome.loadMore),
           ),
         ),
       ),
@@ -175,6 +190,7 @@ class _ComicPreviewTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final m = context.calmMetrics;
     final pictureInfo = PictureInfo(
       from: from,
       url: item.url,
@@ -190,65 +206,49 @@ class _ComicPreviewTile extends StatelessWidget {
         builder: (context, state) {
           switch (state.status) {
             case PictureLoadStatus.initial:
+              // 静态占位：预览图数量多，持续动画在墨水屏上会拖出残影。
               return _tileBackground(
                 context,
-                const CircularProgressIndicator(),
+                Icon(
+                  Icons.image_outlined,
+                  size: m.isMobile ? 22 : 18,
+                  color: context.calm.text3.withValues(alpha: 0.7),
+                ),
               );
             case PictureLoadStatus.success:
-              return InkWell(
-                onTap: () => context.pushRoute(
-                  FullRouteImageRoute(imagePath: state.imagePath!),
-                ),
-                child: Stack(
-                  fit: StackFit.expand,
-                  children: [
-                    _tileBackground(
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () => context.pushRoute(
+                    FullRouteImageRoute(imagePath: state.imagePath!),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: _tileBackground(
                       context,
-                      ImageSleep(
-                        child: Image.file(
-                          File(state.imagePath!),
-                          fit: BoxFit.contain,
-                          cacheWidth: 360,
-                        ),
+                      Image.file(
+                        File(state.imagePath!),
+                        fit: BoxFit.contain,
+                        cacheWidth: 360,
                       ),
                     ),
-                    if (magnet.isNotEmpty)
-                      Positioned(
-                        right: 4,
-                        bottom: 4,
-                        child: Tooltip(
-                          message: t.common.copy,
-                          child: Material(
-                            color: context.theme.colorScheme.inverseSurface,
-                            shape: const CircleBorder(),
-                            child: InkWell(
-                              customBorder: const CircleBorder(),
-                              onTap: _copyMagnet,
-                              child: Padding(
-                                padding: const EdgeInsets.all(6),
-                                child: GlyphIcon(
-                                  AppGlyphs.copy,
-                                  size: 16,
-                                  color: context
-                                      .theme
-                                      .colorScheme
-                                      .onInverseSurface,
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
+                  ),
                 ),
               );
             case PictureLoadStatus.failure:
-              return InkWell(
-                onTap: () =>
-                    context.read<PictureBloc>().add(GetPicture(pictureInfo)),
-                child: _tileBackground(
-                  context,
-                  const GlyphIcon(AppGlyphs.refresh),
+              return MouseRegion(
+                cursor: SystemMouseCursors.click,
+                child: GestureDetector(
+                  onTap: () =>
+                      context.read<PictureBloc>().add(GetPicture(pictureInfo)),
+                  child: _tileBackground(
+                    context,
+                    Icon(
+                      Icons.refresh_rounded,
+                      size: m.isMobile ? 22 : 18,
+                      color: context.calm.text2,
+                    ),
+                  ),
                 ),
               );
           }
@@ -260,8 +260,8 @@ class _ComicPreviewTile extends StatelessWidget {
   Widget _tileBackground(BuildContext context, Widget child) {
     return DecoratedBox(
       decoration: BoxDecoration(
-        color: context.theme.colorScheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(8),
+        color: context.calm.surface2,
+        borderRadius: BorderRadius.circular(10),
       ),
       child: Center(child: child),
     );

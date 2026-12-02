@@ -10,7 +10,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/service/performance/performance_analyzer.dart';
 import 'package:zephyr/service/performance/performance_metrics.dart';
 import 'package:zephyr/src/rust/api/memory.dart' as rust_memory;
-import 'package:zephyr/util/manage_cache.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 
 /// 全局性能监控服务：
 /// - 启动后低开销挂接帧耗时回调与网络请求埋点；

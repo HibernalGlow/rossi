@@ -81,24 +81,23 @@ fn ensure_idle_sweeper() {
 
     let _ = std::thread::Builder::new()
         .name("rossi-ocr-session-sweeper".to_string())
-        .spawn(|| loop {
-            std::thread::sleep(Duration::from_secs(20));
-            let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
-            let should_evict = guard
-                .as_ref()
-                .map(|s| s.last_used.elapsed() > OCR_SESSION_IDLE_TTL)
-                .unwrap_or(false);
-            if should_evict {
-                *guard = None;
-                log::info!(
-                    "OCR sessions evicted after idle {:?}",
-                    OCR_SESSION_IDLE_TTL
-                );
-            }
-            if guard.is_none() {
-                let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
-                *running = false;
-                break;
+        .spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_secs(20));
+                let mut guard = CACHE.lock().unwrap_or_else(|e| e.into_inner());
+                let should_evict = guard
+                    .as_ref()
+                    .map(|s| s.last_used.elapsed() > OCR_SESSION_IDLE_TTL)
+                    .unwrap_or(false);
+                if should_evict {
+                    *guard = None;
+                    log::info!("OCR sessions evicted after idle {:?}", OCR_SESSION_IDLE_TTL);
+                }
+                if guard.is_none() {
+                    let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+                    *running = false;
+                    break;
+                }
             }
         });
 }

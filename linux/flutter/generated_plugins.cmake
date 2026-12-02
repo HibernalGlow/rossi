@@ -7,7 +7,6 @@ list(APPEND FLUTTER_PLUGIN_LIST
   dynamic_color
   file_selector_linux
   media_kit_libs_linux
-  objectbox_flutter_libs
   open_file_linux
   sentry_flutter
   url_launcher_linux

@@ -38,7 +38,7 @@ unrar = { path = "../../vendor/mimageviewer/crates/unrar-patched" }
 # 按 ADR-0023 走上游那份，不再自己写第二套图层合成核心。
 local-adjust-core = { path = "../../vendor/mimageviewer/crates/local-adjust-core" }
 # ---- 缩略图目录数据库与编解码（mImageViewer 源码级复用，ADR-0001 / ADR-0005）----
-rusqlite = { version = "0.31", features = ["bundled"] }
+rusqlite = { version = "0.43.0", features = ["bundled"] }
 sha2 = "0.10"
 webp = "0.3"
 fast_image_resize = { version = "5", features = ["image"] }

@@ -38,8 +38,9 @@ class ComicDownloadBadge extends StatefulWidget {
 }
 
 class _ComicDownloadBadgeState extends State<ComicDownloadBadge> {
-  String? _taskStreamKey;
+  String? _streamKey;
   Stream<DownloadTask?>? _taskStream;
+  Stream<bool>? _recordStream;
 
   /// 防止连点：拉详情/排队期间再点一次会重复发起。
   bool _busy = false;
@@ -51,43 +52,49 @@ class _ComicDownloadBadgeState extends State<ComicDownloadBadge> {
   void didUpdateWidget(ComicDownloadBadge oldWidget) {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.from != widget.from || oldWidget.comicId != widget.comicId) {
-      _taskStreamKey = null;
+      _streamKey = null;
     }
   }
 
-  /// 任务流按 key 缓存：build 里每次新建会让 StreamBuilder 反复重订阅。
-  Stream<DownloadTask?> get _stream {
+  void _ensureStreams() {
     final key = '$_source|$_comicId';
-    if (_taskStreamKey != key) {
-      _taskStreamKey = key;
+    if (_streamKey != key) {
+      _streamKey = key;
       _taskStream = DownloadQueueManager.instance.watchTaskByComic(
         _source,
         _comicId,
       );
+      _recordStream = watchComicDownloadRecord(
+        from: _source,
+        comicId: _comicId,
+      );
     }
-    return _taskStream!;
   }
 
   @override
   Widget build(BuildContext context) {
+    _ensureStreams();
     return StreamBuilder<DownloadTask?>(
-      stream: _stream,
-      initialData: DownloadQueueManager.instance.getTaskByComic(
-        _source,
-        _comicId,
-      ),
-      builder: (context, snapshot) {
-        final task = snapshot.data;
-        return _buildBadge(
-          context,
-          task,
-          resolveComicDownloadVisualState(
-            isDownloading: task?.isDownloading ?? false,
-            isCompleted: task?.isCompleted ?? false,
-            stateCode:
-                task?.taskInfo?.stateCode ?? (task == null ? 'none' : 'queued'),
-            hasRecord: hasComicDownloadRecord(from: _source, comicId: _comicId),
-          ),
+      stream: _taskStream,
+      builder: (context, taskSnapshot) {
+        final task = taskSnapshot.data;
+        return StreamBuilder<bool>(
+          stream: _recordStream,
+          initialData: false,
+          builder: (context, recordSnapshot) {
+            return _buildBadge(
+              context,
+              task,
+              resolveComicDownloadVisualState(
+                isDownloading: task?.isDownloading ?? false,
+                isCompleted: task?.isCompleted ?? false,
+                stateCode:
+                    task?.taskInfo?.stateCode ??
+                    (task == null ? 'none' : 'queued'),
+                hasRecord: recordSnapshot.data ?? false,
+              ),
+            );
+          },
         );
       },
     );

@@ -83,7 +83,9 @@ void main() {
     expect(
       () => prepareBackupData(
         {
-          'unifiedComicHistory': [{}],
+          'unifiedComicHistory': [
+            {'updatedAt': 123},
+          ],
         },
         currentSettings: const GlobalSettingState(),
         includeDownloads: false,

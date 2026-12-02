@@ -17,12 +17,12 @@ import 'package:zephyr/page/comic_info/widgets/episode_read_mark_controller.dart
 import 'package:zephyr/page/comic_info/widgets/episode_read_marker.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 class EpButtonWidget extends StatelessWidget {
   static const double fixedHeight = 56;
@@ -113,88 +113,88 @@ class EpButtonWidget extends StatelessWidget {
       child: BlocBuilder<EpisodeSelectionCubit, int>(
         bloc: controller.selectionCubit,
         builder: (context, _) {
+          final c = context.calm;
+          final m = context.calmMetrics;
           final selectionMode = controller.selectionMode;
           final selected = controller.selectedIds.contains(chapter.id);
-          final colorScheme = context.theme.colorScheme;
-          final readColor = colorScheme.onSurfaceVariant.withValues(
-            alpha: 0.55,
-          );
-          return InkWell(
-            onTap: selectionMode ? onToggleSelect : () => _openRead(context),
-            onLongPress: onEnterSelect,
-            child: Container(
-              width: double.infinity,
-              height: fixedHeight,
-              margin: EdgeInsets.zero,
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-              decoration: BoxDecoration(
-                color: selected
-                    ? colorScheme.primaryContainer.withValues(alpha: 0.35)
-                    : isRead
-                    ? colorScheme.surfaceContainerLow
-                    : colorScheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(8),
-                border: selected
-                    ? Border.all(
-                        color: colorScheme.primary.withValues(alpha: 0.6),
-                        width: 1,
-                      )
-                    : null,
-              ),
-              child: Row(
-                children: [
-                  // 前导槽位：多选时是选中勾，平时是阅读标记。两者占同一个
-                  // 32+12 的槽，进/出多选不会让标题左右跳。
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
-                    child: selectionMode
-                        ? SizedBox.square(
-                            dimension: 32,
-                            child: Center(
-                              child: GlyphIcon(
-                                selected
-                                    ? AppGlyphs.checkCircle
-                                    : AppGlyphs.ring,
-                                color: selected
-                                    ? colorScheme.primary
-                                    : context.textColor.withValues(alpha: 0.5),
-                                size: 20,
-                              ),
-                            ),
-                          )
-                        : EpisodeReadMarker(
-                            controller: readController,
-                            chapter: chapter,
-                            onMarkThroughRead: onMarkThroughRead,
-                          ),
+          // 已读行整体置灰（保留可点击），但保持不透明以外的次级色阶。
+          final readColor = c.text3.withValues(alpha: 0.72);
+          return MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: selectionMode ? onToggleSelect : () => _openRead(context),
+              onLongPress: onEnterSelect,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                width: double.infinity,
+                constraints: const BoxConstraints(minHeight: fixedHeight),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: selected
+                      ? c.accentSoft
+                      : isRead
+                      ? c.surface2
+                      : c.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(
+                    color: selected ? c.accentBorder : c.border,
+                    width: selected ? 1.2 : 1,
                   ),
-                  Text(
-                    episodeLabel,
-                    style: context.theme.textTheme.bodyMedium?.copyWith(
-                      fontWeight: FontWeight.w700,
-                      color: isRead ? readColor : colorScheme.primary,
-                    ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: context.theme.textTheme.titleSmall?.copyWith(
-                        fontWeight: isRead ? FontWeight.w500 : FontWeight.w600,
-                        fontSize: 15,
-                        color: isRead ? readColor : context.textColor,
+                  boxShadow: selected ? const [] : c.shadowSm,
+                ),
+                child: Row(
+                  children: [
+                    if (selectionMode)
+                      Padding(
+                        padding: const EdgeInsets.only(right: 10),
+                        child: Icon(
+                          selected
+                              ? Icons.check_circle_rounded
+                              : Icons.radio_button_unchecked,
+                          color: selected ? c.accent : c.text3,
+                          size: m.isMobile ? 22 : 19,
+                        ),
+                      ),
+                    Text(
+                      episodeLabel,
+                      textHeightBehavior: kCalmTextHeightBehavior,
+                      strutStyle: calmStrut(m.bodyCompact),
+                      style: TextStyle(
+                        fontSize: m.bodyCompact,
+                        fontWeight: FontWeight.w700,
+                        color: isRead ? readColor : c.accent,
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
                     ),
-                  ),
-                  _EpisodeTrailing(
-                    controller: controller,
-                    chapter: chapter,
-                    downloadAllowed: downloadAllowed,
-                    onAction: onAction,
-                  ),
-                ],
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: isRead
+                              ? FontWeight.w500
+                              : FontWeight.w600,
+                          fontSize: m.isMobile ? m.bodyLarge : 15,
+                          color: isRead ? readColor : c.text,
+                        ),
+                      ),
+                    ),
+                    _EpisodeTrailing(
+                      controller: controller,
+                      chapter: chapter,
+                      downloadAllowed: downloadAllowed,
+                      onAction: onAction,
+                    ),
+                  ],
+                ),
               ),
             ),
           );
@@ -203,36 +203,28 @@ class EpButtonWidget extends StatelessWidget {
     );
   }
 
-  void _openRead(BuildContext context) {
-    final router = AutoRouter.of(context);
-    final stringSelectCubit = context.read<StringSelectCubit>();
-    unawaited(_openReadAsync(context, router, stringSelectCubit));
-  }
-
-  Future<void> _openReadAsync(
-    BuildContext context,
-    StackRouter router,
-    StringSelectCubit stringSelectCubit,
-  ) async {
+  Future<void> _openRead(BuildContext context) async {
     final chapter = const DownloadChapterAdapter().fromEp(doc);
+    final wantRecord =
+        type == ComicEntryType.normal || type == ComicEntryType.history;
+    // 一次 worker 调用：读下载记录 + 解析章节 + 匹配 + 章节总数。
     final lookup = await const DownloadTaskRepository().lookupDownloadedChapter(
       from: from,
       comicId: comicId,
       chapterKeys: <String>[chapter.id],
-      includeRecord:
-          type == ComicEntryType.normal || type == ComicEntryType.history,
+      includeRecord: wantRecord,
     );
-    if (!context.mounted) return;
     final local = lookup.chapter;
     if (local != null && local.images.isEmpty) {
       showErrorToast(t.comicEdit.emptyChapter);
       return;
     }
     // 在线入口统一查库：该章已下载则直接读本地，不再看来源 type。
-    if (type == ComicEntryType.normal || type == ComicEntryType.history) {
+    if (wantRecord) {
       final record = lookup.record;
       if (local != null && record != null) {
-        router.push(
+        if (!context.mounted) return;
+        context.pushRoute(
           ComicReadRoute(
             comicInfo: record,
             comicId: record.comicId,
@@ -247,7 +239,7 @@ class EpButtonWidget extends StatelessWidget {
             chapterExtern: ChapterExtern.from(local.extern),
             epsNumber: lookup.chapterCount,
             from: from,
-            stringSelectCubit: stringSelectCubit,
+            stringSelectCubit: context.read<StringSelectCubit>(),
           ),
         );
         return;
@@ -257,7 +249,8 @@ class EpButtonWidget extends StatelessWidget {
         ? ComicEntryType.normal
         : type;
     final chapterExtern = Map<String, dynamic>.from(doc.extern);
-    router.push(
+    if (!context.mounted) return;
+    context.pushRoute(
       ComicReadRoute(
         comicInfo: allInfo,
         comicId: comicId,
@@ -270,7 +263,7 @@ class EpButtonWidget extends StatelessWidget {
         chapterExtern: enrichEpisodeChapterExtern(doc, chapterExtern),
         epsNumber: epsLength,
         from: from,
-        stringSelectCubit: stringSelectCubit,
+        stringSelectCubit: context.read<StringSelectCubit>(),
       ),
     );
   }
@@ -358,9 +351,19 @@ class _EpisodeTrailing extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final iconSize = m.isMobile ? 22.0 : 19.0;
     if (!downloadAllowed) {
       // 不允许下载时显示静态按钮，无需订阅，点击后由 onAction 弹出禁用原因。
-      return _slot(context, const GlyphIcon(AppGlyphs.download, size: 20));
+      return _slot(
+        context,
+        Icon(
+          Icons.download_outlined,
+          size: iconSize,
+          color: c.text3.withValues(alpha: 0.75),
+        ),
+      );
     }
     // 只订阅自己这一章的 (status, progress)：别的章节进度变化时不重建。
     return BlocSelector<
@@ -376,40 +379,51 @@ class _EpisodeTrailing extends StatelessWidget {
           case ChapterDownloadStatus.notDownloaded:
             return _slot(
               context,
-              const GlyphIcon(AppGlyphs.download, size: 20),
+              Icon(
+                Icons.download_outlined,
+                size: iconSize,
+                color: c.text3.withValues(alpha: 0.75),
+              ),
             );
           case ChapterDownloadStatus.queued:
             return _slot(
               context,
-              const GlyphIcon(AppGlyphs.hourglass, size: 20),
+              Icon(
+                Icons.hourglass_empty_rounded,
+                size: iconSize,
+                color: c.text3.withValues(alpha: 0.75),
+              ),
             );
           case ChapterDownloadStatus.downloading:
             return _slot(
               context,
               SizedBox.square(
-                dimension: 20,
+                dimension: m.isMobile ? 20 : 18,
                 child: CircularProgressIndicator(
                   strokeWidth: 2,
                   value: selected.$2,
+                  color: c.accent,
+                  backgroundColor: c.accentSoft,
                 ),
               ),
             );
           case ChapterDownloadStatus.failed:
             return _slot(
               context,
-              GlyphIcon(
-                AppGlyphs.error,
-                size: 20,
-                color: context.theme.colorScheme.error,
+              Icon(
+                Icons.error_outline_rounded,
+                size: iconSize,
+                color: c.danger,
               ),
             );
           case ChapterDownloadStatus.downloaded:
+            // 已下载：柔和成功色微标记，不用大面积色块抢标题。
             return _slot(
               context,
-              GlyphIcon(
-                AppGlyphs.checkCircle,
-                size: 20,
-                color: context.theme.colorScheme.primary,
+              Icon(
+                Icons.check_circle_rounded,
+                size: iconSize,
+                color: c.success,
               ),
             );
         }
@@ -420,10 +434,13 @@ class _EpisodeTrailing extends StatelessWidget {
   // 行内容高度只有 32（56-上下 padding），IconButton 默认最小 40 会被纵向
   // 挤压，里面的进度圈会被压成椭圆。这里统一用 32x32 正方形槽位，保证不变形。
   Widget _slot(BuildContext context, Widget child) {
-    return InkWell(
-      onTap: onAction,
-      borderRadius: BorderRadius.circular(16),
-      child: SizedBox.square(dimension: 32, child: Center(child: child)),
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: onAction,
+        child: SizedBox.square(dimension: 32, child: Center(child: child)),
+      ),
     );
   }
 }

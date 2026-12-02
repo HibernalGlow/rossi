@@ -20,10 +20,10 @@ import '../test_helper.dart';
 /// 三态（加载 / 空 / 错）由 `HistoryInsightsWindow` 自己的链路负责。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
-  setUp(() {
-    TestObjectBoxHelper.cleanComicFolderBoxes();
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
+  setUp(() async {
+    await TestDatabaseHelper.cleanComicFolderBoxes();
   });
 
   Widget host(Widget child) => BlocProvider<GlobalSettingCubit>(
@@ -65,7 +65,7 @@ void main() {
   });
 
   testWidgets('首页：有历史时 hero 露出书名与继续入口', (tester) async {
-    objectbox.unifiedHistoryBox.put(createTestHistory('widget-home-1'));
+    await database.histories.put(createTestHistory('widget-home-1'));
     await tester.pumpWidget(host(const WorkspaceMobileHomePage()));
     await tester.pump(const Duration(milliseconds: 100));
 

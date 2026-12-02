@@ -82,8 +82,9 @@ impl CtcRecognizer {
         }
         let started = Instant::now();
         let (pixels, h, w) = preprocess_ctc(crop, &self.config);
-        let tensor = TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], pixels.as_slice()))
-            .context("构造 CTC 识别输入张量")?;
+        let tensor =
+            TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], pixels.as_slice()))
+                .context("构造 CTC 识别输入张量")?;
         let outputs = self
             .session
             .run(ort::inputs![tensor])
@@ -116,8 +117,8 @@ impl CtcRecognizer {
 /// 加载 PaddleOCR / PP-OCRv6 字典文件（每行一个字符，自动在下标 0 插入 CTC blank，
 /// 末尾追加空格占位以兼容 `use_space_char=true` 导出的模型）。
 pub fn load_ctc_dict(path: &Path) -> Result<Vec<String>> {
-    let raw =
-        std::fs::read_to_string(path).with_context(|| format!("读 CTC 字典失败：{}", path.display()))?;
+    let raw = std::fs::read_to_string(path)
+        .with_context(|| format!("读 CTC 字典失败：{}", path.display()))?;
     let mut charset = Vec::new();
     charset.push(String::new()); // index 0 = CTC blank
     for line in raw.lines() {

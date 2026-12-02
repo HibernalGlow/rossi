@@ -1,94 +1,77 @@
 import 'dart:convert';
 
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/object_box/object_box.dart';
+import 'package:zephyr/object_box/model.dart';
 
-Future<void> migrateV4ToV5() async {
-  await objectbox.store.runAsync<void, void>((store, _) {
-    final objectboxTemp = ObjectBox.fromStore(store);
-    _migrateFavorites(objectboxTemp);
-    _migrateHistories(objectboxTemp);
-    _migrateDownloads(objectboxTemp);
-  }, null);
-  logger.d('[migration_v4_to_v5] done');
+const _comicJsonFields = <String>['cover', 'creator', 'titleMeta', 'metadata'];
+const _downloadJsonFields = <String>[
+  ..._comicJsonFields,
+  'chapters',
+  'detailJson',
+];
+
+Future<void> migrateV4ToV5(Database database) async {
+  final favorites = await database.favorites.getAll();
+  final changedFavorites = <UnifiedComicFavorite>[];
+  for (final item in favorites) {
+    final migrated = _migrateFavorite(item);
+    if (migrated != null) changedFavorites.add(migrated);
+  }
+  await database.favorites.putMany(changedFavorites);
+
+  final histories = await database.histories.getAll();
+  final changedHistories = <UnifiedComicHistory>[];
+  for (final item in histories) {
+    final migrated = _migrateHistory(item);
+    if (migrated != null) changedHistories.add(migrated);
+  }
+  await database.histories.putMany(changedHistories);
+
+  final downloads = await database.downloads.getAll();
+  final changedDownloads = <UnifiedComicDownload>[];
+  for (final item in downloads) {
+    final migrated = _migrateDownload(item);
+    if (migrated != null) changedDownloads.add(migrated);
+  }
+  await database.downloads.putMany(changedDownloads);
+
+  logger.d(
+    '[migration_v4_to_v5] favorite=${changedFavorites.length}, '
+    'history=${changedHistories.length}, download=${changedDownloads.length}',
+  );
 }
 
-void _migrateFavorites(ObjectBox objectbox) {
-  final all = objectbox.unifiedFavoriteBox.getAll();
-  var changed = 0;
-  for (final item in all) {
-    final newCover = _renameExtensionToExternInJsonString(item.cover);
-    final newCreator = _renameExtensionToExternInJsonString(item.creator);
-    final newTitleMeta = _renameExtensionToExternInJsonString(item.titleMeta);
-    final newMetadata = _renameExtensionToExternInJsonString(item.metadata);
-    if (newCover == null &&
-        newCreator == null &&
-        newTitleMeta == null &&
-        newMetadata == null) {
-      continue;
-    }
-    if (newCover != null) item.cover = newCover;
-    if (newCreator != null) item.creator = newCreator;
-    if (newTitleMeta != null) item.titleMeta = newTitleMeta;
-    if (newMetadata != null) item.metadata = newMetadata;
-    objectbox.unifiedFavoriteBox.put(item);
-    changed++;
-  }
-  logger.d('[migration_v4_to_v5] updated UnifiedComicFavorite: $changed');
+UnifiedComicFavorite? _migrateFavorite(UnifiedComicFavorite item) {
+  final json = item.toJson();
+  if (!_renameFields(json, _comicJsonFields)) return null;
+  return UnifiedComicFavorite.fromJson(json);
 }
 
-void _migrateHistories(ObjectBox objectbox) {
-  final all = objectbox.unifiedHistoryBox.getAll();
-  var changed = 0;
-  for (final item in all) {
-    final newCover = _renameExtensionToExternInJsonString(item.cover);
-    final newCreator = _renameExtensionToExternInJsonString(item.creator);
-    final newTitleMeta = _renameExtensionToExternInJsonString(item.titleMeta);
-    final newMetadata = _renameExtensionToExternInJsonString(item.metadata);
-    if (newCover == null &&
-        newCreator == null &&
-        newTitleMeta == null &&
-        newMetadata == null) {
-      continue;
-    }
-    if (newCover != null) item.cover = newCover;
-    if (newCreator != null) item.creator = newCreator;
-    if (newTitleMeta != null) item.titleMeta = newTitleMeta;
-    if (newMetadata != null) item.metadata = newMetadata;
-    objectbox.unifiedHistoryBox.put(item);
-    changed++;
-  }
-  logger.d('[migration_v4_to_v5] updated UnifiedComicHistory: $changed');
+UnifiedComicHistory? _migrateHistory(UnifiedComicHistory item) {
+  final json = item.toJson();
+  if (!_renameFields(json, _comicJsonFields)) return null;
+  return UnifiedComicHistory.fromJson(json);
 }
 
-void _migrateDownloads(ObjectBox objectbox) {
-  final all = objectbox.unifiedDownloadBox.getAll();
-  var changed = 0;
-  for (final item in all) {
-    final newCover = _renameExtensionToExternInJsonString(item.cover);
-    final newCreator = _renameExtensionToExternInJsonString(item.creator);
-    final newTitleMeta = _renameExtensionToExternInJsonString(item.titleMeta);
-    final newMetadata = _renameExtensionToExternInJsonString(item.metadata);
-    final newChapters = _renameExtensionToExternInJsonString(item.chapters);
-    final newDetailJson = _renameExtensionToExternInJsonString(item.detailJson);
-    if (newCover == null &&
-        newCreator == null &&
-        newTitleMeta == null &&
-        newMetadata == null &&
-        newChapters == null &&
-        newDetailJson == null) {
-      continue;
+UnifiedComicDownload? _migrateDownload(UnifiedComicDownload item) {
+  final json = item.toJson();
+  if (!_renameFields(json, _downloadJsonFields)) return null;
+  return UnifiedComicDownload.fromJson(json);
+}
+
+bool _renameFields(Map<String, dynamic> json, List<String> fields) {
+  var changed = false;
+  for (final key in fields) {
+    final raw = json[key];
+    if (raw is! String) continue;
+    final renamed = _renameExtensionToExternInJsonString(raw);
+    if (renamed != null) {
+      json[key] = renamed;
+      changed = true;
     }
-    if (newCover != null) item.cover = newCover;
-    if (newCreator != null) item.creator = newCreator;
-    if (newTitleMeta != null) item.titleMeta = newTitleMeta;
-    if (newMetadata != null) item.metadata = newMetadata;
-    if (newChapters != null) item.chapters = newChapters;
-    if (newDetailJson != null) item.detailJson = newDetailJson;
-    objectbox.unifiedDownloadBox.put(item);
-    changed++;
   }
-  logger.d('[migration_v4_to_v5] updated UnifiedComicDownload: $changed');
+  return changed;
 }
 
 String? _renameExtensionToExternInJsonString(String jsonStr) {
@@ -100,12 +83,12 @@ String? _renameExtensionToExternInJsonString(String jsonStr) {
 
 dynamic _renameExtensionToExtern(dynamic value) {
   if (value is Map<String, dynamic>) {
-    final result = <String, dynamic>{};
+    final map = <String, dynamic>{};
     for (final entry in value.entries) {
-      result[entry.key == 'extension' ? 'extern' : entry.key] =
-          _renameExtensionToExtern(entry.value);
+      final key = entry.key == 'extension' ? 'extern' : entry.key;
+      map[key] = _renameExtensionToExtern(entry.value);
     }
-    return result;
+    return map;
   }
   if (value is List) {
     return value.map(_renameExtensionToExtern).toList();

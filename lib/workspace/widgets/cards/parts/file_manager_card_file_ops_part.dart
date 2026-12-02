@@ -159,7 +159,7 @@ extension _FileManagerCardFileOpsPart on _FileManagerCardState {
       // 读的是 `Platform` 的常量，不发 I/O，符合上面那条「必须 O(1)」。
       canReveal: currentRevealHost() != RevealHost.unsupported,
       canFavorite: entry.isDir || entry.isArchive || entry.isImage,
-      isFavorite: isLocalEntryFavorite(entry.path),
+      isFavorite: _favoriteKeys.contains(localFavoriteUniqueKey(entry.path)),
       // 「文件操作」那颗写总开关只灰项、不摘宿主：关掉之后右键照旧弹菜单，
       // 打开 / 复制 / 复制路径仍然点得动，会动盘的那几项画成灰的。
       // 从前是在外层干脆不挂手势，于是开关一关「右键没反应」（真机撞过），

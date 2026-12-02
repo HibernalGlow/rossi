@@ -50,10 +50,7 @@ Future<void> handleComicInfoAction(
   }
 
   if (type == 'openSearch') {
-    final pluginId = _sourceIdFromString(
-      payload['source']?.toString(),
-      fallbackPluginId,
-    );
+    final pluginId = fallbackPluginId.trim();
     final keyword = payload['keyword']?.toString() ?? '';
     final externPatch = asJsonMap(payload['extern']);
 
@@ -104,11 +101,8 @@ Future<void> handleComicInfoAction(
   }
 
   if (type == 'openComicList') {
-    final sceneMap = Map<String, dynamic>.from(asJsonMap(payload['scene']));
-    if ((sceneMap['source']?.toString().trim() ?? '').isEmpty) {
-      sceneMap['source'] = fallbackPluginId;
-    }
-    final scene = ComicListScene.fromMap(sceneMap);
+    final sceneMap = asJsonMap(payload['scene']);
+    final scene = ComicListScene.fromMap(sceneMap, source: fallbackPluginId);
     if (tabs != null) {
       tabs.openPage(
         label: scene.title.isEmpty ? t.comicList.defaultTitle : scene.title,

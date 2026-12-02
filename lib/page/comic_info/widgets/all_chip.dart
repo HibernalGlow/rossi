@@ -8,6 +8,7 @@ import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_info/models/comic_info_action.dart';
 import 'package:zephyr/platform/desktop/window_logic.dart';
 import 'package:zephyr/type/pipe.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/comic/favorite_artist_matcher.dart';
 import 'package:zephyr/util/comic/favorite_tag_matcher.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
@@ -48,13 +49,20 @@ class _AllChipWidgetState extends State<AllChipWidget> {
   @override
   Widget build(BuildContext context) {
     final runSpacings = isDesktop ? 5.0 : 8.0;
-    final (favoriteSetting, favoriteTagSetting, chineseMode) = context.select(
-      (GlobalSettingCubit cubit) => (
-        cubit.state.favoriteArtistSetting,
-        cubit.state.favoriteTagSetting,
-        cubit.state.chineseConvertMode,
-      ),
-    );
+    // 只订阅这三个字段：历史写入等其他设置变化不能把整片标签重建一遍。
+    final defaults = const GlobalSettingState();
+    var favoriteSetting = defaults.favoriteArtistSetting;
+    var favoriteTagSetting = defaults.favoriteTagSetting;
+    var chineseMode = defaults.chineseConvertMode;
+    try {
+      (favoriteSetting, favoriteTagSetting, chineseMode) = context.select(
+        (GlobalSettingCubit cubit) => (
+          cubit.state.favoriteArtistSetting,
+          cubit.state.favoriteTagSetting,
+          cubit.state.chineseConvertMode,
+        ),
+      );
+    } catch (_) {}
     String display(String value) =>
         convertChineseForDisplay(processText(value), mode: chineseMode);
     final processedTitle = display(title);
@@ -236,6 +244,10 @@ class _AllChipWidgetState extends State<AllChipWidget> {
   }
 }
 
+double _chipMinHeight(CalmMetrics m) => m.isMobile ? m.chipHeight : 26;
+
+double _chipVerticalPadding(CalmMetrics m) => m.isMobile ? 7 : 5;
+
 class _LabelChip extends StatelessWidget {
   final String label;
 
@@ -243,23 +255,40 @@ class _LabelChip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final m = context.calmMetrics;
+    final c = context.calm;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return ConstrainedBox(
-      constraints: const BoxConstraints(maxWidth: _labelChipMaxWidth),
+      constraints: BoxConstraints(maxWidth: _labelChipMaxWidth),
       child: Container(
+        constraints: BoxConstraints(minHeight: _chipMinHeight(m)),
         decoration: BoxDecoration(
-          color: context.theme.colorScheme.primaryContainer,
+          color: isDark ? context.theme.colorScheme.primaryContainer : c.bg,
           borderRadius: BorderRadius.circular(10),
         ),
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-        margin: const EdgeInsets.only(top: 2),
-        child: Text(
-          label,
-          maxLines: 1,
-          softWrap: false,
-          overflow: TextOverflow.ellipsis,
-          style: TextStyle(
-            fontSize: 12,
-            color: context.theme.colorScheme.onPrimaryContainer,
+        padding: EdgeInsets.symmetric(
+          horizontal: m.isMobile ? 12 : 10,
+          vertical: _chipVerticalPadding(m),
+        ),
+        child: Center(
+          widthFactor: 1.0,
+          heightFactor: 1.0,
+          child: Text(
+            label,
+            maxLines: 1,
+            softWrap: false,
+            overflow: TextOverflow.ellipsis,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.label),
+            style: TextStyle(
+              fontSize: m.label,
+              fontWeight: FontWeight.w600,
+              color: isDark
+                  ? context.theme.colorScheme.onPrimaryContainer
+                  : c.text3,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+            ),
           ),
         ),
       ),
@@ -336,9 +365,6 @@ class _AllChipItemState extends State<AllChipItem> {
     }
     final primary = scheme.primary;
     final background = context.backgroundColor;
-    // 画师与 tag 按 M3 角色色分家：画师 = errorContainer（♥ 的红色语义），
-    // tag = tertiaryContainer（#）。选中的 M3 FilterChip 就是「色调容器 +
-    // 无描边」，所以命中时不再画琥珀边框，只换整颗胶囊的容器色。
     final isArtist = widget.isFavorite;
     final highlighted = widget.isFavorite || widget.isFavoriteTag;
     final mark = widget.isFavorite
@@ -361,10 +387,14 @@ class _AllChipItemState extends State<AllChipItem> {
 
     final textColor = highlighted ? highlightText : primary;
 
+    final m = context.calmMetrics;
+    final borderWidth = highlighted ? 1.5 : 1.0;
+    final verticalPadding = (_chipVerticalPadding(m) - borderWidth).clamp(
+      0.0,
+      double.infinity,
+    );
+
     return Tooltip(
-      // chip 的文案只占一行、超出省略（见下面的 Flexible）⇒ 悬停给全文。
-      // name: manual —— 长按已经被「加收藏 / 复制」那个菜单占着，别让 tooltip 抢手势；
-      // 触摸端本来就没有 hover，长按菜单里也已经能看到原文。
       message: widget.label,
       waitDuration: const Duration(milliseconds: 600),
       triggerMode: TooltipTriggerMode.manual,
@@ -378,13 +408,11 @@ class _AllChipItemState extends State<AllChipItem> {
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 140),
             curve: Curves.easeOut,
+            constraints: BoxConstraints(minHeight: _chipMinHeight(m)),
             decoration: BoxDecoration(
               color: chipBackground,
               borderRadius: BorderRadius.circular(10),
-              border: Border.all(
-                color: borderColor,
-                width: highlighted ? 1.5 : 1.0,
-              ),
+              border: Border.all(color: borderColor, width: borderWidth),
               boxShadow: [
                 BoxShadow(
                   color: context.textColor.withValues(
@@ -396,43 +424,50 @@ class _AllChipItemState extends State<AllChipItem> {
                 ),
               ],
             ),
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-            child: QuietRow(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                if (mark != null)
-                  Text(
-                    mark,
-                    style: TextStyle(
-                      color: highlightText,
-                      fontSize: 12,
-                      fontWeight: FontWeight.bold,
+            padding: EdgeInsets.symmetric(
+              horizontal: m.isMobile ? 13 : 11,
+              vertical: verticalPadding,
+            ),
+            child: Center(
+              widthFactor: 1.0,
+              heightFactor: 1.0,
+              child: QuietRow(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (mark != null)
+                    Text(
+                      mark,
+                      textHeightBehavior: kCalmTextHeightBehavior,
+                      strutStyle: calmStrut(m.label),
+                      style: TextStyle(
+                        color: highlightText,
+                        fontSize: m.label,
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  Flexible(
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                      overflow: TextOverflow.ellipsis,
+                      textHeightBehavior: kCalmTextHeightBehavior,
+                      strutStyle: calmStrut(m.label),
+                      style: TextStyle(
+                        fontSize: m.label,
+                        height: 1.2,
+                        leadingDistribution: TextLeadingDistribution.even,
+                        color: textColor,
+                        fontWeight: highlighted
+                            ? FontWeight.w700
+                            : FontWeight.normal,
+                      ),
                     ),
                   ),
-                // Flexible 是这里的**关键**：QuietRow/Row 给非弹性子节点的是
-                // **无界**主轴约束，裸 Text 会按原文长度排版（种子标题能到 600+ px），
-                // 于是 Row 自己溢出（截图那条 RIGHT OVERFLOWED BY 294 就是这么来的）。
-                // Flexible 让它先拿到「chip 还剩多少宽」，再一行省略。
-                //
-                // 代价：Flexible 要求主轴**有界**，所以 chip 只能待在 `Wrap` /
-                // `Expanded` / 定宽容器里。塞进横向滚动的 Row 会直接断言失败
-                // （不是静默错位）—— 而那种用法本来也就不是胶囊该去的地方。
-                Flexible(
-                  child: Text(
-                    widget.label,
-                    maxLines: 1,
-                    softWrap: false,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: textColor,
-                      fontWeight: highlighted
-                          ? FontWeight.w700
-                          : FontWeight.normal,
-                    ),
-                  ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         ),

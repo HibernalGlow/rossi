@@ -133,8 +133,7 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
         }),
       ).merge(ElasticPress.buttonStyle),
       icon: Transform.rotate(
-        angle:
-            ((value - 1).clamp(0.0, 1.0)) * widget.activeTurns * 6.283185307,
+        angle: ((value - 1).clamp(0.0, 1.0)) * widget.activeTurns * 6.283185307,
         child: GlyphIcon(
           widget.active && widget.activeGlyph != null
               ? widget.activeGlyph!

@@ -2,9 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/service/performance/performance_analyzer.dart';
 import 'package:zephyr/service/performance/performance_metrics.dart';
 import 'package:zephyr/service/performance/performance_monitor_service.dart';
-import 'package:zephyr/util/manage_cache.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+
   group('PerformanceAnalyzer', () {
     test('returns healthy 100 score when all metrics are within budget', () {
       final result = PerformanceAnalyzer.analyze(

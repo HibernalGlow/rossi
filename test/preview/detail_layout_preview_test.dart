@@ -38,15 +38,15 @@ ComicFolder _folder(String name, String syncId) => ComicFolder(
   uniqueKey: '|$name|favorite',
   name: name,
   typeData: ComicFolderType.favorite.name,
-  versionVectorJson: '{}',
+  versionVector: const {},
   createdAt: 0,
   updatedAt: 0,
 );
 
 void main() {
   // convertChineseForDisplay 经 globalSetting 读 ObjectBox，预览前先起测试库。
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   // golden 渲染不加载 FontManifest，中文会变豆腐块；显式注册仓库自带的
   // 霞鹜文楷（与生产 TranslatedPageRenderer 同一条 FontLoader 路径）。

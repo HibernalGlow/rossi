@@ -12,7 +12,7 @@ import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/src/rust/api/local.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_card.dart';
 import 'package:zephyr/workspace/service/file_manager_tab_bridge.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_navigation_pad.dart';

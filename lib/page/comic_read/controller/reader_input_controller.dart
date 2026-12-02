@@ -15,6 +15,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/controller/reader_keyboard_controller.dart';
 import 'package:zephyr/page/comic_read/method/reader_gesture_logic.dart';
 import 'package:zephyr/page/comic_read/method/reader_touch_controls.dart';
+import 'package:zephyr/page/comic_read/method/zoomed_scroll_handoff.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/radial/reader_radial_menu_overlay.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
@@ -36,6 +37,7 @@ class ReaderInputController {
     required this.context,
     required this.readerCubit,
     required this.pageController,
+    required this.scrollController,
     required this.transformationController,
     required this.onToggleMenu,
     required this._onToggleDesktopFullscreen,
@@ -51,6 +53,8 @@ class ReaderInputController {
   final ReaderCubit readerCubit;
   late ReaderActionController actionController;
   final PageController pageController;
+  final ScrollController scrollController;
+  final ZoomedScrollHandoff _zoomedScrollHandoff = ZoomedScrollHandoff();
   final TransformationController transformationController;
   final VoidCallback onToggleMenu;
   final Future<void> Function(bool forward)? onSwitchBook;
@@ -255,12 +259,24 @@ class ReaderInputController {
     _keyboard?.dispose();
     _pointerBindings.dispose();
     transformationController.removeListener(_onTransformationChanged);
+    _zoomedScrollHandoff.cancel();
     focusNode.dispose();
   }
+
+  /// 条漫放大后连续滚动是否生效：仅条漫模式且设置开启。
+  bool get zoomedContinuousScrollActive {
+    final setting = context.readEffectiveReadSetting();
+    return setting.zoomedContinuousScroll && isColumnReadMode(setting.readMode);
+  }
+
+  bool get isUserInteracting =>
+      zoomedContinuousScrollActive &&
+      (_activeTouchPointers.isNotEmpty || _zoomedScrollHandoff.isActive);
 
   /// 构建阅读核心交互层：键盘、手势、缩放、多指锁滚动。
   Widget buildInteractiveViewer() {
     final readSetting = context.watchEffectiveReadSetting();
+    final continuousScroll = zoomedContinuousScrollActive;
 
     return Focus(
       focusNode: focusNode,
@@ -312,6 +328,7 @@ class ReaderInputController {
                 },
                 onDoubleTap: _onDoubleTap,
                 child: InteractiveViewer(
+                  panAxis: continuousScroll ? PanAxis.horizontal : PanAxis.free,
                   transformationController: transformationController,
                   boundaryMargin: EdgeInsets.zero,
                   minScale: kMinReaderScale,
@@ -323,8 +340,23 @@ class ReaderInputController {
                       transformationController.value.getMaxScaleOnAxis() >
                           kScaleLockThreshold,
                   interactionEndFrictionCoefficient: kReaderPanFriction,
-                  onInteractionUpdate: (_) => _updateMultiTouchScrollLock(),
-                  onInteractionEnd: (_) => _updateMultiTouchScrollLock(),
+                  onInteractionStart: continuousScroll
+                      ? (_) =>
+                            _zoomedScrollHandoff.start(transformationController)
+                      : null,
+                  onInteractionUpdate: (details) {
+                    _zoomedScrollHandoff.update(
+                      details: details,
+                      transformation: transformationController,
+                      scrollController: scrollController,
+                      enabled: continuousScroll,
+                    );
+                    _updateMultiTouchScrollLock();
+                  },
+                  onInteractionEnd: (details) {
+                    _zoomedScrollHandoff.end(details);
+                    _updateMultiTouchScrollLock();
+                  },
                   child: isColumnReadMode(readSetting.readMode)
                       ? buildColumnMode(readSetting.doublePageMode)
                       : buildRowMode(),
@@ -533,6 +565,7 @@ class ReaderInputController {
               }, bindings) !=
               null,
         );
+    if (zoomedContinuousScrollActive) _zoomedScrollHandoff.cancel();
     _updateMultiTouchScrollLock();
   }
 
@@ -549,6 +582,7 @@ class ReaderInputController {
     if (!isBindingTouchPointer(event.kind)) return;
     _activeTouchPointers.remove(event.pointer);
     if (_activeTouchPointers.isEmpty) _customTouchDrag = false;
+    if (event is PointerCancelEvent) _zoomedScrollHandoff.cancel();
     _updateMultiTouchScrollLock();
   }
 
@@ -817,6 +851,7 @@ class ReaderInputController {
 
   /// 翻页前统一归位缩放与位移，避免跨页后仍停留在局部放大状态。
   bool resetViewerTransformIfNeeded() {
+    _zoomedScrollHandoff.cancel();
     final matrix = transformationController.value;
     final scale = matrix.getMaxScaleOnAxis();
     final tx = matrix.storage[12].abs();

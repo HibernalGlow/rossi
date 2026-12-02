@@ -11,10 +11,12 @@ import 'package:zephyr/page/comic_info/comic_info.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/method/jump_chapter.dart';
+import 'package:zephyr/page/comic_read/widgets/dialogs/button_dialog.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_bottom_toolbar.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/widgets/glass/liquid_glass.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
@@ -336,7 +338,7 @@ class _BottomWidgetState extends State<BottomWidget> {
     final dialogMessage = isPrev
         ? t.reader.previousChapter
         : t.reader.nextChapter;
-    final result = await _bottomButtonDialog(
+    final result = await buttonDialog(
       context,
       t.reader.jumpToChapterTitle,
       t.reader.jumpToChapterMessage(chapter: dialogMessage),
@@ -402,9 +404,11 @@ class _ChapterPickerDialog extends StatefulWidget {
 
 class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
   // 行高只是估算（章节名可能换行），用于对话框高度与首屏定位；
-  // 精确定位靠 _targetKey + ensureVisible。
-  static const double _estimatedRowHeight = 52.0;
-  static const double _estimatedGroupHeaderHeight = 36.0;
+  // 精确定位靠 _targetKey + ensureVisible。移动端行随字阶变高，估算同步放大，
+  // 否则首屏会停在当前章节上方太远的位置。
+  double get _estimatedRowHeight => context.calmMetrics.isMobile ? 48.0 : 34.0;
+  double get _estimatedGroupHeaderHeight =>
+      context.calmMetrics.isMobile ? 42.0 : 30.0;
   static const int _maxRevealAttempts = 3;
 
   GlobalKey? _targetKey;
@@ -506,22 +510,18 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final highlightStyle = TextButton.styleFrom(
+      backgroundColor: colorScheme.primaryContainer.withValues(alpha: 0.45),
       foregroundColor: colorScheme.onPrimaryContainer,
-      backgroundColor: colorScheme.primaryContainer,
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
     );
-    // 定高（按估算行高撑，封顶 60% 屏高）：ListView 高度有界，
-    // 不用 shrinkWrap 也能懒加载，只建可视行。
     final screenSize = MediaQuery.sizeOf(context);
-    final maxHeight = screenSize.height * 0.6;
+    final maxHeight = screenSize.height * 0.5;
     final listHeight = (_estimatedOffsetForRow(_rows.length) + 16).clamp(
       120.0,
       maxHeight,
     );
-    // 桌面端别撑满：最多 440，手机上占 90% 屏宽。
     final listWidth = (screenSize.width * 0.9).clamp(0.0, 440.0).toDouble();
 
     return PopupPanel(
@@ -542,9 +542,9 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
                     row.title,
                     t.comicInfo.untitledGroup,
                   ),
-                  style: Theme.of(context).textTheme.labelLarge?.copyWith(
+                  style: theme.textTheme.labelLarge?.copyWith(
                     fontWeight: FontWeight.w700,
-                    color: Theme.of(context).colorScheme.primary,
+                    color: colorScheme.primary,
                   ),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
@@ -576,12 +576,6 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
           },
         ),
       ),
-      actions: [
-        TextButton(
-          child: Text(t.common.cancel),
-          onPressed: () => Navigator.of(context).pop(),
-        ),
-      ],
     );
   }
 }
@@ -621,15 +615,14 @@ class ChapterNavigationButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.theme.colorScheme;
-
-    return _FrostedCircleIconButton(
+    final colorScheme = Theme.of(context).colorScheme;
+    return _CalmCircleIconButton(
       tooltip: tooltip,
       isEnabled: isEnabled,
       onPressed: onTap,
       icon: icon,
-      foregroundColor: colorScheme.onSecondaryContainer,
-      backgroundColor: colorScheme.secondaryContainer.withValues(alpha: 0.72),
+      foregroundColor: colorScheme.onSurface,
+      backgroundColor: colorScheme.surfaceContainerHigh.withValues(alpha: 0.82),
       disabledBackgroundColor: colorScheme.surfaceContainerHighest.withValues(
         alpha: 0.38,
       ),
@@ -655,8 +648,8 @@ class FloatingActionIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.theme.colorScheme;
-    return _FrostedCircleIconButton(
+    final colorScheme = Theme.of(context).colorScheme;
+    return _CalmCircleIconButton(
       tooltip: tooltip,
       isEnabled: isEnabled,
       onPressed: onPressed,
@@ -675,7 +668,7 @@ class FloatingActionIconButton extends StatelessWidget {
   }
 }
 
-class _FrostedCircleIconButton extends StatelessWidget {
+class _CalmCircleIconButton extends StatelessWidget {
   final String tooltip;
   final bool isEnabled;
   final VoidCallback onPressed;
@@ -683,8 +676,9 @@ class _FrostedCircleIconButton extends StatelessWidget {
   final Color foregroundColor;
   final Color backgroundColor;
   final Color disabledBackgroundColor;
+  final bool filled;
 
-  const _FrostedCircleIconButton({
+  const _CalmCircleIconButton({
     required this.tooltip,
     required this.isEnabled,
     required this.onPressed,
@@ -695,15 +689,10 @@ class _FrostedCircleIconButton extends StatelessWidget {
     required this.disabledBackgroundColor,
   });
 
-  /// 选中即填充：开关那颗（钉住）fill 0→1，与顶栏/侧栏同一口径。
-  final bool filled;
-
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.theme.colorScheme;
-
+    final colorScheme = Theme.of(context).colorScheme;
     return LiquidGlassSurface(
-      // 44px 小圆钮：全套面板阴影会重得离谱，按体量收小。
       thickness: LiquidGlassThickness.thick,
       radius: 999,
       shadowScale: 0.3,

@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/plugin/source_visibility_policy.dart';
@@ -162,17 +163,7 @@ class PluginStoreCubit extends Cubit<PluginStoreState> {
 
   /// 设置读取失败时按「关闭」处理：宁可少展示，也不要因为读不到配置
   /// 把受限来源放出来。库没初始化时（启动早期）这里会抛，必须兜住。
-  bool get _showRestrictedSources {
-    try {
-      return objectbox.userSettingBox
-              .get(1)
-              ?.globalSetting
-              .showRestrictedSources ??
-          false;
-    } catch (_) {
-      return false;
-    }
-  }
+  bool get _showRestrictedSources => globalSetting.showRestrictedSources;
 
   void _reportInstallFailure(String message) {
     _emit(state.copyWith(installing: false, installMessage: ''));

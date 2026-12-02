@@ -10,6 +10,7 @@ import 'package:zephyr/page/comic_info/widgets/episode_selection_action_bar.dart
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/reader/chapter_read_mark_service.dart';
 
+import '../support/comic_fixtures.dart';
 import '../test_helper.dart';
 
 /// 多选底栏「批量改阅读状态」这条入口的端到端验证：
@@ -44,24 +45,24 @@ void main() {
   late EpisodeReadMarkController readController;
   late List<DownloadChapter> chapters;
 
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
-  setUp(() {
-    objectbox.comicChapterReadMarkBox.removeAll();
-    objectbox.unifiedHistoryBox.removeAll();
+  setUp(() async {
+    await database.chapterReadMarks.removeAll();
+    await database.histories.removeAll();
     final now = DateTime.utc(2026, 10, 13, 12);
-    objectbox.unifiedHistoryBox.put(
+    await database.histories.put(
       UnifiedComicHistory(
         uniqueKey: '$_source:$_comicId',
         source: _source,
         comicId: _comicId,
         title: 't',
         description: '',
-        cover: '',
-        creator: '',
-        titleMeta: '[]',
-        metadata: '[]',
+        cover: emptyComicImage,
+        creator: emptyComicCreator,
+        titleMeta: emptyComicTitleMeta,
+        metadata: emptyComicMetadata,
         chapterId: 'c2',
         chapterTitle: '第 2 话',
         chapterOrder: 2,
@@ -76,7 +77,7 @@ void main() {
     chapters = List<DownloadChapter>.generate(5, (i) => _chapter(i + 1));
     dlController = EpisodeDownloadController();
     readController = EpisodeReadMarkController();
-    readController.attach(from: _source, comicId: _comicId);
+    await readController.attach(from: _source, comicId: _comicId);
     dlController.lastChapters = chapters;
   });
 
@@ -109,12 +110,15 @@ void main() {
     await tester.tap(find.byTooltip(t.comicInfo.markRead));
     await tester.pumpAndSettle();
 
-    final marks = ChapterReadMarkService.instance.marksOf(_source, _comicId);
+    final marks = await ChapterReadMarkService.instance.marksOf(
+      _source,
+      _comicId,
+    );
     expect(marks.keys.toList()..sort(), ['c2', 'c4']);
     expect(marks.values.every((mark) => mark.markedRead), isTrue);
     expect(readController.stateOf(chapters[3]), ChapterReadState.manualRead);
     // 书签仍停在第 2 话：批量标记不推进「实际读到哪里」。
-    expect(objectbox.unifiedHistoryBox.getAll().single.chapterOrder, 2);
+    expect((await database.histories.getAll()).single.chapterOrder, 2);
   });
 
   testWidgets('点「标记未读」能把读到过的章显式拉回未读', (tester) async {
@@ -130,8 +134,10 @@ void main() {
 
     expect(readController.stateOf(chapters[1]), ChapterReadState.manualUnread);
     expect(
-      ChapterReadMarkService.instance.marksOf(_source, _comicId)['c2']
-          ?.markedRead,
+      (await ChapterReadMarkService.instance.marksOf(
+        _source,
+        _comicId,
+      ))['c2']?.markedRead,
       isFalse,
     );
   });
@@ -182,7 +188,10 @@ void main() {
     await tester.tap(find.byTooltip(t.comicInfo.markRead));
     await tester.pumpAndSettle();
     expect(
-      ChapterReadMarkService.instance.marksOf(_source, _comicId).containsKey('c3'),
+      (await ChapterReadMarkService.instance.marksOf(
+        _source,
+        _comicId,
+      )).containsKey('c3'),
       isTrue,
     );
   });

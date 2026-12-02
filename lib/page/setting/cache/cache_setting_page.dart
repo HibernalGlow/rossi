@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -7,8 +8,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/util/manage_cache.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';

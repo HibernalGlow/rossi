@@ -1,10 +1,11 @@
 name: zephyr
 description: "使用 Flutter 开发的跨平台漫画阅读器，图源由插件提供。"
 publish_to: none
+# Rossi 版本线独立于上游 Breeze（上游 3.1.2+2226 仅作同步基准）。
 version: 0.2.0+2
 
 environment:
-  sdk: ^3.14.0
+  sdk: ^3.13.0
 
 dependencies:
   archive: ^4.2.0 # 原生 CoreML 模型 ZIP 解压
@@ -35,7 +36,7 @@ dependencies:
   toastification: ^3.0.1 # UI: 通知提示
   flutter_animate: ^4.5.2 # UI: 链式动画
   flutter_colorpicker: ^1.1.0 # UI: 颜色选择器
-  flutter_speed_dial: ^7.0.0 # UI: 速拨 FAB
+  flutter_speed_dial: ^8.0.0 # UI: 速拨 FAB
   easy_refresh: ^4.0.0 # UI: 下拉刷新
   scrollview_observer: ^1.26.3 # UI: 滚动监听
   material_ui: ^1.0.1 # UI: Flutter 官方 Material 组件
@@ -55,23 +56,24 @@ dependencies:
   typed_data: ^1.4.0 # 类型扩展
 
   # 数据模型与本地存储
-  objectbox: ^5.0.0 # 存储: 本地对象数据库
-  objectbox_flutter_libs: ^5.0.0 # 存储: ObjectBox 原生库
   json_annotation: ^4.12.0 # 模型: JSON 注解
   freezed_annotation: ^3.0.0 # 模型: Freezed 注解
   file_selector: ^1.1.0 # 文件: 文件选择器
+  file_selector_platform_interface: ^2.7.0 # 文件: OHOS 平台实现接口
   shared_preferences: ^2.5.4 # 文件: 键值对存储器
+  shared_preferences_platform_interface: ^2.4.2 # 文件: OHOS 平台实现接口
 
   # 文件、媒体与平台能力
   media_kit: ^1.2.0 # 视频: libmpv 绑定，跨五平台（ADR-0016）
   media_kit_video: ^2.0.1 # 视频: 画面纹理上屏（不用它的控制条）
   media_kit_libs_video: ^1.0.7 # 视频: 各平台 libmpv 预编译产物
   path_provider: ^2.1.5 # 文件: 常用目录路径
+  path_provider_platform_interface: ^2.1.3 # 文件: OHOS 平台实现接口
   ffi: ^2.1.0 # 工具: FFI 字符串/内存分配
   path: ^1.9.0 # 文件: 路径处理
   path_parsing: ^1.1.0 # 图标: 自绘 glyph 里的 SVG path 段（lib/icons/glyph.dart）
   open_file: ^4.0.0 # 文件: 系统打开文件
-  gal: ^2.3.2 # 媒体: 保存到系统相册
+  gal: ^3.0.1 # 媒体: 保存到系统相册
   pool: ^1.5.2 # 工具: 并发资源池
   window_manager: ^0.7.0 # 桌面: 窗口控制
   screen_retriever: ^0.4.0 # 桌面: 屏幕信息
@@ -129,13 +131,12 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
+  archive: ^4.6.0 # 测试: 构造 zip/tar 导入夹具
   flutter_lints: ^6.0.0 # 规范: 官方 Lint 规则
 
   # 代码生成
   build_runner: ^2.0.0 # 生成: 代码生成执行器
   auto_route_generator: ^10.0.0 # 生成: 路由代码生成
-  objectbox_generator: ^5.0.0
-  # 生成: ObjectBox 模型生成
   freezed: ^4.0.1 # 生成: Freezed 代码生成
   json_serializable: ^6.14.0 # 生成: JSON 序列化生成
 
@@ -151,11 +152,6 @@ dependency_overrides:
       url: https://github.com/deretame/flutter-permission-handler.git
       ref: 11aea60
       path: permission_handler_windows
-  objectbox_generator:
-    git:
-      url: https://github.com/objectbox/objectbox-dart.git
-      path: generator
-      ref: d28e393de3e7dbba1e0925999fd9dfeb9f9a721c
 
 # Flutter 配置
 flutter:
@@ -198,11 +194,6 @@ flutter:
     # OFL 要求再分发时附带许可证全文，所以它与字体一起进包、并留在同目录。
     - asset/fonts/LXGWWenKaiLite-OFL.txt
     - .env.proxy
-objectbox:
-  # Writes objectbox-model.json and objectbox.g.dart to lib/custom (and test/custom).
-  output_dir:
-    lib: object_box
-    test: object_box
 
 sentry:
   upload_debug_symbols: true

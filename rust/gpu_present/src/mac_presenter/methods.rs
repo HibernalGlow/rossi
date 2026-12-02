@@ -713,7 +713,11 @@ impl MacPresenter {
                     .cache
                     .lock()
                     .unwrap_or_else(|p| p.into_inner());
-                c.insert(CachedPage::new_raw(index, self.source_epoch, Some(p.clone())));
+                c.insert(CachedPage::new_raw(
+                    index,
+                    self.source_epoch,
+                    Some(p.clone()),
+                ));
                 p
             }
         };
@@ -751,7 +755,13 @@ impl MacPresenter {
             self.evict_final_pipeline_cache_for_keep_set(index);
         }
 
-        Ok((pixels, self.source_epoch, used_enhanced, decode_hit, decode_ms))
+        Ok((
+            pixels,
+            self.source_epoch,
+            used_enhanced,
+            decode_hit,
+            decode_ms,
+        ))
     }
 
     /// 淘汰超出保留集的超分大图（对齐 mImageViewer evict_final_pipeline_cache_for_keep_set 原版函数）

@@ -2,25 +2,24 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/router/router.gr.dart';
+import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
+import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/comic/comic_card_badge_policy.dart';
 import 'package:zephyr/util/comic/favorite_artist_matcher.dart';
 import 'package:zephyr/util/comic/favorite_tag_matcher.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/favorite_tag_badge.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-
-import 'package:zephyr/main.dart';
-import 'package:zephyr/network/http/picture/picture.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
-import 'package:zephyr/cubit/string_select.dart';
-import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/path_util.dart';
 
 class ComicEntryWidget extends StatelessWidget {
   const ComicEntryWidget({
@@ -36,11 +35,14 @@ class ComicEntryWidget extends StatelessWidget {
   final VoidCallback? refresh;
   final PictureType? pictureType;
 
+  static const double _coverWidth = 100;
+  static const double _coverHeight = 133;
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    const coverWidth = 100.0;
-    const coverHeight = 133.0;
+    final c = context.calm;
+    final m = context.calmMetrics;
     final statText = _buildStatText();
     final globalSetting = context.watch<GlobalSettingCubit>().state;
     final favoriteSetting = globalSetting.favoriteArtistSetting;
@@ -55,11 +57,7 @@ class ComicEntryWidget extends StatelessWidget {
           )
         : null;
     final isFavoriteArtist = matchResult?.isMatched ?? false;
-    // 与封面卡片共用同一对闸门（书架 → 卡片角标、内容 → 收藏 tag 高亮），
-    // 判断本身交给 `ComicCardBadgePolicy`，免得行与卡片两处各写一份而漂移。
     final favoriteTagSetting = globalSetting.favoriteTagSetting;
-    // 与卡片那边 `ComicSimplifyEntryInfo.tags` 同一份口径（压平的所有分桶值 +
-    // 副标题），否则同一本在列表里高亮、在网格里不高亮。
     final tagCandidates = <String>[
       for (final group in comic.metadata)
         ...group.value.map((v) => v.toString()),
@@ -99,8 +97,6 @@ class ComicEntryWidget extends StatelessWidget {
           );
           return;
         }
-        // 发现页的标签体系里：详情开成**一条标签**，而不是压住标签条的一页。
-        // 书架、工作台别的泳道里 `maybeOf` 返回 null，行为逐字不变。
         final tabs = DiscoverTabScope.maybeOf(context);
         if (tabs != null) {
           tabs.openComicInfo(
@@ -125,8 +121,6 @@ class ComicEntryWidget extends StatelessWidget {
           color: theme.colorScheme.surface,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            // 与封面卡片同一分家口径：画师 = error、tag = tertiary，
-            // 都命中时画师优先。
             color: isFavoriteArtist
                 ? theme.colorScheme.error
                 : isFavoriteTag
@@ -152,8 +146,8 @@ class ComicEntryWidget extends StatelessWidget {
                     pictureType: pictureType ?? PictureType.cover,
                     from: comic.from,
                     roundedCorner: false,
-                    width: coverWidth,
-                    height: coverHeight,
+                    width: _coverWidth,
+                    height: _coverHeight,
                   ),
                   if (isFavoriteArtist || isFavoriteTag)
                     Positioned(
@@ -181,7 +175,7 @@ class ComicEntryWidget extends StatelessWidget {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
                 child: ConstrainedBox(
-                  constraints: const BoxConstraints(minHeight: coverHeight),
+                  constraints: const BoxConstraints(minHeight: _coverHeight),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -193,66 +187,96 @@ class ComicEntryWidget extends StatelessWidget {
                             comic.title,
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
+                            style: TextStyle(
+                              fontSize: m.sectionTitle,
+                              fontWeight: FontWeight.w600,
+                              color: c.text,
+                              height: 1.3,
                             ),
                           ),
                           if (comic.primaryText.isNotEmpty) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             Text(
                               comic.primaryText,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodyMedium?.copyWith(
-                                color: theme.colorScheme.primary,
+                              textHeightBehavior: kCalmTextHeightBehavior,
+                              strutStyle: calmStrut(m.label),
+                              style: TextStyle(
+                                fontSize: m.label,
+                                fontWeight: FontWeight.w500,
+                                color: c.accent,
+                                height: 1.2,
+                                leadingDistribution:
+                                    TextLeadingDistribution.even,
                               ),
                             ),
                           ],
                           if (comic.secondaryText.isNotEmpty) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             Text(
                               comic.secondaryText,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              style: TextStyle(
+                                fontSize: m.label,
+                                color: c.text2,
+                                height: 1.4,
                               ),
                             ),
                           ],
                           if (comic.updatedAtText.isNotEmpty) ...[
-                            const SizedBox(height: 6),
+                            const SizedBox(height: 5),
                             Text(
                               t.comicEntry.updatedAt(time: comic.updatedAtText),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.bodySmall?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              textHeightBehavior: kCalmTextHeightBehavior,
+                              strutStyle: calmStrut(m.micro),
+                              style: TextStyle(
+                                fontSize: m.micro,
+                                color: c.text3,
+                                height: 1.2,
+                                leadingDistribution:
+                                    TextLeadingDistribution.even,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ],
                         ],
                       ),
                       Wrap(
-                        spacing: 10,
-                        runSpacing: 4,
+                        spacing: 8,
+                        runSpacing: 5,
                         crossAxisAlignment: WrapCrossAlignment.center,
                         children: [
-                          Text(
-                            comic.finished
+                          CalmBadge(
+                            label: comic.finished
                                 ? t.comicEntry.finished
                                 : t.comicEntry.ongoing,
-                            style: theme.textTheme.labelMedium?.copyWith(
-                              color: comic.finished
-                                  ? theme.colorScheme.tertiary
-                                  : theme.colorScheme.secondary,
-                              fontWeight: FontWeight.w700,
-                            ),
+                            dot: true,
+                            tone: comic.finished
+                                ? CalmBadgeTone.success
+                                : CalmBadgeTone.tonal,
                           ),
                           if (statText.isNotEmpty)
                             Text(
                               statText,
-                              style: theme.textTheme.labelMedium?.copyWith(
-                                color: theme.colorScheme.onSurfaceVariant,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textHeightBehavior: kCalmTextHeightBehavior,
+                              strutStyle: calmStrut(m.micro),
+                              style: TextStyle(
+                                fontSize: m.micro,
+                                color: c.text3,
+                                height: 1.2,
+                                leadingDistribution:
+                                    TextLeadingDistribution.even,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                         ],
@@ -344,42 +368,20 @@ class ComicEntryWidget extends StatelessWidget {
 
   Future<void> _deleteFavorite() async {
     final uniqueKey = '${comic.from.trim()}:${comic.id}';
-    final temp = objectbox.unifiedFavoriteBox
-        .query(UnifiedComicFavorite_.uniqueKey.equals(uniqueKey))
-        .build()
-        .findFirst();
-
-    if (temp != null) {
-      temp.deleted = true;
-      temp.updatedAt = DateTime.now().toUtc();
-      objectbox.unifiedFavoriteBox.put(temp);
-    }
+    await database.favorites.markDeletedByKey(uniqueKey);
   }
 
   Future<void> _deleteHistory() async {
     final uniqueKey = '${comic.from.trim()}:${comic.id}';
-    final temp = objectbox.unifiedHistoryBox
-        .query(UnifiedComicHistory_.uniqueKey.equals(uniqueKey))
-        .build()
-        .findFirst();
-
-    if (temp != null) {
-      temp.deleted = true;
-      temp.updatedAt = DateTime.now().toUtc();
-      temp.lastReadAt = temp.updatedAt;
-      objectbox.unifiedHistoryBox.put(temp);
-    }
+    await database.histories.markDeletedByKey(uniqueKey);
   }
 
   Future<void> _deleteDownload() async {
     final uniqueKey = '${comic.from.trim()}:${comic.id}';
-    final temp = objectbox.unifiedDownloadBox
-        .query(UnifiedComicDownload_.uniqueKey.equals(uniqueKey))
-        .build()
-        .findFirst();
+    final temp = await database.downloads.getByKey(uniqueKey);
 
     if (temp != null) {
-      objectbox.unifiedDownloadBox.remove(temp.id);
+      await database.downloads.removeById(temp.id);
     }
 
     await _deleteDownloadDirectory();

@@ -577,6 +577,18 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '设置'
 	String get globalTitle => '设置';
 
+	/// zh-CN: '显示与阅读'
+	String get sectionDisplayAndReading => '显示与阅读';
+
+	/// zh-CN: '常规与网络'
+	String get sectionGeneralAndNetwork => '常规与网络';
+
+	/// zh-CN: '数据与存储'
+	String get sectionDataAndStorage => '数据与存储';
+
+	/// zh-CN: '高级选项'
+	String get sectionAdvanced => '高级选项';
+
 	/// zh-CN: '外观与显示'
 	String get appearance => '外观与显示';
 
@@ -652,6 +664,18 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '关闭后隐藏更多页搜索书签入口与搜索结果页添加按钮'
 	String get showSearchBookmarkSubtitle => '关闭后隐藏更多页搜索书签入口与搜索结果页添加按钮';
 
+	/// zh-CN: '显示滚动条'
+	String get showScrollbar => '显示滚动条';
+
+	/// zh-CN: '桌面端默认开启，移动端默认关闭'
+	String get showScrollbarSubtitle => '桌面端默认开启，移动端默认关闭';
+
+	/// zh-CN: '滚动条常驻'
+	String get alwaysShowScrollbar => '滚动条常驻';
+
+	/// zh-CN: '开启后滚动条不会在停止滚动时自动隐藏'
+	String get alwaysShowScrollbarSubtitle => '开启后滚动条不会在停止滚动时自动隐藏';
+
 	/// zh-CN: '内容与网络'
 	String get contentAndNetwork => '内容与网络';
 
@@ -672,6 +696,18 @@ class Translations$settings$zh_CN {
 
 	/// zh-CN: '输入新关键词...'
 	String get maskedKeywordsInputHint => '输入新关键词...';
+
+	/// zh-CN: '评论屏蔽词'
+	String get maskedCommentKeywords => '评论屏蔽词';
+
+	/// zh-CN: '添加关键词，屏蔽包含这些关键词的评论（含楼中楼）'
+	String get maskedCommentKeywordsSubtitle => '添加关键词，屏蔽包含这些关键词的评论（含楼中楼）';
+
+	/// zh-CN: '暂无评论屏蔽词'
+	String get maskedCommentKeywordsEmpty => '暂无评论屏蔽词';
+
+	/// zh-CN: '输入要屏蔽的关键词...'
+	String get maskedCommentKeywordsInputHint => '输入要屏蔽的关键词...';
 
 	/// zh-CN: '简繁转换'
 	String get chineseConvert => '简繁转换';
@@ -799,6 +835,30 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '开启后在后台定期同步配置'
 	String get autoSyncSubtitle => '开启后在后台定期同步配置';
 
+	/// zh-CN: '同步间隔'
+	String get syncInterval => '同步间隔';
+
+	/// zh-CN: '自动同步的执行间隔，默认 5 分钟'
+	String get syncIntervalSubtitle => '自动同步的执行间隔，默认 5 分钟';
+
+	/// zh-CN: '间隔数值'
+	String get syncIntervalValue => '间隔数值';
+
+	/// zh-CN: '单位'
+	String get syncIntervalUnitLabel => '单位';
+
+	/// zh-CN: '秒'
+	String get syncIntervalUnitSecond => '秒';
+
+	/// zh-CN: '分钟'
+	String get syncIntervalUnitMinute => '分钟';
+
+	/// zh-CN: '小时'
+	String get syncIntervalUnitHour => '小时';
+
+	/// zh-CN: '请输入大于 0 的整数'
+	String get syncIntervalInvalid => '请输入大于 0 的整数';
+
 	/// zh-CN: '自动同步通知'
 	String get syncNotify => '自动同步通知';
 
@@ -808,8 +868,44 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '同步设置'
 	String get syncSettings => '同步设置';
 
-	/// zh-CN: '开启后使用云端设置覆盖本地设置'
-	String get syncSettingsSubtitle => '开启后使用云端设置覆盖本地设置';
+	/// zh-CN: '开启后按每个设置项自己的修改时间同步'
+	String get syncSettingsSubtitle => '开启后按每个设置项自己的修改时间同步';
+
+	/// zh-CN: '自定义同步密钥'
+	String get customEncryptionKey => '自定义同步密钥';
+
+	/// zh-CN: '未设置，使用默认密钥'
+	String get customEncryptionKeyDefault => '未设置，使用默认密钥';
+
+	/// zh-CN: '已设置'
+	String get customEncryptionKeySet => '已设置';
+
+	/// zh-CN: '所有设备必须使用相同密钥，至少 8 位且不能包含空格；留空使用默认密钥以兼容旧数据，修改后需手动上传覆盖云端'
+	String get customEncryptionKeySubtitle => '所有设备必须使用相同密钥，至少 8 位且不能包含空格；留空使用默认密钥以兼容旧数据，修改后需手动上传覆盖云端';
+
+	/// zh-CN: '输入同步密钥，留空使用默认密钥'
+	String get customEncryptionKeyHint => '输入同步密钥，留空使用默认密钥';
+
+	/// zh-CN: '同步密钥已更新'
+	String get customEncryptionKeyChanged => '同步密钥已更新';
+
+	/// zh-CN: '同步密钥至少需要 $min 位'
+	String customEncryptionKeyTooShort({required Object min}) => '同步密钥至少需要 ${min} 位';
+
+	/// zh-CN: '同步密钥不能包含空格'
+	String get customEncryptionKeyNoSpaces => '同步密钥不能包含空格';
+
+	/// zh-CN: '密钥错误'
+	String get syncKeyErrorTitle => '密钥错误';
+
+	/// zh-CN: '当前密钥无法解密云端数据，请在同步设置中检查自定义同步密钥'
+	String get syncKeyErrorCannotDecrypt => '当前密钥无法解密云端数据，请在同步设置中检查自定义同步密钥';
+
+	/// zh-CN: '当前密钥无法解密云端数据。继续上传会用本机数据覆盖云端，远端旧数据将无法恢复。是否继续？'
+	String get syncKeyOverwriteConfirm => '当前密钥无法解密云端数据。继续上传会用本机数据覆盖云端，远端旧数据将无法恢复。是否继续？';
+
+	/// zh-CN: '继续上传'
+	String get syncKeyContinueUpload => '继续上传';
 
 	/// zh-CN: '同步插件'
 	String get syncPlugins => '同步插件';
@@ -823,14 +919,14 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '上传到云端'
 	String get uploadToCloud => '上传到云端';
 
-	/// zh-CN: '以本机数据为准，覆盖云端'
-	String get uploadToCloudSubtitle => '以本机数据为准，覆盖云端';
+	/// zh-CN: '漫画以本机覆盖云端；设置与插件按各项修改时间同步'
+	String get uploadToCloudSubtitle => '漫画以本机覆盖云端；设置与插件按各项修改时间同步';
 
 	/// zh-CN: '从云端同步到本机'
 	String get downloadFromCloud => '从云端同步到本机';
 
-	/// zh-CN: '以云端数据为准，应用到本机'
-	String get downloadFromCloudSubtitle => '以云端数据为准，应用到本机';
+	/// zh-CN: '漫画合并到本机；设置与插件按各项修改时间同步'
+	String get downloadFromCloudSubtitle => '漫画合并到本机；设置与插件按各项修改时间同步';
 
 	/// zh-CN: '立即上传'
 	String get manualUpload => '立即上传';
@@ -922,8 +1018,8 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '书架设置'
 	String get bookshelf => '书架设置';
 
-	/// zh-CN: '书架首页、记忆排序'
-	String get bookshelfSubtitle => '书架首页、记忆排序';
+	/// zh-CN: '书架首页 · 记忆排序'
+	String get bookshelfSubtitle => '书架首页 · 记忆排序';
 
 	/// zh-CN: '书架首页'
 	String get bookshelfHomePage => '书架首页';
@@ -960,6 +1056,39 @@ class Translations$settings$zh_CN {
 
 	/// zh-CN: '开启后漫画详情页章节默认倒序显示'
 	String get reverseChaptersSubtitle => '开启后漫画详情页章节默认倒序显示';
+
+	/// zh-CN: '漫画详情页'
+	String get comicDetail => '漫画详情页';
+
+	/// zh-CN: '自定义功能按钮等详情页显示样式'
+	String get comicDetailSubtitle => '自定义功能按钮等详情页显示样式';
+
+	/// zh-CN: '功能按钮'
+	String get comicDetailActions => '功能按钮';
+
+	/// zh-CN: '点赞'
+	String get comicDetailShowLike => '点赞';
+
+	/// zh-CN: '在功能按钮区显示点赞按钮'
+	String get comicDetailShowLikeSubtitle => '在功能按钮区显示点赞按钮';
+
+	/// zh-CN: '评论'
+	String get comicDetailShowComment => '评论';
+
+	/// zh-CN: '在功能按钮区显示评论按钮'
+	String get comicDetailShowCommentSubtitle => '在功能按钮区显示评论按钮';
+
+	/// zh-CN: '本地收藏'
+	String get comicDetailShowLocalCollect => '本地收藏';
+
+	/// zh-CN: '在功能按钮区显示本地收藏按钮'
+	String get comicDetailShowLocalCollectSubtitle => '在功能按钮区显示本地收藏按钮';
+
+	/// zh-CN: '云收藏'
+	String get comicDetailShowCloudCollect => '云收藏';
+
+	/// zh-CN: '在功能按钮区显示云收藏按钮'
+	String get comicDetailShowCloudCollectSubtitle => '在功能按钮区显示云收藏按钮';
 
 	/// zh-CN: '存储'
 	String get storage => '存储';
@@ -2893,17 +3022,65 @@ class Translations$bookshelf$zh_CN {
 	/// zh-CN: '筛选'
 	String get filter => '筛选';
 
+	/// zh-CN: '显示'
+	String get display => '显示';
+
+	/// zh-CN: '不显示文件夹'
+	String get hideFolders => '不显示文件夹';
+
+	/// zh-CN: '网格列数'
+	String get gridColumns => '网格列数';
+
+	/// zh-CN: '自动'
+	String get gridColumnsAuto => '自动';
+
+	/// zh-CN: '$count 列'
+	String gridColumnsCount({required Object count}) => '${count} 列';
+
 	/// zh-CN: '搜索列表'
 	String get searchList => '搜索列表';
 
 	/// zh-CN: '新建文件夹'
 	String get newFolder => '新建文件夹';
 
+	/// zh-CN: '更换封面'
+	String get changeFolderCover => '更换封面';
+
+	/// zh-CN: '自动（使用最新加入的漫画）'
+	String get folderCoverAuto => '自动（使用最新加入的漫画）';
+
+	/// zh-CN: '该文件夹里还没有漫画'
+	String get folderCoverEmpty => '该文件夹里还没有漫画';
+
 	/// zh-CN: '管理'
 	String get manage => '管理';
 
 	/// zh-CN: '导入漫画'
 	String get importComic => '导入漫画';
+
+	/// zh-CN: '导入外部漫画'
+	String get importExternalComic => '导入外部漫画';
+
+	/// zh-CN: '开始导入外部漫画'
+	String get importExternalStarted => '开始导入外部漫画';
+
+	/// zh-CN: '选择文件夹'
+	String get importExternalFolder => '选择文件夹';
+
+	/// zh-CN: '扫描文件夹中的图片与压缩包'
+	String get importExternalFolderHint => '扫描文件夹中的图片与压缩包';
+
+	/// zh-CN: '选择压缩包'
+	String get importExternalArchive => '选择压缩包';
+
+	/// zh-CN: '支持 CBZ / CBR / CB7 / CBT'
+	String get importExternalArchiveHint => '支持 CBZ / CBR / CB7 / CBT';
+
+	/// zh-CN: '导入完成：$title（$chapters 章 / $images 张图）'
+	String importExternalCompleted({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）';
+
+	/// zh-CN: '未分类'
+	String get importUncategorized => '未分类';
 
 	/// zh-CN: '书架说明'
 	String get folderHint => '书架说明';
@@ -3276,6 +3453,30 @@ class Translations$comicEdit$zh_CN {
 
 	/// zh-CN: '章节已重命名'
 	String get chapterRenamed => '章节已重命名';
+
+	/// zh-CN: '导入章节'
+	String get importChapters => '导入章节';
+
+	/// zh-CN: '导入图片'
+	String get importImages => '导入图片';
+
+	/// zh-CN: '章节已导入'
+	String get chaptersImported => '章节已导入';
+
+	/// zh-CN: '已导入 $count 张图片'
+	String imagesImported({required Object count}) => '已导入 ${count} 张图片';
+
+	/// zh-CN: '编辑分卷'
+	String get editVolume => '编辑分卷';
+
+	/// zh-CN: '输入分卷名称，留空表示不分组'
+	String get volumeHint => '输入分卷名称，留空表示不分组';
+
+	/// zh-CN: '分卷：$name'
+	String volumeLabel({required Object name}) => '分卷：${name}';
+
+	/// zh-CN: '分卷已更新'
+	String get volumeUpdated => '分卷已更新';
 
 	/// zh-CN: '图片文件缺失'
 	String get imageMissing => '图片文件缺失';
@@ -4038,6 +4239,15 @@ class Translations$reader$zh_CN {
 
 	/// zh-CN: '开启后可用音量键上下翻页/滑动'
 	String get volumeKeyPageTurnSubtitle => '开启后可用音量键上下翻页/滑动';
+
+	/// zh-CN: '实验性功能'
+	String get experimentalFeatures => '实验性功能';
+
+	/// zh-CN: '条漫放大后连续滚动'
+	String get zoomedContinuousScroll => '条漫放大后连续滚动';
+
+	/// zh-CN: '仅条漫模式。放大后单指上下拖动可继续滚动；手势异常时请关闭'
+	String get zoomedContinuousScrollSubtitle => '仅条漫模式。放大后单指上下拖动可继续滚动；手势异常时请关闭';
 
 	/// zh-CN: '% 屏高'
 	String get screenHeightPercent => '% 屏高';
@@ -7224,6 +7434,9 @@ class Translations$search$zh_CN {
 
 	/// zh-CN: '暂无搜索记录'
 	String get noHistory => '暂无搜索记录';
+
+	/// zh-CN: '没有匹配的搜索记录'
+	String get noMatchingHistory => '没有匹配的搜索记录';
 
 	/// zh-CN: '🔍 搜索技巧'
 	String get tipsTitle => '🔍 搜索技巧';
@@ -11912,6 +12125,10 @@ extension on Translations {
 			'navigation.gpuPresent' => 'GPU 上屏',
 			'settings.title' => '设置',
 			'settings.globalTitle' => '设置',
+			'settings.sectionDisplayAndReading' => '显示与阅读',
+			'settings.sectionGeneralAndNetwork' => '常规与网络',
+			'settings.sectionDataAndStorage' => '数据与存储',
+			'settings.sectionAdvanced' => '高级选项',
 			'settings.appearance' => '外观与显示',
 			'settings.theme' => '主题模式',
 			'settings.themeSubtitle' => '选择策略，切换明暗主题',
@@ -11937,6 +12154,10 @@ extension on Translations {
 			'settings.showPluginCloudFavoriteSubtitle' => '关闭后隐藏底部导航的云收藏页签',
 			'settings.showSearchBookmark' => '显示搜索书签',
 			'settings.showSearchBookmarkSubtitle' => '关闭后隐藏更多页搜索书签入口与搜索结果页添加按钮',
+			'settings.showScrollbar' => '显示滚动条',
+			'settings.showScrollbarSubtitle' => '桌面端默认开启，移动端默认关闭',
+			'settings.alwaysShowScrollbar' => '滚动条常驻',
+			'settings.alwaysShowScrollbarSubtitle' => '开启后滚动条不会在停止滚动时自动隐藏',
 			'settings.contentAndNetwork' => '内容与网络',
 			'settings.content' => '内容',
 			'settings.network' => '网络',
@@ -11944,6 +12165,10 @@ extension on Translations {
 			'settings.maskedKeywordsSubtitle' => '添加关键词，过滤不想看到的内容（仅搜索生效）',
 			'settings.maskedKeywordsEmpty' => '暂无屏蔽词',
 			'settings.maskedKeywordsInputHint' => '输入新关键词...',
+			'settings.maskedCommentKeywords' => '评论屏蔽词',
+			'settings.maskedCommentKeywordsSubtitle' => '添加关键词，屏蔽包含这些关键词的评论（含楼中楼）',
+			'settings.maskedCommentKeywordsEmpty' => '暂无评论屏蔽词',
+			'settings.maskedCommentKeywordsInputHint' => '输入要屏蔽的关键词...',
 			'settings.chineseConvert' => '简繁转换',
 			'settings.chineseConvertSubtitle' => '将漫画标题、简介、章节、评论等转为简体或繁体',
 			'settings.chineseConvertOff' => '关闭',
@@ -11986,17 +12211,37 @@ extension on Translations {
 			'settings.syncServiceS3' => 'S3',
 			'settings.autoSync' => '自动同步',
 			'settings.autoSyncSubtitle' => '开启后在后台定期同步配置',
+			'settings.syncInterval' => '同步间隔',
+			'settings.syncIntervalSubtitle' => '自动同步的执行间隔，默认 5 分钟',
+			'settings.syncIntervalValue' => '间隔数值',
+			'settings.syncIntervalUnitLabel' => '单位',
+			'settings.syncIntervalUnitSecond' => '秒',
+			'settings.syncIntervalUnitMinute' => '分钟',
+			'settings.syncIntervalUnitHour' => '小时',
+			'settings.syncIntervalInvalid' => '请输入大于 0 的整数',
 			'settings.syncNotify' => '自动同步通知',
 			'settings.syncNotifySubtitle' => '开启后在同步开始与完成时提醒',
 			'settings.syncSettings' => '同步设置',
-			'settings.syncSettingsSubtitle' => '开启后使用云端设置覆盖本地设置',
+			'settings.syncSettingsSubtitle' => '开启后按每个设置项自己的修改时间同步',
+			'settings.customEncryptionKey' => '自定义同步密钥',
+			'settings.customEncryptionKeyDefault' => '未设置，使用默认密钥',
+			'settings.customEncryptionKeySet' => '已设置',
+			'settings.customEncryptionKeySubtitle' => '所有设备必须使用相同密钥，至少 8 位且不能包含空格；留空使用默认密钥以兼容旧数据，修改后需手动上传覆盖云端',
+			'settings.customEncryptionKeyHint' => '输入同步密钥，留空使用默认密钥',
+			'settings.customEncryptionKeyChanged' => '同步密钥已更新',
+			'settings.customEncryptionKeyTooShort' => ({required Object min}) => '同步密钥至少需要 ${min} 位',
+			'settings.customEncryptionKeyNoSpaces' => '同步密钥不能包含空格',
+			'settings.syncKeyErrorTitle' => '密钥错误',
+			'settings.syncKeyErrorCannotDecrypt' => '当前密钥无法解密云端数据，请在同步设置中检查自定义同步密钥',
+			'settings.syncKeyOverwriteConfirm' => '当前密钥无法解密云端数据。继续上传会用本机数据覆盖云端，远端旧数据将无法恢复。是否继续？',
+			'settings.syncKeyContinueUpload' => '继续上传',
 			'settings.syncPlugins' => '同步插件',
 			'settings.syncPluginsSubtitle' => '开启后同步插件配置与安装状态',
 			'settings.manualSyncSection' => '手动同步',
 			'settings.uploadToCloud' => '上传到云端',
-			'settings.uploadToCloudSubtitle' => '以本机数据为准，覆盖云端',
+			'settings.uploadToCloudSubtitle' => '漫画以本机覆盖云端；设置与插件按各项修改时间同步',
 			'settings.downloadFromCloud' => '从云端同步到本机',
-			'settings.downloadFromCloudSubtitle' => '以云端数据为准，应用到本机',
+			'settings.downloadFromCloudSubtitle' => '漫画合并到本机；设置与插件按各项修改时间同步',
 			'settings.manualUpload' => '立即上传',
 			'settings.manualDownload' => '立即同步',
 			'settings.manualUploadSuccess' => '已上传到云端',
@@ -12027,7 +12272,7 @@ extension on Translations {
 			'settings.backPressExit' => '返回键退出',
 			'settings.backPressExitSubtitle' => '开启后在首页按返回键将退出应用，关闭则仅返回首页',
 			'settings.bookshelf' => '书架设置',
-			'settings.bookshelfSubtitle' => '书架首页、记忆排序',
+			'settings.bookshelfSubtitle' => '书架首页 · 记忆排序',
 			'settings.bookshelfHomePage' => '书架首页',
 			'settings.bookshelfHomePageSubtitle' => '选择书架默认展示的标签',
 			'settings.bookshelfRememberFavoriteSort' => '收藏记忆排序',
@@ -12040,6 +12285,17 @@ extension on Translations {
 			'settings.detailLayoutSubtitle' => '开启后漫画列表显示为横排详情样式，含作者与分类信息',
 			'settings.reverseChapters' => '章节倒序',
 			'settings.reverseChaptersSubtitle' => '开启后漫画详情页章节默认倒序显示',
+			'settings.comicDetail' => '漫画详情页',
+			'settings.comicDetailSubtitle' => '自定义功能按钮等详情页显示样式',
+			'settings.comicDetailActions' => '功能按钮',
+			'settings.comicDetailShowLike' => '点赞',
+			'settings.comicDetailShowLikeSubtitle' => '在功能按钮区显示点赞按钮',
+			'settings.comicDetailShowComment' => '评论',
+			'settings.comicDetailShowCommentSubtitle' => '在功能按钮区显示评论按钮',
+			'settings.comicDetailShowLocalCollect' => '本地收藏',
+			'settings.comicDetailShowLocalCollectSubtitle' => '在功能按钮区显示本地收藏按钮',
+			'settings.comicDetailShowCloudCollect' => '云收藏',
+			'settings.comicDetailShowCloudCollectSubtitle' => '在功能按钮区显示云收藏按钮',
 			'settings.storage' => '存储',
 			'settings.cache' => '缓存',
 			'settings.clearCache' => '清理缓存',
@@ -12233,6 +12489,8 @@ extension on Translations {
 			'settings.fmNewTabPassthrough' => '默认启用穿透',
 			'settings.fmNewTabStartup' => '新页签启动选项',
 			'settings.importFileTxtJsonEmm' => '导入文件 (TXT/JSON/EMM setting.json)',
+			_ => null,
+		} ?? switch (path) {
 			'settings.searchArtistHint' => '搜索画师...',
 			'settings.importFileTxtJson' => '导入文件 (TXT/JSON)',
 			'settings.debugGpuPresentSubtitle' => 'Rust 解码 → wgpu → GPU 拷贝 → 共享纹理，像素不过桥',
@@ -12276,8 +12534,6 @@ extension on Translations {
 			'settings.toastStyle' => '提示样式',
 			'settings.toastStyleSubtitle' => '设置应用内提示条的位置、时长与大小',
 			'settings.toastSectionLayout' => '位置与尺寸',
-			_ => null,
-		} ?? switch (path) {
 			'settings.toastSectionAppearance' => '外观与行为',
 			'settings.toastSectionBehavior' => '时长与动效',
 			'settings.toastSectionStyle' => '显示效果',
@@ -12683,10 +12939,26 @@ extension on Translations {
 			'bookshelf.history' => '历史',
 			'bookshelf.download' => '下载',
 			'bookshelf.filter' => '筛选',
+			'bookshelf.display' => '显示',
+			'bookshelf.hideFolders' => '不显示文件夹',
+			'bookshelf.gridColumns' => '网格列数',
+			'bookshelf.gridColumnsAuto' => '自动',
+			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
 			'bookshelf.searchList' => '搜索列表',
 			'bookshelf.newFolder' => '新建文件夹',
+			'bookshelf.changeFolderCover' => '更换封面',
+			'bookshelf.folderCoverAuto' => '自动（使用最新加入的漫画）',
+			'bookshelf.folderCoverEmpty' => '该文件夹里还没有漫画',
 			'bookshelf.manage' => '管理',
 			'bookshelf.importComic' => '导入漫画',
+			'bookshelf.importExternalComic' => '导入外部漫画',
+			'bookshelf.importExternalStarted' => '开始导入外部漫画',
+			'bookshelf.importExternalFolder' => '选择文件夹',
+			'bookshelf.importExternalFolderHint' => '扫描文件夹中的图片与压缩包',
+			'bookshelf.importExternalArchive' => '选择压缩包',
+			'bookshelf.importExternalArchiveHint' => '支持 CBZ / CBR / CB7 / CBT',
+			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
+			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
 			'bookshelf.removeFromFolder' => '移出文件夹',
 			'bookshelf.deleteFavorite' => '删除收藏',
@@ -12731,6 +13003,8 @@ extension on Translations {
 			'bookshelf.selectAll' => '全选',
 			'bookshelf.moveTo' => '移动到',
 			'bookshelf.addToFolder' => '加入文件夹',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.folderName' => '文件夹名称',
 			'bookshelf.helpContent' => '• 收藏和书架是联动的：收藏一本漫画，它会出现在书架里；只有把这本漫画从所有收藏文件夹里都删除，才会自动取消收藏。\n• 在漫画详情页“取消收藏”，会一次性从所有收藏文件夹里移除这本漫画。\n• 下载也是一样：只有把一本漫画从所有下载文件夹里都删除，才会自动删除它的下载文件。',
 			'bookshelf.folderCreated' => '文件夹创建成功',
@@ -12790,8 +13064,6 @@ extension on Translations {
 			'comicEdit.chapterNameEmpty' => '章节名称不能为空',
 			'comicEdit.addChapter' => '新增章节',
 			'comicEdit.addChapterHint' => '输入新章节名称',
-			_ => null,
-		} ?? switch (path) {
 			'comicEdit.renameChapter' => '重命名章节',
 			'comicEdit.pagesCount' => ({required Object count}) => '${count} 页',
 			'comicEdit.emptyChapter' => '本章暂无图片',
@@ -12810,6 +13082,14 @@ extension on Translations {
 			'comicEdit.coverUpdated' => '封面已更新',
 			'comicEdit.chapterAdded' => '章节已新增',
 			'comicEdit.chapterRenamed' => '章节已重命名',
+			'comicEdit.importChapters' => '导入章节',
+			'comicEdit.importImages' => '导入图片',
+			'comicEdit.chaptersImported' => '章节已导入',
+			'comicEdit.imagesImported' => ({required Object count}) => '已导入 ${count} 张图片',
+			'comicEdit.editVolume' => '编辑分卷',
+			'comicEdit.volumeHint' => '输入分卷名称，留空表示不分组',
+			'comicEdit.volumeLabel' => ({required Object name}) => '分卷：${name}',
+			'comicEdit.volumeUpdated' => '分卷已更新',
 			'comicEdit.imageMissing' => '图片文件缺失',
 			'comicEdit.busy' => '处理中...',
 			'comicEdit.notFound' => '下载记录不存在',
@@ -13058,6 +13338,9 @@ extension on Translations {
 			'reader.volumeKeyPageTurn' => '音量键翻页',
 			'reader.enableVolumeKeyPageTurn' => '启用音量键翻页',
 			'reader.volumeKeyPageTurnSubtitle' => '开启后可用音量键上下翻页/滑动',
+			'reader.experimentalFeatures' => '实验性功能',
+			'reader.zoomedContinuousScroll' => '条漫放大后连续滚动',
+			'reader.zoomedContinuousScrollSubtitle' => '仅条漫模式。放大后单指上下拖动可继续滚动；手势异常时请关闭',
 			'reader.screenHeightPercent' => '% 屏高',
 			'reader.milliseconds' => 'ms',
 			'reader.percent' => '%',
@@ -13234,6 +13517,8 @@ extension on Translations {
 			'reader.loupe' => '放大镜',
 			'reader.slideshowAdvanceChapter' => '放到章末就翻进下一章；没有下一章时停住',
 			'reader.slideshowLoopInChapter' => '放到章末就回到第一页，一直放',
+			_ => null,
+		} ?? switch (path) {
 			'reader.slideshowStopAtChapterEnd' => '放到本章最后一页就停住，并关掉放映',
 			'reader.inference' => '推理',
 			'reader.onDemandTranslateOcr' => '按需嵌字翻译与端侧 OCR',
@@ -13304,8 +13589,6 @@ extension on Translations {
 			'reader.singlePage' => '单页',
 			'reader.trimSideLimit' => '单边裁切上限',
 			'reader.animatedNotProcessed' => '动画页面不参与处理。模型效果强度固定；原图、降噪和超分结果分别缓存。',
-			_ => null,
-		} ?? switch (path) {
 			'reader.animated' => '动画',
 			'reader.toggleReaderFilter' => '切换阅读滤镜与护眼遮罩',
 			'reader.resolution' => '分辨率',
@@ -13748,6 +14031,8 @@ extension on Translations {
 			'realSr.modelDeleteFailed' => '模型删除失败',
 			'realSr.modelNotDownloaded' => '模型未下载',
 			'realSr.modelNotDownloadedSubtitle' => '使用超分前需要先下载模型',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.downloadModel' => '下载模型',
 			'realSr.manualDownload' => '手动下载模型',
 			'realSr.manualDownloadUnsupported' => '当前平台不支持手动下载超分模型',
@@ -13818,8 +14103,6 @@ extension on Translations {
 			'realSr.hardwareAcceleration' => '硬件加速',
 			'realSr.upscaleEngine' => '超分引擎',
 			'realSr.preUpscaleHint' => '一次处理一页，避免争抢内存；都设为 0 可关闭预超分。',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.pageCount' => ({required Object n}) => '${n} 页',
 			'realSr.preUpscaleCurrentFirst' => '预超分（当前页优先）',
 			'realSr.enableTta' => '启用 TTA 增强',
@@ -14088,6 +14371,7 @@ extension on Translations {
 			'search.descending' => '时间倒序',
 			'search.ascending' => '时间正序',
 			'search.noHistory' => '暂无搜索记录',
+			'search.noMatchingHistory' => '没有匹配的搜索记录',
 			'search.tipsTitle' => '🔍 搜索技巧',
 			'search.exactSearchTitle' => '精准搜索（同时满足）',
 			'search.exactSearchExample' => '全彩(空格)+人妻',
@@ -14261,6 +14545,8 @@ extension on Translations {
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '有 ${count} 部追更漫画更新了',
 			'comicFollow.updateBodySingle' => '有 1 部追更漫画更新了',
 			'changelog.title' => '更新日志',
+			_ => null,
+		} ?? switch (path) {
 			'changelog.loadFailed' => '加载失败',
 			'changelog.loadFailedWithError' => ({required Object error}) => '加载失败: ${error}',
 			'changelog.cannotOpenLink' => ({required Object url}) => '无法打开链接: ${url}',
@@ -14332,8 +14618,6 @@ extension on Translations {
 			'fontSetting.familyEmpty' => '没有匹配的字体',
 			'fontSetting.familyLoading' => '正在读取系统字体…',
 			'fontSetting.defaultFont' => '默认字体',
-			_ => null,
-		} ?? switch (path) {
 			'fontSetting.defaultFontHint' => '整个应用共用这一个文件，粗体等字重由系统模拟。',
 			'fontSetting.overrides' => '字重覆盖',
 			'fontSetting.overridesHint' => '可选：为个别字重指定不同文件，未覆盖的字重使用最接近的已配置字体。',
@@ -14775,6 +15059,8 @@ extension on Translations {
 			'workspace.noMatchingPages' => '没有匹配的页面',
 			'workspace.noMatchingHistory' => '没有匹配的阅读记录',
 			'workspace.noMatchingBookmarks' => '没有匹配的书签',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.immersiveWorkhole' => '沉浸工作孔',
 			'workspace.deleteForeverQuestion' => '永久删除？',
 			'workspace.deleteForever' => '永久删除',
@@ -14846,8 +15132,6 @@ extension on Translations {
 			'workspace.collapseSearch' => '收起搜索',
 			'workspace.collapseChildren' => '收起子项',
 			'workspace.collapseSubfolders' => '收起子文件夹',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.collapseInformation' => '收起信息',
 			'workspace.favouriteTime' => '收藏时间',
 			'workspace.favouriteList' => '收藏夹',
@@ -15289,6 +15573,8 @@ extension on Translations {
 			'contextMenu.restore' => '显示',
 			'contextMenu.resetScope' => '恢复此菜单默认',
 			'contextMenu.resetAll' => '全部恢复默认',
+			_ => null,
+		} ?? switch (path) {
 			'contextMenu.topStripEnabled' => '菜单图标条',
 			'contextMenu.topStripEnabledHint' => '固定在顶部或底部并开启「只显示图标」的动作会排成一排小图标',
 			'contextMenu.customizeEntryVisible' => '在菜单底部显示「自定义此菜单…」',
@@ -15360,8 +15646,6 @@ extension on Translations {
 			'video.brightness' => '亮度',
 			'video.contrast' => '对比度',
 			'video.saturation' => '饱和度',
-			_ => null,
-		} ?? switch (path) {
 			'video.abLoop' => 'A-B 循环',
 			'video.abClear' => '清除 A-B',
 			'video.screenshot' => '截图',

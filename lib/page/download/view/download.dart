@@ -7,7 +7,6 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/comic_info/models/collect_comic.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
@@ -15,7 +14,7 @@ import 'package:zephyr/page/download/models/download_selection.dart';
 import 'package:zephyr/page/download/method/comic_download_entry.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/page/download/widgets/chapter_select_tile.dart';
-import 'package:zephyr/util/error_filter.dart';
+import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/service/download/download_chapter_gate.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -63,26 +62,37 @@ class _DownloadPageState extends State<DownloadPage> {
         .map((chapter) => adapter.fromOnlineChapter(chapter))
         .toList();
 
-    final query = objectbox.unifiedDownloadBox.query(
-      UnifiedComicDownload_.uniqueKey.equals('$source:${downloadInfo.comicId}'),
-    );
-    comicDownloadInfo = query.build().findFirst();
-    if (comicDownloadInfo != null) {
-      final storedChapters = resolveDownloadChapters(comicDownloadInfo!);
-      const matcher = DownloadChapterMatcher();
-      for (final chapter in _chapters) {
-        // 只认逻辑身份匹配：纯 order 相等在多分块图源下会把两章算成一章。
-        final isDownloaded = storedChapters.any(
-          (stored) => matcher.matches(stored, chapter.id),
-        );
-        if (isDownloaded) _downloadedIds.add(chapter.id);
-      }
-    }
-
     _selection = DownloadChapterSelection(
       orderedIds: _chapters.map((chapter) => chapter.id).toList(),
       downloadedIds: {..._downloadedIds},
     );
+    _loadDownloadedState();
+  }
+
+  Future<void> _loadDownloadedState() async {
+    final record = await database.downloads.getByKey(
+      '$source:${downloadInfo.comicId}',
+    );
+    if (!mounted || record == null) return;
+    final storedChapters = resolveDownloadChapters(record);
+    const matcher = DownloadChapterMatcher();
+    final foundIds = <String>{};
+    for (final chapter in _chapters) {
+      final isDownloaded = storedChapters.any(
+        (stored) => matcher.matches(stored, chapter.id),
+      );
+      if (isDownloaded) foundIds.add(chapter.id);
+    }
+    setState(() {
+      comicDownloadInfo = record;
+      _downloadedIds
+        ..clear()
+        ..addAll(foundIds);
+      _selection = DownloadChapterSelection(
+        orderedIds: _chapters.map((chapter) => chapter.id).toList(),
+        downloadedIds: {..._downloadedIds},
+      );
+    });
 
     // 上游在这里无条件勾 `_chapters.first` 以省掉一次手动选择。本仓不改顺序，
     // `_chapters` 保持图源返回的顺序，所以 `first` 并不保证是第一话；且这页在本仓

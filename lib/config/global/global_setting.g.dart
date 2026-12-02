@@ -9,7 +9,7 @@ part of 'global_setting.dart';
 _GlobalSettingState _$GlobalSettingStateFromJson(
   Map<String, dynamic> json,
 ) => _GlobalSettingState(
-  dynamicColor: json['dynamicColor'] as bool? ?? true,
+  dynamicColor: json['dynamicColor'] as bool? ?? false,
   themeMode:
       $enumDecodeNullable(_$ThemeModeEnumMap, json['themeMode']) ??
       ThemeMode.system,
@@ -37,11 +37,23 @@ _GlobalSettingState _$GlobalSettingStateFromJson(
   showPluginHome: json['showPluginHome'] as bool? ?? true,
   showPluginCloudFavorite: json['showPluginCloudFavorite'] as bool? ?? true,
   showSearchBookmark: json['showSearchBookmark'] as bool? ?? true,
+  showScrollbar: json['showScrollbar'] as bool?,
+  alwaysShowScrollbar: json['alwaysShowScrollbar'] as bool? ?? false,
+  settingUpdatedAt:
+      (json['settingUpdatedAt'] as Map<String, dynamic>?)?.map(
+        (k, e) => MapEntry(k, (e as num).toInt()),
+      ) ??
+      const <String, int>{},
   syncSetting: json['syncSetting'] == null
       ? const SyncSettingState()
       : SyncSettingState.fromJson(json['syncSetting'] as Map<String, dynamic>),
   maskedKeywords:
       (json['maskedKeywords'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const [],
+  maskedCommentKeywords:
+      (json['maskedCommentKeywords'] as List<dynamic>?)
           ?.map((e) => e as String)
           .toList() ??
       const [],
@@ -190,6 +202,11 @@ _GlobalSettingState _$GlobalSettingStateFromJson(
       : ContextMenuSettingState.fromJson(
           json['contextMenuSetting'] as Map<String, dynamic>,
         ),
+  comicDetailSetting: json['comicDetailSetting'] == null
+      ? const ComicDetailSettingState()
+      : ComicDetailSettingState.fromJson(
+          json['comicDetailSetting'] as Map<String, dynamic>,
+        ),
 );
 
 Map<String, dynamic> _$GlobalSettingStateToJson(
@@ -211,8 +228,12 @@ Map<String, dynamic> _$GlobalSettingStateToJson(
   'showPluginHome': instance.showPluginHome,
   'showPluginCloudFavorite': instance.showPluginCloudFavorite,
   'showSearchBookmark': instance.showSearchBookmark,
+  'showScrollbar': instance.showScrollbar,
+  'alwaysShowScrollbar': instance.alwaysShowScrollbar,
+  'settingUpdatedAt': instance.settingUpdatedAt,
   'syncSetting': instance.syncSetting.toJson(),
   'maskedKeywords': instance.maskedKeywords,
+  'maskedCommentKeywords': instance.maskedCommentKeywords,
   'socks5ProxyEnabled': instance.socks5ProxyEnabled,
   'socks5Proxy': instance.socks5Proxy,
   'needCleanCache': instance.needCleanCache,
@@ -279,6 +300,7 @@ Map<String, dynamic> _$GlobalSettingStateToJson(
   'eInkSetting': instance.eInkSetting.toJson(),
   'navigationSetting': instance.navigationSetting.toJson(),
   'contextMenuSetting': instance.contextMenuSetting.toJson(),
+  'comicDetailSetting': instance.comicDetailSetting.toJson(),
 };
 
 const _$ThemeModeEnumMap = {
@@ -433,6 +455,7 @@ _SyncSettingState _$SyncSettingStateFromJson(Map<String, dynamic> json) =>
             json['syncServiceType'],
           ) ??
           SyncServiceType.none,
+      encryptionKey: json['encryptionKey'] as String? ?? '',
       webdavSetting: json['webdavSetting'] == null
           ? const WebDavSettingState()
           : WebDavSettingState.fromJson(
@@ -444,17 +467,29 @@ _SyncSettingState _$SyncSettingStateFromJson(Map<String, dynamic> json) =>
       syncSettings: json['syncSettings'] as bool? ?? false,
       syncPlugins: json['syncPlugins'] as bool? ?? false,
       autoSync: json['autoSync'] as bool? ?? true,
+      syncInterval: (json['syncInterval'] as num?)?.toInt() ?? 5,
+      syncIntervalUnit:
+          $enumDecodeNullable(
+            _$SyncIntervalUnitEnumMap,
+            json['syncIntervalUnit'],
+          ) ??
+          SyncIntervalUnit.minute,
+      syncNotify: json['syncNotify'] as bool? ?? true,
       settingsSyncTime: (json['settingsSyncTime'] as num?)?.toInt() ?? 0,
     );
 
 Map<String, dynamic> _$SyncSettingStateToJson(_SyncSettingState instance) =>
     <String, dynamic>{
       'syncServiceType': _$SyncServiceTypeEnumMap[instance.syncServiceType]!,
+      'encryptionKey': instance.encryptionKey,
       'webdavSetting': instance.webdavSetting.toJson(),
       's3Setting': instance.s3Setting.toJson(),
       'syncSettings': instance.syncSettings,
       'syncPlugins': instance.syncPlugins,
       'autoSync': instance.autoSync,
+      'syncInterval': instance.syncInterval,
+      'syncIntervalUnit': _$SyncIntervalUnitEnumMap[instance.syncIntervalUnit]!,
+      'syncNotify': instance.syncNotify,
       'settingsSyncTime': instance.settingsSyncTime,
     };
 
@@ -462,6 +497,30 @@ const _$SyncServiceTypeEnumMap = {
   SyncServiceType.none: 'none',
   SyncServiceType.webdav: 'webdav',
   SyncServiceType.s3: 's3',
+};
+
+const _$SyncIntervalUnitEnumMap = {
+  SyncIntervalUnit.second: 'second',
+  SyncIntervalUnit.minute: 'minute',
+  SyncIntervalUnit.hour: 'hour',
+};
+
+_ComicDetailSettingState _$ComicDetailSettingStateFromJson(
+  Map<String, dynamic> json,
+) => _ComicDetailSettingState(
+  showLikeAction: json['showLikeAction'] as bool? ?? true,
+  showCommentAction: json['showCommentAction'] as bool? ?? true,
+  showLocalCollectAction: json['showLocalCollectAction'] as bool? ?? true,
+  showCloudCollectAction: json['showCloudCollectAction'] as bool? ?? true,
+);
+
+Map<String, dynamic> _$ComicDetailSettingStateToJson(
+  _ComicDetailSettingState instance,
+) => <String, dynamic>{
+  'showLikeAction': instance.showLikeAction,
+  'showCommentAction': instance.showCommentAction,
+  'showLocalCollectAction': instance.showLocalCollectAction,
+  'showCloudCollectAction': instance.showCloudCollectAction,
 };
 
 _ReadSettingState _$ReadSettingStateFromJson(
@@ -529,6 +588,7 @@ _ReadSettingState _$ReadSettingStateFromJson(
       (json['volumeKeyPageTurnDistancePercent'] as num?)?.toInt() ?? 72,
   doubleTapZoom: json['doubleTapZoom'] as bool? ?? false,
   doubleTapOpenMenu: json['doubleTapOpenMenu'] as bool? ?? false,
+  zoomedContinuousScroll: json['zoomedContinuousScroll'] as bool? ?? false,
   pageInfoShowPage: json['pageInfoShowPage'] as bool? ?? true,
   pageInfoShowNetwork: json['pageInfoShowNetwork'] as bool? ?? true,
   pageInfoShowBattery: json['pageInfoShowBattery'] as bool? ?? false,
@@ -660,6 +720,7 @@ Map<String, dynamic> _$ReadSettingStateToJson(
   'volumeKeyPageTurnDistancePercent': instance.volumeKeyPageTurnDistancePercent,
   'doubleTapZoom': instance.doubleTapZoom,
   'doubleTapOpenMenu': instance.doubleTapOpenMenu,
+  'zoomedContinuousScroll': instance.zoomedContinuousScroll,
   'pageInfoShowPage': instance.pageInfoShowPage,
   'pageInfoShowNetwork': instance.pageInfoShowNetwork,
   'pageInfoShowBattery': instance.pageInfoShowBattery,
@@ -826,6 +887,8 @@ _BookshelfSettingState _$BookshelfSettingStateFromJson(
   historySort: json['historySort'] as String? ?? 'dd',
   rememberDownloadSort: json['rememberDownloadSort'] as bool? ?? false,
   downloadSort: json['downloadSort'] as String? ?? 'dd',
+  hideFavoriteFolders: json['hideFavoriteFolders'] as bool? ?? false,
+  hideDownloadFolders: json['hideDownloadFolders'] as bool? ?? false,
   detailLayout: json['detailLayout'] as bool? ?? false,
   reverseChapters: json['reverseChapters'] as bool? ?? false,
   shelfCardContextMenu: json['shelfCardContextMenu'] as bool? ?? true,
@@ -841,6 +904,8 @@ Map<String, dynamic> _$BookshelfSettingStateToJson(
   'historySort': instance.historySort,
   'rememberDownloadSort': instance.rememberDownloadSort,
   'downloadSort': instance.downloadSort,
+  'hideFavoriteFolders': instance.hideFavoriteFolders,
+  'hideDownloadFolders': instance.hideDownloadFolders,
   'detailLayout': instance.detailLayout,
   'reverseChapters': instance.reverseChapters,
   'shelfCardContextMenu': instance.shelfCardContextMenu,

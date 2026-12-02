@@ -58,12 +58,7 @@ unsafe fn borrow<'a>(ptr: *mut c_void) -> Option<&'a GpuPresenter> {
     }
 }
 
-fn ffi_guard_i32<F: FnOnce() -> i32>(
-    err_buf: *mut u8,
-    err_len: usize,
-    fallback: i32,
-    f: F,
-) -> i32 {
+fn ffi_guard_i32<F: FnOnce() -> i32>(err_buf: *mut u8, err_len: usize, fallback: i32, f: F) -> i32 {
     match catch_unwind(AssertUnwindSafe(f)) {
         Ok(code) => code,
         Err(_) => {
@@ -157,15 +152,14 @@ pub extern "C" fn rossi_gpu_present_open(
             write_err(err_buf, err_len, "path 为空");
             return -1;
         }
-        let path_str = match std::str::from_utf8(unsafe {
-            std::slice::from_raw_parts(path_utf8, path_len)
-        }) {
-            Ok(s) => s,
-            Err(e) => {
-                write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
-                return -1;
-            }
-        };
+        let path_str =
+            match std::str::from_utf8(unsafe { std::slice::from_raw_parts(path_utf8, path_len) }) {
+                Ok(s) => s,
+                Err(e) => {
+                    write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
+                    return -1;
+                }
+            };
 
         let mut guard = lock_slot(&holder.slot);
         let Slot::Ready(inner) = &mut *guard else {
@@ -292,7 +286,8 @@ pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
                 let source_height = u64::from(pixels.source_height);
                 let is_luma8 = if pixels.is_luma8() { 1u64 } else { 0u64 };
                 let owner_handle = Arc::into_raw(pixels) as usize as u64;
-                let out = unsafe { std::slice::from_raw_parts_mut(out_words, BORROWED_PIXELS_WORDS) };
+                let out =
+                    unsafe { std::slice::from_raw_parts_mut(out_words, BORROWED_PIXELS_WORDS) };
                 out[0] = rgba_ptr;
                 out[1] = width;
                 out[2] = height;
@@ -442,15 +437,14 @@ pub extern "C" fn rossi_gpu_present_set_enhanced_image(
             write_err(err_buf, err_len, "path 为空");
             return -1;
         }
-        let path_str = match std::str::from_utf8(unsafe {
-            std::slice::from_raw_parts(path_utf8, path_len)
-        }) {
-            Ok(s) => s,
-            Err(e) => {
-                write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
-                return -1;
-            }
-        };
+        let path_str =
+            match std::str::from_utf8(unsafe { std::slice::from_raw_parts(path_utf8, path_len) }) {
+                Ok(s) => s,
+                Err(e) => {
+                    write_err(err_buf, err_len, &format!("path 不是合法的 UTF-8: {e}"));
+                    return -1;
+                }
+            };
 
         // ── ① 锁外：读盘 + 解码 ──
         let pixels = match std::fs::read(path_str) {

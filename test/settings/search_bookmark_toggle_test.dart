@@ -77,6 +77,7 @@ void main() {
       scrollable: find.byType(Scrollable).first,
     );
     await tester.ensureVisible(find.text(t.settings.showSearchBookmark));
+    // ensureVisible 只改滚动位置，需要一帧重新布局后条目才真正落到屏内。
     await tester.pumpAndSettle();
     // Keep the row below the pinned settings app bar.
     await tester.drag(find.byType(ListView).first, const Offset(0, 180));

@@ -10,10 +10,9 @@ import '../test_helper.dart';
 
 void main() {
   setUpAll(() async {
-    await TestObjectBoxHelper.setUpTestObjectBox();
-    objectbox.userSettingBox.put(UserSetting());
+    await TestDatabaseHelper.setUpTestDatabase();
   });
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   testWidgets('2000 个分类共享视口，只挂载可见封面且滚远后回收前面的封面', (tester) async {
     var reachedBottom = 0;

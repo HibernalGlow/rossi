@@ -79,6 +79,7 @@ class _LaneHarnessState extends State<_LaneHarness> {
       context: context,
       readerCubit: context.read<ReaderCubit>(),
       pageController: _pageController,
+      scrollController: _scrollController,
       transformationController: _transformationController,
       onToggleMenu: recorder.menu,
       onToggleDesktopFullscreen: () async {},

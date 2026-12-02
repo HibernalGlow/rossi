@@ -773,42 +773,42 @@ class _VariableCapsule extends StatelessWidget {
                   tone: tone,
                   active: true,
                 ),
-                  const SizedBox(width: 7),
-                  Flexible(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Text(
-                          variable,
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontFamily: 'monospace',
-                            fontWeight: FontWeight.w700,
-                            color: tones.onContainer,
-                          ),
+                const SizedBox(width: 7),
+                Flexible(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        variable,
+                        style: TextStyle(
+                          fontSize: 10.5,
+                          fontFamily: 'monospace',
+                          fontWeight: FontWeight.w700,
+                          color: tones.onContainer,
                         ),
-                        Text(
-                          description,
-                          style: theme.textTheme.labelSmall?.copyWith(
-                            fontSize: 9.5,
-                            color: tones.onContainer.withValues(alpha: .82),
-                          ),
+                      ),
+                      Text(
+                        description,
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          fontSize: 9.5,
+                          color: tones.onContainer.withValues(alpha: .82),
                         ),
-                      ],
-                    ),
+                      ),
+                    ],
                   ),
-                  const SizedBox(width: 6),
-                  GlyphIcon(
-                    AppGlyphs.add,
-                    size: 12,
-                    color: tones.onContainer.withValues(alpha: .85),
-                  ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 6),
+                GlyphIcon(
+                  AppGlyphs.add,
+                  size: 12,
+                  color: tones.onContainer.withValues(alpha: .85),
+                ),
+              ],
             ),
           ),
         ),
-      );
+      ),
+    );
   }
 }

@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 
 import 'dart:convert';
@@ -6,13 +7,15 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/http/plugin/unified_plugin_envelope.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
-import 'package:zephyr/plugin/bridge/plugin_config_bridge.dart';
+import 'package:zephyr/database/plugin_config.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/icons/icons.dart';
 
+/// 插件 schema 驱动的设置区（完全保留原有动态字段渲染与保存逻辑，仅替换外观）。
 class PluginSettingSchemeSection extends StatefulWidget {
   const PluginSettingSchemeSection({
     super.key,
@@ -47,7 +50,10 @@ class _PluginSettingSchemeSectionState
       core: const <String, dynamic>{},
       extern: const <String, dynamic>{},
     );
-    return UnifiedPluginEnvelope.fromMap(response);
+    return UnifiedPluginEnvelope.fromMap(
+      response.data,
+      source: response.source,
+    );
   }
 
   @override
@@ -56,7 +62,10 @@ class _PluginSettingSchemeSectionState
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return ListTile(title: Text(t.plugin.pluginSettingsLoading));
+          return Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+            child: CalmLoading(label: t.plugin.pluginSettingsLoading),
+          );
         }
         if (snapshot.hasError || !snapshot.hasData) {
           return ListTile(
@@ -79,21 +88,22 @@ class _PluginSettingSchemeSectionState
         for (final section in sections) {
           final title = section['title']?.toString() ?? '';
           if (title.isNotEmpty) {
-            widgets.add(
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Text(title, style: const TextStyle(fontSize: 13)),
-              ),
-            );
+            widgets.add(settingSectionTitle(context, title));
           }
           final fields = asJsonList(section['fields'])
               .map((item) => asJsonMap(item));
-          for (final field in fields) {
-            widgets.add(_buildField(field, values));
-          }
+          widgets.add(
+            settingCardGroup([
+              for (final field in fields) _buildField(field, values),
+            ]),
+          );
         }
 
-        return Column(children: widgets);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
+          children: widgets,
+        );
       },
     );
   }
@@ -113,8 +123,9 @@ class _PluginSettingSchemeSectionState
       final effectiveValue = options.contains(current)
           ? current
           : (options.isEmpty ? '' : options.first);
-      return ListTile(
-        title: Text(label),
+      return CalmListTile(
+        leading: settingTileIcon(Icons.tune_rounded),
+        title: label,
         trailing: FluentDropdown<String>(
           value: effectiveValue,
           displayValue: effectiveValue,
@@ -194,7 +205,10 @@ class _PluginAdvancedActionSectionState
       core: const <String, dynamic>{},
       extern: const <String, dynamic>{},
     );
-    return UnifiedPluginEnvelope.fromMap(response);
+    return UnifiedPluginEnvelope.fromMap(
+      response.data,
+      source: response.source,
+    );
   }
 
   @override
@@ -216,8 +230,8 @@ class _PluginAdvancedActionSectionState
           return const SizedBox.shrink();
         }
 
-        return Column(
-          children: actions.map((action) {
+        return settingCardGroup(
+          actions.map((action) {
             final title = action['title']?.toString() ?? t.plugin.unnamedAction;
             final fnPath = action['fnPath']?.toString() ?? '';
             return ListTile(
@@ -231,7 +245,7 @@ class _PluginAdvancedActionSectionState
                 }
 
                 try {
-                  final dialogContext = this.context;
+                  final pageContext = context;
                   final result = await callUnifiedComicPlugin(
                     from: widget.from,
                     fnPath: fnPath,
@@ -239,20 +253,21 @@ class _PluginAdvancedActionSectionState
                     extern: const <String, dynamic>{},
                   );
 
-                  if (!dialogContext.mounted) return;
+                  if (!pageContext.mounted) return;
                   await showPopupPanel<void>(
                     presentation: PopupPresentation.relative,
-                    context: dialogContext,
-                    builder: (context) => PopupPanel(
+                    context: pageContext,
+                    builder: (dialogContext) => PopupPanel(
                       title: Text(title),
                       content: SingleChildScrollView(
                         child: SelectableText(
-                          const JsonEncoder.withIndent('  ').convert(result),
+                          const JsonEncoder.withIndent('  ')
+                              .convert(result.data),
                         ),
                       ),
                       actions: [
                         TextButton(
-                          onPressed: () => Navigator.of(context).pop(),
+                          onPressed: () => Navigator.of(dialogContext).pop(),
                           child: Text(t.common.close),
                         ),
                       ],

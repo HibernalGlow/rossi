@@ -8,6 +8,7 @@ import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
+import 'support/comic_fixtures.dart';
 import 'test_helper.dart';
 
 UnifiedComicDownload _buildDownloadRecord({
@@ -46,10 +47,10 @@ UnifiedComicDownload _buildDownloadRecord({
     comicId: comicId,
     title: 'Test Title',
     description: 'desc',
-    cover: '',
-    creator: '{}',
-    titleMeta: '[]',
-    metadata: '[]',
+    cover: emptyComicImage,
+    creator: emptyComicCreator,
+    titleMeta: emptyComicTitleMeta,
+    metadata: emptyComicMetadata,
     totalViews: 0,
     totalLikes: 0,
     totalComments: 0,
@@ -71,12 +72,12 @@ UnifiedComicDownload _buildDownloadRecord({
 }
 
 void main() {
-  setUpAll(TestObjectBoxHelper.setUpTestObjectBox);
-  tearDown(TestObjectBoxHelper.cleanComicFolderBoxes);
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  setUpAll(TestDatabaseHelper.setUpTestDatabase);
+  tearDown(TestDatabaseHelper.cleanComicFolderBoxes);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   test('lookupDownloadedChapter 在 worker isolate 匹配章节与可选记录', () async {
-    objectbox.unifiedDownloadBox.put(
+    await database.downloads.put(
       _buildDownloadRecord(
         source: 'test_src',
         comicId: 'c100',
@@ -118,7 +119,7 @@ void main() {
   });
 
   test('getPluginInfoFromLocal 在后台 isolate 解析章节图片列表', () async {
-    objectbox.unifiedDownloadBox.put(
+    await database.downloads.put(
       _buildDownloadRecord(
         source: 'test_src',
         comicId: 'c200',
@@ -157,7 +158,7 @@ void main() {
   test(
     'release 分支 compute 可通过 Store.fromReference 跨 isolate 读取并正常释放',
     () async {
-      objectbox.unifiedDownloadBox.put(
+      await database.downloads.put(
         _buildDownloadRecord(
           source: 'test_src',
           comicId: 'c300',
@@ -175,16 +176,16 @@ void main() {
       );
 
       final result = await runInIsolateSpawned(
-        loadDownloadComicInfoInIsolate,
+        readDownloadedComicInfoInWorker,
         DownloadComicInfoTask(
-          storeRef: objectbox.store.reference,
-          uniqueKey: 'test_src:c300',
+          handle: database.db.handle,
+          downloadKey: 'test_src:c300',
         ),
       );
 
       expect(result.record?.comicId, 'c300');
-      expect(result.normalInfo?.comicInfo.title, 'Test Title');
-      expect(result.normalInfo?.eps.single.id, 'ch-1');
+      expect(result.info?.comicInfo.title, 'Test Title');
+      expect(result.info?.eps.single.id, 'ch-1');
     },
   );
 }

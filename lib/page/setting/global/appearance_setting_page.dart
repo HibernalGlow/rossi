@@ -1,32 +1,34 @@
 import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/i18n/system_locale_service.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/font_setting/view/font_setting_page.dart';
-import 'package:zephyr/page/setting/common/setting_ui.dart';
-import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
+import 'package:zephyr/page/setting/common/setting_route.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart';
 import 'package:zephyr/page/setting/global/widgets/expressive_theme_studio_section.dart';
-import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
-import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
-import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
-import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
+import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 // 「导航栏」那一段：两个壳的开关、窄屏自动切与阈值、自定义导航入口。
 part 'parts/appearance_navigation_part.dart';
@@ -62,7 +64,7 @@ class AppearanceSettingPage extends StatelessWidget {
                   (current) => current.copyWith(themeMode: value),
                 ),
               ),
-              _dynamicColor(state, cubit),
+              if (!isOhos) _dynamicColor(state, cubit),
               // 以前只在关掉动态取色时才给这一项（种子色在动态色下没意义）。
               // 现在这页还承载「导入 tweakcn 主题」，而导入的 token 是**覆盖**在
               // 动态色 / fromSeed 之上的，两者可以共存 —— 入口不该再被动态色挡掉。
@@ -72,6 +74,9 @@ class AppearanceSettingPage extends StatelessWidget {
               _showPluginHome(state, cubit),
               _showPluginCloudFavorite(state, cubit),
               _showSearchBookmark(state, cubit),
+              _showScrollbar(state, cubit),
+              if (state.effectiveShowScrollbar)
+                _alwaysShowScrollbar(state, cubit),
             ],
           ),
           SettingGroup(
@@ -82,7 +87,7 @@ class AppearanceSettingPage extends StatelessWidget {
               _expressiveShapeStyleTile(context, state, cubit),
             ],
           ),
-          // 对标 Ptilo 的主题预设、8 种动态色板风格、对比度、HEX 种子色与 35 种形状实时工作室。
+          // 双主题切换（默认 MD3 Expressive / 可选 CalmUI 原版）+ 预设/色板/对比度/35 形状工作室。
           const ExpressiveThemeStudioSection(),
           // 导入保留独立表单分组，避免在主题分组里再次套容器。
           const TweakcnImportCard(),
@@ -133,7 +138,7 @@ class AppearanceSettingPage extends StatelessWidget {
               ),
             ],
           ),
-          // 上游 12e71104f：详情布局 / 章节倒序两个开关落进外观页（本仓块结构版）。
+          // 上游详情布局 / 漫画详情页设置 / 章节倒序统一归入书架与内容分组。
           SettingGroup(
             title: t.settings.bookshelf,
             icon: AppGlyphs.columnsThree,
@@ -150,6 +155,7 @@ class AppearanceSettingPage extends StatelessWidget {
                   showSuccessToast(t.common.settingSaved);
                 },
               ),
+              _comicDetail(context),
               SettingGroup.switchTile(
                 leading: const GlyphIcon(AppGlyphs.sort),
                 title: Text(t.settings.reverseChapters),
@@ -449,6 +455,16 @@ class AppearanceSettingPage extends StatelessWidget {
     );
   }
 
+  Widget _comicDetail(BuildContext context) {
+    return ListTile(
+      leading: const GlyphIcon(AppGlyphs.book),
+      title: Text(t.settings.comicDetail),
+      subtitle: Text(t.settings.comicDetailSubtitle),
+      trailing: const GlyphIcon(AppGlyphs.chevronForward),
+      onTap: () => context.pushRoute(const ComicDetailSettingRoute()),
+    );
+  }
+
   Widget _showPluginHome(GlobalSettingState state, GlobalSettingCubit cubit) =>
       SettingGroup.switchTile(
         leading: const GlyphIcon(AppGlyphs.home),
@@ -483,6 +499,30 @@ class AppearanceSettingPage extends StatelessWidget {
     value: state.showSearchBookmark,
     onChanged: (value) => cubit.updateState(
       (current) => current.copyWith(showSearchBookmark: value),
+    ),
+  );
+
+  Widget _showScrollbar(GlobalSettingState state, GlobalSettingCubit cubit) =>
+      SettingGroup.switchTile(
+        leading: const GlyphIcon(AppGlyphs.sort),
+        title: Text(t.settings.showScrollbar),
+        subtitle: Text(t.settings.showScrollbarSubtitle),
+        value: state.effectiveShowScrollbar,
+        onChanged: (value) => cubit.updateState(
+          (current) => current.copyWith(showScrollbar: value),
+        ),
+      );
+
+  Widget _alwaysShowScrollbar(
+    GlobalSettingState state,
+    GlobalSettingCubit cubit,
+  ) => SettingGroup.switchTile(
+    leading: const GlyphIcon(AppGlyphs.pin),
+    title: Text(t.settings.alwaysShowScrollbar),
+    subtitle: Text(t.settings.alwaysShowScrollbarSubtitle),
+    value: state.alwaysShowScrollbar,
+    onChanged: (value) => cubit.updateState(
+      (current) => current.copyWith(alwaysShowScrollbar: value),
     ),
   );
 }
@@ -594,10 +634,7 @@ class _ExpressiveSegmentedOptionBar<T> extends StatelessWidget {
           ExpressiveMotion.spatialDuration,
         ),
         curve: ExpressiveMotion.spatialCurveOf(context),
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: radius,
-        ),
+        decoration: BoxDecoration(color: bg, borderRadius: radius),
         child: Material(
           type: MaterialType.transparency,
           child: InkWell(

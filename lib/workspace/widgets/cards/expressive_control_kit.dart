@@ -235,10 +235,7 @@ class ExpressivePatchBackdrop extends StatelessWidget {
         (active &&
                 tone != ExpressiveTone.neutral &&
                 tone != ExpressiveTone.sunken
-            ? BorderSide(
-                color: accentStroke.withValues(alpha: .35),
-                width: 1.0,
-              )
+            ? BorderSide(color: accentStroke.withValues(alpha: .35), width: 1.0)
             : BorderSide(
                 color: scheme.outlineVariant.withValues(alpha: .22),
                 width: 0.5,
@@ -246,11 +243,7 @@ class ExpressivePatchBackdrop extends StatelessWidget {
 
     Widget body = Padding(padding: padding, child: child);
     if (onTap != null) {
-      body = InkWell(
-        onTap: onTap,
-        borderRadius: borderRadius,
-        child: body,
-      );
+      body = InkWell(onTap: onTap, borderRadius: borderRadius, child: body);
     }
 
     return Material(

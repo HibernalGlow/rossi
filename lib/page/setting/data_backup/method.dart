@@ -2,21 +2,20 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
-import 'package:objectbox/objectbox.dart';
-import 'package:package_info_plus/package_info_plus.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
+import 'package:zephyr/page/setting/data_backup/backup_codec.dart';
+import 'package:zephyr/page/setting/data_backup/backup_restore.dart';
+import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/page/setting/data_backup/backup_codec.dart';
-import 'package:zephyr/network/sync/sync_device_id.dart';
-import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/src/rust/api/data_backup.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/network/sync/workspace_sync_codec.dart';
-import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
+import 'package:zephyr/src/rust/api/data_backup.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
+import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/service/library_presentation_store.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
 
@@ -61,45 +60,55 @@ Future<String> exportBreezeBackup({
 
   try {
     // 1. 写入 config.json
-    final packageInfo = await PackageInfo.fromPlatform();
+    final version = await getAppVersion();
     final config = <String, dynamic>{
       'format': 'rossi-data-backup',
       'formatVersion': 2,
-      'version': packageInfo.version,
+      'version': version,
       'includeDownloads': includeDownloads,
       'exportedAt': DateTime.now().toIso8601String(),
     };
     await File(p.join(tempDir.path, 'config.json'))
         .writeAsString(jsonEncode(config));
 
-    // 2. 写入 objectbox.json
-    final objectBoxData = jsonDecode(
-      await objectbox.collectAllDataJsonAsync(removeIds: true),
-    ) as Map<String, dynamic>;
-    sanitizeBackupSettings(objectBoxData);
-    await File(p.join(tempDir.path, 'objectbox.json'))
-        .writeAsString(jsonEncode(objectBoxData));
+    // 2. 写入 objectbox.json（文件名保持与旧版备份兼容）并过滤本机私有设置
+    final objectBoxPath = p.join(tempDir.path, 'objectbox.json');
+    await database.writeAllDataJsonFileAsync(
+      objectBoxPath,
+      removeIds: true,
+      includeDownloadFolders: includeDownloads,
+    );
+    final objectBoxFile = File(objectBoxPath);
+    if (await objectBoxFile.exists()) {
+      final raw = jsonDecode(await objectBoxFile.readAsString());
+      if (raw is Map) {
+        final objectBoxData = Map<String, dynamic>.from(raw);
+        sanitizeBackupSettings(objectBoxData);
+        await objectBoxFile.writeAsString(jsonEncode(objectBoxData));
+      }
+    }
 
-    // 工作台布局不是 ObjectBox 数据，按 WebDAV 的编解码规则单独保存。
+    // 工作台布局不是 SQLite 表数据，按 WebDAV 的编解码规则单独保存。
     final workspace = await WorkspaceLayoutBridge.instance.readIfAvailable();
     if (workspace != null) {
-      await File(p.join(tempDir.path, 'workspace.json'))
-          .writeAsString(jsonEncode(WorkspaceSyncCodec.encode(workspace)));
+      await File(
+        p.join(tempDir.path, 'workspace.json'),
+      ).writeAsString(jsonEncode(WorkspaceSyncCodec.encode(workspace)));
     }
 
     // 展墙偏好保存在 SharedPreferences，也需要进入完整设置备份。
     final presentation = await LibraryPresentationStore.instance.readAll();
     if (presentation.isNotEmpty) {
-      await File(p.join(tempDir.path, 'library_presentation.json'))
-          .writeAsString(
-            jsonEncode(LibraryPresentationPreferences.encode(presentation)),
-          );
+      await File(p.join(tempDir.path, 'library_presentation.json')).writeAsString(
+        jsonEncode(LibraryPresentationPreferences.encode(presentation)),
+      );
     }
 
     // 空下载目录也保留标记，导入时可正确恢复一份没有漫画的备份。
     if (includeDownloads) {
       await Directory(p.join(tempDir.path, 'downloads')).create();
     }
+
     // 3. 调用 Rust 流式打包
     await createDataBackupZip(
       zipPath: zipPath,
@@ -160,6 +169,7 @@ Future<BackupConfig> readBackupConfig(
       zipPath: cacheZipFile.path,
     );
   } catch (e) {
+    logger.e(e);
     showErrorToast('${t.dataBackup.importFailed}：$e');
     // 失败时清理全部临时目录，避免残留
     try {
@@ -193,11 +203,10 @@ Future<String?> pickBackupZipAndroid() async {
     result = await _filePickerChannel.invokeMethod<String>('pickBackupZip', {
       'destPath': cacheZipFile.path,
     });
-  } on PlatformException catch (error) {
-    logger.w('原生文件选择器失败', error: error);
-    showErrorToast(
-      '${t.dataBackup.selectBackupFailed}：${error.message ?? error.code}',
-    );
+  } on PlatformException catch (e) {
+    // 部分外置存储/SD 卡无法解析路径，原生侧会抛 UnsupportedOperationException。
+    logger.w('原生文件选择器失败', error: e);
+    showErrorToast('${t.dataBackup.selectBackupFailed}：${e.message ?? e.code}');
   }
   logger.i('Android 原生选择器返回：$result');
   if (result == null) {
@@ -233,23 +242,13 @@ Future<void> applyBreezeBackupImport(BackupConfig config) async {
     validateBackupManifest(backupConfig);
     final includeDownloads = backupConfig['includeDownloads'] as bool? ?? false;
 
-    // 先读取并校验全部数据，损坏或缺少 objectbox.json 时不能先清空本机。
-    final objectBoxFile = File(p.join(config.extractDir, 'objectbox.json'));
-    final objectBoxJson = prepareBackupData(
-      jsonDecode(await objectBoxFile.readAsString()) as Map<String, dynamic>,
-      currentSettings:
-          objectbox.userSettingBox.get(1)?.globalSetting ??
-          const GlobalSettingState(),
-      includeDownloads: includeDownloads,
-    );
     final workspaceFile = File(p.join(config.extractDir, 'workspace.json'));
     final base = await WorkspaceLayoutBridge.instance.read();
     var workspace = base;
     final hasWorkspace = await workspaceFile.exists();
     if (hasWorkspace) {
-      final raw = jsonDecode(
-        await workspaceFile.readAsString(),
-      ) as Map<String, dynamic>;
+      final raw =
+          jsonDecode(await workspaceFile.readAsString()) as Map<String, dynamic>;
       if (!WorkspaceSyncCodec.isUsableBlock(raw)) {
         throw const FormatException('备份中的工作台布局无效');
       }
@@ -268,11 +267,21 @@ Future<void> applyBreezeBackupImport(BackupConfig config) async {
             jsonDecode(await presentationFile.readAsString()),
           )
         : <String, LibraryPresentationPreference>{};
-    final currentDeviceId = await ensureSyncDeviceId();
-    objectbox.store.runInTransaction(TxMode.write, () {
-      _clearObjectBoxData(preserveDownloads: !includeDownloads);
-      _restoreObjectBoxData(objectBoxJson, currentDeviceId);
-    });
+
+    // 2. 清空并恢复数据库数据（单事务：失败时保留导入前的数据）
+    // 若备份不包含下载文件，则保留本机下载相关记录，避免下载记录被清空后
+    // 已下载文件变成“孤儿文件”。整段读写放在 worker 池：备份 JSON 的
+    // 解码与逐表 fromJson/写入都不占 UI isolate。
+    final objectBoxFile = File(p.join(config.extractDir, 'objectbox.json'));
+    final task = RestoreBackupTask(
+      handle: database.db.handle,
+      dataJsonPath: await objectBoxFile.exists() ? objectBoxFile.path : null,
+      includeDownloads: includeDownloads,
+    );
+    final restoredGlobal = await importBackupData(task);
+    if (restoredGlobal != null) {
+      _applyRestoredGlobalSetting(restoredGlobal);
+    }
 
     // 4. 恢复下载文件
     if (includeDownloads) {
@@ -300,221 +309,21 @@ Future<void> applyBreezeBackupImport(BackupConfig config) async {
   }
 }
 
-/// 清空所有 ObjectBox Box。
+/// 把恢复后的全局设置推回内存缓存与界面。
 ///
-/// 当 [preserveDownloads] 为 true 时，保留下载记录，用于导入
-/// 不含下载文件的备份，避免本机已下载文件变成无记录的孤儿文件。
-///
-/// 下载任务在任何情况下都不会被导入，因此 [downloadTaskBox] 总是被清空。
-void _clearObjectBoxData({bool preserveDownloads = false}) {
-  objectbox.bikaHistoryBox.removeAll();
-  if (!preserveDownloads) objectbox.bikaDownloadBox.removeAll();
-  objectbox.jmFavoriteBox.removeAll();
-  objectbox.jmHistoryBox.removeAll();
-  if (!preserveDownloads) objectbox.jmDownloadBox.removeAll();
-  objectbox.unifiedFavoriteBox.removeAll();
-  objectbox.unifiedHistoryBox.removeAll();
-  objectbox.comicFollowBox.removeAll();
-  if (!preserveDownloads) objectbox.unifiedDownloadBox.removeAll();
-  // 注意：UserSetting 不在这里清除，而是在 _restoreUserSetting 中直接替换/更新，
-  // 因为应用其他位置假设 UserSetting 的 id 始终为 1。
-  // 下载任务在任何情况下都不导入，所以这里总是先清空本地下载任务。
-  objectbox.downloadTaskBox.removeAll();
-  objectbox.pluginConfigBox.removeAll();
-  objectbox.pluginInfoBox.removeAll();
-  if (preserveDownloads) {
-    objectbox.comicFolderBox.removeMany(
-      objectbox.comicFolderBox
-          .getAll()
-          .where((item) => item.typeData != 'download')
-          .map((item) => item.id)
-          .toList(),
-    );
-    objectbox.comicLinkBox.removeMany(
-      objectbox.comicLinkBox
-          .getAll()
-          .where((item) => item.typeData != 'download')
-          .map((item) => item.id)
-          .toList(),
-    );
-  } else {
-    objectbox.comicFolderBox.removeAll();
-    objectbox.comicLinkBox.removeAll();
+/// 优先使用导航器上下文里的 [GlobalSettingCubit]；应用尚未挂载 UI 时，
+/// 用一个游离 cubit 至少刷新模块级 `globalSetting` 缓存。
+void _applyRestoredGlobalSetting(GlobalSettingState value) {
+  final context = navigatorKey.currentContext;
+  if (context != null && context.mounted) {
+    BlocProvider.of<GlobalSettingCubit>(context).adoptRestoredState(value);
+    return;
   }
-  objectbox.comicReadPreferenceBox.removeAll();
-  objectbox.comicReadChapterBox.removeAll();
-  objectbox.searchBookmarkBox.removeAll();
-  objectbox.comicChapterReadMarkBox.removeAll();
-}
-
-/// 为缺少 `id` 的 JSON 补一个默认 0，避免 json_serializable 生成代码里对 `id` 做非空强制转换时崩溃。
-Map<String, dynamic> _withDefaultId(Map<String, dynamic> json) {
-  if (!json.containsKey('id') || json['id'] == null) {
-    json['id'] = 0;
-  }
-  return json;
-}
-
-/// 从 JSON 恢复所有 ObjectBox 实体；导入时重置 id 让 ObjectBox 重新分配主键。
-///
-/// 对于 ComicFolder / ComicLink，还会用当前设备的 syncDeviceId 对
-/// versionVectorJson 做一次 bump，避免导入后同步时出现设备 ID 不一致的冲突。
-void _restoreObjectBoxData(Map<String, dynamic> json, String currentDeviceId) {
-  String bumpVersionVector(String raw) {
-    final map = _parseVersionVector(raw);
-    map[currentDeviceId] = (map[currentDeviceId] ?? 0) + 1;
-    return jsonEncode(map);
-  }
-
-  void putAll<T>(
-    Box<T> box,
-    List<dynamic>? list,
-    T Function(Map<String, dynamic>) fromJson,
-  ) {
-    final items = (list ?? const <dynamic>[])
-        .map(
-          (e) => fromJson(_withDefaultId(Map<String, dynamic>.from(e as Map))),
-        )
-        .toList();
-    if (items.isNotEmpty) {
-      box.putMany(items);
-    }
-  }
-
-  putAll(
-    objectbox.bikaHistoryBox,
-    json['bikaComicHistory'] as List?,
-    (j) => BikaComicHistory.fromJson(j),
-  );
-  putAll(
-    objectbox.bikaDownloadBox,
-    json['bikaComicDownload'] as List?,
-    (j) => BikaComicDownload.fromJson(j),
-  );
-  putAll(
-    objectbox.jmFavoriteBox,
-    json['jmFavorite'] as List?,
-    (j) => JmFavorite.fromJson(j),
-  );
-  putAll(
-    objectbox.jmHistoryBox,
-    json['jmHistory'] as List?,
-    (j) => JmHistory.fromJson(j),
-  );
-  putAll(
-    objectbox.jmDownloadBox,
-    json['jmDownload'] as List?,
-    (j) => JmDownload.fromJson(j),
-  );
-  putAll(
-    objectbox.unifiedFavoriteBox,
-    json['unifiedComicFavorite'] as List?,
-    (j) => UnifiedComicFavorite.fromJson(j),
-  );
-  putAll(
-    objectbox.unifiedHistoryBox,
-    json['unifiedComicHistory'] as List?,
-    (j) => UnifiedComicHistory.fromJson(j),
-  );
-  putAll(
-    objectbox.comicFollowBox,
-    json['comicFollow'] as List?,
-    (j) => ComicFollow.fromJson(j),
-  );
-  putAll(
-    objectbox.unifiedDownloadBox,
-    json['unifiedComicDownload'] as List?,
-    (j) => UnifiedComicDownload.fromJson(j),
-  );
-  _restoreUserSetting(json['userSetting'] as List?);
-  // 下载任务不导入，避免恢复后继续执行已过期的下载任务。
-  putAll(
-    objectbox.pluginConfigBox,
-    json['pluginConfig'] as List?,
-    (j) => PluginConfig.fromJson(j),
-  );
-  putAll(
-    objectbox.pluginInfoBox,
-    json['pluginInfo'] as List?,
-    (j) => PluginInfo.fromJson(j),
-  );
-  putAll(objectbox.comicFolderBox, json['comicFolder'] as List?, (j) {
-    final folder = ComicFolder.fromJson(j);
-    folder.versionVectorJson = bumpVersionVector(folder.versionVectorJson);
-    return folder;
-  });
-  putAll(objectbox.comicLinkBox, json['comicLink'] as List?, (j) {
-    final link = ComicLink.fromJson(j);
-    link.versionVectorJson = bumpVersionVector(link.versionVectorJson);
-    return link;
-  });
-  putAll(
-    objectbox.comicReadPreferenceBox,
-    json['comicReadPreference'] as List?,
-    (j) => ComicReadPreference.fromJson(j),
-  );
-  putAll(
-    objectbox.comicChapterReadMarkBox,
-    json['comicChapterReadMark'] as List?,
-    (j) => ComicChapterReadMark.fromJson(j),
-  );
-  putAll(
-    objectbox.comicReadChapterBox,
-    json['comicReadChapter'] as List?,
-    (j) => ComicReadChapter.fromJson(j),
-  );
-  putAll(
-    objectbox.searchBookmarkBox,
-    json['searchBookmark'] as List?,
-    (j) => SearchBookmark.fromJson(j),
-  );
-}
-
-/// 恢复 UserSetting。
-///
-/// 应用大量代码假设 UserSetting 的 ObjectBox id 为 1，因此这里不先清空再插入，
-/// 而是直接替换现有 id=1 记录的内容；没有记录时再插入新记录。全局设置通过
-/// 同步侧的可迁移字段白名单恢复，本机事实不会被备份覆盖。
-void _restoreUserSetting(List<dynamic>? list) {
-  if (list == null || list.isEmpty) return;
-
-  final backup = UserSetting.fromJson(
-    _withDefaultId(Map<String, dynamic>.from(list.first as Map)),
-  );
-
-  final current = objectbox.userSettingBox.get(1);
-  if (current != null) {
-    // 复用现有 id=1 的 slot，直接覆盖设置数据
-    if (backup.globalSettingData != null &&
-        backup.globalSettingData!.isNotEmpty) {
-      current.globalSetting = backup.globalSetting;
-    }
-    if (backup.bikaSettingData != null && backup.bikaSettingData!.isNotEmpty) {
-      current.bikaSettingData = backup.bikaSettingData;
-    }
-    if (backup.jmSettingData != null && backup.jmSettingData!.isNotEmpty) {
-      current.jmSettingData = backup.jmSettingData;
-    }
-    current.jmJwt = backup.jmJwt;
-    objectbox.userSettingBox.put(current);
-  } else {
-    // 没有现有记录时直接插入备份数据，让 ObjectBox 自动分配 id（空盒时通常为 1）
-    backup.id = 0;
-    objectbox.userSettingBox.put(backup);
-  }
+  logger.w('备份恢复时未找到 GlobalSettingCubit，仅刷新进程内缓存');
+  GlobalSettingCubit().adoptRestoredState(value);
 }
 
 /// 尽可能使用重命名移动目录；失败时回退到递归复制。
-Map<String, int> _parseVersionVector(String raw) {
-  if (raw.trim().isEmpty) return <String, int>{};
-  try {
-    final map = jsonDecode(raw) as Map<String, dynamic>;
-    return map.map((k, v) => MapEntry(k, (v as num).toInt()));
-  } catch (_) {
-    return <String, int>{};
-  }
-}
-
 Future<void> _moveDirectory(Directory source, Directory target) async {
   try {
     await source.rename(target.path);

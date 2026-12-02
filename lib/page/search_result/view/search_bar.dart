@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -6,6 +7,8 @@ import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
+import 'package:zephyr/page/search/widget/search_bar.dart'
+    show showPluginAdvancedSearchDialog;
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -22,18 +25,21 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
+    final c = context.calm;
 
     return AppBar(
       elevation: 0,
       scrolledUnderElevation: 0,
-      backgroundColor: colorScheme.surface,
+      backgroundColor: c.bg,
+      foregroundColor: c.text,
+      surfaceTintColor: Colors.transparent,
       titleSpacing: 0, // 清除默认边距，完全自定义
       automaticallyImplyLeading: false, // 禁用默认返回键，我们自己画
       // 2. 核心内容区域
       title: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 8.0),
+        padding: const EdgeInsets.symmetric(horizontal: 10),
         child: Row(
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // 左侧返回按钮
             IconButton(
@@ -65,7 +71,6 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
                 _search(context);
               },
             ),
-            const SizedBox(width: 8),
           ],
         ),
       ),
@@ -73,11 +78,7 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
       // 3. 底部分割线
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
-        child: Divider(
-          height: 1,
-          thickness: 1,
-          color: colorScheme.outlineVariant.withValues(alpha: 0.5), // 淡淡的分割线
-        ),
+        child: Divider(height: 1, thickness: 1, color: c.border),
       ),
     );
   }
@@ -132,16 +133,15 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
       showWarningToast(t.search.advancedSearchNotSupported);
       return;
     }
-    final result = await showDialog<_AdvancedSearchDialogResult>(
-      context: context,
-      builder: (context) => _PluginAdvancedSearchDialog(
-        initialState: searchCubit.state,
-        scheme: scheme,
-      ),
+    final states = await showPluginAdvancedSearchDialog(
+      context,
+      initialState: searchCubit.state,
+      fields: scheme.fields,
+      values: scheme.values,
     );
 
-    if (result == null) return;
-    searchCubit.update(result.states);
+    if (states == null) return;
+    searchCubit.update(states);
     if (!context.mounted) return;
 
     final searchBloc = context.read<SearchBloc>();
@@ -163,10 +163,10 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
         extern: extern,
       );
       final scheme = Map<String, dynamic>.from(
-        (response['scheme'] as Map?) ?? const <String, dynamic>{},
+        (response.data['scheme'] as Map?) ?? const <String, dynamic>{},
       );
       final data = Map<String, dynamic>.from(
-        (response['data'] as Map?) ?? const <String, dynamic>{},
+        (response.data['data'] as Map?) ?? const <String, dynamic>{},
       );
       final fields = ((scheme['fields'] as List?) ?? const [])
           .whereType<Map>()
@@ -182,7 +182,7 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
       );
       _mergeExternValues(fields, extern, values);
       return _AdvancedSearchScheme(
-        source: response['source']?.toString() ?? from,
+        source: response.source.isNotEmpty ? response.source : from,
         fields: fields,
         values: values,
       );

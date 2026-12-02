@@ -3,7 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:path/path.dart' as p;
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 图源插件在**列表项**里交出来的原站页面链接，宿主按 `图源:漫画 id` 记下来。
 ///

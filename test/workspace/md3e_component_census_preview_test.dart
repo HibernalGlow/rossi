@@ -320,9 +320,9 @@ void main() {
   setUpAll(() async {
     TestWidgetsFlutterBinding.ensureInitialized();
     await _loadCjk();
-    await TestObjectBoxHelper.setUpTestObjectBox();
+    await TestDatabaseHelper.setUpTestDatabase();
   });
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   // ==========================================================
   // A. 本仓自己的 Expressive 词汇

@@ -47,6 +47,7 @@ const Map<String, List<String>> _settingsBlockKeys = <String, List<String>>{
   ],
   _libraryBlockName: <String>[
     'maskedKeywords',
+    'maskedCommentKeywords',
     'comicChoice',
     'disableBika',
     'updateAccelerate',
@@ -147,6 +148,83 @@ const List<String> _settingsStateBlockNames = <String>[
   _fileManagerBlockName,
   _operationBindingBlockName,
 ];
+
+/// 由「同步设置」总开关（`syncSetting.syncSettings`）统辖的全部块。
+const List<String> _syncableSettingsBlockNames = <String>[
+  ..._settingsStateBlockNames,
+  _workspaceBlockName,
+  _libraryPresentationBlockName,
+];
+
+_SettingsBlockPayload? _pickPreferredBlock(
+  _SettingsBlockPayload? localBlock,
+  _SettingsBlockPayload? remoteBlock,
+) {
+  if (localBlock == null) {
+    return remoteBlock;
+  }
+  if (remoteBlock == null) {
+    return localBlock;
+  }
+
+  if (localBlock.updatedAt > remoteBlock.updatedAt) {
+    return localBlock;
+  }
+  if (localBlock.updatedAt < remoteBlock.updatedAt) {
+    return remoteBlock;
+  }
+  return localBlock;
+}
+
+GlobalSettingState _applySyncableBlocksToState(
+  GlobalSettingState localState,
+  Map<String, _SettingsBlockPayload> blocks,
+) {
+  final json = _materializeJsonMap(localState.toJson());
+
+  for (final entry in _settingsBlockKeys.entries) {
+    final data = blocks[entry.key]?.data;
+    if (data == null) continue;
+    for (final key in entry.value) {
+      if (data.containsKey(key)) json[key] = data[key];
+    }
+  }
+
+  final reader = blocks[_readerBlockName]?.data;
+  if (reader != null) {
+    json['readSetting'] = reader;
+  }
+
+  final localJson = localState.toJson();
+  for (final entry in _blockNestedKeyExclusions.entries) {
+    final incoming = json[entry.key];
+    final local = localJson[entry.key];
+    if (incoming is! Map || local is! Map) continue;
+    json[entry.key] = <String, dynamic>{
+      ...Map<String, dynamic>.from(incoming),
+      for (final key in entry.value) key: local[key],
+    };
+  }
+  final merged = GlobalSettingState.fromJson(json);
+  return merged.copyWith(
+    syncSetting: localState.syncSetting,
+    customExportPath: localState.customExportPath,
+    appLockSetting: localState.appLockSetting,
+    cacheSetting: localState.cacheSetting,
+    enableMemoryDebug: localState.enableMemoryDebug,
+    blockRustHttpRequests: localState.blockRustHttpRequests,
+    logAddress: localState.logAddress,
+    showLayoutOverflowStripes: localState.showLayoutOverflowStripes,
+    showRestrictedSources: localState.showRestrictedSources,
+    fileManagerSetting: merged.fileManagerSetting.copyWith(
+      homePath: localState.fileManagerSetting.homePath,
+    ),
+    operationBindingSetting: merged.operationBindingSetting.copyWith(
+      bindingsMigrationBackupJson:
+          localState.operationBindingSetting.bindingsMigrationBackupJson,
+    ),
+  );
+}
 
 /// 本机那份布局**就是出厂值**时写在块上的时间戳。
 ///

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/util/manage_cache.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();

@@ -1,40 +1,40 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
-import 'package:zephyr/page/setting/common/setting_ui.dart';
-import 'package:zephyr/page/setting/common/setting_browser.dart';
-import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
-import 'package:zephyr/service/notify/notify_topic.dart';
-import 'package:zephyr/service/ocr/ocr_settings.dart';
-import 'package:zephyr/workspace/model/workspace_startup.dart';
 import 'package:zephyr/icons/icons.dart';
-
-import 'package:zephyr/page/setting/global/appearance_setting_page.dart';
-import 'package:zephyr/page/setting/global/toast_setting_page.dart';
-import 'package:zephyr/page/setting/global/context_menu_setting_page.dart';
-import 'package:zephyr/page/setting/global/notify_setting_page.dart';
-import 'package:zephyr/page/setting/global/file_manager_setting_page.dart';
-import 'package:zephyr/page/setting/global/swimlane_panel_setting_page.dart';
-import 'package:zephyr/page/setting/global/workspace_layout_setting_page.dart';
-import 'package:zephyr/page/setting/global/content_network_setting_page.dart';
-import 'package:zephyr/page/setting/global/app_behavior_setting_page.dart';
-import 'package:zephyr/page/setting/global/eink_setting_page.dart';
-import 'package:zephyr/page/setting/global/storage_setting_page.dart';
-import 'package:zephyr/page/setting/global/debug_setting_page.dart';
-import 'package:zephyr/page/setting/global/sync_setting_page.dart';
 import 'package:zephyr/page/about/about.dart';
-import 'package:zephyr/page/setting/data_backup/data_backup_page.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
 import 'package:zephyr/page/setting/bookshelf/bookshelf_setting_page.dart';
+import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/data_backup/data_backup_page.dart';
+import 'package:zephyr/page/setting/global/app_behavior_setting_page.dart';
+import 'package:zephyr/page/setting/global/appearance_setting_page.dart';
+import 'package:zephyr/page/setting/global/content_network_setting_page.dart';
+import 'package:zephyr/page/setting/global/context_menu_setting_page.dart';
+import 'package:zephyr/page/setting/global/debug_setting_page.dart';
+import 'package:zephyr/page/setting/global/eink_setting_page.dart';
+import 'package:zephyr/page/setting/global/file_manager_setting_page.dart';
+import 'package:zephyr/page/setting/global/notify_setting_page.dart';
+import 'package:zephyr/page/setting/global/storage_setting_page.dart';
+import 'package:zephyr/page/setting/global/swimlane_panel_setting_page.dart';
+import 'package:zephyr/page/setting/global/sync_setting_page.dart';
+import 'package:zephyr/page/setting/global/toast_setting_page.dart';
+import 'package:zephyr/page/setting/global/workspace_layout_setting_page.dart';
 import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart';
 import 'package:zephyr/page/setting/performance/performance_monitor_page.dart';
 import 'package:zephyr/page/setting/performance/performance_monitor_strings.dart';
 import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
+import 'package:zephyr/service/notify/notify_topic.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
+import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/workspace/model/workspace_startup.dart';
 
 part 'parts/global_setting_destinations.dart';
 
@@ -52,7 +52,10 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
   @override
   void initState() {
     super.initState();
-    _realSrAvailable = RealSrSuperResolution.isDeviceSupported;
+    // OHOS 暂无 ncnn/Vulkan 超分后端，直接隐藏入口。
+    _realSrAvailable = isOhos
+        ? Future<bool>.value(false)
+        : RealSrSuperResolution.isDeviceSupported;
   }
 
   Future<void> _openSubPage(PageRouteInfo route) async {

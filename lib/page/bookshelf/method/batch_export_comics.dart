@@ -8,8 +8,11 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_info/method/export_and_delete.dart';
 import 'package:zephyr/page/comic_info/widgets/export_choice_dialog.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
-import 'package:zephyr/util/permission.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/ohos/file_bridge.dart';
+import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/main.dart';
 
@@ -48,7 +51,15 @@ Future<BatchExportResult> batchExportComics({
   }
 
   final exportType = choice.type;
-  final exportRoot = await _resolveBatchExportDirectory();
+  String? stagingRoot;
+  String? exportRoot;
+  if (isOhos) {
+    // OHOS(非 PC/2in1)不支持目录选择；导出到缓存后逐个走系统“另存为”。
+    stagingRoot = await _createBatchStagingDir();
+    exportRoot = stagingRoot;
+  } else {
+    exportRoot = await _resolveBatchExportDirectory();
+  }
   if (exportRoot == null || exportRoot.trim().isEmpty) {
     return const BatchExportResult(
       success: 0,
@@ -60,45 +71,87 @@ Future<BatchExportResult> batchExportComics({
   var success = 0;
   var deleted = 0;
   var keptForMissingPages = 0;
-  for (final comic in comics) {
-    final from = comic.from.trim();
-    if (from.isEmpty) continue;
+  try {
+    for (final comic in comics) {
+      final from = comic.from.trim();
+      if (from.isEmpty) continue;
 
-    String? exportPath;
-    if (exportType == ExportType.folder) {
-      exportPath = exportRoot;
-    } else {
-      final safeTitle = _sanitizeFileName(
-        comic.title.trim().isEmpty ? comic.id : comic.title,
-      );
-      exportPath = p.join(exportRoot, '$safeTitle.zip');
+      String? exportPath;
+      if (exportType == ExportType.folder) {
+        exportPath = exportRoot;
+      } else {
+        final safeTitle = _sanitizeFileName(
+          comic.title.trim().isEmpty ? comic.id : comic.title,
+        );
+        exportPath = p.join(exportRoot, '$safeTitle.zip');
+      }
+
+      try {
+        final result = await exportComicAndMaybeDelete(
+          comicId: comic.id,
+          type: exportType,
+          from: from,
+          path: exportPath,
+          deleteAfterExport: choice.deleteAfterExport,
+        );
+        success++;
+        if (result.deleted) {
+          deleted++;
+        } else if (result.outcome == ExportDeleteOutcome.incomplete) {
+          keptForMissingPages++;
+        }
+      } catch (e, st) {
+        logger.e(e, stackTrace: st);
+        // 继续导出下一本，避免单本失败导致整批中断。
+      }
     }
-
-    try {
-      final result = await exportComicAndMaybeDelete(
-        comicId: comic.id,
-        type: exportType,
-        from: from,
-        path: exportPath,
-        deleteAfterExport: choice.deleteAfterExport,
+    if (isOhos && success > 0) {
+      var saved = 0;
+      final entries = await Directory(exportRoot).list().toList();
+      for (final entry in entries) {
+        if (entry is! File) continue;
+        final ok = await saveOhosFileToPicker(
+          entry.path,
+          suggestedName: p.basename(entry.path),
+        );
+        if (!ok) break;
+        saved++;
+      }
+      return BatchExportResult(
+        success: saved,
+        deleted: deleted,
+        keptForMissingPages: keptForMissingPages,
       );
-      success++;
-    } catch (e, st) {
-      logger.e(e, stackTrace: st);
-      // 继续导出下一本，避免单本失败导致整批中断。
+    }
+    return BatchExportResult(
+      success: success,
+      deleted: deleted,
+      keptForMissingPages: keptForMissingPages,
+    );
+  } finally {
+    if (stagingRoot != null) {
+      try {
+        await Directory(stagingRoot).delete(recursive: true);
+      } catch (_) {}
     }
   }
-
-  return BatchExportResult(
-    success: success,
-    deleted: deleted,
-    keptForMissingPages: keptForMissingPages,
-  );
 }
 
-/// 弹出批量导出的格式与删除选择；iOS 直接返回 zip 且不删。
+Future<String> _createBatchStagingDir() async {
+  final dir = Directory(
+    p.join(
+      await getCachePath(),
+      'batch_export',
+      '${DateTime.now().microsecondsSinceEpoch}',
+    ),
+  );
+  await dir.create(recursive: true);
+  return dir.path;
+}
+
+/// 弹出批量导出的格式与删除选择；iOS / OHOS 直接返回 zip 且不删。
 Future<ExportChoice?> pickBatchExportChoice(BuildContext context) async {
-  if (Platform.isIOS) {
+  if (Platform.isIOS || isOhos) {
     return const ExportChoice(type: ExportType.zip, deleteAfterExport: false);
   }
   return showExportChoiceDialog(

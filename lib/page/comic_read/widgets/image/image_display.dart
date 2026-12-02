@@ -408,7 +408,11 @@ class _ImageDisplayState extends State<ImageDisplay> {
         // 呈现层给了明确尺寸就照它画；没给才退回「占满可用宽度」这一套老逻辑。
         final paintSize = widget.paintSize;
         final width = paintSize?.width ?? constraints.maxWidth;
-        final cacheWidth = width.isFinite && width >= 1 ? width.round() : null;
+        // cacheWidth 的单位是物理像素；这里手动乘 devicePixelRatio，
+        // 等价于 Flutter 3.50 的 useLogicalCacheSize（同时兼容 OHOS fork 3.47）。
+        final cacheWidth = width.isFinite && width >= 1
+            ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
+            : null;
 
         if (_rawWidth != null &&
             paintSize == null &&

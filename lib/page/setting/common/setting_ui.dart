@@ -5,38 +5,59 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
+
+// 设置页普遍复用 CalmUI 组件，统一从这里连带导出，避免每个子页重复 import。
+export 'package:zephyr/ui/ui.dart';
 
 const EdgeInsets kSettingPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
-/// 设置页统一外壳：可折叠大标题 + 居中限宽内容区 + 页内 Scroll Spy 与吸顶可展开目录胶囊。
-///
-/// 独立成页那一档用 `material_3_expressive` 的 flexible sliver 顶栏：进入页面先看到
-/// 大标题与介绍，滚动时标题缩成顶部小栏并常驻（上游已有这条实现，不另写一遍
-/// `SliverAppBar`）。双栏工作台的右栏（[SettingDetailScope.isEmbedded]）保持原来的
-/// 实色小标题栏 —— 左栏选中项已经写着这一页的名字，右栏再挂一个大标题就是同屏两遍。
-///
-/// [description] 只放「这一项是干什么的」那种静态介绍；它排在**大标题下面、内容上面**
-/// 的一条按内容定高的 sliver 里，所以长句子会自然换行、也跟随系统字号，滚动时和
-/// 内容一起卷走（顶栏只留常驻的小标题）。各页目的地点开时看的是摘要
-/// （语言 · 主题 那种），别拿它当介绍。
+/// 保留旧常量名以免影响调用方；CalmUI 的 [CalmSwitch] 不再使用系统 thumb 图标。
+const WidgetStateProperty<Icon> kSettingSwitchThumbIcon =
+    WidgetStateProperty<Icon>.fromMap(<WidgetStatesConstraint, Icon>{
+      WidgetState.selected: Icon(Icons.check),
+      WidgetState.any: Icon(Icons.close),
+    });
+
+/// 兼容渲染 Rossi [Glyph] 与上游 [IconData] 两类图标。
+Widget _renderCompatIcon(Object icon, {required double size, Color? color}) {
+  if (icon is Glyph) {
+    return GlyphIcon(icon, size: size, color: color);
+  }
+  if (icon is IconData) {
+    return Icon(icon, size: size, color: color);
+  }
+  return SizedBox(width: size, height: size);
+}
+
+/// 设置页统一外壳：
+/// - 默认 MD3 Expressive 主题：可折叠大标题 + 居中限宽内容区 + 页内 Scroll Spy 与吸顶目录胶囊；
+/// - 可选 CalmUI 原版主题：轻盈 [CalmAppBar] + 居中限宽内容区（仍兼容双栏嵌入式右栏）。
 class SettingPageShell extends StatelessWidget {
   const SettingPageShell({
     super.key,
     required this.title,
     required this.child,
     this.maxWidth = 768,
+    double? maxContentWidth,
     this.actions,
     this.description,
+    this.subtitle,
+    this.badge,
     this.collapsingTitle = true,
     this.pageId,
     this.sections = const <SettingSectionSpec>[],
-  });
+  }) : _maxContentWidth = maxContentWidth;
 
   final String title;
   final Widget child;
   final double maxWidth;
+  final double? _maxContentWidth;
   final List<Widget>? actions;
   final String? description;
+  final String? subtitle;
+  final String? badge;
   final String? pageId;
   final List<SettingSectionSpec> sections;
 
@@ -45,10 +66,12 @@ class SettingPageShell extends StatelessWidget {
   /// 两遍强调 —— 那里传 false。
   final bool collapsingTitle;
 
+  double get _effectiveMaxWidth => _maxContentWidth ?? maxWidth;
+
   Widget _content(ThemeData theme) => Align(
     alignment: Alignment.topCenter,
     child: ConstrainedBox(
-      constraints: BoxConstraints(maxWidth: maxWidth),
+      constraints: BoxConstraints(maxWidth: _effectiveMaxWidth),
       child: ListTileTheme(
         data: ListTileThemeData(
           minTileHeight: 64,
@@ -69,9 +92,20 @@ class SettingPageShell extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
     final embedded = SettingDetailScope.isEmbedded(context);
-    final description = this.description;
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      return CalmPageScaffold(
+        title: title,
+        subtitle: subtitle ?? description,
+        badge: badge,
+        actions: actions ?? const <Widget>[],
+        maxContentWidth: _effectiveMaxWidth,
+        body: child,
+      );
+    }
+
+    final theme = Theme.of(context);
+    final effectiveDescription = description ?? subtitle;
 
     if (!collapsingTitle) {
       return Scaffold(
@@ -167,16 +201,16 @@ class SettingPageShell extends StatelessWidget {
               backgroundColor: pageBackground,
               actions: actions,
             ),
-            if (description != null && description.isNotEmpty)
+            if (effectiveDescription != null && effectiveDescription.isNotEmpty)
               SliverToBoxAdapter(
                 child: Align(
                   alignment: Alignment.topCenter,
                   child: ConstrainedBox(
-                    constraints: BoxConstraints(maxWidth: maxWidth),
+                    constraints: BoxConstraints(maxWidth: _effectiveMaxWidth),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
                       child: Text(
-                        description,
+                        effectiveDescription,
                         style: theme.textTheme.bodyMedium?.copyWith(
                           color: theme.colorScheme.onSurfaceVariant,
                         ),
@@ -186,7 +220,7 @@ class SettingPageShell extends StatelessWidget {
                 ),
               ),
             SettingStickyOutlineSliver(
-              maxWidth: maxWidth,
+              maxWidth: _effectiveMaxWidth,
               backgroundColor: pageBackground,
             ),
           ],
@@ -197,24 +231,56 @@ class SettingPageShell extends StatelessWidget {
   }
 }
 
+/// 设置行左侧 30×30 圆角图标底（accentSoft + accent），供各设置页直接复用。
+Widget settingTileIcon(Object icon) {
+  return Builder(
+    builder: (context) {
+      final c = context.calm;
+      final m = context.calmMetrics;
+      final boxSize = m.isMobile ? 36.0 : 30.0;
+      return Container(
+        width: boxSize,
+        height: boxSize,
+        decoration: BoxDecoration(
+          color: c.accentSoft,
+          borderRadius: BorderRadius.circular(m.isMobile ? 11 : 9),
+        ),
+        alignment: Alignment.center,
+        child: _renderCompatIcon(
+          icon,
+          size: m.isMobile ? 20 : 16,
+          color: c.accent,
+        ),
+      );
+    },
+  );
+}
+
+/// 设置分组标题：同时兼容 [Glyph] 与 [IconData]，并自动适配双主题。
 Widget settingSectionTitle(
   BuildContext context,
   String title, {
-  Glyph? icon,
+  Object? icon,
   String? sectionId,
 }) {
+  if (ExpressiveThemeController.instance.isCalmTheme) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(4, 18, 4, 8),
+      child: CalmSectionHeader(title: title),
+    );
+  }
   final spyScope = SettingScrollSpyScope.maybeOf(context);
   final resolvedId = spyScope?.resolveAndRegisterGroup(
     explicitId: sectionId,
     title: title,
-    icon: icon,
+    icon: icon is Glyph ? icon : null,
   );
   final header = Padding(
     padding: const EdgeInsets.fromLTRB(20, 24, 20, 8),
     child: Row(
       children: [
         if (icon != null) ...[
-          GlyphIcon(
+          _renderCompatIcon(
             icon,
             size: 18,
             color: Theme.of(context).colorScheme.primary,
@@ -246,21 +312,75 @@ Widget settingSectionTitle(
   );
 }
 
+/// 设置分类入口行：同时兼容 [Glyph] 与 [IconData]，按当前主题自动渲染。
 Widget settingCategoryTile({
-  required Glyph icon,
+  required Object icon,
   required String title,
   required String subtitle,
   required VoidCallback onTap,
+  Widget? trailing,
 }) {
-  return ListTile(
-    leading: GlyphIcon(icon),
-    title: Text(title),
-    subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
-    trailing: const GlyphIcon(AppGlyphs.chevronForward),
-    onTap: onTap,
+  return Builder(
+    builder: (context) {
+      if (ExpressiveThemeController.instance.isCalmTheme) {
+        final c = context.calm;
+        final m = context.calmMetrics;
+        return CalmListTile(
+          title: title,
+          subtitle: subtitle,
+          onTap: onTap,
+          leading: settingTileIcon(icon),
+          trailing:
+              trailing ??
+              Icon(
+                Icons.chevron_right_rounded,
+                size: m.isMobile ? 20 : 18,
+                color: c.text3,
+              ),
+        );
+      }
+      return ListTile(
+        leading: _renderCompatIcon(icon, size: 22),
+        title: Text(title),
+        subtitle: Text(subtitle, maxLines: 2, overflow: TextOverflow.ellipsis),
+        trailing: trailing ?? const GlyphIcon(AppGlyphs.chevronForward),
+        onTap: onTap,
+      );
+    },
   );
 }
 
+/// 把若干设置行包进一张零内边距 [CalmCard]，行间用柔和细分割线。
+Widget settingCardGroup(
+  List<Widget> children, {
+  double dividerIndent = 12,
+  EdgeInsetsGeometry padding = EdgeInsets.zero,
+}) {
+  final rows = <Widget>[];
+  for (var i = 0; i < children.length; i++) {
+    rows.add(children[i]);
+    if (i != children.length - 1) {
+      rows.add(
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: dividerIndent),
+          child: const CalmDivider(),
+        ),
+      );
+    }
+  }
+  return CalmCard(
+    padding: padding,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: rows,
+    ),
+  );
+}
+
+/// 设置分组卡片：
+/// - 默认 Expressive 主题：走 Rossi [SettingGroup]；
+/// - CalmUI 原版主题：走分组头 + [CalmCard] + [CalmDivider]。
 class SettingSectionCard extends StatelessWidget {
   const SettingSectionCard({
     super.key,
@@ -268,27 +388,110 @@ class SettingSectionCard extends StatelessWidget {
     this.title,
     this.icon,
     required this.children,
+    this.subtitle,
+    this.dividerIndent = 12,
   });
 
   final String? sectionId;
 
   /// 不给标题就是一张「无标题分组」：页面大标题已经说过这件事的，不必再报一遍。
   final String? title;
-  final Glyph? icon;
+  final Object? icon;
+  final String? subtitle;
+  final double dividerIndent;
   final List<Widget> children;
 
   @override
   Widget build(BuildContext context) {
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (title != null && title!.isNotEmpty)
+            settingSectionTitle(context, title!, icon: icon),
+          settingCardGroup(children, dividerIndent: dividerIndent),
+          if (subtitle != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(6, 6, 6, 0),
+              child: Text(
+                subtitle!,
+                style: TextStyle(
+                  fontSize: context.calmMetrics.caption,
+                  color: context.calm.text3,
+                ),
+              ),
+            ),
+        ],
+      );
+    }
     return SettingGroup(
       sectionId: sectionId,
       title: title,
-      icon: icon,
+      icon: icon is Glyph ? icon as Glyph : null,
       children: children,
     );
   }
 }
 
+/// 设置页开关行：整行可点即切换，右侧统一 [CalmSwitch]。
+Widget settingSwitchTile({
+  required String title,
+  required bool value,
+  required ValueChanged<bool>? onChanged,
+  String? subtitle,
+  Object? icon,
+}) {
+  return CalmListTile(
+    title: title,
+    subtitle: subtitle,
+    onTap: onChanged == null ? null : () => onChanged(!value),
+    leading: icon == null ? null : settingTileIcon(icon),
+    trailing: CalmSwitch(value: value, onChanged: onChanged),
+  );
+}
+
+/// 设置页通用动作行（可选尾部任意控件，默认右箭头）。
+Widget settingActionTile({
+  required String title,
+  VoidCallback? onTap,
+  String? subtitle,
+  Object? icon,
+  Widget? trailing,
+}) {
+  return Builder(
+    builder: (context) {
+      final c = context.calm;
+      final m = context.calmMetrics;
+      return CalmListTile(
+        title: title,
+        subtitle: subtitle,
+        onTap: onTap,
+        leading: icon == null ? null : settingTileIcon(icon),
+        trailing:
+            trailing ??
+            (onTap == null
+                ? null
+                : Icon(
+                    Icons.chevron_right_rounded,
+                    size: m.isMobile ? 20 : 18,
+                    color: c.text3,
+                  )),
+      );
+    },
+  );
+}
+
+/// 危险操作按钮样式：在 Expressive 下采用全圆角 StadiumBorder，在 CalmUI 下取 danger 语义色。
 ButtonStyle settingDangerButtonStyle(BuildContext context) {
+  if (ExpressiveThemeController.instance.isCalmTheme) {
+    final c = context.calm;
+    return FilledButton.styleFrom(
+      minimumSize: const Size.fromHeight(44),
+      backgroundColor: c.dangerSoft,
+      foregroundColor: c.danger,
+    );
+  }
   final scheme = Theme.of(context).colorScheme;
   return FilledButton.styleFrom(
     minimumSize: const Size.fromHeight(48),

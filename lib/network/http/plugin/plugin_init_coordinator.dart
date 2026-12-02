@@ -7,6 +7,7 @@ typedef PluginInitRunner = Future<void> Function(String runtimeName);
 
 Future<void> _invokeQjsInit(String runtimeName) => qjsTaskCall(
   runtimeName: runtimeName,
+  source: runtimeName,
   taskGroupKey: '',
   isOnce: false,
   fnPath: 'init',

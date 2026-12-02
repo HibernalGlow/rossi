@@ -6,13 +6,12 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/compressed/compressed.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
@@ -204,7 +203,7 @@ Future<ComicExportResult> _exportComicAsFolder(
   required String from,
   String? exportPath,
 }) async {
-  final download = _getDownload(comicId, from: from);
+  final download = await _getDownload(comicId, from: from);
   final detail = _exportDetail(download);
   final title = download.title;
   final root = exportPath ?? await createDownloadDir();
@@ -274,7 +273,7 @@ Future<ComicExportResult> _exportComicAsZip(
   required String from,
   String? exportPath,
 }) async {
-  final download = _getDownload(comicId, from: from);
+  final download = await _getDownload(comicId, from: from);
   final detail = _exportDetail(download);
   final title = download.title;
   final maxPath = _getMaxPathLength();
@@ -347,19 +346,16 @@ Future<ComicExportResult> _exportComicAsZip(
   );
 }
 
-UnifiedComicDownload _getDownload(String comicId, {required String from}) {
-  final exact = objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.uniqueKey.equals('$from:$comicId'))
-      .build()
-      .findFirst();
+Future<UnifiedComicDownload> _getDownload(
+  String comicId, {
+  required String from,
+}) async {
+  final exact = await database.downloads.getByKey('$from:$comicId');
   if (exact != null) {
     return exact;
   }
 
-  final fallback = objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.comicId.equals(comicId))
-      .build()
-      .findFirst();
+  final fallback = await database.downloads.getFirstByComicId(comicId);
   if (fallback != null) {
     return fallback;
   }
@@ -407,11 +403,10 @@ Future<String?> _tryDownloadCover(
   if (!globalSetting.exportIncludeCover) {
     return null;
   }
-  final cover = _decodeMap(download.cover);
-  final ext = Map<String, dynamic>.from(cover['extern'] as Map? ?? const {});
-  final url = cover['url']?.toString() ?? '';
-  final externPath = ext['path']?.toString().trim() ?? '';
-  final coverPath = cover['path']?.toString().trim() ?? '';
+  final cover = download.cover;
+  final externPath = cover.extern['path']?.toString().trim() ?? '';
+  final url = cover.url;
+  final coverPath = cover.path.trim();
   final path = externPath.isNotEmpty
       ? externPath
       : (coverPath.isNotEmpty ? coverPath : '$comicId.jpg');
@@ -736,22 +731,6 @@ String _uniqueFolderName(
     }
     index++;
   }
-}
-
-Map<String, dynamic> _decodeMap(String raw) {
-  if (raw.trim().isEmpty) {
-    return const <String, dynamic>{};
-  }
-  try {
-    final decoded = jsonDecode(raw);
-    if (decoded is Map<String, dynamic>) {
-      return decoded;
-    }
-    if (decoded is Map) {
-      return decoded.map((key, value) => MapEntry(key.toString(), value));
-    }
-  } catch (_) {}
-  return const <String, dynamic>{};
 }
 
 class _ExportChapterEntry {

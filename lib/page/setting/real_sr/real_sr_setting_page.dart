@@ -219,6 +219,7 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
               ),
             )
           : ListView(
+              padding: kSettingPagePadding,
               children: [
                 const Padding(
                   padding: EdgeInsets.all(16),
@@ -237,8 +238,6 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
                   onChanged: _setAutoUpscale,
                 ),
 
-                const SizedBox(height: 8),
-                const Divider(height: 1, thickness: 0.3),
                 settingSectionTitle(context, t.realSr.conditionSection),
                 ListTile(
                   leading: const GlyphIcon(AppGlyphs.quality),
@@ -260,8 +259,6 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
                   child: UpscaleConditionsCard(),
                 ),
 
-                const SizedBox(height: 8),
-                const Divider(height: 1, thickness: 0.3),
                 settingSectionTitle(context, t.realSr.performanceSection),
                 Builder(
                   builder: (context) {
@@ -324,10 +321,8 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
                     },
                   ),
 
-                const SizedBox(height: 8),
-                const Divider(height: 1, thickness: 0.3),
                 settingSectionTitle(context, t.realSr.modelSection),
-                ..._buildModelItems(),
+                settingCardGroup(_buildModelItems()),
 
                 const RealSrModelManagementSection(),
                 const SizedBox(height: 32),

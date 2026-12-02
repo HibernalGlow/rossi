@@ -64,27 +64,24 @@ Future<void> _expandSettings(WidgetTester tester) async {
 
 void main() {
   setUpAll(() async {
-    await TestObjectBoxHelper.setUpTestObjectBox();
+    await TestDatabaseHelper.setUpTestDatabase();
     LocaleSettings.setLocale(AppLocale.zhCn);
   });
 
   tearDownAll(() async {
-    await TestObjectBoxHelper.tearDownTestObjectBox();
+    await TestDatabaseHelper.tearDownTestDatabase();
   });
 
-  setUp(() {
-    objectbox.downloadTaskBox.removeAll();
-    TestObjectBoxHelper.cleanComicFolderBoxes();
+  setUp(() async {
+    await database.downloadTasks.removeAll();
+    await TestDatabaseHelper.cleanComicFolderBoxes();
     // 离线书架视图记在 SharedPreferences。
     SharedPreferences.setMockInitialValues({});
     // cubit 的写库路径固定读 id=1 那行；测试库里没有就按 main 的做法种一行。
-    if (objectbox.userSettingBox.get(1) == null) {
-      objectbox.userSettingBox.put(UserSetting());
-    }
   });
 
   testWidgets('下载中显示页数/速度与暂停按钮，暂停任务显示继续按钮', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-1',
         stateCode: 'running',
@@ -95,7 +92,7 @@ void main() {
         bytesPerSecond: 1536,
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-2',
         stateCode: 'paused',
@@ -119,7 +116,7 @@ void main() {
 
   testWidgets('下载设置默认收成一行摘要，点开才是控件；页底列已离线漫画', (tester) async {
     // 夹具的 chapters / detailJson 都是空串：解析不出来只当没章节信息，不该炸列表。
-    objectbox.unifiedDownloadBox.put(createTestDownload('plugin-a:comic/9'));
+    await database.downloads.put(createTestDownload('plugin-a:comic/9'));
 
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -199,8 +196,8 @@ void main() {
   });
 
   testWidgets('已离线漫画复用书架视图，切换列表和时间线都会改变内容', (tester) async {
-    objectbox.unifiedDownloadBox.put(createTestDownload('plugin-a:comic/9'));
-    objectbox.downloadTaskBox.put(
+    await database.downloads.put(createTestDownload('plugin-a:comic/9'));
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-1',
         stateCode: 'running',
@@ -251,7 +248,7 @@ void main() {
 
   testWidgets('离线漫画长按仍可确认删除', (tester) async {
     final record = createTestDownload('plugin-a:comic/9');
-    objectbox.unifiedDownloadBox.put(record);
+    await database.downloads.put(record);
 
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -269,11 +266,11 @@ void main() {
     expect(find.text(t.comicEntry.deleteDownload), findsOneWidget);
     await tester.tap(find.text(t.common.cancel));
     await tester.pumpAndSettle();
-    expect(objectbox.unifiedDownloadBox.get(record.id), isNotNull);
+    expect(await database.downloads.getByKey(record.uniqueKey), isNotNull);
   });
 
   testWidgets('失败行单独立区，区头带「重试失败项」', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-bad',
         stateCode: 'failed',
@@ -281,7 +278,7 @@ void main() {
         status: '失败',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-hold',
         stateCode: 'paused',
@@ -300,7 +297,7 @@ void main() {
   });
 
   testWidgets('没有失败行时不画失败区，也不给批量重试（阴性对照）', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-hold',
         stateCode: 'paused',
@@ -319,7 +316,7 @@ void main() {
 
   testWidgets('概览胶囊报整批的量，状态筛选只改看得见哪些行', (tester) async {
     // 夹具把 status 留空：行里会画 task.status，留了字就会和筛选胶囊撞名。
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-run',
         stateCode: 'running',
@@ -329,7 +326,7 @@ void main() {
         total: 20,
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-bad',
         stateCode: 'failed',
@@ -337,7 +334,7 @@ void main() {
         status: '',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-hold',
         stateCode: 'paused',
@@ -345,7 +342,7 @@ void main() {
         status: '',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-queue',
         stateCode: 'queued',
@@ -402,7 +399,7 @@ void main() {
   });
 
   testWidgets('筛到空结果时提示「当前筛选没有任务」，而不是画一条空队列', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'ch-bad',
         stateCode: 'failed',
@@ -427,7 +424,7 @@ void main() {
   });
 
   testWidgets('队列跨多本时给一排漫画胶囊，点它就只看这一本', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'a-1',
         stateCode: 'queued',
@@ -437,7 +434,7 @@ void main() {
         comicName: '甲书',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'a-2',
         stateCode: 'failed',
@@ -447,7 +444,7 @@ void main() {
         comicName: '甲书',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'b-1',
         stateCode: 'queued',
@@ -496,7 +493,7 @@ void main() {
   });
 
   testWidgets('只有一本漫画时不画那排胶囊（阴性对照）', (tester) async {
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'a-1',
         stateCode: 'queued',
@@ -506,7 +503,7 @@ void main() {
         comicName: '甲书',
       ),
     );
-    objectbox.downloadTaskBox.put(
+    await database.downloadTasks.put(
       _task(
         chapterId: 'a-2',
         stateCode: 'queued',

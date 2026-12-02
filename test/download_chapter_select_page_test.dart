@@ -28,8 +28,8 @@ Widget _app() => BlocProvider(
 );
 
 /// 把第 2 话记成本地已下载（页里靠 uniqueKey 找到这条记录再按逻辑身份比对）。
-void _markChapter2Downloaded() {
-  objectbox.unifiedDownloadBox.put(
+Future<void> _markChapter2Downloaded() async {
+  await database.downloads.put(
     createTestDownload('plugin_a:comic_1')
       ..chapters = jsonEncode([
         {'id': 'ch-2', 'logicalKey': 'ch-2', 'order': 2, 'title': '第2话'},
@@ -39,19 +39,19 @@ void _markChapter2Downloaded() {
 
 void main() {
   setUpAll(() async {
-    await TestObjectBoxHelper.setUpTestObjectBox();
+    await TestDatabaseHelper.setUpTestDatabase();
     LocaleSettings.setLocale(AppLocale.zhCn);
   });
 
-  tearDownAll(TestObjectBoxHelper.tearDownTestObjectBox);
+  tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
-  setUp(() {
-    objectbox.downloadTaskBox.removeAll();
-    TestObjectBoxHelper.cleanComicFolderBoxes();
+  setUp(() async {
+    await database.downloadTasks.removeAll();
+    await TestDatabaseHelper.cleanComicFolderBoxes();
   });
 
   testWidgets('进页勾住第一个没下载过的，摘要报已选与本地已有', (tester) async {
-    _markChapter2Downloaded();
+    await _markChapter2Downloaded();
 
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -88,7 +88,7 @@ void main() {
   });
 
   testWidgets('开跳过已下载：已下载那章从勾选里掉出去，行也点不动', (tester) async {
-    _markChapter2Downloaded();
+    await _markChapter2Downloaded();
 
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();
@@ -110,7 +110,7 @@ void main() {
   });
 
   testWidgets('没开跳过时，已下载那一章照样可选（跳过不是默认生效）', (tester) async {
-    _markChapter2Downloaded();
+    await _markChapter2Downloaded();
 
     await tester.pumpWidget(_app());
     await tester.pumpAndSettle();

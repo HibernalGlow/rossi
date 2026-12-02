@@ -1,3 +1,4 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/comic_list/service/plugin_list_navigation_controller.dart';
 import 'package:zephyr/page/comic_list/service/plugin_list_position_store.dart';
@@ -285,9 +286,15 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
           SliverFillRemaining(
             hasScrollBody: false,
             child: Center(
-              child: Text(
-                t.comicList.nothingHere,
-                style: const TextStyle(fontSize: 20.0),
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: CalmEmptyState(
+                    icon: Icons.inbox_rounded,
+                    title: t.comicList.nothingHere,
+                  ),
+                ),
               ),
             ),
           ),

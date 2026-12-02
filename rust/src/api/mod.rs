@@ -1,4 +1,6 @@
+pub mod comic_archive;
 pub mod data_backup;
+pub mod database;
 pub mod file_manager;
 pub mod file_ops;
 pub mod font;
@@ -16,6 +18,7 @@ pub(crate) mod ocr_sessions;
 pub mod operation_binding;
 pub mod qjs;
 pub mod simple;
+pub mod sync_device;
 pub mod system;
 pub mod user_utils;
 pub mod webdav;

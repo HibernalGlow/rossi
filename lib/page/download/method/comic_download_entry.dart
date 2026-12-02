@@ -3,7 +3,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/object_box/objectbox.g.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_info/models/collect_comic.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
@@ -13,7 +12,7 @@ import 'package:zephyr/service/download/download_chapter_gate.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
-import 'package:zephyr/util/error_filter.dart';
+import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 /// 「下载最近 N 章」的默认章数（选择面板里也是这一档被预选中）。
@@ -64,19 +63,35 @@ bool shouldPromptComicDownloadOptions({
   return true;
 }
 
-/// 该漫画是否已有落盘记录（下载完成后写入 `unifiedDownloadBox`）。
-bool hasComicDownloadRecord({required String from, required String comicId}) {
+/// 该漫画是否已有落盘记录（下载完成后写入 `UnifiedComicDownload`）。
+Future<bool> hasComicDownloadRecord({
+  required String from,
+  required String comicId,
+}) async {
+  final db = databaseOrNull;
+  if (db == null) return false;
   final key = buildDownloadTaskKey(from, comicId);
-  final record = objectbox.unifiedDownloadBox
-      .query(UnifiedComicDownload_.uniqueKey.equals(key))
-      .build()
-      .findFirst();
+  final record = await db.downloads.getByKey(key);
   return record != null;
 }
 
+/// 监听该漫画是否已有落盘下载记录（数据库未就绪时立即返回 false）。
+Stream<bool> watchComicDownloadRecord({
+  required String from,
+  required String comicId,
+}) {
+  final db = databaseOrNull;
+  if (db == null) return Stream<bool>.value(false);
+  return db.downloads.watchExists(buildDownloadTaskKey(from, comicId));
+}
+
 /// 该漫画是否已有下载任务（排队 / 下载中 / 暂停 / 失败 / 已完成）。
-bool hasComicDownloadTask({required String from, required String comicId}) {
-  return DownloadQueueManager.instance.getTaskByComic(from, comicId) != null;
+Future<bool> hasComicDownloadTask({
+  required String from,
+  required String comicId,
+}) async {
+  return (await DownloadQueueManager.instance.getTaskByComic(from, comicId)) !=
+      null;
 }
 
 /// 单章节 → 单章节下载任务。
@@ -226,7 +241,7 @@ Future<bool> startComicDownloadLatest({
     return false;
   }
 
-  final record = const DownloadTaskRepository().findDownloadRecord(
+  final record = await const DownloadTaskRepository().findDownloadRecord(
     from,
     comicId,
   );
@@ -337,7 +352,7 @@ Future<bool> startComicDownloadAll({
   // 整本下载过去完全不判「本地已有」：已下完的章也会重新建任务、重新请求章节信息。
   // 闸门在入队之前，所以这里的默认策略就是「跳过已下载」；forceRedownload
   // 只在用户明确要重取的那条路径上给（不是批量默认）。
-  final record = const DownloadTaskRepository().findDownloadRecord(
+  final record = await const DownloadTaskRepository().findDownloadRecord(
     from,
     comicId,
   );

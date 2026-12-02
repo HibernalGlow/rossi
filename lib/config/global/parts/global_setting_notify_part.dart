@@ -39,11 +39,4 @@ abstract class NotifySettingState with _$NotifySettingState {
 /// 与 [toastSetting] 同理：判定发生在**任意时刻**（后台定时器、下载队列、
 /// 插件脚本），那些调用点多半拿不到 `BuildContext`/Cubit，所以直接读本地库；
 /// 库还没起来或已关闭时回落到默认值——绝不让「读设置」本身把提示炸掉。
-NotifySettingState get notifySetting {
-  try {
-    return objectbox.userSettingBox.get(1)?.globalSetting.notifySetting ??
-        const NotifySettingState();
-  } catch (_) {
-    return const NotifySettingState();
-  }
-}
+NotifySettingState get notifySetting => globalSetting.notifySetting;

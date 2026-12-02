@@ -20,11 +20,4 @@ const int readerAmbientDimPercentDefault = 45;
 /// 拿不到 Cubit，而这里读的只是一份内存里的本地库快照。
 /// 本地库还没起来（启动早期）或已关闭时回落到默认值 ——
 /// 绝不让「读设置」本身把取色链路炸掉。
-ReadSettingState get readSettingSnapshot {
-  try {
-    return objectbox.userSettingBox.get(1)?.globalSetting.readSetting ??
-        const ReadSettingState();
-  } catch (_) {
-    return const ReadSettingState();
-  }
-}
+ReadSettingState get readSettingSnapshot => globalSetting.readSetting;

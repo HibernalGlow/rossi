@@ -9,6 +9,9 @@ import 'package:flutter_sticky_header/flutter_sticky_header.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:open_file/open_file.dart';
 import 'package:path/path.dart' as p;
+import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.dart';
 import 'package:zephyr/cubit/string_select.dart';
@@ -26,11 +29,11 @@ import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/error_filter.dart';
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/error/error_filter.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/util/permission.dart';
+import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/error_view.dart';
@@ -76,18 +79,18 @@ class ComicInfoPage extends StatelessWidget {
     final resolvedFrom = from.trim();
     return MultiBlocProvider(
       providers: [
-        BlocProvider(
-          create: (_) => GetComicInfoBloc()
-            ..add(
-              GetComicInfoEvent(
-                comicId: comicId,
-                from: resolvedFrom,
-                type: type,
-                extern: extern,
-              ),
-            ),
-        ),
         BlocProvider(create: (_) => StringSelectCubit()),
+        BlocProvider(
+          create: (context) =>
+              GetComicInfoBloc(context.read<StringSelectCubit>())..add(
+                GetComicInfoEvent(
+                  comicId: comicId,
+                  from: resolvedFrom,
+                  type: type,
+                  extern: extern,
+                ),
+              ),
+        ),
       ],
       child: _ComicInfo(
         comicId: comicId,
@@ -152,7 +155,6 @@ class _ComicInfoState extends State<_ComicInfo>
   String _collapsedForComic = '';
   NormalComicAllInfo? _currentInfo;
   Set<String> _readChapterIds = const {};
-  String _readChapterKey = '';
   StreamSubscription<String>? _readChapterSubscription;
   bool _isCloudCollected = false;
   bool _cloudFavoriteStateOverridden = false;
@@ -376,7 +378,10 @@ class _ComicInfoState extends State<_ComicInfo>
                     comicInfoDyn = state.comicInfo;
                     _currentInfo = state.allInfo;
                     _comicId = state.comicId ?? _comicId;
-                    _loadReadChaptersIfNeeded();
+                    _readChapterIds = state.readChapterIds;
+                    if (_localCollectSyncedFor != state.allInfo!.comicInfo.id) {
+                      _isLocalCollected = state.localCollected;
+                    }
                     if (!_cloudFavoriteStateOverridden) {
                       _isCloudCollected = state.allInfo?.isFavourite ?? false;
                     }
@@ -386,12 +391,6 @@ class _ComicInfoState extends State<_ComicInfo>
                     _syncFollowFromOnlineDetail(
                       state.comicInfo,
                       state.allInfo!,
-                    );
-                    initHistory(
-                      context,
-                      _comicId,
-                      widget.from,
-                      chapters: state.allInfo!.eps,
                     );
                     return _infoView(
                       state.allInfo!,
@@ -518,14 +517,10 @@ class _ComicInfoState extends State<_ComicInfo>
     );
   }
 
-  Widget _buildDivider(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 12),
-      child: Divider(
-        height: 1,
-        thickness: 0.5,
-        color: context.theme.colorScheme.outlineVariant.withValues(alpha: 0.4),
-      ),
+  Widget _buildDivider() {
+    return const Padding(
+      padding: EdgeInsets.symmetric(vertical: 10),
+      child: CalmDivider(),
     );
   }
 
@@ -538,8 +533,8 @@ class _ComicInfoState extends State<_ComicInfo>
   Future<String?> _pickExportDirectory() async => getDirectoryPath();
 
   Future<String?> _resolveExportDirectory() async {
-    // iOS 无目录选择器，导出到缓存后通过系统分享面板保存
-    if (Platform.isIOS) {
+    // iOS / OHOS 无可用目录选择器，导出到缓存后再系统保存/分享。
+    if (Platform.isIOS || isOhos) {
       return getCachePath();
     }
     final customPath = globalSetting.customExportPath.trim();
@@ -750,7 +745,10 @@ class _ComicInfoState extends State<_ComicInfo>
           return item.toJson();
         })
         .where((json) => json.isNotEmpty)
-        .map(UnifiedComicListItem.fromJson)
+        .map(
+          (json) =>
+              UnifiedComicListItem.fromJson(json).copyWith(source: widget.from),
+        )
         .toList();
   }
 

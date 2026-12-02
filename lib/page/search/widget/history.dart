@@ -1,7 +1,9 @@
+import 'package:zephyr/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/search/method/filter_search_history.dart';
 import 'package:zephyr/page/search/method/on_search.dart';
 import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/plugin/utils/plugin_display_name.dart';
@@ -11,9 +13,16 @@ import 'package:zephyr/workspace/model/shelf_library_query.dart';
 import 'package:zephyr/icons/icons.dart';
 
 class HistoryWidget extends StatefulWidget {
-  const HistoryWidget({super.key, this.aggregateMode = true});
+  const HistoryWidget({
+    super.key,
+    this.aggregateMode = true,
+    this.keyword = '',
+  });
 
   final bool aggregateMode;
+
+  /// 当前输入；非空时只展示模糊匹配的历史记录。
+  final String keyword;
 
   /// 点历史词条前调用，丢弃 [SearchBar] 里待触发的输入防抖。
   /// 不丢的话：输入框旧词的防抖在提交后才开火，把新词盖掉。
@@ -33,30 +42,68 @@ class HistoryWidget extends StatefulWidget {
 
 class _HistoryWidgetState extends State<HistoryWidget> {
   bool _isNewestFirst = true;
+  List<SearchHistoryEntry>? _normalizedHistorySource;
+  List<String> _normalizedHistory = const <String>[];
+
+  /// 历史列表未变化时复用归一化结果，避免每次输入都重新走 t2s。
+  List<String> _normalizedHistoryFor(List<SearchHistoryEntry> history) {
+    final keywords = history.map((entry) => entry.keyword).toList();
+    if (!identical(_normalizedHistorySource, history) ||
+        _normalizedHistory.length != history.length) {
+      _normalizedHistorySource = history;
+      _normalizedHistory = normalizeSearchHistory(keywords);
+    }
+    return _normalizedHistory;
+  }
+
+  List<SearchHistoryEntry> _filterEntries(
+    List<SearchHistoryEntry> ordered,
+    List<String> normalizedOrdered,
+  ) {
+    final query = normalizeSearchHistoryText(widget.keyword);
+    if (query.isEmpty || ordered.isEmpty) {
+      return ordered;
+    }
+    final prefixMatches = <SearchHistoryEntry>[];
+    final otherMatches = <SearchHistoryEntry>[];
+    for (var i = 0; i < ordered.length; i++) {
+      final text = normalizedOrdered[i];
+      if (text.startsWith(query)) {
+        prefixMatches.add(ordered[i]);
+      } else if (text.contains(query)) {
+        otherMatches.add(ordered[i]);
+      }
+    }
+    return <SearchHistoryEntry>[...prefixMatches, ...otherMatches];
+  }
 
   @override
   Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
     final colorScheme = Theme.of(context).colorScheme;
     final globalSettingCubit = context.watch<GlobalSettingCubit>();
     final globalSettingState = globalSettingCubit.state;
     final history = globalSettingState.searchHistory;
     final groupBySource = globalSettingState.searchHistoryGroupBySource;
+    final normalizedHistory = _normalizedHistoryFor(history);
+    final ordered = _isNewestFirst ? history : history.reversed.toList();
+    final orderedNormalized = _isNewestFirst
+        ? normalizedHistory
+        : normalizedHistory.reversed.toList();
+    final visibleHistory = _filterEntries(ordered, orderedNormalized);
 
     return Column(
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 8, 0),
+          padding: const EdgeInsets.fromLTRB(16, 10, 8, 0),
           child: Row(
+            crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Text(
-                t.search.history,
-                style: textTheme.titleMedium?.copyWith(
-                  fontWeight: FontWeight.bold,
+              Expanded(
+                child: CalmSectionHeader(
+                  title: t.search.history,
+                  countText: history.isEmpty ? null : '${history.length}',
                 ),
               ),
-              const Spacer(),
-
               if (history.isNotEmpty) ...[
                 // 分组开关就地给一颗：它是「这一屏怎么看」的开关，藏在设置页里
                 // 用户找不到，而它改的又确实是持久设置（同一份字段，见设置页
@@ -82,12 +129,13 @@ class _HistoryWidgetState extends State<HistoryWidget> {
 
                 // 排序按钮
                 _buildSortButton(),
-
-                IconButton(
-                  icon: const GlyphIcon(AppGlyphs.delete, size: 20),
-                  tooltip: t.search.clearHistory,
-                  color: colorScheme.onSurfaceVariant,
-                  onPressed: _resetHistory,
+                const SizedBox(width: 2),
+                CalmButton(
+                  label: t.search.clearHistory,
+                  icon: Icons.delete_outline_rounded,
+                  size: CalmButtonSize.xs,
+                  variant: CalmButtonVariant.ghost,
+                  onPressed: _confirmResetHistory,
                 ),
               ],
             ],
@@ -98,7 +146,9 @@ class _HistoryWidgetState extends State<HistoryWidget> {
         Expanded(
           child: history.isEmpty
               ? _buildEmpty()
-              : _buildHistoryList(history, groupBySource: groupBySource),
+              : visibleHistory.isEmpty
+              ? _buildNoMatch()
+              : _buildHistoryList(visibleHistory, groupBySource: groupBySource),
         ),
       ],
     );
@@ -106,7 +156,6 @@ class _HistoryWidgetState extends State<HistoryWidget> {
 
   Widget _buildSortButton() {
     final colorScheme = Theme.of(context).colorScheme;
-
     return Tooltip(
       message: _isNewestFirst ? t.search.newestFirst : t.search.oldestFirst,
       child: TextButton.icon(
@@ -134,31 +183,32 @@ class _HistoryWidgetState extends State<HistoryWidget> {
 
   Widget _buildEmpty() {
     return Center(
-      child: Column(
-        mainAxisAlignment: MainAxisAlignment.center,
-        children: [
-          GlyphIcon(
-            AppGlyphs.search,
-            size: 64,
-            color: Theme.of(context).colorScheme.surfaceContainerHighest,
-          ),
-          const SizedBox(height: 16),
-          Text(
-            t.search.noHistory,
-            style: TextStyle(
-              color: Theme.of(context).colorScheme.onSurfaceVariant,
-            ),
-          ),
-        ],
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: CalmEmptyState(
+          icon: Icons.manage_search_rounded,
+          title: t.search.noHistory,
+        ),
+      ),
+    );
+  }
+
+  Widget _buildNoMatch() {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 24),
+        child: CalmEmptyState(
+          icon: Icons.search_off_rounded,
+          title: t.search.noMatchingHistory,
+        ),
       ),
     );
   }
 
   Widget _buildHistoryList(
-    List<SearchHistoryEntry> history, {
+    List<SearchHistoryEntry> ordered, {
     required bool groupBySource,
   }) {
-    final ordered = _isNewestFirst ? history : history.reversed.toList();
 
     if (!groupBySource) {
       // 一条时间线。同一个词在几个插件下各有一条记录时只留最近那条，
@@ -252,22 +302,15 @@ class _HistoryWidgetState extends State<HistoryWidget> {
   }
 
   Widget _buildChip(SearchHistoryEntry entry) {
-    final theme = Theme.of(context);
-
     return GestureDetector(
       onLongPress: () => _deleteSingle(entry),
-      child: InputChip(
-        label: Text(entry.keyword),
-        labelStyle: TextStyle(color: theme.colorScheme.onSurface, fontSize: 14),
-        backgroundColor: theme.colorScheme.surfaceContainerLow,
-        side: BorderSide(color: theme.colorScheme.outlineVariant, width: 1.0),
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
-        padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 0),
-        onPressed: () {
+      child: CalmInputChip(
+        label: entry.keyword,
+        icon: Icons.history_rounded,
+        onTap: () {
           HistoryWidget.cancelPendingKeywordSync();
           onSearch(context, entry.keyword, aggregateMode: widget.aggregateMode);
         },
-        materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
       ),
     );
   }
@@ -284,6 +327,41 @@ class _HistoryWidgetState extends State<HistoryWidget> {
     globalSettingCubit.updateState(
       (current) => current.copyWith(searchHistory: newHistory),
     );
+  }
+
+  /// 一键清空是批量破坏性操作：先经统一确认弹窗再执行。
+  Future<void> _confirmResetHistory() async {
+    final confirmed = await showCalmDialog<bool>(
+      context,
+      title: t.search.clearHistory,
+      subtitle: t.search.history,
+      icon: Icons.delete_sweep_rounded,
+      tone: CalmTone.danger,
+      bodyBuilder: (_) => Text(
+        '${t.search.clearHistory}？',
+        style: TextStyle(
+          fontSize: context.calmMetrics.bodyCompact,
+          color: context.calm.text2,
+          height: 1.5,
+        ),
+      ),
+      actionsBuilder: (ctx) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(ctx).pop(false),
+        ),
+        CalmButton(
+          label: t.common.confirm,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(ctx).pop(true),
+        ),
+      ],
+    );
+    if (confirmed != true || !mounted) {
+      return;
+    }
+    _resetHistory();
   }
 
   void _resetHistory() {

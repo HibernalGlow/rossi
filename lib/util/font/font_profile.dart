@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/src/rust/api/font.dart' as rust_font;
-import 'package:zephyr/util/get_path.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 默认字体（整个字体家族共用一个文件）。
 const _fontDefaultKey = 'font_profile_default';

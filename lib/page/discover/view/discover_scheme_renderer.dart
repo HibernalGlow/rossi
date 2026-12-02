@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/debouncer.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
@@ -44,25 +44,14 @@ class DiscoverSchemeRenderer {
     final children = <Widget>[...content];
     if (isLoadingMore) {
       children.add(
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Center(child: CircularProgressIndicator()),
-          ),
-        ),
+        const CalmBottomLoader(status: CalmBottomLoaderStatus.loading),
       );
     } else if (showLoadMoreRetry) {
       children.add(
-        SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Center(
-              child: ElevatedButton(
-                onPressed: onRetryLoadMore,
-                child: Text(t.searchResult.retry),
-              ),
-            ),
-          ),
+        CalmBottomLoader(
+          status: CalmBottomLoaderStatus.error,
+          errorText: t.searchResult.retry,
+          onRetry: onRetryLoadMore,
         ),
       );
     }
@@ -156,27 +145,15 @@ class DiscoverSchemeRenderer {
     }
 
     return Padding(
-      padding: const EdgeInsets.all(10),
+      padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
       child: Wrap(
-        spacing: 10,
-        runSpacing: 5,
+        spacing: 6,
+        runSpacing: 6,
         children: items.map((item) {
           final label = item['label']?.toString() ?? '';
-          return GestureDetector(
+          return CalmInputChip(
+            label: label.let(convertChineseForDisplay),
             onTap: () => onAction(asJsonMap(item['action'])),
-            child: Chip(
-              backgroundColor: context.backgroundColor,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(10),
-              ),
-              label: Text(
-                label.let(convertChineseForDisplay),
-                style: TextStyle(
-                  fontSize: 12,
-                  color: context.theme.colorScheme.primary,
-                ),
-              ),
-            ),
           );
         }).toList(),
       ),
@@ -193,18 +170,21 @@ class DiscoverSchemeRenderer {
       return const SliverToBoxAdapter();
     }
 
+    final m = context.calmMetrics;
     const spacing = 12.0;
 
     return SliverPadding(
       padding: const EdgeInsets.all(spacing),
-      sliver: SliverGrid(
-        gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+      sliver: SliverGrid.builder(
+        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
           maxCrossAxisExtent: 150,
           mainAxisSpacing: spacing,
           crossAxisSpacing: spacing,
-          childAspectRatio: 0.8,
+          // 移动端字阶变大，格子留更多纵向空间，避免两行标题被裁切。
+          childAspectRatio: m.isMobile ? 0.68 : 0.8,
         ),
-        delegate: SliverChildBuilderDelegate((context, index) {
+        itemCount: items.length,
+        itemBuilder: (context, index) {
           final item = items[index];
           final title = item['title']?.toString() ?? '';
           final cover = asJsonMap(item['cover']);
@@ -218,7 +198,7 @@ class DiscoverSchemeRenderer {
                 AspectRatio(
                   aspectRatio: 1,
                   child: ClipRRect(
-                    borderRadius: BorderRadius.circular(10),
+                    borderRadius: BorderRadius.circular(12),
                     child: LayoutBuilder(
                       builder: (context, constraints) => CoverWidget(
                         fileServer: coverUrl,
@@ -233,17 +213,24 @@ class DiscoverSchemeRenderer {
                   ),
                 ),
                 const SizedBox(height: 5),
-                Text(
-                  title.let(convertChineseForDisplay),
-                  maxLines: 2,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: TextStyle(color: context.textColor, fontSize: 14),
+                Flexible(
+                  child: Text(
+                    title.let(convertChineseForDisplay),
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: TextStyle(
+                      fontSize: m.bodyLarge,
+                      fontWeight: FontWeight.w500,
+                      color: context.calm.text2,
+                      height: 1.3,
+                    ),
+                  ),
                 ),
               ],
             ),
           );
-        }, childCount: items.length),
+        },
       ),
     );
   }

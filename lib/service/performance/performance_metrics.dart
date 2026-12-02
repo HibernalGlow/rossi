@@ -1,4 +1,4 @@
-import 'package:zephyr/util/manage_cache.dart';
+import 'package:zephyr/util/storage/manage_cache.dart';
 
 /// 诊断严重等级。
 enum PerformanceSeverity { healthy, info, warning, critical }

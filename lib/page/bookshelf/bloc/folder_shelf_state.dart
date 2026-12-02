@@ -14,13 +14,25 @@ abstract class FolderShelfState with _$FolderShelfState {
   const factory FolderShelfState({
     required ShelfPageMode mode,
     @Default(kFolderShelfRootPath) String currentPath,
+
+    /// 隐藏文件夹（平铺模式）：不展示文件夹层级，漫画跨文件夹混排。
+    @Default(false) bool hideFolders,
     @Default(<ComicFolder>[]) List<ComicFolder> folders,
     @Default(<String, int>{}) Map<String, int> folderComicCounts,
+    @Default(<String, ComicSimplifyEntryInfo>{})
+    Map<String, ComicSimplifyEntryInfo> folderCovers,
     @Default(<ComicSimplifyEntryInfo>[]) List<ComicSimplifyEntryInfo> comics,
     @Default(<String, String>{}) Map<String, String> comicSearchTexts,
     @Default(<String>{}) Set<String> unreadComicKeys,
     SearchStatusState? search,
     @Default(false) bool isLoading,
+    @Default(false) bool isLoadingMore,
+
+    /// 下一页的原始行偏移（链接/历史）。
+    @Default(0) int nextOffset,
+
+    /// 是否还有更多页。
+    @Default(false) bool hasMore,
     String? error,
     @Default(false) bool sortAscending,
     @Default(false) bool selectionMode,

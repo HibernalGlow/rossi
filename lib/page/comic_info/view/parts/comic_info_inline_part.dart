@@ -30,11 +30,13 @@ extension _ComicInfoInlinePart on _ComicInfoState {
       comicInfoDyn = state.comicInfo;
       _currentInfo = info;
       _comicId = state.comicId ?? _comicId;
-      _loadReadChaptersIfNeeded();
+      _readChapterIds = state.readChapterIds;
+      if (_localCollectSyncedFor != info.comicInfo.id) {
+        _isLocalCollected = state.localCollected;
+      }
       _title = info.comicInfo.title;
       if (!_cloudFavoriteStateOverridden) _isCloudCollected = info.isFavourite;
       _syncLocalCollectStatus(info);
-      initHistory(context, _comicId, widget.from, chapters: info.eps);
       final allowDownload =
           info.allowDownload || _type == ComicEntryType.download;
       _dlController.attach(
@@ -70,6 +72,7 @@ extension _ComicInfoInlinePart on _ComicInfoState {
             comicInfo: comicInfoDyn,
             collectionTargetId: widget.collectionTargetId,
             collectionTargetName: widget.collectionTargetName,
+            initialCollected: _isLocalCollected,
             inline: true,
             onRead: () => _startReading(widget.type),
             primaryActionsOnly: true,
