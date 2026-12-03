@@ -38,6 +38,8 @@ Future<void> _markChapter2Downloaded() async {
 }
 
 void main() {
+  // 页面读库走 Rust 侧异步 SQLite；fake-async 不推进真实事件循环，改用 live binding。
+  LiveTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await TestDatabaseHelper.setUpTestDatabase();
     LocaleSettings.setLocale(AppLocale.zhCn);
@@ -64,6 +66,9 @@ void main() {
 
   testWidgets('反选把勾选翻面', (tester) async {
     await tester.pumpWidget(_app());
+    await tester.pumpAndSettle();
+    // live binding 下异步读库不保证在 settle 前落地，补一帧真实时间。
+    await tester.pump(const Duration(milliseconds: 100));
     await tester.pumpAndSettle();
 
     expect(find.text('已选 1 / 共 3 章'), findsOneWidget);

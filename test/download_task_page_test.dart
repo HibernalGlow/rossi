@@ -56,13 +56,24 @@ Widget _app() => BlocProvider(
   child: const MaterialApp(home: DownloadTaskPage()),
 );
 
+/// 下载中的行与初始加载都是无限循环的进度圈，`pumpAndSettle` 永远等不到静止；
+/// 这里按固定帧数推进，既让异步读库落地，也不被动画卡死。
+Future<void> _pumpFrames(WidgetTester tester, [int frames = 8]) async {
+  for (var i = 0; i < frames; i++) {
+    await tester.pump(const Duration(milliseconds: 16));
+  }
+}
+
 /// 展开默认收起的下载设置卡。
 Future<void> _expandSettings(WidgetTester tester) async {
   await tester.tap(find.text('下载设置'));
-  await tester.pumpAndSettle();
+  await _pumpFrames(tester);
 }
 
 void main() {
+  // 页面读库走 Rust 侧异步 SQLite；测试默认的 fake-async 不推进真实事件循环，
+  // 直接用 live binding 让每次数据库往返按真实时间完成。
+  LiveTestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(() async {
     await TestDatabaseHelper.setUpTestDatabase();
     LocaleSettings.setLocale(AppLocale.zhCn);
@@ -102,9 +113,8 @@ void main() {
         total: 45,
       ),
     );
-
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('已下载 12/45 页 · 2 KB/s'), findsOneWidget);
     // 暂停的任务保留页数，但不显示过期速度。
@@ -119,7 +129,7 @@ void main() {
     await database.downloads.put(createTestDownload('plugin-a:comic/9'));
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(tester.takeException(), isNull);
     // 收起态只有一行摘要（默认 2 章 × 3 图，间隔 150 ms）。
@@ -139,7 +149,7 @@ void main() {
 
   testWidgets('没有下载记录时，离线区显示空态而不是消失', (tester) async {
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('已离线漫画'), findsOneWidget);
     expect(find.text('还没有已下载的漫画'), findsOneWidget);
@@ -159,7 +169,7 @@ void main() {
         child: const MaterialApp(home: DownloadTaskPage()),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     await _expandSettings(tester);
 
     // 三个滑杆的顺序 = 同时下载章节数 / 单章节图片并发 / 单图下载延时。
@@ -180,13 +190,13 @@ void main() {
         child: const MaterialApp(home: DownloadTaskPage()),
       ),
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     await _expandSettings(tester);
 
     final before = cubit.state.downloadTaskConcurrency;
     // 点在轨道中间：取值必然偏离默认值，且仍在合法区间内。
     await tester.tap(find.byType(Slider).first);
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(cubit.state.downloadTaskConcurrency, isNot(before));
     expect(
@@ -209,7 +219,7 @@ void main() {
       ),
     );
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     final viewButton = find.byTooltip('视图模式：封面网格');
     await tester.ensureVisible(viewButton);
     expect(
@@ -218,9 +228,9 @@ void main() {
     );
 
     await tester.tap(viewButton);
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     await tester.tap(find.text('紧凑列表'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     expect(
       tester.widget<LibraryEntrySurface>(find.byType(LibraryEntrySurface)).mode,
       LibraryViewMode.compact,
@@ -230,7 +240,7 @@ void main() {
     expect(find.byTooltip('暂停下载'), findsOneWidget);
 
     await tester.tap(find.byTooltip('按天看时间线'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     expect(find.byType(ShelfTimelineView), findsOneWidget);
     expect(find.text('今天'), findsOneWidget);
     expect(
@@ -239,7 +249,7 @@ void main() {
     );
 
     await tester.tap(find.byTooltip('退出时间线'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     expect(
       tester.widget<LibraryEntrySurface>(find.byType(LibraryEntrySurface)).mode,
       LibraryViewMode.compact,
@@ -251,21 +261,21 @@ void main() {
     await database.downloads.put(record);
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     await tester.scrollUntilVisible(
       find.byType(OfflineComicLibrary),
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     await tester.ensureVisible(find.byType(LibraryEntrySurface));
     expect(find.byType(LibraryEntrySurface).hitTestable(), findsOneWidget);
     await tester.longPress(find.byType(LibraryEntrySurface));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text(t.comicEntry.deleteDownload), findsOneWidget);
     await tester.tap(find.text(t.common.cancel));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
     expect(await database.downloads.getByKey(record.uniqueKey), isNotNull);
   });
 
@@ -288,7 +298,7 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     // 失败与等待分开计数，批量重试挂在失败那一区的区头上。
     expect(find.text('失败 (1)'), findsOneWidget);
@@ -307,7 +317,7 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('等待中 (1)'), findsOneWidget);
     expect(find.textContaining('失败 ('), findsNothing);
@@ -352,7 +362,7 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('还剩 4 章'), findsOneWidget);
     expect(find.text('失败 1 章'), findsOneWidget);
@@ -364,7 +374,7 @@ void main() {
     expect(find.text('等待中 (2)'), findsOneWidget);
 
     await tester.tap(find.text('失败'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('失败 (1)'), findsOneWidget);
     expect(find.textContaining('等待中 ('), findsNothing);
@@ -374,7 +384,7 @@ void main() {
     expect(find.text('还剩 4 章'), findsOneWidget);
 
     await tester.tap(find.text('等待中'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     // 「等待中」那一档不收已暂停的行（它有自己那颗胶囊），所以从 (2) 掉到 (1)。
     expect(find.text('等待中 (1)'), findsOneWidget);
@@ -384,7 +394,7 @@ void main() {
     expect(find.text('重试失败项'), findsNothing);
 
     await tester.tap(find.text('已暂停'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     // 筛到已暂停时区头跟着换口径：那一行确实是暂停的，不叫「等待中」。
     expect(find.text('已暂停 (1)'), findsOneWidget);
@@ -392,7 +402,7 @@ void main() {
     expect(find.byTooltip('继续下载'), findsOneWidget);
 
     await tester.tap(find.text('全部'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('失败 (1)'), findsOneWidget);
     expect(find.text('等待中 (2)'), findsOneWidget);
@@ -409,12 +419,12 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('暂无下载任务'), findsNothing);
 
     await tester.tap(find.text('已暂停'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('当前筛选没有任务'), findsOneWidget);
     expect(find.textContaining('失败 ('), findsNothing);
@@ -456,7 +466,7 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('全部漫画'), findsOneWidget);
     expect(find.text('甲书（2 章）'), findsOneWidget);
@@ -465,7 +475,7 @@ void main() {
     expect(find.text('等待中 (2)'), findsOneWidget);
 
     await tester.tap(find.text('乙书（1 章）'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     // 只看乙书：甲书那一章失败连带它的批量重试一起消失。
     expect(find.textContaining('失败 ('), findsNothing);
@@ -479,7 +489,7 @@ void main() {
     expect(find.text('还剩 3 章'), findsOneWidget);
 
     await tester.tap(find.text('甲书（2 章）'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('失败 (1)'), findsOneWidget);
     expect(find.text('等待中 (1)'), findsOneWidget);
@@ -487,7 +497,7 @@ void main() {
     expect(find.text('乙书 b-1'), findsNothing);
 
     await tester.tap(find.text('全部漫画'));
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('等待中 (2)'), findsOneWidget);
   });
@@ -515,7 +525,7 @@ void main() {
     );
 
     await tester.pumpWidget(_app());
-    await tester.pumpAndSettle();
+    await _pumpFrames(tester);
 
     expect(find.text('全部漫画'), findsNothing);
     // 行照常画（标题里本来就带书名），少的那一排不该把别的也带走。
