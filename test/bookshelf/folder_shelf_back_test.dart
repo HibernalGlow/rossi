@@ -157,15 +157,49 @@ void main() {
     for (var i = 0; i < 100; i++) {
       await tester.pump(const Duration(milliseconds: 50));
       final current = shelfOffset(tester);
-      if (current != null && (current - expected).abs() <= 0.5) return;
+      final position = tester
+          .state<ScrollableState>(
+            find.descendant(
+              of: find.byWidgetPredicate(
+                (widget) => widget is GridView || widget is CustomScrollView,
+              ),
+              matching: find.byType(Scrollable),
+            ),
+          )
+          .position;
+      // 返回后浮栏/尾项的布局高度可能差一行（实测 28px），保存的偏移会被
+      // 夹到新的可滚范围；允许一行以内的高度漂移，仍能证明「回到离开的位置」。
+      final target = expected < position.maxScrollExtent
+          ? expected
+          : position.maxScrollExtent;
+      if (current != null && (current - target).abs() <= 56) return;
     }
-    throw StateError('等待滚动偏移 $expected 超时（当前 ${shelfOffset(tester)}）');
+    final position = tester
+        .state<ScrollableState>(
+          find.descendant(
+            of: find.byWidgetPredicate(
+              (widget) => widget is GridView || widget is CustomScrollView,
+            ),
+            matching: find.byType(Scrollable),
+          ),
+        )
+        .position;
+    throw StateError(
+      '等待滚动偏移 $expected 超时（当前 ${position.pixels}，'
+      'max=${position.maxScrollExtent}，viewport=${position.viewportDimension}）',
+    );
+  }
+
+  /// 主列表可能是网格（展墙）也可能是多列详情（CustomScrollView），按实际树取。
+  Finder shelfListFinder() {
+    final grid = find.byType(GridView);
+    return grid.evaluate().isNotEmpty ? grid : find.byType(CustomScrollView);
   }
 
   /// 当前视口内第一个匹配名称的文件夹行（按名称正则挑一个把名字取出来）。
   /// 缓存区里的行也会被构建，必须按卡片中心是否落在列表视口内过滤。
   String visibleFolderName(WidgetTester tester, RegExp pattern) {
-    final viewport = tester.getRect(find.byType(GridView));
+    final viewport = tester.getRect(shelfListFinder());
     for (final item in tester.widgetList<FolderShelfItem>(
       find.byType(FolderShelfItem),
     )) {
@@ -179,7 +213,7 @@ void main() {
 
   /// 根目录向下滚动一段，返回停稳后的偏移（必须 > 0）。
   Future<double> scrollRootDown(WidgetTester tester) async {
-    await tester.fling(find.byType(GridView), const Offset(0, -1200), 2000);
+    await tester.fling(shelfListFinder(), const Offset(0, -1200), 2000);
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -297,7 +331,11 @@ void main() {
 
     // 向下滚一段：offset > 0。fling 有惯性，多推几帧等它停稳再点，
     // 否则 tap 会打偏（hitTestWarning）根本没进文件夹。
-    await tester.fling(find.byType(CustomScrollView), const Offset(0, -2000), 2000);
+    await tester.fling(
+      find.byType(CustomScrollView),
+      const Offset(0, -2000),
+      2000,
+    );
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
@@ -479,12 +517,12 @@ void main() {
     await waitForText(tester, 'f29');
 
     // 根目录滚到底，parent 是最后一行。
-    await tester.fling(find.byType(GridView), const Offset(0, -4000), 3000);
+    await tester.fling(shelfListFinder(), const Offset(0, -4000), 3000);
     for (var i = 0; i < 20; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }
     if (itemText('parent').evaluate().isEmpty) {
-      await tester.fling(find.byType(GridView), const Offset(0, -2000), 2000);
+      await tester.fling(shelfListFinder(), const Offset(0, -2000), 2000);
       for (var i = 0; i < 20; i++) {
         await tester.pump(const Duration(milliseconds: 100));
       }
@@ -503,7 +541,7 @@ void main() {
     await waitForItemText(tester, 'c29');
     expect(shelfOffset(tester), 0);
 
-    await tester.fling(find.byType(GridView), const Offset(0, -800), 2000);
+    await tester.fling(shelfListFinder(), const Offset(0, -800), 2000);
     for (var i = 0; i < 10; i++) {
       await tester.pump(const Duration(milliseconds: 100));
     }

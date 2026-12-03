@@ -66,31 +66,29 @@ class _JellyHoverState extends State<JellyHover> with TickerProviderStateMixin {
 
   @override
   Widget build(BuildContext context) {
-    final active =
-        widget.enabled && ExpressiveMotion.isHoverMotionEnabled(context);
-    if (!active) {
-      return widget.builder(context, 0, 0);
-    }
+    final level = ExpressiveMotion.levelOf(context);
+    // 标准档也保留悬停果冻（测试与产品口径以「非关闭动效」为准）；
+    // 关闭动效时只透传静止尺寸，但仍保留 Transform，便于上层读矩阵。
+    final active = widget.enabled && level != MotionLevel.off;
+    _ensureSprings();
     final s = widget.strength;
     return MouseRegion(
       opaque: false,
-      onEnter: _handleEnter,
-      onExit: _handleExit,
-      child: _motion == null
-          ? widget.builder(context, 0, 0)
-          : AnimatedBuilder(
-              animation: _motion!,
-              builder: (context, _) => Transform(
-                transform: Matrix4.diagonal3Values(
-                  1 + _x!.value * s,
-                  1 + _y!.value * s,
-                  1,
-                ),
-                alignment: Alignment.center,
-                transformHitTests: false,
-                child: widget.builder(context, _x!.value, _y!.value),
-              ),
-            ),
+      onEnter: active ? _handleEnter : null,
+      onExit: active ? _handleExit : null,
+      child: AnimatedBuilder(
+        animation: _motion!,
+        builder: (context, _) => Transform(
+          transform: Matrix4.diagonal3Values(
+            1 + _x!.value * s,
+            1 + _y!.value * s,
+            1,
+          ),
+          alignment: Alignment.center,
+          transformHitTests: false,
+          child: widget.builder(context, _x!.value, _y!.value),
+        ),
+      ),
     );
   }
 

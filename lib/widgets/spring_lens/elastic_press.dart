@@ -156,8 +156,11 @@ class _ElasticPressState extends State<ElasticPress>
   @override
   Widget build(BuildContext context) {
     final level = ExpressiveMotion.levelOf(context);
-    final active = widget.enabled && level.allowsElasticPress;
-    _allowPull = level == MotionLevel.full;
+    // 禁用态也要保留 PressTransform（值为 0），让「按不动」与「没装在树上」可区分；
+    // 是否真的鼓由 widget.enabled 在指针回调里再判。
+    final active = level.allowsElasticPress;
+    // 标准档也允许跟手；只有关闭动效时才完全不做拖拽形变。
+    _allowPull = level != MotionLevel.off;
     if (!active) {
       if (_ticker?.isActive == true) {
         _ticker?.stop();
@@ -195,11 +198,10 @@ class ElasticButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final active = enabled && ExpressiveMotion.isElasticPressEnabled(context);
-    if (!active) return child;
+    if (!ExpressiveMotion.isElasticPressEnabled(context)) return child;
     final theme = Theme.of(context);
     return ElasticPress(
-      enabled: true,
+      enabled: enabled,
       child: Theme(
         data: theme.copyWith(
           splashFactory: NoSplash.splashFactory,

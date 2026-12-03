@@ -158,6 +158,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
 
   /// 帧后恢复回调是否已排：同一帧只排一次。
   bool _restoreScheduled = false;
+  int _restoreAttachRetries = 0;
 
   @override
   void initState() {
@@ -510,12 +511,26 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       return;
     }
     final controller = _scrollControllers[state.currentPath];
-    if (controller == null || !controller.hasClients) {
-      // 空文件夹（或首帧列表还没挂上）：没有可恢复的位置。
+    if (controller == null) {
+      // 空文件夹：没有可恢复的位置。
       _pendingRestorePath = null;
       _pendingRestoreOffset = null;
       return;
     }
+    if (!controller.hasClients) {
+      // 列表可能比这一帧晚挂上（多列详情 / 首帧重建）。等下一帧再试几次，
+      // 不要立刻把目标丢掉 —— 丢了就只能停在控制器残留的旧偏移上。
+      if (_restoreAttachRetries < 8) {
+        _restoreAttachRetries++;
+        _scheduleScrollRestore();
+      } else {
+        _restoreAttachRetries = 0;
+        _pendingRestorePath = null;
+        _pendingRestoreOffset = null;
+      }
+      return;
+    }
+    _restoreAttachRetries = 0;
     final position = controller.position;
     final maxExtent = position.maxScrollExtent;
     final minExtent = position.minScrollExtent;
