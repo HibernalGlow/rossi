@@ -241,12 +241,6 @@ jobs:
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
 
-      - name: 缓存 Rust 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust
-
       - name: 读取 NDK 版本配置
         id: ndk-config
         run: |
@@ -394,12 +388,6 @@ jobs:
           toolchain: stable
           targets: x86_64-unknown-linux-gnu
 
-      - name: 缓存 Rust 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust
-
       - name: 构建 Linux + 可选上传符号 + 构建 Flatpak
         env:
           SENTRY_DSN: ${{ secrets.SENTRY_DSN }}
@@ -460,12 +448,6 @@ jobs:
 
       - name: 安装 Rust 工具链
         uses: dtolnay/rust-toolchain@stable
-
-      - name: 缓存 Rust 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust
 
       - name: 安装 Inno Setup 7
         shell: pwsh
@@ -593,12 +575,6 @@ jobs:
             rustup toolchain list
           fi
 
-      - name: 缓存 Rust 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust
-
       - name: 拉取依赖 & 修复 Podfile
         run: |
           fvm flutter pub get
@@ -721,12 +697,6 @@ jobs:
             rustup --version
             rustup toolchain list
           fi
-
-      - name: 缓存 Rust 构建产物
-        uses: Swatinem/rust-cache@v2
-        with:
-          workspaces: |
-            rust
 
       - name: 准备 iOS dav1d 静态库
         run: |
