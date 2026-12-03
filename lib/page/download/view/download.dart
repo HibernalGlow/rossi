@@ -73,8 +73,10 @@ class _DownloadPageState extends State<DownloadPage> {
     final record = await database.downloads.getByKey(
       '$source:${downloadInfo.comicId}',
     );
-    if (!mounted || record == null) return;
-    final storedChapters = resolveDownloadChapters(record);
+    if (!mounted) return;
+    final storedChapters = record == null
+        ? const <DownloadChapter>[]
+        : resolveDownloadChapters(record);
     const matcher = DownloadChapterMatcher();
     final foundIds = <String>{};
     for (final chapter in _chapters) {
@@ -83,27 +85,30 @@ class _DownloadPageState extends State<DownloadPage> {
       );
       if (isDownloaded) foundIds.add(chapter.id);
     }
-    setState(() {
-      comicDownloadInfo = record;
-      _downloadedIds
-        ..clear()
-        ..addAll(foundIds);
-      _selection = DownloadChapterSelection(
-        orderedIds: _chapters.map((chapter) => chapter.id).toList(),
-        downloadedIds: {..._downloadedIds},
-      );
-    });
 
     // 上游在这里无条件勾 `_chapters.first` 以省掉一次手动选择。本仓不改顺序，
     // `_chapters` 保持图源返回的顺序，所以 `first` 并不保证是第一话；且这页在本仓
     // 只从「已有下载 → 补章节」和「长按 → 自己挑」两个入口进来，勾已下载的那一话
     // 等于把 FAB 变成重下。折中：勾「第一个还没下载过的」，同样点一下就能开下。
+    // 没有下载记录时整本都是未下载，同样勾第一话，而不是停在 0 章。
+    var selection = DownloadChapterSelection(
+      orderedIds: _chapters.map((chapter) => chapter.id).toList(),
+      downloadedIds: {...foundIds},
+    );
     for (final chapter in _chapters) {
-      if (!_downloadedIds.contains(chapter.id)) {
-        _selection = _selection.toggled(chapter.id);
+      if (!foundIds.contains(chapter.id)) {
+        selection = selection.toggled(chapter.id);
         break;
       }
     }
+
+    setState(() {
+      comicDownloadInfo = record;
+      _downloadedIds
+        ..clear()
+        ..addAll(foundIds);
+      _selection = selection;
+    });
   }
 
   @override

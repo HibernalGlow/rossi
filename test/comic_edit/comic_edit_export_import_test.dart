@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
@@ -128,7 +129,9 @@ Future<void> _writeAsset({
 void main() {
   // 导出成功会走 NotifyGateway 弹提示，它要拿 `WidgetsBinding.instance`。
   TestWidgetsFlutterBinding.ensureInitialized();
+  const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   late Directory downloadRoot;
+  late Directory cacheRoot;
 
   setUpAll(() async {
     await initRustLib(silent: true);
@@ -143,11 +146,19 @@ void main() {
     downloadRoot = await Directory.systemTemp.createTemp(
       'breeze_edit_roundtrip_',
     );
+    cacheRoot = await Directory.systemTemp.createTemp('breeze_edit_cache_');
     debugDownloadRootPath = downloadRoot.path;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, (_) async => cacheRoot.path);
   });
 
   tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, null);
     debugDownloadRootPath = null;
+    if (await cacheRoot.exists()) {
+      await cacheRoot.delete(recursive: true);
+    }
     if (await downloadRoot.exists()) {
       await downloadRoot.delete(recursive: true);
     }
