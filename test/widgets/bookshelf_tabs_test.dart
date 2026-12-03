@@ -37,20 +37,22 @@ void main() {
     await tester.tap(find.text('历史'));
     await tester.pumpAndSettle();
     expect(selected, 1);
-    final bubble = tester
+    // 页签只该有自己的 lens 高亮；外面即使包了 ActionBubbleRegion，
+    // 也不该被页签的悬停点亮出第二层气泡。
+    final bubbles = tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.foregroundPainter)
         .whereType<ActionBubblePainter>()
-        .single;
-    expect(bubble.alpha(), 0);
+        .toList();
+    expect(bubbles, isEmpty, reason: '页签悬停不该触发外层粉色气泡');
     final lens = tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)
         .whereType<SpringLensPainter>()
         .single;
     expect(lens.position, closeTo(1, .001));
-    expect(lens.corner, 14);
-    expect(lens.shadow?.blurRadius, 4);
+    expect(lens.corner, 999, reason: '文字页签的 lens 是胶囊');
+    expect(lens.shadow, isNull, reason: '胶囊页签靠容器描边，不叠投影');
     expect(find.text('收藏'), findsOneWidget);
     expect(find.text('下载'), findsOneWidget);
     expect(tester.takeException(), isNull);

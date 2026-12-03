@@ -1,19 +1,20 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/widgets/common_popup.dart';
+import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
 void main() {
   Widget host({bool reduced = false}) => MaterialApp(
-    builder: (context, child) => MediaQuery(
-      data: MediaQuery.of(context).copyWith(disableAnimations: reduced),
-      child: child!,
-    ),
+    builder: (context, child) => reduced
+        ? MotionLevelScope(level: MotionLevel.reduced, child: child!)
+        : child!,
     home: Scaffold(
       body: SettingBrowser(
         summary: '',
@@ -37,6 +38,9 @@ void main() {
     ),
   );
   Future<void> viewport(WidgetTester tester) async {
+    // 设置页按桌面（macOS）走 CommonPopupRoute 与连续悬停；测试默认平台是 android。
+    debugDefaultTargetPlatformOverride = TargetPlatform.macOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
     tester.view.physicalSize = const Size(1280, 900);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -97,6 +101,7 @@ void main() {
   });
 
   testWidgets('居中确认框与设置子页面使用统一弹层，返回保护仍生效', (tester) async {
+    await viewport(tester);
     Route<void>? page;
     var prevented = false;
     await tester.pumpWidget(

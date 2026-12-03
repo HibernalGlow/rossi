@@ -9,6 +9,12 @@ import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 /// 性能优化：
 /// - 仅在 [MotionLevel.full] 下启用；标准/精简/关闭档位直接透传 child，零开销；
 /// - 6 路弹簧均采用 [SpringLensValue] 懒 Ticker，未悬停时零常驻 Ticker 分配。
+/// 悬停气泡是否启用：标准档也启用；只有用户显式关闭动效才整块透传。
+/// 系统级 `disableAnimations` 仍显示气泡，但按静止尺寸立即落位。
+bool _actionBubbleEnabled(BuildContext context) =>
+    ExpressiveMotion.levelOf(context) != MotionLevel.off ||
+    MediaQuery.disableAnimationsOf(context);
+
 class ActionBubbleRegion extends StatefulWidget {
   const ActionBubbleRegion({super.key, required this.child});
   final Widget child;
@@ -87,7 +93,7 @@ class _ActionBubbleRegionState extends State<ActionBubbleRegion>
     }
     final origin = region.globalToLocal(box.localToGlobal(local.topLeft));
     final rect = origin & local.size;
-    final reduced = !ExpressiveMotion.isHoverMotionEnabled(context);
+    final reduced = !ExpressiveMotion.levelOf(context).allowsSpring;
     void update(SpringLensValue value, double destination) {
       if (!_positioned || reduced) {
         value.jumpTo(destination);
@@ -144,7 +150,11 @@ class _ActionBubbleRegionState extends State<ActionBubbleRegion>
 
   @override
   Widget build(BuildContext context) {
-    _enabled = ExpressiveMotion.isHoverMotionEnabled(context);
+    final level = ExpressiveMotion.levelOf(context);
+    // 标准档也保留悬停气泡；只有用户显式关掉动效才整块透传。系统级
+    // `disableAnimations` 仍显示气泡，但按静止尺寸立即落位（见 _move）。
+    _enabled =
+        level != MotionLevel.off || MediaQuery.disableAnimationsOf(context);
     if (!_enabled || _motion == null) {
       if (!_enabled && (_alpha?.value ?? 0) != 0) {
         _alpha?.jumpTo(0);
@@ -228,7 +238,7 @@ class _ActionBubbleTargetState extends State<ActionBubbleTarget> {
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
-    _region = ExpressiveMotion.isHoverMotionEnabled(context)
+    _region = _actionBubbleEnabled(context)
         ? context.findAncestorStateOfType<_ActionBubbleRegionState>()
         : null;
   }
@@ -242,9 +252,7 @@ class _ActionBubbleTargetState extends State<ActionBubbleTarget> {
 
   @override
   Widget build(BuildContext context) {
-    if (!widget.enabled ||
-        !ExpressiveMotion.isHoverMotionEnabled(context) ||
-        _region == null) {
+    if (!widget.enabled || !_actionBubbleEnabled(context) || _region == null) {
       return widget.child;
     }
     return MouseRegion(
