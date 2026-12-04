@@ -206,7 +206,7 @@ debug = 0
 opt-level = 1
 
 # 减少增量编译生成的碎片文件
-incremental = true
+incremental = false
 
 [patch.crates-io]
 # quickjs-ng 0.15.1 + 安全/性能补丁，补丁清单见 fork 仓库的 PATCHES.md。
