@@ -343,7 +343,14 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
         physics: userScrollAllowed
             ? const ClampingScrollPhysics()
             : const _ProgrammaticScrollPhysics(),
-        child: SizedBox(width: metrics.contentWidth, child: strip),
+        // 阻止未消费的左右方向键经 WidgetsApp 默认 ScrollIntent 滚走整条泳道条带；
+        // 泳道内部的横向滚动容器（如 PageView）离焦点更近，仍可正常响应自己的 ScrollIntent。
+        child: Actions(
+          actions: <Type, Action<Intent>>{
+            ScrollIntent: _BlockHorizontalStripScrollAction(),
+          },
+          child: SizedBox(width: metrics.contentWidth, child: strip),
+        ),
       ),
     );
   }
@@ -608,4 +615,16 @@ class _ProgrammaticScrollPhysics extends ClampingScrollPhysics {
   _ProgrammaticScrollPhysics applyTo(ScrollPhysics? ancestor) {
     return _ProgrammaticScrollPhysics(parent: buildParent(ancestor));
   }
+}
+
+/// 拦截冒泡到条带外层的横向 [ScrollIntent]（方向键左右），避免未消费的键盘
+/// 翻页键直接把整条泳道条带滚走、呼出相邻泳道。纵向 [ScrollIntent] 原样放行。
+class _BlockHorizontalStripScrollAction extends Action<ScrollIntent> {
+  @override
+  bool isEnabled(ScrollIntent intent) =>
+      intent.direction == AxisDirection.left ||
+      intent.direction == AxisDirection.right;
+
+  @override
+  Object? invoke(ScrollIntent intent) => null;
 }

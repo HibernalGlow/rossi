@@ -401,7 +401,11 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
   }
 
   void _claimReveal(String laneId) {
-    if (_revealedLaneId == laneId) setState(() => _revealedLaneId = null);
+    // 用户在任意泳道上开始点击或滚轮操作时，都应结束此前的瞬态边缘揭示：
+    // 若操作落在被揭示泳道上，它会通过 _activationAfterGesture 转正为激活泳道；
+    // 若操作落在其它泳道（如阅读器）上，必须清掉旧的 _revealedLaneId，
+    // 否则 _cancelDwells() 取消恢复计时后，手势结束的 _scheduleFocus() 会反过来把条带滚回旧的揭示泳道。
+    if (_revealedLaneId != null) setState(() => _revealedLaneId = null);
   }
 
   void _handlePointerUp(int pointer) => _inputRouter.pointerUp(pointer);
