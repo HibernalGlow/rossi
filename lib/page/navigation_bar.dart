@@ -695,20 +695,14 @@ class _NavigationBarState extends State<NavigationBar> {
       final globalSettingCubit = context.read<GlobalSettingCubit>();
       final globalState = globalSettingCubit.state;
 
-      if (!force && globalState.syncSetting.autoSync == false) {
-        return;
-      }
-
-      if (!isSyncServiceConfigured(globalState)) {
-        return;
-      }
-
       try {
-        await autoSync(
+        final ran = await autoSync(
           globalState,
           globalSettingCubit: globalSettingCubit,
           comicFollowCubit: context.read<ComicFollowCubit>(),
+          requireAutoEnabled: !force,
         );
+        if (!ran || !mounted) return;
         notifyAmbient(
           NotifyTopic.syncAutoSuccess,
           force ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,

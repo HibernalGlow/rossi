@@ -1,7 +1,5 @@
 // 全局设置
 
-import 'dart:async';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 // `JsonKey`（下面 `readerBackgroundMode` 上的跨版本降级要用）由 freezed_annotation
@@ -583,6 +581,10 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   // 用于获取 freezed 中定义的默认值的便捷实例
   static const _defaults = GlobalSettingState();
 
+  Future<void> _pendingSettingsWrite = Future<void>.value();
+
+  Future<void> waitForSettingsWrites() => _pendingSettingsWrite;
+
   Future<void> initBox() async {
     // 收藏 tag 的自动别名要靠 EhTagTranslation 表；不 await —— 加载失败或
     // 没加载完都只是退回「只有登记别名」，不该拖住设置的首帧。
@@ -601,7 +603,7 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
           persisted.settingUpdatedAt,
           userSetting.globalSetting.settingUpdatedAt,
         )) {
-      unawaited(_persistGlobalSetting(persisted));
+      _enqueueSettingsWrite(persisted);
     }
   }
 
@@ -1006,15 +1008,17 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     emit(persistedState);
   }
 
-  void applySyncedState(GlobalSettingState value) {
+  Future<void> applySyncedState(GlobalSettingState value) async {
     final normalized = _hydrateUpdatedAt(
       _preserveCompatibleVersion(
         migrateOperationBindingsInSettings(value, fallback: state),
         state,
       ),
     );
+    await _enqueueSettingsWrite(normalized);
+    if (isClosed) return;
+    _globalSettingState = normalized;
     _syncRuntimeFlags(normalized);
-    _updateDataBase(normalized);
     _applyLayoutOverflowGuard(normalized);
     emit(normalized);
   }
@@ -1076,7 +1080,24 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
 
   void _updateDataBase(GlobalSettingState state) {
     _globalSettingState = state;
-    unawaited(_persistGlobalSetting(state));
+    _enqueueSettingsWrite(state);
+  }
+
+  Future<void> _enqueueSettingsWrite(GlobalSettingState state) {
+    final write = _pendingSettingsWrite.then(
+      (_) => _persistGlobalSetting(state),
+    );
+    _pendingSettingsWrite = write.then<void>(
+      (_) {},
+      onError: (Object error, StackTrace stack) {
+        logger.e(
+          'Persist Rossi settings failed',
+          error: error,
+          stackTrace: stack,
+        );
+      },
+    );
+    return write;
   }
 
   Future<void> _persistGlobalSetting(GlobalSettingState state) async {

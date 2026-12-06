@@ -7,7 +7,7 @@ use flutter_rust_bridge::frb;
 
 /// 同步设备 ID 的进程级缓存。
 ///
-/// 持久化仍在 Dart 侧（SharedPreferences）：应用启动时 Dart 读取或生成后写入这里。
+/// 应用启动时将 Freya 共享身份（未激活时为 SharedPreferences）写入这里。
 /// Dart 的静态变量是 isolate 级的，后台 isolate（同步合并等）读不到；
 /// 而同一进程里的所有 isolate 共享同一个原生库实例，所以它们可以从这里同步读取，
 /// 不必在隔离区里异步访问平台通道（OHOS 的 prefs 通道只在主 isolate 注册）。

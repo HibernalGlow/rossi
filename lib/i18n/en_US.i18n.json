@@ -278,6 +278,7 @@
     "manualDownload": "Sync now",
     "manualUploadSuccess": "Uploaded to cloud",
     "manualDownloadSuccess": "Synced from cloud",
+    "freyaSyncBusy": "Another Rossi window is already syncing this library. Try again when it finishes.",
     "manualSyncFailed": "Manual sync failed",
     "appBehavior": "App behavior",
     "splashPage": "Startup page",

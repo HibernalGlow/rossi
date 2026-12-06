@@ -6,6 +6,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/sync/comic_sync_core.dart';
+import 'package:zephyr/network/sync/freya_sync_gate.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -127,7 +128,9 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
     } catch (e, s) {
       logger.e('手动上传失败', error: e, stackTrace: s);
       if (mounted) {
-        if (e is SyncDecryptionException) {
+        if (e is FreyaSyncBusy) {
+          showErrorToast(t.settings.freyaSyncBusy);
+        } else if (e is SyncDecryptionException) {
           showErrorToast(
             t.settings.syncKeyErrorCannotDecrypt,
             title: t.settings.syncKeyErrorTitle,
@@ -182,7 +185,9 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
     } catch (e, s) {
       logger.e('手动下载失败', error: e, stackTrace: s);
       if (mounted) {
-        if (e is SyncDecryptionException) {
+        if (e is FreyaSyncBusy) {
+          showErrorToast(t.settings.freyaSyncBusy);
+        } else if (e is SyncDecryptionException) {
           showErrorToast(
             t.settings.syncKeyErrorCannotDecrypt,
             title: t.settings.syncKeyErrorTitle,

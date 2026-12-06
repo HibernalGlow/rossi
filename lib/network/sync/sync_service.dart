@@ -13,6 +13,9 @@ import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
 import 'package:zephyr/network/sync/comic_sync_core.dart';
+import 'package:zephyr/network/sync/freya_sync_gate.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/src/rust/api/freya_sync.dart';
 import 'package:zephyr/network/sync/plugin_sync_merge.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
@@ -26,6 +29,7 @@ import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
 import 'package:zephyr/workspace/service/library_presentation_store.dart';
 
 part 'parts/sync_service_rossi_part.dart';
+part 'parts/sync_service_entrypoints_part.dart';
 part 'parts/sync_service_library_presentation_part.dart';
 
 const String _settingsSyncSchemaVersion = 'v3';
@@ -70,101 +74,6 @@ ComicSyncRemoteAdapter? createSyncAdapter(GlobalSettingState state) {
   }
 }
 
-Future<void> autoSync(
-  GlobalSettingState state, {
-  GlobalSettingCubit? globalSettingCubit,
-  ComicFollowCubit? comicFollowCubit,
-}) async {
-  final adapter = createSyncAdapter(state);
-  if (adapter == null) {
-    return;
-  }
-
-  await runComicSync(adapter, passphrase: state.syncSetting.encryptionKey);
-
-  // 同步后重新加载追更列表，确保内存状态与数据库一致。
-  await comicFollowCubit?.loadFromDatabase();
-
-  if (!state.syncSetting.syncSettings && !state.syncSetting.syncPlugins) {
-    logger.d('设置同步和插件同步均未启用，跳过配置同步');
-    return;
-  }
-
-  await _syncSettings(
-    adapter,
-    globalSettingCubit: globalSettingCubit,
-    currentGlobalSetting: state,
-  );
-}
-
-/// 手动上传：漫画数据按本机覆盖云端；设置/插件按逐项同步逻辑合并后上传。
-///
-/// 包含漫画数据，以及开关已启用的设置 / 插件配置。
-Future<void> manualUploadToCloud({
-  required GlobalSettingState state,
-  GlobalSettingCubit? globalSettingCubit,
-  ComicFollowCubit? comicFollowCubit,
-  bool forceOverwrite = false,
-}) async {
-  final adapter = createSyncAdapter(state);
-  if (adapter == null) {
-    throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
-  }
-
-  final passphrase = state.syncSetting.encryptionKey;
-  if (!forceOverwrite) {
-    // 先确认现有云端数据能解密；失败时交给 UI 提示，不能静默覆盖。
-    await ComicSyncCore.verifyRemoteComicDecryptable(
-      adapter,
-      passphrase: passphrase,
-    );
-    if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
-      await _verifyRemoteSettingsDecryptable(adapter, passphrase: passphrase);
-    }
-  }
-
-  await uploadComicData(adapter, passphrase: passphrase);
-  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
-    await _syncSettings(
-      adapter,
-      globalSettingCubit: globalSettingCubit,
-      currentGlobalSetting: state,
-      overwriteRemote: forceOverwrite,
-    );
-  }
-
-  // 同步后重新加载追更列表，确保内存状态与数据库一致。
-  await comicFollowCubit?.loadFromDatabase();
-}
-
-/// 手动下载：漫画数据合并到本机；设置/插件按逐项同步逻辑应用较新值。
-///
-/// 包含漫画数据，以及开关已启用的设置 / 插件配置。
-Future<void> manualDownloadFromCloud({
-  required GlobalSettingState state,
-  GlobalSettingCubit? globalSettingCubit,
-  ComicFollowCubit? comicFollowCubit,
-}) async {
-  final adapter = createSyncAdapter(state);
-  if (adapter == null) {
-    throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
-  }
-
-  await downloadComicData(adapter, passphrase: state.syncSetting.encryptionKey);
-  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
-    await _syncSettings(
-      adapter,
-      globalSettingCubit: globalSettingCubit,
-      currentGlobalSetting: state,
-      uploadMerged: false,
-      cleanupRemote: false,
-    );
-  }
-
-  // 同步后重新加载追更列表，确保内存状态与数据库一致。
-  await comicFollowCubit?.loadFromDatabase();
-}
-
 /// 只验证云端设置文件能否用当前密钥解密，不合并、不上传。
 Future<void> _verifyRemoteSettingsDecryptable(
   ComicSyncRemoteAdapter adapter, {
@@ -203,10 +112,16 @@ Future<void> _syncSettings(
   bool uploadMerged = true,
   bool cleanupRemote = true,
   bool overwriteRemote = false,
+  FreyaSyncLease? lease,
 }) async {
-  final localGlobal = globalSettingCubit?.state ?? currentGlobalSetting;
+  final localGlobal = lease == null
+      ? globalSettingCubit?.state ?? currentGlobalSetting
+      : currentGlobalSetting;
   final passphrase = localGlobal.syncSetting.encryptionKey;
-  final localSnapshot = await _buildLocalSettingsSnapshot(localGlobal);
+  final localSnapshot = await _buildLocalSettingsSnapshot(
+    localGlobal,
+    lease: lease,
+  );
   final localPayload = _buildSettingsPayload(localGlobal, localSnapshot);
   final localBytes = await ComicSyncCore.encodeEncryptedPayload(
     utf8.encode(jsonEncode(localPayload)),
@@ -306,6 +221,7 @@ Future<void> _syncSettings(
     localGlobal,
     localSnapshot,
     remoteSnapshot,
+    lease: lease,
   );
 
   logger.d(
@@ -342,7 +258,7 @@ Future<void> _syncSettings(
     if (block != null) await _applyLibraryPresentationBlockData(block.data);
   }
 
-  await _persistLocalSettingsBlockMeta(mergeResult.localBlockMeta);
+  await _persistLocalSettingsBlockMeta(mergeResult.localBlockMeta, lease);
 
   if (!uploadMerged) {
     logger.d('[sync][settings] decision=skip_upload reason=download_only');
@@ -413,9 +329,10 @@ Map<String, dynamic> _buildSettingsPayload(
 }
 
 Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
-  GlobalSettingState globalSetting,
-) async {
-  final existingMeta = await _loadLocalSettingsBlockMeta();
+  GlobalSettingState globalSetting, {
+  FreyaSyncLease? lease,
+}) async {
+  final existingMeta = await _loadLocalSettingsBlockMeta(lease);
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(existingMeta);
   final blockPayloads = <String, _SettingsBlockPayload>{};
   final items = <String, SyncedSettingItem>{};
@@ -495,7 +412,7 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
     );
   }
 
-  await _persistLocalSettingsBlockMeta(nextMeta);
+  await _persistLocalSettingsBlockMeta(nextMeta, lease);
   return _SettingsSnapshot(items: items, blocks: blockPayloads);
 }
 
@@ -752,11 +669,12 @@ Map<String, SyncedSettingItem> _synthesizeSyncedSettingItems({
 Future<_SettingsMergeResult> _mergeSettingsSnapshots(
   GlobalSettingState localGlobal,
   _SettingsSnapshot localSnapshot,
-  _SettingsSnapshot remoteSnapshot,
-) async {
+  _SettingsSnapshot remoteSnapshot, {
+  FreyaSyncLease? lease,
+}) async {
   final mergedBlocks = <String, _SettingsBlockPayload>{};
   final mergedItems = <String, SyncedSettingItem>{};
-  final localBlockMeta = await _loadLocalSettingsBlockMeta();
+  final localBlockMeta = await _loadLocalSettingsBlockMeta(lease);
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(localBlockMeta);
   var shouldApplyLocalState = false;
 
@@ -1053,7 +971,7 @@ Future<void> _applyMergedGlobalState(
   required GlobalSettingCubit? globalSettingCubit,
 }) async {
   if (globalSettingCubit != null) {
-    globalSettingCubit.applySyncedState(value);
+    await globalSettingCubit.applySyncedState(value);
     return;
   }
 
@@ -1282,14 +1200,15 @@ Future<PluginBlockApplyResult> applyPluginBlockDataInWorker(
   );
 }
 
-Future<Map<String, _LocalSettingsBlockMeta>>
-_loadLocalSettingsBlockMeta() async {
-  final prefs = await SharedPreferences.getInstance();
-  final raw = prefs.getString(_settingsBlockMetaPrefsKey);
-  if (raw == null || raw.trim().isEmpty) {
-    return <String, _LocalSettingsBlockMeta>{};
-  }
-
+Future<Map<String, _LocalSettingsBlockMeta>> _loadLocalSettingsBlockMeta(
+  FreyaSyncLease? lease,
+) async {
+  final raw = lease != null
+      ? await lease.readSettingsMeta()
+      : (await SharedPreferences.getInstance()).getString(
+          _settingsBlockMetaPrefsKey,
+        );
+  if (raw == null || raw.trim().isEmpty) return {};
   try {
     final json = _toJsonMap(jsonDecode(raw));
     return json.map(
@@ -1297,19 +1216,25 @@ _loadLocalSettingsBlockMeta() async {
           MapEntry(key, _LocalSettingsBlockMeta.fromJson(_toJsonMap(value))),
     );
   } catch (e) {
+    if (lease != null) rethrow;
     logger.w('[sync][settings] 本地块元数据读取失败，已忽略: $e');
-    return <String, _LocalSettingsBlockMeta>{};
+    return {};
   }
 }
 
 Future<void> _persistLocalSettingsBlockMeta(
   Map<String, _LocalSettingsBlockMeta> nextMeta,
+  FreyaSyncLease? lease,
 ) async {
-  final prefs = await SharedPreferences.getInstance();
-  final payload = {
+  final payload = jsonEncode({
     for (final entry in nextMeta.entries) entry.key: entry.value.toJson(),
-  };
-  await prefs.setString(_settingsBlockMetaPrefsKey, jsonEncode(payload));
+  });
+  if (lease != null) {
+    await lease.writeSettingsMeta(json: payload);
+  } else {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_settingsBlockMetaPrefsKey, payload);
+  }
 }
 
 Future<void> _updateLocalSettingsSyncTime(
@@ -1321,7 +1246,7 @@ Future<void> _updateLocalSettingsSyncTime(
     syncSetting: localGlobal.syncSetting.copyWith(settingsSyncTime: syncTime),
   );
   if (globalSettingCubit != null) {
-    globalSettingCubit.applySyncedState(merged);
+    await globalSettingCubit.applySyncedState(merged);
   } else {
     final user = await database.userSettings.getOrCreate();
     user.globalSetting = merged;
