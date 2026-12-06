@@ -8,12 +8,19 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/service/app_identity/data_migration.dart';
 import 'package:zephyr/service/app_identity/desktop_preferences.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/app_identity/identity_paths.dart';
 
 Map<String, dynamic>? identityMigrationNotice;
 
 /// 在打开 ObjectBox、生成设备 ID、加载全局设置之前完成首启迁移。
 Future<void> prepareAppIdentity() async {
+  // Freya was verified and published by the maintenance coordinator. Do not
+  // copy Breeze into it or import app-specific preferences over its data.
+  if (await activeFreyaRossiRoot() != null) {
+    await ensureSyncDeviceId();
+    return;
+  }
   final root = await applicationDataRoot();
   final migration = AppDataMigration(Directory(root));
   final previous = await migration.readMarker();
