@@ -4,6 +4,7 @@ pub mod database;
 pub mod file_manager;
 pub mod file_ops;
 pub mod font;
+pub mod freya_sync;
 pub mod http;
 pub mod image;
 pub mod local;
