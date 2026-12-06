@@ -3,9 +3,12 @@ import 'dart:io';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:zephyr/service/app_identity/data_migration.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 
 /// Windows 继续随程序便携存储，但给 Rossi 单独的数据根，避免解压到同一目录时共库。
 Future<String> applicationDataRoot() async {
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) return freya;
   if (Platform.isWindows) {
     return p.normalize(
       p.join(p.dirname(Platform.resolvedExecutable), '..', appIdentity),
