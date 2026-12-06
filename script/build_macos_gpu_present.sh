@@ -29,6 +29,7 @@ fi
 export CARGO_TARGET_DIR="${ROSSI_GPU_PRESENT_TARGET_DIR:-$default_gpu_target}"
 export PKG_CONFIG_PATH="${PKG_CONFIG_PATH:-/opt/homebrew/lib/pkgconfig:/usr/local/lib/pkgconfig}"
 host_target="$(rustc -vV | sed -n 's/^host: //p')"
+manifest_dir="$(cd -P "${project_root}/rust" && pwd)"
 libraries=()
 
 for arch in ${ARCHS:?Xcode ARCHS is required}; do
@@ -37,7 +38,7 @@ for arch in ${ARCHS:?Xcode ARCHS is required}; do
         x86_64) target=x86_64-apple-darwin ;;
         *) echo "Unsupported macOS architecture: $arch" >&2; exit 1 ;;
     esac
-    cargo_args=(build --manifest-path "${project_root}/rust/Cargo.toml" --locked --release --package rossi_gpu_present --lib)
+    cargo_args=(build --manifest-path "${manifest_dir}/Cargo.toml" --locked --release --package rossi_gpu_present --lib)
     library_dir="${CARGO_TARGET_DIR}/release"
     if [[ "$target" != "$host_target" ]]; then
         cargo_args+=(--target "$target")

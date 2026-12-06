@@ -33,6 +33,7 @@ import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
 

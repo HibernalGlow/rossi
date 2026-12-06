@@ -68,7 +68,7 @@ class WorkspacePanelRegistry {
 
   static final WorkspacePanelRegistry I = WorkspacePanelRegistry._();
 
-  late final List<WorkspacePanelDefinition> panels = List.unmodifiable(
+  late final List<WorkspacePanelDefinition> _builtinPanels = List.unmodifiable(
     <WorkspacePanelDefinition>[
       // ── 左泳道 ────────────────────────────────────────────────────────
       WorkspacePanelDefinition(
@@ -206,6 +206,27 @@ class WorkspacePanelRegistry {
       ),
     ],
   );
+
+  final List<WorkspacePanelDefinition> _externalPanels =
+      <WorkspacePanelDefinition>[];
+
+  List<WorkspacePanelDefinition> get panels => List.unmodifiable([
+    ..._builtinPanels,
+    ..._externalPanels,
+  ]);
+
+  void registerExternalPanel(WorkspacePanelDefinition panel) {
+    _externalPanels.removeWhere((item) => item.id == panel.id);
+    _externalPanels.add(panel);
+  }
+
+  void unregisterExternalPanel(String panelId) {
+    _externalPanels.removeWhere((item) => item.id == panelId);
+  }
+
+  void clearExternalPanels() {
+    _externalPanels.clear();
+  }
 
   WorkspacePanelDefinition? find(String panelId) {
     for (final panel in panels) {

@@ -28,6 +28,7 @@ export 'widgets/containers/embedded_upstream_page.dart';
 export 'widgets/containers/embedded_bookshelf_lane.dart';
 export 'widgets/containers/embedded_discover_lane.dart';
 export 'widgets/containers/embedded_auxiliary_lane.dart';
+export 'widgets/containers/embedded_external_panel.dart';
 export 'widgets/panels/panel_bar_positioner.dart';
 export 'widgets/panels/panel_tab_strip.dart';
 export 'widgets/panels/panel_card_list.dart';

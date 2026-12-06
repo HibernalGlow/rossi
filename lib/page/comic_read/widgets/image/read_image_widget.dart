@@ -3,6 +3,7 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:zephyr/page/comic_read/widgets/image/enhanced_online_page.dart';
+import 'package:zephyr/page/comic_read/widgets/image/reader_image_context_menu.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/reader/auto_trim_settings.dart';
 
@@ -97,6 +98,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
 
   /// 这一页在磁盘上的路径；只有在线那一路有，本地页走字节。
   String? _magnifierFilePath;
+
+  late final Future<VideoSettings> _videoSettingsLoadFuture =
+      VideoSettingsStore.instance.load();
 
   /// 落位之后把这一页交给放大镜。**不在 build 里直接报**：
   /// `reportPage` 会 notifyListeners，而子树里的放大镜层正听着这个通知。
@@ -221,45 +225,51 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         context.select((ReaderCubit c) => c.state.currentSlot == localIndex);
 
     return FutureBuilder<VideoSettings>(
-      future: VideoSettingsStore.instance.load(),
-      builder: (context, snapshot) {
-        final settings = snapshot.data ?? const VideoSettings();
-        return VideoPageSurface(
-          key: ValueKey('${widget.pictureInfo.path}-$localIndex'),
-          target: VideoPageTarget(
-            sourcePath: source.path,
-            entryName: entryName,
-            pageIndex: localIndex,
-            sizeBytes: sizeBytes,
-            siblingEntryNames: siblings,
-            progressKey: videoProgressKey(
-              comicId: widget.pictureInfo.cartoonId,
-              chapterId: widget.pictureInfo.chapterId,
+      future: _videoSettingsLoadFuture,
+      builder: (context, snapshot) => ValueListenableBuilder<VideoSettings>(
+        valueListenable: VideoSettingsStore.current,
+        builder: (context, currentSettings, _) {
+          final settings = snapshot.connectionState == ConnectionState.done
+              ? currentSettings
+              : (snapshot.data ?? currentSettings);
+          return VideoPageSurface(
+            key: ValueKey('${widget.pictureInfo.path}-$localIndex'),
+            target: VideoPageTarget(
+              sourcePath: source.path,
+              entryName: entryName,
               pageIndex: localIndex,
+              sizeBytes: sizeBytes,
+              siblingEntryNames: siblings,
+              progressKey: videoProgressKey(
+                comicId: widget.pictureInfo.cartoonId,
+                chapterId: widget.pictureInfo.chapterId,
+                pageIndex: localIndex,
+              ),
+              resolveDirectPath: () => source.getPageFilePath(localIndex),
+              readBytes: () => source.getPageBytes(localIndex),
             ),
-            resolveDirectPath: () => source.getPageFilePath(localIndex),
-            readBytes: () => source.getPageBytes(localIndex),
-          ),
-          labels: videoLabels(),
-          active: isActive,
-          settings: VideoPageSettings(
-            autoplay: settings.autoPlay,
-            controlsPinned: settings.controlsPinned,
-            hardwareDecode: settings.hardwareDecode,
-            minRate: settings.minRate,
-            maxRate: settings.maxRate,
-            rateStep: settings.rateStep,
-            autoHideMilliseconds: settings.autoHideMilliseconds,
-            volumePercent: settings.volumePercent,
-            deinterlace: settings.deinterlace,
-            subtitleStyle: settings.subtitleStyle,
-          ),
-          // 全屏按钮走泳道那条路（铺满窗口，不是操作系统全屏）：
-          // 没有 scope 时（独立阅读页）就是 null，按钮不出现效果而不是乱调 API。
-          onFullscreen: ReaderFullscreenScope.maybeOf(context)
-              ?.onToggleFullscreen,
-        );
-      },
+            labels: videoLabels(),
+            active: isActive,
+            settings: VideoPageSettings(
+              autoplay: settings.autoPlay,
+              controlsPinned: settings.controlsPinned,
+              hardwareDecode: settings.hardwareDecode,
+              minRate: settings.minRate,
+              maxRate: settings.maxRate,
+              rateStep: settings.rateStep,
+              autoHideMilliseconds: settings.autoHideMilliseconds,
+              volumePercent: settings.volumePercent,
+              deinterlace: settings.deinterlace,
+              subtitleStyle: settings.subtitleStyle,
+              playerBackend: settings.playerBackend,
+            ),
+            // 全屏按钮走泳道那条路（铺满窗口，不是操作系统全屏）：
+            // 没有 scope 时（独立阅读页）就是 null，按钮不出现效果而不是乱调 API。
+            onFullscreen: ReaderFullscreenScope.maybeOf(context)
+                ?.onToggleFullscreen,
+          );
+        },
+      ),
     );
   }
 
@@ -577,15 +587,21 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     ),
     builder: (context, displayed) {
       _reportImageInfoForPath(displayed, originalPath: path);
-      return _paintPage(context, displayed, backgroundColor);
+      return _paintPage(
+        context,
+        displayed,
+        backgroundColor,
+        originalPath: path,
+      );
     },
   );
 
   Widget _paintPage(
     BuildContext context,
     String imagePath,
-    Color backgroundColor,
-  ) {
+    Color backgroundColor, {
+    String? originalPath,
+  }) {
     if (context.readEffectiveReadSetting().readerAmbientEnabled) {
       unawaited(ReaderAmbientImageSampler.sampleFile(imagePath));
     }
@@ -598,8 +614,13 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
       _scheduleMagnifierReport();
     }
     return GestureDetector(
-      onLongPress: () =>
-          context.pushRoute(FullRouteImageRoute(imagePath: imagePath)),
+      onLongPress: () => showReaderImageContextMenu(
+        context,
+        imagePath: imagePath,
+        originalPath: originalPath,
+        source: widget.pictureInfo.from,
+        comicId: widget.pictureInfo.cartoonId,
+      ),
       child: Container(
         color: context.readEffectiveReadSetting().readerAmbientEnabled
             ? Colors.transparent

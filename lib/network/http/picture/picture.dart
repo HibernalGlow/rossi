@@ -8,10 +8,12 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/network/http/picture/picture_inflight.dart';
+import 'package:zephyr/network/http/picture/picture_result.dart';
 import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
+import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
@@ -25,6 +27,9 @@ import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 
 export 'package:zephyr/service/download/download_asset_store.dart'
     show normalizeStoredAssetPath;
+
+// 结果与异常类型已拆到独立文件，这里重导出以保持原有 import 路径可用。
+export 'package:zephyr/network/http/picture/picture_result.dart';
 
 const _kQjsRuntimeCancelled = '__QJS_RUNTIME_CANCELLED__';
 const _kDownloadTaskCancelled = '__DOWNLOAD_TASK_CANCELLED__';
@@ -194,6 +199,19 @@ Future<String> getCachePicture({
     return existingCache.path;
   }
 
+  // 外部来源（Ptilo 等）：本地解析器优先，其次带 headers 直连；不走插件运行时。
+  final sr = pictureType == PictureType.page && applyRealSr;
+  final external = await ExternalReaderMediaResolver.resolve(
+    url: url,
+    source: resolvedFrom,
+    comicId: cartoonId,
+    onLocalPath: sr
+        ? (path) => unawaited(upscaleInBackground(path, bookKey: srBookKey))
+        : null,
+  );
+  if (external.localPath case final path?) return path;
+  if (external.isMissing) return '404';
+
   if (url.isEmpty) {
     throw Exception('404');
   }
@@ -204,7 +222,9 @@ Future<String> getCachePicture({
   extern['priority'] ??= 0;
 
   final Uint8List imageData;
-  if (usePlugin) {
+  if (external.isExternal) {
+    imageData = await external.fetchBytes!();
+  } else if (usePlugin) {
     imageData = await downloadImageWithRetry(
       url,
       source: resolvedFrom,
@@ -231,7 +251,7 @@ Future<String> getCachePicture({
   final shouldDeobfuscateCache = await _shouldApplyJmDeobfuscation(
     pluginId: resolvedFrom,
     pictureType: pictureType,
-    probePlugin: usePlugin,
+    probePlugin: usePlugin && !external.isExternal,
   );
   if (shouldDeobfuscateCache) {
     await decodeAndSaveImage(
@@ -886,84 +906,6 @@ bool _isQjsRuntimeCancelledError(Object error) {
 bool _isDownloadTaskCancelledError(Object error) {
   return error.toString().contains(_kDownloadTaskCancelled) ||
       error.toString().contains(downloadTaskCancelledMessage);
-}
-
-enum DownloadPictureResultStatus {
-  existing,
-  downloaded,
-  notFound,
-  emptyData,
-  failed,
-}
-
-class DownloadPictureResult {
-  const DownloadPictureResult({
-    required this.status,
-    this.path = '',
-    this.location,
-    this.error,
-    this.errorStackTrace,
-    this.byteLength = 0,
-  });
-
-  final DownloadPictureResultStatus status;
-  final String path;
-  final DownloadAssetLocation? location;
-  final Object? error;
-  final StackTrace? errorStackTrace;
-
-  /// 本次网络下载的图片字节数；复用已有文件（existing）或失败时为 0。
-  final int byteLength;
-
-  bool get isSuccess =>
-      status == DownloadPictureResultStatus.existing ||
-      status == DownloadPictureResultStatus.downloaded;
-}
-
-class DownloadPictureNotFoundException implements Exception {
-  const DownloadPictureNotFoundException(this.url, [this.cause]);
-
-  final String url;
-  final Object? cause;
-
-  @override
-  String toString() {
-    final detail = cause?.toString().trim();
-    if (detail == null || detail.isEmpty) {
-      return '图片资源不存在: $url';
-    }
-    return '图片资源不存在: $url（$detail）';
-  }
-}
-
-class DownloadPictureHttpException implements Exception {
-  const DownloadPictureHttpException(
-    this.url,
-    this.message, {
-    this.statusCode,
-    this.responseBodyLength,
-  });
-
-  final String url;
-  final String message;
-  final int? statusCode;
-  final int? responseBodyLength;
-
-  @override
-  String toString() {
-    final status = statusCode == null ? '' : ' HTTP $statusCode';
-    final bodyLength = responseBodyLength?.toString() ?? '未知';
-    return '图片请求失败$status (响应体 $bodyLength 字节): $url: $message';
-  }
-}
-
-class DownloadPictureEmptyDataException implements Exception {
-  const DownloadPictureEmptyDataException(this.url);
-
-  final String url;
-
-  @override
-  String toString() => '图片下载返回空数据: $url';
 }
 
 Future<void> _delayWithCancel({

@@ -25,7 +25,7 @@ use crate::media_formats;
 /// 「书里少几页」，而不是「这一页解不动」。
 ///
 /// 这两档在 Dart 侧各有对应的表：`apng` ∈ `animatedImageExtensions`、
-/// `wbp` ∈ `disguisedExtensions`（都在 `lib/video/model/video_media_kind.dart`）。
+/// `wbp` ∈ `disguisedExtensions`（都由 Venire 的 `venire_media_player` 提供）。
 /// 与 `VIDEO_EXTENSIONS` 同理，改动必须两边一起改。
 ///
 /// `jxl` 不在表里：它跟着 `jxl_backend` 的三个后端 feature 走，
@@ -140,7 +140,7 @@ pub fn is_image_name(name: &str) -> bool {
 
 /// 核心**不解**、交给外壳播放的视频扩展名（小写、不含前导点）。
 ///
-/// 并集口径见 `lib/video/model/video_media_kind.dart` 的注释：以 neoview 的
+/// 并集口径见共享 `venire_media_player` 的 `video_media_kind.dart`：以 neoview 的
 /// `media.ts` 为主，补 mImageViewer `folder_tree.rs` 的 `SUPPORTED_VIDEO_EXTENSIONS`。
 /// 两边必须一致 —— 页序与「这一页是谁」的判定分属两语言，各自一张表迟早漂移。
 pub const VIDEO_EXTENSIONS: &[&str] = &[
@@ -342,8 +342,10 @@ mod tests {
     /// 于是既不播也不出图。表头注释已经写了「两边必须一致」，这条把它变成断言。
     #[test]
     fn video_extension_table_matches_the_dart_side() {
-        let dart = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
-            .join("../../lib/video/model/video_media_kind.dart");
+        // Rossi 只再导出共享包的表，从 Venire 根直接检查实际声明。
+        let dart = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(
+            "../../../../flutter/packages/venire_media_player/lib/src/model/video_media_kind.dart",
+        );
         let text = std::fs::read_to_string(&dart)
             .unwrap_or_else(|e| panic!("读不到 {}：{e}", dart.display()));
         let start = text

@@ -5,8 +5,8 @@ extension _ComicReadMagnifierPart on _ComicReadPageState {
   ///
   /// 挂在正文之上、上下栏之下（`ComicReadSuccessWidget` 的 Stack 里那个位置）：
   /// 放进栏里就会跟着栏一起被揭示掉，而「指针还悬在画面上」这件事与栏开不开无关。
-  Widget _magnifierLayerWidget() {
-    final readSetting = context.select(
+  Widget _magnifierLayerWidget(BuildContext innerContext) {
+    final readSetting = innerContext.select(
       (GlobalSettingCubit c) => c.state.readSetting,
     );
     if (!readSetting.magnifierEnabled) {
@@ -25,7 +25,7 @@ extension _ComicReadMagnifierPart on _ComicReadPageState {
         zoomPercent: readSetting.magnifierZoomPercent,
         sizeLogical: readSetting.magnifierSizeLogical,
         locked: readSetting.magnifierLocked,
-        onLockChanged: (locked) => context
+        onLockChanged: (locked) => innerContext
             .read<GlobalSettingCubit>()
             .updateReadSetting((s) => s.copyWith(magnifierLocked: locked)),
       ),

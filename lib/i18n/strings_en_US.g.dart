@@ -4129,6 +4129,10 @@ class _Translations$video$en_US extends Translations$video$zh_CN {
 	@override String get frameStepBackward => 'Previous frame';
 	@override String get pip => 'Picture in picture';
 	@override String get settingsSection => 'Video playback';
+	@override String get playerBackend => 'Player backend';
+	@override String get playerBackendDesc => 'Switch between native Rossi libmpv and Fushi backend (reloads active video)';
+	@override String get playerBackendRossi => 'Rossi native (libmpv)';
+	@override String get playerBackendFushi => 'Fushi backend';
 	@override String get autoPlay => 'Auto play';
 	@override String get autoPlayDesc => 'Start playing when a video page is reached';
 	@override String get hwDecode => 'Hardware decoding';
@@ -8005,6 +8009,10 @@ extension on TranslationsEnUs {
 			'video.frameStepBackward' => 'Previous frame',
 			'video.pip' => 'Picture in picture',
 			'video.settingsSection' => 'Video playback',
+			'video.playerBackend' => 'Player backend',
+			'video.playerBackendDesc' => 'Switch between native Rossi libmpv and Fushi backend (reloads active video)',
+			'video.playerBackendRossi' => 'Rossi native (libmpv)',
+			'video.playerBackendFushi' => 'Fushi backend',
 			'video.autoPlay' => 'Auto play',
 			'video.autoPlayDesc' => 'Start playing when a video page is reached',
 			'video.hwDecode' => 'Hardware decoding',

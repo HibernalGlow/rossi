@@ -78,6 +78,7 @@ Future<void> showReaderSettingsSheet(
       ? renderObject.globalToLocal(origin)
       : Offset(size.width / 2, size.height - 48);
   final setting = context.read<GlobalSettingCubit>().state;
+  final dismissController = _ReaderSettingsDismissController();
   return navigator.push<void>(
     CommonPopupRoute<void>(
       anchorOf: () => Rect.fromCenter(center: anchor, width: 48, height: 48),
@@ -87,20 +88,81 @@ Future<void> showReaderSettingsSheet(
           !setting.readSetting.noAnimation &&
           !setting.eInkSetting.enabled &&
           !MediaQuery.disableAnimationsOf(context),
-      builder: (context) => _ReaderSettingsSheetEscScope(
-        child: _PerComicScope(
-          perComic: false,
-          child: _ReaderSettingsSheet(
-            changePageIndex: changePageIndex ?? (_) {},
-            onLandscapeChanged: onLandscapeChanged,
-            onDoublePageModeChanged: onDoublePageModeChanged,
-            source: source,
-            comicId: comicId,
+      builder: (popupContext) {
+        final sheet = _ReaderSettingsDismissScope(
+          controller: dismissController,
+          child: _ReaderSettingsSheetEscScope(
+            child: _PerComicScope(
+              perComic: false,
+              child: _ReaderSettingsSheet(
+                changePageIndex: changePageIndex ?? (_) {},
+                onLandscapeChanged: onLandscapeChanged,
+                onDoublePageModeChanged: onDoublePageModeChanged,
+                source: source,
+                comicId: comicId,
+              ),
+            ),
           ),
-        ),
-      ),
+        );
+        var hasGlobalSetting = false;
+        try {
+          popupContext.read<GlobalSettingCubit>();
+          hasGlobalSetting = true;
+        } catch (_) {
+          hasGlobalSetting = false;
+        }
+        return hasGlobalSetting
+            ? sheet
+            : (buildEmbeddedRossiReaderWidget(sheet) ?? sheet);
+      },
     ),
   );
+}
+
+/// 供关闭按钮、Esc 与泳道外点击共用的防重入关闭控制器。
+///
+/// 避免关闭按钮连点、Esc/外点延迟 pop 与 `CommonPopupRoute._handleDismiss` 叠加
+/// 触发二次 `pop`，把底下的阅读器页一并退掉。
+class _ReaderSettingsDismissController {
+  bool _closing = false;
+
+  void dismiss(BuildContext context, {bool deferToNextFrame = false}) {
+    if (_closing) return;
+    final route = ModalRoute.of(context);
+    if (route == null || !route.isActive || !route.isCurrent) return;
+    _closing = true;
+    final navigator = Navigator.of(context);
+    if (deferToNextFrame) {
+      // 与 main.dart 的全局 Esc 处理同款顺序：先让焦点失焦，pop 推迟到
+      // 下一帧，让失焦引发的重建在当前帧完成。
+      FocusManager.instance.primaryFocus?.unfocus();
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (route.isActive && route.isCurrent) {
+          navigator.pop();
+        }
+      });
+    } else {
+      navigator.pop();
+    }
+  }
+}
+
+class _ReaderSettingsDismissScope extends InheritedWidget {
+  const _ReaderSettingsDismissScope({
+    required this.controller,
+    required super.child,
+  });
+
+  final _ReaderSettingsDismissController controller;
+
+  static _ReaderSettingsDismissController? maybeOf(BuildContext context) =>
+      context
+          .getInheritedWidgetOfExactType<_ReaderSettingsDismissScope>()
+          ?.controller;
+
+  @override
+  bool updateShouldNotify(_ReaderSettingsDismissScope oldWidget) =>
+      !identical(controller, oldWidget.controller);
 }
 
 /// 给面板一个自己的 Esc 出口：桌面端按 Esc 即可关闭面板。
@@ -121,7 +183,6 @@ class _ReaderSettingsSheetEscScope extends StatefulWidget {
 class _ReaderSettingsSheetEscScopeState
     extends State<_ReaderSettingsSheetEscScope> {
   final FocusNode _focusNode = FocusNode(debugLabel: 'reader_settings_sheet');
-  bool _closing = false;
 
   @override
   void dispose() {
@@ -134,13 +195,13 @@ class _ReaderSettingsSheetEscScopeState
     if (event.logicalKey != LogicalKeyboardKey.escape) {
       return KeyEventResult.ignored;
     }
-    if (!_closing) {
-      _closing = true;
-      // 与 main.dart 的全局 Esc 处理同款顺序：先让焦点失焦，pop 推迟到
-      // 下一帧，让失焦引发的重建在当前帧完成。
+    final dismiss = _ReaderSettingsDismissScope.maybeOf(context);
+    if (dismiss != null) {
+      dismiss.dismiss(context, deferToNextFrame: true);
+    } else {
       FocusManager.instance.primaryFocus?.unfocus();
       WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).pop();
+        if (mounted) Navigator.of(context).maybePop();
       });
     }
     return KeyEventResult.handled;

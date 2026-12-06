@@ -50,4 +50,7 @@ class WorkspacePanelId {
   /// 页签轨上的一个停靠面板，里面住信息卡片：
   /// 书籍 / 图像 / 存储 / 时间 / 预加载）。
   static const String info = 'info';
+
+  /// 右泳道（Venire 托管时按需注册）：Ptilo 插画发现与浏览面板。
+  static const String ptilo = 'ptilo';
 }

@@ -85,7 +85,7 @@ message(STATUS "-------------------------------------------------------")
 # CMake 的链接顺序和 cargo 的构建顺序耦在一起，也免得非 Windows 平台要处理
 # 一个根本不存在的产物。
 # ==============================================================================
-set(GPU_PRESENT_DIR "${CMAKE_SOURCE_DIR}/../rust/gpu_present")
+file(REAL_PATH "${CMAKE_SOURCE_DIR}/../rust/gpu_present" GPU_PRESENT_DIR)
 set(GPU_PRESENT_MANIFEST "${GPU_PRESENT_DIR}/Cargo.toml")
 set(GPU_PRESENT_DLL "${GPU_PRESENT_DIR}/target/release/rossi_gpu_present.dll")
 

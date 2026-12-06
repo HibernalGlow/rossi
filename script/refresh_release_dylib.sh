@@ -30,6 +30,8 @@ esac
 # hook 的稳定目录布局：<rust>/target/native-assets/<三元组>/<profile>/，
 # 不带三元组的那一份是历史布局与「宿主 unit」的落点，都留作候选。
 sources=(
+    "/Volumes/BOX/rossi-target/native-assets-hook/$host_target/release/$lib_name"
+    "$project_root/rust/target/native-assets-hook/$host_target/release/$lib_name"
     "$project_root/rust/target/native-assets/$host_target/release/$lib_name"
     "$project_root/rust/target/native-assets/release/$lib_name"
 )

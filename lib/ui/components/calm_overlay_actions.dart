@@ -3,6 +3,8 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMotion;
 import 'package:zephyr/ui/components/calm_button.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
@@ -372,19 +374,19 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
     with SingleTickerProviderStateMixin {
   late final AnimationController _controller = AnimationController(
     vsync: this,
-    duration: const Duration(milliseconds: 160),
+    duration: VenireMotion.fastEffects,
     reverseDuration: const Duration(milliseconds: 110),
   );
   late final Animation<double> _opacity = CurvedAnimation(
     parent: _controller,
-    curve: Curves.easeOutCubic,
+    curve: VenireMotion.fastSpatialCurve,
     reverseCurve: Curves.easeIn,
   );
   late final Animation<double> _scale = Tween<double>(begin: 0.94, end: 1.0)
       .animate(
         CurvedAnimation(
           parent: _controller,
-          curve: Curves.easeOutCubic,
+          curve: VenireMotion.fastSpatialCurve,
           reverseCurve: Curves.easeIn,
         ),
       );

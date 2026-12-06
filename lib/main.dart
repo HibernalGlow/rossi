@@ -7,7 +7,6 @@ import 'dart:ui' show AppExitResponse;
 import 'package:auto_route/auto_route.dart';
 import 'package:desktop_webview_linux/desktop_webview_linux.dart';
 import 'package:device_info_plus/device_info_plus.dart';
-import 'package:dynamic_color/dynamic_color.dart';
 import 'package:event_bus/event_bus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
@@ -16,7 +15,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
+import 'package:flutter/material.dart' as flutter show ColorScheme, ThemeMode;
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireColorScope, VenireSystemColorsBuilder, toMaterialUiColorScheme;
+import 'package:zephyr/service/reader/embedded_reader_navigator.dart';
+import 'package:zephyr/service/reader/embedded_reader_theme_cache.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -52,6 +56,7 @@ import 'package:zephyr/platform/desktop/window_logic.dart';
 import 'package:zephyr/platform/eink/eink_device.dart';
 import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 import 'package:zephyr/service/open_intent/open_intents.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/service/performance/performance_monitor_service.dart';
 import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/service/startup_database_snapshot_service.dart';
@@ -62,7 +67,6 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/error/uncaught_error_log.dart';
-import 'package:zephyr/util/http_proxy_env.dart';
 import 'package:zephyr/util/layout/layout_overflow_guard.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
@@ -73,9 +77,7 @@ import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/widgets/database_incompatible_app.dart';
 import 'package:zephyr/widgets/startup_failure_app.dart';
-import 'package:zephyr/widgets/desktop/custom_title_bar.dart';
 import 'package:zephyr/widgets/desktop/intent.dart';
-import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/widgets/desktop/desktop_shell_frame.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
@@ -85,6 +87,7 @@ export 'package:zephyr/network/http/wind_http.dart'
     show WindHttp, FetchResponse, FetchException, fetch, fetchDirect;
 
 part 'parts/main_boot_fallback_part.dart';
+part 'parts/main_app_part.dart';
 
 Database? _database;
 Database get database => _database!;
@@ -727,16 +730,6 @@ Future<bool> _probeProxyWithTimeout(String proxyUrl) async {
   }
 }
 
-Widget _buildDynamicColor({
-  required Widget Function(ColorScheme? light, ColorScheme? dark) builder,
-}) {
-  if (isOhos) {
-    // OHOS 没有 dynamic_color 平台实现，直接跳过插件调用。
-    return builder(null, null);
-  }
-  return DynamicColorBuilder(builder: builder);
-}
-
 Future<void> addArchitectureTagsToSentry() async {
   try {
     final is64Bit = sizeOf<Pointer>() == 8;
@@ -788,403 +781,134 @@ Future<void> addArchitectureTagsToSentry() async {
 /// 桌面关闭确认框的两个出口；取消用 null 表示。
 enum _CloseConfirmAction { hide, close }
 
-class MyApp extends StatefulWidget {
-  const MyApp({super.key});
+Widget? _cachedEmbeddedRossiWidget;
+Future<Widget>? _embeddedRossiBootFuture;
+GlobalSettingCubit? _sharedGlobalSettingCubit;
+PluginRegistryCubit? _sharedPluginRegistryCubit;
+ComicFollowCubit? _sharedComicFollowCubit;
+ComicReadPreferenceCubit? _sharedComicReadPreferenceCubit;
 
-  @override
-  State<MyApp> createState() => _MyAppState();
+/// 供 Venire `module_rossi` 惰性拉起完整 Rossi（Rust 引擎 + SQLite + BLoC + 泳道 + 阅读器）。
+/// 幂等：重复调用复用已初始化实例，不重复打开数据库或初始化 Rust。
+Future<Widget> bootstrapEmbeddedRossiWidget() {
+  if (_cachedEmbeddedRossiWidget != null) {
+    return Future<Widget>.value(_cachedEmbeddedRossiWidget!);
+  }
+  return _embeddedRossiBootFuture ??= () async {
+    unawaited(OpenIntents.instance.attachMacChannel());
+    final (globalSettingCubit, pluginRegistryCubit) = await _initServices();
+    final comicFollowCubit = ComicFollowCubit();
+    final comicReadPreferenceCubit = ComicReadPreferenceCubit();
+    _sharedGlobalSettingCubit = globalSettingCubit;
+    _sharedPluginRegistryCubit = pluginRegistryCubit;
+    _sharedComicFollowCubit = comicFollowCubit;
+    _sharedComicReadPreferenceCubit = comicReadPreferenceCubit;
+    final widget = MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: globalSettingCubit),
+        BlocProvider.value(value: pluginRegistryCubit),
+        BlocProvider.value(value: comicFollowCubit),
+        BlocProvider.value(value: comicReadPreferenceCubit),
+      ],
+      child: const MyApp(embeddedInVenire: true),
+    );
+    _cachedEmbeddedRossiWidget = widget;
+    return widget;
+  }();
 }
 
-class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
-  /// 主窗口事件监听句柄，dispose 时注销。
-  ListenerId? _windowListenerId;
-
-  @override
-  void initState() {
-    super.initState();
-    WidgetsBinding.instance.addObserver(this);
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      _attachWindowEvents();
-      WindowLogic.initWindow(context);
-    }
-    initSystemTray(
-      onShowWindow: showMainWindow,
-      onExitApp: _performGracefulExit,
-    );
-
-    if (Platform.isLinux) {
-      _linuxWindowChannel.setMethodCallHandler((call) async {
-        if (call.method == 'windowCloseRequested') {
-          _handleCloseRequest();
-        }
-      });
-    }
-
-    // 启动命名管道监听，用于接收外部退出信号（仅 Windows）
-    if (Platform.isWindows) {
-      rust_system.startShutdownListener().listen((shouldExit) {
-        if (shouldExit) {
-          _performGracefulExit();
-        }
-      });
-    }
-  }
-
-  @override
-  void dispose() {
-    WidgetsBinding.instance.removeObserver(this);
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      final listenerId = _windowListenerId;
-      if (listenerId != null) {
-        mainWindow?.removeListener(listenerId);
-        _windowListenerId = null;
-      }
-      disposeSystemTray();
-    }
-    super.dispose();
-  }
-
-  /// 注册主窗口事件监听（窗口尚未创建时下一帧重试一次）。
-  void _attachWindowEvents() {
-    if (_windowListenerId != null) return;
-    final window = mainWindow;
-    if (window == null) {
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted || _windowListenerId != null) return;
-        final retryWindow = mainWindow;
-        if (retryWindow == null) {
-          logger.w('主窗口事件监听注册失败：窗口尚未就绪');
-          return;
-        }
-        _windowListenerId = retryWindow.addListener(_handleWindowEvent);
-      });
-      return;
-    }
-    _windowListenerId = window.addListener(_handleWindowEvent);
-  }
-
-  void _handleWindowEvent(WindowEvent event) {
-    switch (event) {
-      case WindowResizedEvent():
-      case WindowMovedEvent():
-        WindowLogic.saveWindowState(context);
-      // 最大化/还原（含从最小化恢复）都会影响保存的尺寸，立即落盘。
-      case WindowMaximizedEvent():
-      case WindowRestoredEvent():
-        WindowLogic.saveWindowStateImmediately(context);
-      case WindowFocusedEvent():
-        if (mounted) setState(() {});
-      // 关闭请求一律先拦下，由 _handleCloseRequest 决定隐藏还是退出。
-      case WindowCloseRequestedEvent(:final request):
-        request.cancel();
-        _handleCloseRequest();
-      // ignore: unreachable_switch_case
-      case _:
-        break;
-    }
-  }
-
-  /// 应用级退出请求不一定经过窗口关闭回调，退出前补存一次窗口状态。
-  @override
-  Future<AppExitResponse> didRequestAppExit() async {
-    if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
-      await WindowLogic.saveWindowStateImmediately(context);
-    }
-    return AppExitResponse.exit;
-  }
-
-  /// 立即隐藏窗口再退出，让用户感知不到 Dart VM 清理的延迟
-  Future<void> _forceExit() async {
-    await WindowLogic.saveWindowStateImmediately(context);
-    // 先隐藏窗口（同步 FFI 调用，零延迟），再强杀进程，
-    // 让用户感知不到 Dart VM 回收的延迟。
-    mainWindow?.hide();
-    await database.close();
-    nuclearKillProcess();
-  }
-
-  bool _handlingCloseRequest = false;
-
-  static const MethodChannel _linuxWindowChannel = MethodChannel(
-    'breeze/linux/window',
+/// 缓存外部调用方（如 Ptilo 或宿主外壳）传入的阅读器配色，后续打开阅读器自动复用，
+/// 无需每次打开都重新传入整套 `ColorScheme` 或重复构造 `ThemeData`。
+void cacheEmbeddedRossiReaderPalette({
+  flutter.ColorScheme? colorScheme,
+  flutter.ColorScheme? lightScheme,
+  flutter.ColorScheme? darkScheme,
+  flutter.ThemeMode? themeMode,
+}) {
+  EmbeddedReaderThemeCache.instance.cachePalette(
+    colorScheme: colorScheme,
+    lightScheme: lightScheme,
+    darkScheme: darkScheme,
+    themeMode: themeMode,
   );
+}
 
-  Future<void> _handleCloseRequest() async {
-    if (_handlingCloseRequest) return;
-    _handlingCloseRequest = true;
-    try {
-      final closeBehavior = await WindowLogic.loadCloseBehavior();
-      switch (closeBehavior) {
-        case DesktopCloseBehavior.hide:
-          await _hideWindow();
-          return;
-        case DesktopCloseBehavior.close:
-          await _forceExit();
-          return;
-        case DesktopCloseBehavior.ask:
-          break;
-      }
-
-      if (Platform.isLinux) {
-        mainWindow?.show();
-      }
-      final dialogContext = appRouter.navigatorKey.currentContext;
-      if (dialogContext == null || !dialogContext.mounted) {
-        await _forceExit();
-        return;
-      }
-      var rememberChoice = false;
-      final choice = await showCalmDialog<_CloseConfirmAction>(
-        dialogContext,
-        title: '提示',
-        subtitle: '隐藏到托盘或关闭程序',
-        icon: Icons.power_settings_new_rounded,
-        tone: CalmTone.warning,
-        bodyBuilder: (ctx) => StatefulBuilder(
-          builder: (ctx, setDialogState) => CalmCheckboxTile(
-            label: '记住我的选择',
-            value: rememberChoice,
-            onChanged: (value) => setDialogState(() => rememberChoice = value),
-          ),
-        ),
-        actionsBuilder: (ctx) => [
-          CalmButton(
-            label: '取消',
-            variant: CalmButtonVariant.ghost,
-            onPressed: () => Navigator.of(ctx).pop(),
-          ),
-          CalmButton(
-            label: '隐藏',
-            variant: CalmButtonVariant.tonal,
-            onPressed: () => Navigator.of(ctx).pop(_CloseConfirmAction.hide),
-          ),
-          CalmButton(
-            label: '关闭',
-            variant: CalmButtonVariant.danger,
-            onPressed: () => Navigator.of(ctx).pop(_CloseConfirmAction.close),
-          ),
-        ],
-      );
-      switch (choice) {
-        case _CloseConfirmAction.hide:
-          if (rememberChoice) {
-            await WindowLogic.saveCloseBehavior(DesktopCloseBehavior.hide);
-          }
-          await _hideWindow();
-        case _CloseConfirmAction.close:
-          if (rememberChoice) {
-            await WindowLogic.saveCloseBehavior(DesktopCloseBehavior.close);
-          }
-          await _forceExit();
-        case null:
-          break;
-      }
-    } finally {
-      _handlingCloseRequest = false;
-    }
+/// 供 `module_rossi` 直接向 Ptilo 等模块提供可原地内嵌的 Rossi 阅读器组件（无需切换工作区）。
+///
+/// 配色解析走 [EmbeddedReaderThemeCache]：首次传入（或从 `VenireColorScope` 捕获）后
+/// 自动缓存已编译的 `ThemeData`，后续不传 [colorScheme] 也能直接复用并跳过重复主题构造。
+/// 同时补齐与 `MyApp` 对齐的 `MaterialUiCompatibilityBridge`、`MotionLevelScope`、
+/// `ThemeShapeScope` 与弹出锚点记录；当 [isolateNavigator] 为 true 时，阅读器及其弹层
+/// 全部隔离在局部 `Navigator` 内，避免 `CommonPopupRoute` 逃逸到 `VenireApp` 根路由栈。
+Widget? buildEmbeddedRossiReaderWidget(
+  Widget readerChild, {
+  flutter.ColorScheme? colorScheme,
+  bool isolateNavigator = false,
+  String? navigatorIdentityKey,
+}) {
+  final globalSetting = _sharedGlobalSettingCubit;
+  final pluginRegistry = _sharedPluginRegistryCubit;
+  final comicFollow = _sharedComicFollowCubit;
+  final comicReadPref = _sharedComicReadPreferenceCubit;
+  if (globalSetting == null ||
+      pluginRegistry == null ||
+      comicFollow == null ||
+      comicReadPref == null) {
+    return null;
   }
-
-  /// 隐藏窗口到任务栏托盘，不退出程序
-  Future<void> _hideWindow() async {
-    await WindowLogic.saveWindowStateImmediately(context);
-    mainWindow?.hide();
-  }
-
-  Future<void> _performGracefulExit() async {
-    await _forceExit();
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return TranslationProvider(
-      child: AnimatedBuilder(
-        animation: Listenable.merge([
-          FontProfileController.instance,
-          ExpressiveThemeController.instance,
-        ]),
-        builder: (context, _) {
-          final globalSettingState = context.watch<GlobalSettingCubit>().state;
-
-          return _buildDynamicColor(
-            builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
-              // 动态取色可用时直接用系统主色，否则回退到用户自定义主题色。
-              final lightSeed =
-                  (globalSettingState.dynamicColor &&
-                      !isOhos &&
-                      lightDynamic != null)
-                  ? lightDynamic.primary
-                  : globalSettingState.seedColor;
-              final darkSeed =
-                  (globalSettingState.dynamicColor &&
-                      !isOhos &&
-                      darkDynamic != null)
-                  ? darkDynamic.primary
-                  : globalSettingState.seedColor;
-
-              ColorScheme lightColorScheme;
-              ColorScheme darkColorScheme;
-              if (globalSettingState.dynamicColor && !isOhos) {
-                lightColorScheme =
-                    lightDynamic ??
-                    expressiveColorSchemeFromSeed(
-                      seedColor: globalSettingState.seedColor,
-                      brightness: Brightness.light,
-                    );
-                darkColorScheme =
-                    darkDynamic ??
-                    expressiveColorSchemeFromSeed(
-                      seedColor: globalSettingState.seedColor,
-                      brightness: Brightness.dark,
-                    );
-              } else {
-                lightColorScheme = expressiveColorSchemeFromSeed(
-                  seedColor: globalSettingState.seedColor,
-                  brightness: Brightness.light,
-                );
-                darkColorScheme = expressiveColorSchemeFromSeed(
-                  seedColor: globalSettingState.seedColor,
-                  brightness: Brightness.dark,
-                );
-              }
-
-              final tweakcn = globalSettingState.tweakcnThemeEnabled
-                  ? TweakcnThemeLibrary.decode(
-                      globalSettingState.tweakcnThemeJson,
-                    ).activeTheme
-                  : null;
-              if (tweakcn != null) {
-                lightColorScheme = tweakcn.apply(
-                  lightColorScheme,
-                  Brightness.light,
-                );
-                darkColorScheme = tweakcn.apply(
-                  darkColorScheme,
-                  Brightness.dark,
-                );
-              }
-              final themeShapeRadius = tweakcn?.radius ?? kDefaultPanelRadius;
-
-              final isLinuxDesktop = !kIsWeb && Platform.isLinux;
-              const linuxFontFamily = 'Noto Sans CJK SC';
-              const linuxFontFamilyFallback = <String>[
-                'WenQuanYi Micro Hei',
-                'Droid Sans Fallback',
-              ];
-
-              TextTheme withConfiguredFonts(TextTheme base) {
-                var themed = base;
-                if (isLinuxDesktop) {
-                  themed = themed.apply(
-                    fontFamily: linuxFontFamily,
-                    fontFamilyFallback: linuxFontFamilyFallback,
-                  );
-                }
-                return FontProfileController.instance.applyToTextTheme(themed);
-              }
-
-              return MaterialApp.router(
-                debugShowCheckedModeBanner: false,
-                routerConfig: appRouter.config(
-                  navigatorObservers: () => [AutoRouteObserver()],
+  final content = isolateNavigator
+      ? EmbeddedRossiReaderNavigator(
+          key: navigatorIdentityKey == null
+              ? null
+              : ValueKey<String>('embedded-reader-nav:$navigatorIdentityKey'),
+          child: readerChild,
+        )
+      : readerChild;
+  return MultiBlocProvider(
+    providers: [
+      BlocProvider.value(value: globalSetting),
+      BlocProvider.value(value: pluginRegistry),
+      BlocProvider.value(value: comicFollow),
+      BlocProvider.value(value: comicReadPref),
+    ],
+    child: TranslationProvider(
+      child: Builder(
+        builder: (context) {
+          final settingState = context.watch<GlobalSettingCubit>().state;
+          final themeData = EmbeddedReaderThemeCache.instance.resolveThemeData(
+            context,
+            incomingColorScheme: colorScheme,
+            eInkEnabled: settingState.eInkSetting.enabled,
+          );
+          final scopedChild = Localizations.override(
+            context: context,
+            locale: TranslationProvider.of(context).flutterLocale,
+            delegates: GlobalMaterialLocalizations.delegates,
+            child: Listener(
+              behavior: HitTestBehavior.translucent,
+              onPointerDown: (event) => PopupPointerOrigin.record(event.position),
+              child: MotionLevelScope(
+                level: settingState.eInkSetting.shouldRemoveRouteTransition
+                    ? MotionLevel.off
+                    : settingState.motionLevel,
+                child: ThemeShapeScope(
+                  radius: kDefaultPanelRadius,
+                  style: settingState.expressiveShapeStyle,
+                  child: content,
                 ),
-                scrollBehavior: AppScrollBehavior(
-                  showScrollbar: globalSettingState.effectiveShowScrollbar,
-                  alwaysVisible: globalSettingState.alwaysShowScrollbar,
-                ),
-                builder: (context, child) {
-                  Widget content = Actions(
-                    actions: <Type, Action<Intent>>{
-                      EscapeIntent: CallbackAction<EscapeIntent>(
-                        onInvoke: (intent) {
-                          // 先让当前焦点失焦，避免 pop 时 InputDecorator 才第一次变 dirty；
-                          // 再把 pop 推迟到下一帧，让失焦引发的重建在当前帧完成。
-                          FocusManager.instance.primaryFocus?.unfocus();
-                          WidgetsBinding.instance.addPostFrameCallback((_) {
-                            appRouter.maybePop();
-                          });
-                          return null;
-                        },
-                      ),
-                    },
-                    child: Shortcuts(
-                      shortcuts: <ShortcutActivator, Intent>{
-                        const SingleActivator(LogicalKeyboardKey.escape):
-                            const EscapeIntent(),
-                      },
-                      child: Focus(autofocus: true, child: child!),
-                    ),
-                  );
-
-                  content = Listener(
-                    onPointerDown: (PointerDownEvent event) {
-                      // 弹出层的托盘要有「从哪儿长出来」的原点，而没有触发钮
-                      // 的调用点（右键菜单项、长按、服务层）手边一个矩形也没有
-                      // —— 那时退回这里。见 `PopupPointerOrigin`。
-                      PopupPointerOrigin.record(event.position);
-                      if (event.buttons & kBackMouseButton != 0) {
-                        appRouter.maybePop();
-                      }
-                    },
-                    child: content,
-                  );
-
-                  if (Platform.isWindows ||
-                      Platform.isLinux ||
-                      Platform.isMacOS) {
-                    // 自制标题栏 + 内容。窗口全屏时标题栏整条让位 ——
-                    // 判据是窗口自己的全屏事件，见 DesktopShellFrame。
-                    // 透明开关打开后摆放再分两档：独立行（默认）/ 融合浮层。
-                    content = DesktopShellFrame(
-                      transparentTitleBar:
-                          globalSettingState.transparentDesktopTitleBar,
-                      titleBarFused:
-                          globalSettingState.transparentTitleBarFused,
-                      child: content,
-                    );
-                  }
-                  // 第三方依赖仍有 legacy Material widget，需要这个桥接层提供旧主题
-                  // 与本地化上下文；待依赖迁移后可移除。
-                  // ignore: deprecated_member_use
-                  return MaterialUiCompatibilityBridge(
-                    // 动效等级与主题形状放在最外层：任意深度的控件都能响应切换。
-                    child: MotionLevelScope(
-                      level:
-                          globalSettingState
-                              .eInkSetting
-                              .shouldRemoveRouteTransition
-                          ? MotionLevel.off
-                          : globalSettingState.motionLevel,
-                      child: ThemeShapeScope(
-                        radius: themeShapeRadius,
-                        style: globalSettingState.expressiveShapeStyle,
-                        child: AppIdentityMigrationNotice(child: content),
-                      ),
-                    ),
-                  );
-                },
-                locale: TranslationProvider.of(context).flutterLocale,
-                title: appDisplayName,
-                themeMode: globalSettingState.themeMode,
-                supportedLocales: AppLocaleUtils.supportedLocales,
-                localizationsDelegates: GlobalMaterialLocalizations.delegates,
-                theme: buildAppThemeData(
-                  expressiveColorScheme: lightColorScheme,
-                  calmSeedColor: lightSeed,
-                  textThemeTransform: withConfiguredFonts,
-                  eInkEnabled: globalSettingState.eInkSetting.enabled,
-                ),
-                darkTheme: buildAppThemeData(
-                  expressiveColorScheme: darkColorScheme,
-                  calmSeedColor: darkSeed,
-                  textThemeTransform: withConfiguredFonts,
-                  eInkEnabled: globalSettingState.eInkSetting.enabled,
-                  isAMOLED: globalSettingState.isAMOLED,
-                ),
-              );
-            },
+              ),
+            ),
+          );
+          if (themeData == null) return scopedChild;
+          return Theme(
+            data: themeData,
+            // 与 MyApp 对齐：确保嵌入式阅读器及局部弹层中的 legacy Material 控件
+            // 与 material_ui 主题保持同一明暗色板与本地化上下文。
+            // ignore: deprecated_member_use
+            child: MaterialUiCompatibilityBridge(child: scopedChild),
           );
         },
       ),
-    );
-  }
+    ),
+  );
 }

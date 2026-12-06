@@ -408,8 +408,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
         // 呈现层给了明确尺寸就照它画；没给才退回「占满可用宽度」这一套老逻辑。
         final paintSize = widget.paintSize;
         final width = paintSize?.width ?? constraints.maxWidth;
-        // cacheWidth 的单位是物理像素；这里手动乘 devicePixelRatio，
-        // 等价于 Flutter 3.50 的 useLogicalCacheSize（同时兼容 OHOS fork 3.47）。
+        // ResizeImage 默认接收物理像素；DPR 在这里乘一次即可。
         final cacheWidth = width.isFinite && width >= 1
             ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
             : null;
@@ -447,7 +446,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
 
         final Widget page = Align(
           alignment: widget.imageAlignment,
-          child: Image(
+          child: _GaplessPageImage(
             image: ResizeImage.resizeIfNeeded(
               cacheWidth,
               null,
@@ -455,37 +454,21 @@ class _ImageDisplayState extends State<ImageDisplay> {
                 File(widget.imagePath),
                 UpscaledImageCache.revisionFor(widget.imagePath),
               ),
-              useLogicalSize: true,
             ),
-            // 同路径覆盖后必须重建 ImageState，单独清理缓存不会切换旧图片流。
+            // 新页或文件修订必须重置首帧状态，不能沿用旧内容。
             key: ValueKey((widget.imagePath, _imageRevision)),
             width: width,
             height: paintSize?.height,
-            fit: readSetting.autoTrimPageMargins && _trimRect != null
-                ? BoxFit.contain
-                : paintSize != null
-                ? BoxFit.fill
-                : isColumn
+            // 真实尺寸尚未解析（或 paintSize 仍是 1:1.2 默认占位 / 刚切图）时，
+            // BoxFit.fill 会把图片压扁或拉长；常规页统一用 BoxFit.contain 保持原比例，
+            // 仅半页拆分沿用 BoxFit.fill（拆分只在真实尺寸到位后才触发）。
+            fit: widget.slice.isHalf && paintSize != null
                 ? BoxFit.fill
                 : BoxFit.contain,
             alignment: widget.imageAlignment,
-            gaplessPlayback: true,
-            frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
-              if (wasSynchronouslyLoaded || frame != null) {
-                if (!isColumn &&
-                    canUseEinkMask &&
-                    isActiveRowImage &&
-                    !_einkDelayFinished) {
-                  return Container(width: width, color: Colors.white);
-                }
-                return child;
-              }
-
-              if (canUseEinkMask && isActiveRowImage && !_einkDelayFinished) {
-                return Container(width: width, color: Colors.white);
-              }
-              return loadingPlaceholder();
-            },
+            placeholder: loadingPlaceholder,
+            showEinkMask:
+                canUseEinkMask && isActiveRowImage && !_einkDelayFinished,
           ),
         );
 
@@ -518,6 +501,54 @@ class _ImageDisplayState extends State<ImageDisplay> {
       },
     );
   }
+}
+
+/// 跟随图片内容的 key，而不是解码尺寸；状态与下方的 Image 一起重建。
+class _GaplessPageImage extends StatefulWidget {
+  const _GaplessPageImage({
+    super.key,
+    required this.image,
+    required this.width,
+    required this.height,
+    required this.fit,
+    required this.alignment,
+    required this.placeholder,
+    required this.showEinkMask,
+  });
+
+  final ImageProvider image;
+  final double width;
+  final double? height;
+  final BoxFit fit;
+  final Alignment alignment;
+  final Widget Function() placeholder;
+  final bool showEinkMask;
+
+  @override
+  State<_GaplessPageImage> createState() => _GaplessPageImageState();
+}
+
+class _GaplessPageImageState extends State<_GaplessPageImage> {
+  bool _hasFrame = false;
+
+  @override
+  Widget build(BuildContext context) => Image(
+    image: widget.image,
+    width: widget.width,
+    height: widget.height,
+    fit: widget.fit,
+    alignment: widget.alignment,
+    gaplessPlayback: true,
+    frameBuilder: (context, child, frame, wasSynchronouslyLoaded) {
+      // 改宽时 Flutter 会重置新图片流的帧号，child 仍持有同一页的旧像素。
+      // 占位只用于真正的首帧，不能在重采样期间把旧像素盖掉。
+      _hasFrame = _hasFrame || frame != null || wasSynchronouslyLoaded;
+      if (widget.showEinkMask) {
+        return Container(width: widget.width, color: Colors.white);
+      }
+      return _hasFrame ? child : widget.placeholder();
+    },
+  );
 }
 
 /// 把 [child] 按 [slice] 裁成半页：让子节点按**两倍宽**铺排，再用 [ClipRect]

@@ -1,6 +1,8 @@
 name: zephyr
 description: "使用 Flutter 开发的跨平台漫画阅读器，图源由插件提供。"
 publish_to: none
+# venire 分支从 Venire 根 workspace 解析共享 UI 与播放器。
+resolution: workspace
 # Rossi 版本线独立于上游 Breeze（上游 3.1.2+2226 仅作同步基准）。
 version: 0.2.0+2
 
@@ -27,7 +29,7 @@ dependencies:
   rxdart: ^0.28.0 # 事件: 提示网关的流编排（分组/节流）
 
   # UI 组件与交互
-  dynamic_color: ^2.1.0 # UI: 动态取色
+  venire_design_system: any # UI: 统一动态色源及宿主色板桥
   loading_animation_widget: ^1.2.1 # UI: 加载动画合集
   photo_view: ^0.15.0 # UI: 图片缩放预览
   flutter_reorderable_grid_view: ^5.10.0 # UI: 可拖拽排序网格
@@ -124,6 +126,8 @@ dependencies:
   multi_split_view: ^3.6.2
   material_3_expressive: ^1.1.6
   flutter_sticky_header: ^0.11.0 # UI: 分组吸顶组头
+  venire_media_player:
+    path: ../../flutter/packages/venire_media_player
 
 dev_dependencies:
   # 测试与规范
@@ -144,14 +148,6 @@ dev_dependencies:
   sentry_dart_plugin: ^3.2.1 # 发布: Sentry 构建上传
   flutter_launcher_icons: # 发布: 启动图标生成
   flutter_native_splash: # 发布: 启动画面生成
-
-dependency_overrides:
-  meta: ^1.19.0
-  permission_handler_windows:
-    git:
-      url: https://github.com/deretame/flutter-permission-handler.git
-      ref: 11aea60
-      path: permission_handler_windows
 
 # Flutter 配置
 flutter:

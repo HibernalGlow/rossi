@@ -832,6 +832,8 @@ class CalmTheme {
     CalmDensity density = CalmDensity.compact,
     CalmLayoutMode? layoutMode,
     Color? seedColor,
+    ColorScheme? colorScheme,
+    CalmColors? colors,
     bool isAmoled = false,
     InteractiveInkFeatureFactory? splashFactory = NoSplash.splashFactory,
     TextTheme Function(TextTheme)? textThemeTransform,
@@ -840,15 +842,18 @@ class CalmTheme {
     final metrics = CalmMetrics.forMode(
       layoutMode ?? CalmMetrics.defaultLayoutMode(),
     );
-    final calm = CalmColors.resolve(
-      brightness: brightness,
-      seed: seed,
-      seedColor: seedColor,
-      isAmoled: isAmoled,
-      density: density,
-      layoutModeOverride: layoutMode,
-    );
+    final calm =
+        colors ??
+        CalmColors.resolve(
+          brightness: brightness,
+          seed: seed,
+          seedColor: seedColor,
+          isAmoled: isAmoled,
+          density: density,
+          layoutModeOverride: layoutMode,
+        );
     final baseScheme =
+        colorScheme ??
         ColorScheme.fromSeed(
           seedColor: seedColor ?? seed.swatch,
           brightness: brightness,

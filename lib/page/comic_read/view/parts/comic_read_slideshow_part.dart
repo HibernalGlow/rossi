@@ -55,8 +55,8 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
   }
 
   /// 屏上驻留指示：放映开着且没被关掉提示时才画。
-  Widget _slideshowControlWidget() {
-    final readSetting = context.select(
+  Widget _slideshowControlWidget(BuildContext innerContext) {
+    final readSetting = innerContext.select(
       (GlobalSettingCubit c) => c.state.readSetting,
     );
     if (!readSetting.slideshowEnabled || !readSetting.slideshowShowProgress) {
@@ -64,10 +64,14 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
         child: IgnorePointer(child: SizedBox.shrink()),
       );
     }
-    final slot = context.select((ReaderCubit c) => c.state.currentSlot);
-    final running = context.select((ReaderCubit c) => c.state.slideshowRunning);
-    final paused = context.select((ReaderCubit c) => c.state.slideshowPaused);
-    final seamless = context.read<ReaderSeamlessCubit>();
+    final slot = innerContext.select((ReaderCubit c) => c.state.currentSlot);
+    final running = innerContext.select(
+      (ReaderCubit c) => c.state.slideshowRunning,
+    );
+    final paused = innerContext.select(
+      (ReaderCubit c) => c.state.slideshowPaused,
+    );
+    final seamless = innerContext.read<ReaderSeamlessCubit>();
     return ReaderSlideshowProgress(
       chapterPageNumber: seamless.mapGlobalToLocalSlot(slot) + 1,
       chapterPageTotal: seamless.effectiveCurrentChapterSlotCount(),

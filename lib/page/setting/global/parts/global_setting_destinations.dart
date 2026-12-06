@@ -21,7 +21,27 @@ extension _GlobalSettingDestinations on _GlobalSettingPageState {
       detailBuilder: detail == null ? null : (_) => detail,
     );
 
+    final venireBridge = VenireWorkspaceScope.maybeOf(context);
     return [
+      if (venireBridge != null)
+        SettingDestinationGroup(
+          title: 'Venire 聚合工作区',
+          entries: [
+            SettingDestination(
+              id: 'venireWorkspace',
+              title: '工作区切换与外观',
+              subtitle:
+                  '当前：${venireBridge.activeModuleId} · ${venireBridge.activePreset?.label ?? '默认'}',
+              icon: AppGlyphs.apps,
+              onOpen: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const VenireWorkspaceSwitchRoutePage(),
+                ),
+              ),
+              detailBuilder: (_) => const VenireWorkspaceSwitcherPanel(),
+            ),
+          ],
+        ),
       SettingDestinationGroup(
         title: t.settings.personalizationGroup,
         entries: [

@@ -266,28 +266,26 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
               ),
             ),
           ),
-          FluentPopupMenuButton<BigInt>(
+          VenireMoreMenuButton(
             tooltip: t.workspace.restoreClosedTabs,
-            visualDensity: VisualDensity.compact,
             enabled:
                 !_busy &&
                 snapshot.canCreateTab &&
                 snapshot.recentlyClosed.isNotEmpty,
-            icon: const GlyphIcon(AppGlyphs.history, size: 18),
-            onSelected: (tabId) => _apply(
-              (id) => fileManagerReopenClosedTab(id: id, tabId: tabId),
-            ),
-            itemBuilder: (_) => [
+            itemsBuilder: (_) => [
               for (final tab in snapshot.recentlyClosed.reversed)
-                FluentPopupMenuItem(
-                  value: tab.id,
-                  title: Text(
-                    tab.title,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                VenireMoreMenuItem(
+                  label: tab.title,
+                  onPressed: () => _apply(
+                    (id) => fileManagerReopenClosedTab(id: id, tabId: tab.id),
                   ),
                 ),
             ],
+            child: const SizedBox(
+              width: 32,
+              height: 32,
+              child: Center(child: GlyphIcon(AppGlyphs.history, size: 18)),
+            ),
           ),
           IconButton(
             tooltip: t.workspace.newTab,

@@ -71,6 +71,101 @@ void main() {
     } catch (_) {}
   });
 
+  testWidgets('resizing a loaded page keeps its pixels until the new decode', (
+    tester,
+  ) async {
+    SharedPreferences.setMockInitialValues({});
+    final directory = Directory.systemTemp.createTempSync('reader-resize-');
+    final first = File('${directory.path}/first.png');
+    final next = File('${directory.path}/next.png');
+    final settings = _MemoryGlobalSettingCubit();
+    final reader = ReaderCubit();
+    final sizes = _MemoryImageSizeCubit('resize');
+    addTearDown(() async {
+      await settings.close();
+      await reader.close();
+      await sizes.close();
+      directory.deleteSync(recursive: true);
+    });
+    await tester.runAsync(() async {
+      await _writeMarginPage(first);
+      await first.copy(next.path);
+    });
+    tester.view.devicePixelRatio = 2;
+    addTearDown(tester.view.resetDevicePixelRatio);
+
+    Widget host(double width, File file) => MultiBlocProvider(
+      providers: [
+        BlocProvider<GlobalSettingCubit>.value(value: settings),
+        BlocProvider<ComicReadPreferenceCubit>(
+          create: (_) => ComicReadPreferenceCubit(),
+        ),
+        BlocProvider<ReaderCubit>.value(value: reader),
+        BlocProvider<ImageSizeCubit>.value(value: sizes),
+      ],
+      child: MaterialApp(
+        home: Center(
+          child: SizedBox(
+            width: width,
+            height: width * 1.4,
+            child: ImageDisplay(
+              imagePath: file.path,
+              isColumn: false,
+              pageSlotIndex: 0,
+              sizeCacheIndex: 0,
+              paintSize: Size(width, width * 1.4),
+            ),
+          ),
+        ),
+      ),
+    );
+
+    ui.Image? paintedImage() {
+      final images = tester.widgetList<RawImage>(find.byType(RawImage));
+      return images.singleOrNull?.image;
+    }
+
+    Future<void> waitForImage([int? pixelWidth]) async {
+      bool ready() =>
+          paintedImage() != null &&
+          (pixelWidth == null || paintedImage()!.width == pixelWidth);
+      for (var i = 0; i < 100 && !ready(); i++) {
+        await tester.runAsync(
+          () => Future<void>.delayed(const Duration(milliseconds: 10)),
+        );
+        await tester.pump();
+      }
+      if (pixelWidth == null) {
+        expect(paintedImage(), isNotNull);
+      } else {
+        expect(paintedImage()?.width, pixelWidth);
+      }
+    }
+
+    await tester.pumpWidget(host(100, first));
+    expect(paintedImage(), isNull);
+    await waitForImage();
+    final firstFrame = paintedImage();
+
+    for (final width in [113.0, 149.0, 132.0]) {
+      await tester.pumpWidget(host(width, first));
+      expect(paintedImage(), same(firstFrame), reason: 'resize to $width');
+      expect(tester.getSize(find.byType(RawImage)).width, width);
+    }
+    await waitForImage(264);
+
+    await tester.pumpWidget(host(132, next));
+    expect(
+      paintedImage(),
+      isNull,
+      reason: 'a different page must not show old pixels',
+    );
+    await waitForImage(264);
+
+    await tester.pumpWidget(const SizedBox.shrink());
+    await tester.pump(const Duration(seconds: 2));
+  });
+
   for (final isColumn in [true, false]) {
     testWidgets('开启自动裁边后，${isColumn ? '条漫' : '翻页'}模式下页面套上裁边变换', (tester) async {
       if (!nativeReady) {

@@ -39,6 +39,7 @@ import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scop
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
@@ -434,16 +435,18 @@ class _ComicReadPageState extends State<_ComicReadPage>
                   resolveTotalSlots: (readSetting) => context
                       .read<ReaderSeamlessCubit>()
                       .resolveTotalSlots(readSetting),
-                  buildInteractiveViewer: (_) =>
-                      _inputController.buildInteractiveViewer(),
+                  buildInteractiveViewer: (innerContext) =>
+                      _inputController.buildInteractiveViewer(innerContext),
                   buildPageCount: (_) => _pageCountWidget(),
                   buildProgressBar: (_) => _readerProgressBarWidget(),
                   buildAppBar: (_) => _comicReadAppBar(),
                   buildBottom: (innerContext) => _bottomWidget(innerContext),
                   buildAutoReadControl: (_) => _autoReadControlWidget(),
                   buildEinkControl: (_) => _einkRefreshControlWidget(),
-                  buildSlideshowControl: (_) => _slideshowControlWidget(),
-                  buildMagnifierLayer: (_) => _magnifierLayerWidget(),
+                  buildSlideshowControl: (innerContext) =>
+                      _slideshowControlWidget(innerContext),
+                  buildMagnifierLayer: (innerContext) =>
+                      _magnifierLayerWidget(innerContext),
                   onReady: (innerContext, readSetting, readMode) {
                     // 单/双页、首页留白刚被切换过：把位置按「同一张图」对齐，
                     // 别让它停在旧槽位号上（那是「页数跳回开头」的另一半原因，

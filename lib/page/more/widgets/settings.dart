@@ -10,6 +10,7 @@ import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/service/update/json/github_release_json.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
@@ -37,11 +38,53 @@ class SettingsWidget extends StatelessWidget {
   }
 
   Widget _buildExpressive(BuildContext context) {
+    final venireBridge = VenireWorkspaceScope.maybeOf(context);
     return Padding(
       padding: const EdgeInsets.symmetric(horizontal: 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          if (venireBridge != null)
+            SettingSectionCard(
+              title: 'Venire 工作区',
+              icon: AppGlyphs.apps,
+              children: [
+                for (final target in venireBridge.targets)
+                  if (!target.active)
+                    ListTile(
+                      leading: _badge(
+                        AppGlyphs.apps,
+                        17,
+                        ExpressiveTone.primary,
+                      ),
+                      title: Text('切换到 ${target.title}'),
+                      subtitle: Text(
+                        target.subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                      trailing: const GlyphIcon(AppGlyphs.chevronForward),
+                      onTap: () => venireBridge.onSwitchModule(target.id),
+                    ),
+                ListTile(
+                  leading: _badge(
+                    AppGlyphs.palette,
+                    29,
+                    ExpressiveTone.tertiary,
+                  ),
+                  title: const Text('工作区与主题外观'),
+                  subtitle: Text(
+                    '当前：${venireBridge.activeModuleId} · ${venireBridge.activePreset?.label ?? '默认'}',
+                  ),
+                  trailing: const GlyphIcon(AppGlyphs.chevronForward),
+                  onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const VenireWorkspaceSwitchRoutePage(),
+                    ),
+                  ),
+                ),
+              ],
+            ),
           SettingSectionCard(
             title: t.more.common,
             icon: AppGlyphs.apps,
@@ -149,10 +192,36 @@ class SettingsWidget extends StatelessWidget {
   }
 
   Widget _buildCalm(BuildContext context) {
+    final venireBridge = VenireWorkspaceScope.maybeOf(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       mainAxisSize: MainAxisSize.min,
       children: [
+        if (venireBridge != null) ...[
+          settingSectionTitle(
+            context,
+            'Venire 工作区',
+            icon: Icons.workspaces_outlined,
+          ),
+          settingCardGroup([
+            for (final target in venireBridge.targets)
+              if (!target.active)
+                settingActionTile(
+                  icon: Icons.grid_view_rounded,
+                  title: '切换到 ${target.title}',
+                  onTap: () => venireBridge.onSwitchModule(target.id),
+                ),
+            settingActionTile(
+              icon: Icons.palette_outlined,
+              title: '工作区与主题外观',
+              onTap: () => Navigator.of(context).push(
+                MaterialPageRoute<void>(
+                  builder: (_) => const VenireWorkspaceSwitchRoutePage(),
+                ),
+              ),
+            ),
+          ]),
+        ],
         settingSectionTitle(
           context,
           t.more.common,

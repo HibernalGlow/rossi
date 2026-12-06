@@ -11467,6 +11467,18 @@ class Translations$video$zh_CN {
 	/// zh-CN: '视频播放'
 	String get settingsSection => '视频播放';
 
+	/// zh-CN: '播放器后端'
+	String get playerBackend => '播放器后端';
+
+	/// zh-CN: '在 Rossi 原生 libmpv 与 Fushi 兼容后端之间切换（切换后重新加载视频）'
+	String get playerBackendDesc => '在 Rossi 原生 libmpv 与 Fushi 兼容后端之间切换（切换后重新加载视频）';
+
+	/// zh-CN: 'Rossi 原生 (libmpv)'
+	String get playerBackendRossi => 'Rossi 原生 (libmpv)';
+
+	/// zh-CN: 'Fushi 后端'
+	String get playerBackendFushi => 'Fushi 后端';
+
 	/// zh-CN: '自动播放'
 	String get autoPlay => '自动播放';
 
@@ -15658,6 +15670,10 @@ extension on Translations {
 			'video.frameStepBackward' => '上一帧',
 			'video.pip' => '画中画',
 			'video.settingsSection' => '视频播放',
+			'video.playerBackend' => '播放器后端',
+			'video.playerBackendDesc' => '在 Rossi 原生 libmpv 与 Fushi 兼容后端之间切换（切换后重新加载视频）',
+			'video.playerBackendRossi' => 'Rossi 原生 (libmpv)',
+			'video.playerBackendFushi' => 'Fushi 后端',
 			'video.autoPlay' => '自动播放',
 			'video.autoPlayDesc' => '翻到视频页就开始播放',
 			'video.hwDecode' => '硬件解码',

@@ -29,11 +29,22 @@ import 'package:zephyr/page/comic_read/widgets/chrome/bottom_thumbnail_strip.dar
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/reader/page_source.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/video/view/reader_video_controls_scope.dart';
 
 part 'bottom_controls_layout_part.dart';
+
+/// 底栏主容器（进度条 / 缩略图融合面板）的最大宽度：
+/// - 窄屏（< 600dp）：铺满可用宽度（保留外层左右 10dp 呼吸）；
+/// - 中宽屏（>= 600dp）：从 580dp 平滑线性增长至 880dp 上限，
+///   消除 840dp / 1200dp 处的宽度回跳。
+double resolveReaderBottomBarMaxWidth(double screenWidth) {
+  if (screenWidth < 600) return double.infinity;
+  return (580.0 + (screenWidth - 600.0) * 0.45).clamp(580.0, 880.0).toDouble();
+}
 
 class BottomWidget extends StatefulWidget {
   final ComicEntryType type;
@@ -191,14 +202,9 @@ class _BottomWidgetState extends State<BottomWidget> {
       child: LayoutBuilder(
         builder: (context, constraints) {
           final screenWidth = constraints.maxWidth;
-          final isWideLayout = screenWidth >= 840;
-          final topMaxWidth = (screenWidth * 0.56)
-              .clamp(380.0, 720.0)
-              .toDouble();
-          final bottomMaxWidth =
-              (screenWidth * (screenWidth >= 1200 ? 0.62 : 0.74))
-                  .clamp(560.0, 980.0)
-                  .toDouble();
+          final bottomMaxWidth = resolveReaderBottomBarMaxWidth(screenWidth);
+          final isWideLayout = bottomMaxWidth.isFinite;
+          final topMaxWidth = bottomMaxWidth;
           final isCompactLayout =
               screenWidth >= 600 && MediaQuery.sizeOf(context).height <= 600;
 
@@ -230,6 +236,7 @@ class _BottomWidgetState extends State<BottomWidget> {
                             rightToLeft: rightToLeft,
                             isCompactLayout: isCompactLayout,
                             topMaxWidth: topMaxWidth,
+                            screenWidth: screenWidth,
                           )
                         : isCompactLayout
                         ? _buildCompactControls(
@@ -241,6 +248,7 @@ class _BottomWidgetState extends State<BottomWidget> {
                             docs: docs,
                             showThumbnailStrip: showThumbnailStrip,
                             rightToLeft: rightToLeft,
+                            screenWidth: screenWidth,
                           )
                         : _buildRegularControls(
                             topMaxWidth: topMaxWidth,
@@ -252,6 +260,7 @@ class _BottomWidgetState extends State<BottomWidget> {
                             docs: docs,
                             showThumbnailStrip: showThumbnailStrip,
                             rightToLeft: rightToLeft,
+                            screenWidth: screenWidth,
                           ),
                   ),
                 ),
@@ -266,25 +275,57 @@ class _BottomWidgetState extends State<BottomWidget> {
   Widget _buildControlButtons({
     required int totalSlots,
     required bool showThumbnailStrip,
-  }) => BlocSelector<GlobalSettingCubit, GlobalSettingState, bool>(
-    selector: (state) => state.readSetting.bottomBarPinned,
-    builder: (context, bottomPinned) => ReaderBottomToolbar(
-      previousChapter: jumpChapter.havePrev ? () => _jumpToChapter(true) : null,
-      nextChapter: jumpChapter.haveNext ? () => _jumpToChapter(false) : null,
-      selectChapter: chapterRefs.isNotEmpty ? _selectJumpChapter : null,
-      openSettings: _openSettingsPanel,
-      goHome: () => popToRoot(context),
-      toggleThumbnails: totalSlots > 1
-          ? () => _setThumbnailStripVisible(!showThumbnailStrip)
-          : null,
-      togglePinned: () => context.read<GlobalSettingCubit>().updateReadSetting(
-        (current) =>
-            current.copyWith(bottomBarPinned: !current.bottomBarPinned),
+    required double screenWidth,
+  }) {
+    final isExternalSource =
+        ExternalReaderMediaRegistry.instance.isExternalSource(widget.from) ||
+        ReaderExternalSourceActions.hasActionsFor(widget.from, widget.comicId);
+    final hasExternalActions = ReaderExternalSourceActions.hasActionsFor(
+      widget.from,
+      widget.comicId,
+    );
+    final hasMultiChapterNav =
+        jumpChapter.havePrev || jumpChapter.haveNext || chapterRefs.length > 1;
+    final hideChapterControls = isExternalSource && !hasMultiChapterNav;
+    final isNarrowMobile = screenWidth < 600;
+    final showExternalInBottomBar = hasExternalActions && isNarrowMobile;
+    // 375..399dp 手机屏承接外部源 6 钮 + 钉住 + 更多时微缩到 40dp，整排免横滚直达。
+    final externalBottomButtonSize =
+        showExternalInBottomBar && screenWidth < 400 ? 40.0 : 44.0;
+
+    return BlocSelector<GlobalSettingCubit, GlobalSettingState, bool>(
+      selector: (state) => state.readSetting.bottomBarPinned,
+      builder: (context, bottomPinned) => ReaderBottomToolbar(
+        previousChapter: jumpChapter.havePrev
+            ? () => _jumpToChapter(true)
+            : null,
+        nextChapter: jumpChapter.haveNext ? () => _jumpToChapter(false) : null,
+        selectChapter: chapterRefs.isNotEmpty ? _selectJumpChapter : null,
+        openSettings: _openSettingsPanel,
+        goHome: () => popToRoot(context),
+        toggleThumbnails: totalSlots > 1
+            ? () => _setThumbnailStripVisible(!showThumbnailStrip)
+            : null,
+        togglePinned: () =>
+            context.read<GlobalSettingCubit>().updateReadSetting(
+              (current) =>
+                  current.copyWith(bottomBarPinned: !current.bottomBarPinned),
+            ),
+        thumbnailsVisible: showThumbnailStrip && totalSlots > 1,
+        pinned: bottomPinned,
+        hideChapterControls: hideChapterControls,
+        compact: isNarrowMobile,
+        buttonSize: showExternalInBottomBar ? externalBottomButtonSize : null,
+        leadingActions: showExternalInBottomBar
+            ? ReaderExternalSourceActions(
+                source: widget.from,
+                comicId: widget.comicId,
+                buttonSize: externalBottomButtonSize,
+              )
+            : null,
       ),
-      thumbnailsVisible: showThumbnailStrip && totalSlots > 1,
-      pinned: bottomPinned,
-    ),
-  );
+    );
+  }
 
   void _openSettingsPanel() {
     final readerCubit = context.read<ReaderCubit>();

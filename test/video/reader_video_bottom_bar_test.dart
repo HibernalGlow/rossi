@@ -21,6 +21,11 @@ import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/video/view/reader_video_controls_scope.dart';
 import 'package:zephyr/video/view/video_control_overlay.dart';
 
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
+}
+
 void main() {
   setUpAll(() async {
     if (const String.fromEnvironment(
@@ -51,11 +56,11 @@ void main() {
       addTearDown(() => tester.binding.setSurfaceSize(null));
       final key = GlobalKey<_HarnessState>();
       await tester.pumpWidget(_Harness(key: key));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final state = key.currentState!;
       state.reader.updateTotalSlots(4);
       state.settings.showThumbnails();
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final progress = find.byKey(const ValueKey('video-progress-bar'));
       expect(
         find.byKey(const ValueKey('reader-video-bottom-bar')),
@@ -89,7 +94,7 @@ void main() {
       );
 
       await tester.drag(progress, const Offset(100, 0));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(state.transport.seeks, isNotEmpty);
       expect(state.panels.value, isFalse);
       expect(tester.takeException(), isNull);
@@ -113,11 +118,11 @@ void main() {
         addTearDown(() => tester.binding.setSurfaceSize(null));
         final key = GlobalKey<_HarnessState>();
         await tester.pumpWidget(_Harness(key: key, video: video));
-        await tester.pumpAndSettle();
+        await _settle(tester);
         final state = key.currentState!;
         state.reader.updateTotalSlots(1);
         state.settings.showThumbnails();
-        await tester.pumpAndSettle();
+        await _settle(tester);
         expect(find.byType(BottomThumbnailStrip), findsNothing);
         expect(find.byKey(const ValueKey('reader-page-slider')), findsNothing);
         expect(
@@ -130,7 +135,7 @@ void main() {
           'single-${video ? "video" : "image"}-${size.width.toInt()}',
         );
         state.reader.updateTotalSlots(4);
-        await tester.pumpAndSettle();
+        await _settle(tester);
         expect(find.byType(BottomThumbnailStrip), findsOneWidget);
         expect(tester.takeException(), isNull);
       });
@@ -154,11 +159,11 @@ void main() {
           extraControls: true,
         ),
       );
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final state = key.currentState!;
       state.reader.updateTotalSlots(4);
       state.settings.showThumbnails();
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final pinRect = tester.getRect(
         find.byKey(const ValueKey('video-pin-controls')),
       );
@@ -186,30 +191,30 @@ void main() {
   testWidgets('拖动和菜单展开时底栏保持，松手关菜单后恢复收起', (tester) async {
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(_Harness(key: key));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     final state = key.currentState!;
     final progress = find.byKey(const ValueKey('video-progress-bar'));
     final drag = await tester.startGesture(tester.getCenter(progress));
     await drag.moveBy(const Offset(60, 0));
     state.reader.updateMenuVisible(visible: false);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(state.panels.value, isTrue);
     expect(tester.getRect(progress).bottom, lessThan(600));
     await drag.up();
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(state.panels.value, isFalse);
     expect(tester.getRect(progress).top, greaterThanOrEqualTo(600));
 
     state.reader.updateMenuVisible(visible: true);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     await tester.tap(find.byTooltip(videoLabels().speed));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     state.reader.updateMenuVisible(visible: false);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(state.panels.value, isTrue);
     expect(tester.getRect(progress).bottom, lessThan(600));
     await tester.tapAt(const Offset(20, 20));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(state.panels.value, isFalse);
     expect(tester.getRect(progress).top, greaterThanOrEqualTo(600));
     expect(tester.takeException(), isNull);
@@ -218,10 +223,10 @@ void main() {
   testWidgets('关闭融合即时切换，独立进度位于阅读底栏上方且可拖动', (tester) async {
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(_Harness(key: key));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     key.currentState!.reader.updateTotalSlots(4);
     VideoSettingsStore.integrateControlsWithBottomBar.value = false;
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(find.byKey(const ValueKey('reader-video-bottom-bar')), findsNothing);
     final progress = find.byKey(const ValueKey('video-progress-bar'));
     final pageSlider = find.byKey(const ValueKey('reader-page-slider'));
@@ -231,12 +236,12 @@ void main() {
       lessThan(tester.getRect(pageSlider).top),
     );
     await tester.drag(progress, const Offset(100, 0));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(key.currentState!.transport.seeks, isNotEmpty);
     await _capture(tester, 'separate');
 
     VideoSettingsStore.integrateControlsWithBottomBar.value = true;
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(
       find.byKey(const ValueKey('reader-video-bottom-bar')),
       findsOneWidget,
@@ -249,16 +254,16 @@ void main() {
     VideoSettingsStore.integrateControlsWithBottomBar.value = false;
     final key = GlobalKey<_HarnessState>();
     await tester.pumpWidget(_Harness(key: key));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     final state = key.currentState!;
     state.reader.updateMenuVisible(visible: false);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     final progress = find.byKey(const ValueKey('video-progress-bar'));
     final mouse = await tester.createGesture(kind: ui.PointerDeviceKind.mouse);
     await mouse.addPointer(location: tester.getCenter(progress));
     addTearDown(mouse.removePointer);
     await mouse.moveTo(tester.getCenter(progress));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(state.reader.state.isBottomHovered, isTrue);
     await mouse.moveTo(tester.getCenter(progress));
     await tester.pump();

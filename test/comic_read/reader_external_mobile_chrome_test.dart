@@ -1,0 +1,234 @@
+import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart' as mui;
+import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
+import 'package:zephyr/page/comic_read/cubit/reader_presentation_cubit.dart';
+import 'package:zephyr/page/comic_read/method/jump_chapter.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/app_bar.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/bottom.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
+import 'package:zephyr/type/enum.dart';
+
+class _NoChapterJump implements JumpChapter {
+  @override
+  bool get havePrev => false;
+
+  @override
+  bool get haveNext => false;
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
+}
+
+Future<void> _pumpExternalReaderChrome(
+  WidgetTester tester, {
+  required double width,
+  required double height,
+  String sourceId = 'pixiv',
+  String comicId = 'ptilo-mobile-test-1',
+  int totalSlots = 4,
+}) async {
+  tester.view.physicalSize = Size(width, height);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+
+  var bookmarked = false;
+  var kept = false;
+  ExternalReaderMediaRegistry.instance.register(
+    ExternalReaderMediaEntry(
+      sourceId: sourceId,
+      comicId: comicId,
+      title: '原作ニヤニヤ教授とエプロン姿の生徒',
+      artistName: '厨級',
+      pageUrls: List.generate(
+        totalSlots,
+        (i) => 'https://example.invalid/p$i.jpg',
+      ),
+      onToggleBookmark: () async {
+        bookmarked = !bookmarked;
+        return bookmarked;
+      },
+      onToggleKeep: () async {
+        kept = !kept;
+        return kept;
+      },
+      onOpenAuthor: () {},
+    ),
+  );
+
+  final settings = GlobalSettingCubit();
+  final presentation = ReaderPresentationCubit(settings: settings);
+  final reader = ReaderCubit()
+    ..updateMenuVisible(visible: true)
+    ..updateTotalSlots(totalSlots);
+
+  await tester.pumpWidget(
+    MultiBlocProvider(
+      providers: [
+        BlocProvider<ComicReadPreferenceCubit>(
+          create: (_) => ComicReadPreferenceCubit(),
+        ),
+        BlocProvider.value(value: settings),
+        BlocProvider.value(value: reader),
+        BlocProvider.value(value: presentation),
+      ],
+      child: MaterialApp(
+        theme: ThemeData(
+          useMaterial3: true,
+          colorScheme: ColorScheme.fromSeed(seedColor: const Color(0xff98616f)),
+        ),
+        builder: (context, child) => mui.Theme(
+          data: mui.ThemeData(useMaterial3: true),
+          child: child!,
+        ),
+        home: Scaffold(
+          body: Stack(
+            children: [
+              ComicReadAppBar(
+                title: '原作ニヤニヤ教授とエプロン姿の生徒',
+                changePageIndex: (_) {},
+                onToggleFullscreen: () {},
+                from: sourceId,
+                comicId: comicId,
+              ),
+              BottomWidget(
+                type: ComicEntryType.normal,
+                comicInfo: null,
+                sliderBuilder: (_) => const Expanded(
+                  child: SizedBox(
+                    key: ValueKey('reader-page-slider'),
+                    height: 46,
+                  ),
+                ),
+                order: 1,
+                epsNumber: 1,
+                comicId: comicId,
+                from: sourceId,
+                jumpChapter: _NoChapterJump(),
+              ),
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+  await tester.pumpAndSettle();
+}
+
+void main() {
+  setUpAll(() {
+    SharedPreferences.setMockInitialValues({});
+  });
+
+  group('Ptilo 外部源阅读器移动端顶栏与底栏优化', () {
+    testWidgets('移动端 389×800：顶栏收起二级行与外部动作岛，外部动作下沉至底栏', (
+      tester,
+    ) async {
+      await _pumpExternalReaderChrome(tester, width: 389, height: 800);
+      expect(tester.takeException(), isNull);
+
+      // 顶栏不再叠出第 4 行的二级工具栏。
+      expect(find.byType(ReaderToolbarPanelRow), findsNothing);
+
+      // 外部源动作（收藏/Keep/画师）仅出现在底栏，不重复出现在顶栏。
+      final topBar = find.byType(ComicReadAppBar);
+      final bottomBar = find.byType(BottomWidget);
+      expect(
+        find.descendant(
+          of: topBar,
+          matching: find.byType(ReaderExternalSourceActions),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byType(ReaderExternalSourceActions),
+        ),
+        findsOneWidget,
+      );
+
+      // 底栏隐藏单话外部源无意义的上下章与选章按钮。
+      expect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is GlyphIcon &&
+                (w.glyph == AppGlyphs.skipPrevious ||
+                    w.glyph == AppGlyphs.skipNext ||
+                    w.glyph == AppGlyphs.layoutList),
+          ),
+        ),
+        findsNothing,
+      );
+
+      // 被收起的视图与窗口工具仍在顶栏「更多」菜单中可达。
+      await tester.tap(
+        find.descendant(
+          of: topBar,
+          matching: find.byWidgetPredicate(
+            (w) => w is GlyphIcon && w.glyph == AppGlyphs.more,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(find.text('版式工具'), findsOneWidget);
+      expect(find.text(t.reader.pinTopBar), findsOneWidget);
+    });
+
+    testWidgets('极窄手机 320×640：顶栏与底栏零溢出', (tester) async {
+      await _pumpExternalReaderChrome(tester, width: 320, height: 640);
+      expect(tester.takeException(), isNull);
+      expect(
+        find.byKey(const ValueKey('reader_external_bookmark_btn')),
+        findsOneWidget,
+      );
+    });
+
+    testWidgets('宽屏 1280×800：外部动作留在顶栏，底栏仍隐藏无效章节按钮', (
+      tester,
+    ) async {
+      await _pumpExternalReaderChrome(tester, width: 1280, height: 800);
+      expect(tester.takeException(), isNull);
+
+      final topBar = find.byType(ComicReadAppBar);
+      final bottomBar = find.byType(BottomWidget);
+      expect(
+        find.descendant(
+          of: topBar,
+          matching: find.byType(ReaderExternalSourceActions),
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byType(ReaderExternalSourceActions),
+        ),
+        findsNothing,
+      );
+      expect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byWidgetPredicate(
+            (w) =>
+                w is GlyphIcon &&
+                (w.glyph == AppGlyphs.skipPrevious ||
+                    w.glyph == AppGlyphs.skipNext ||
+                    w.glyph == AppGlyphs.layoutList),
+          ),
+        ),
+        findsNothing,
+      );
+    });
+  });
+}

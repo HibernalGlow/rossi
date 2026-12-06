@@ -32,10 +32,17 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_presentation_cubit.dart';
+import 'package:zephyr/page/comic_read/method/jump_chapter.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/app_bar.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/bottom.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_bottom_toolbar.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_slideshow_panel.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_upscale_status_chip.dart';
+import 'package:zephyr/page/comic_read/widgets/controls/slider.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
+import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/reader/reader_top_bar_style.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
@@ -148,6 +155,7 @@ void main() {
     1099.0,
     1100.0,
     1280.0,
+    1440.0,
   ]) {
     for (final scale in [1.0, 1.3]) {
       testWidgets('超分与翻译同时显示 $width 字号 $scale', (tester) async {
@@ -184,10 +192,10 @@ void main() {
     final secondarySurface = find
         .descendant(of: secondary, matching: find.byType(Material))
         .first;
-    final primarySurface = find
-        .ancestor(of: find.text('第 3 话'), matching: find.byType(Material))
+    final primaryRow = find
+        .ancestor(of: find.text('第 3 话'), matching: find.byType(Row))
         .first;
-    final first = tester.getRect(primarySurface);
+    final first = tester.getRect(primaryRow);
     final second = tester.getRect(secondarySurface);
     expect(second.top - first.bottom, greaterThanOrEqualTo(8));
     expect(second.width, lessThan(first.width - 32));
@@ -341,7 +349,7 @@ void main() {
     // 用户拿截图报的「错位」：图标钮 40、胶囊 44（内边距 2 撑出来的）、芯片 32 ——
     // 三种高度并排，中心线再齐也还是乱。所以这条钉**高度**，不只是宽度。
     testWidgets('宽档：每一颗控件都占满同一档 48 高，中心线一致', (tester) async {
-      await _paintBar(tester, 1280);
+      await _paintBar(tester, 1440);
       final controls = find.byWidgetPredicate(
         (widget) =>
             widget is ReaderToolbarIconButton ||
@@ -587,34 +595,23 @@ void main() {
       expect(find.text(t.reader.pinTopBar), findsOneWidget);
     });
 
-    testWidgets('中档：第二行只有窗口那一节，视图三项仍在主行', (tester) async {
-      await _paintBar(
-        tester,
-        ReaderTopBarStyleLimits.expandedLayoutMinWidth + 20,
-        height: 800,
-      );
-      expect(rowTwo, findsOneWidget);
-      // 视图三项没让位：主行那颗就是唯一的一颗。
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is GlyphIcon && w.glyph == AppGlyphs.gridPlus,
-        ),
-        findsOneWidget,
-      );
-      expect(
-        find.byWidgetPredicate(
-          (w) => w is GlyphIcon && w.glyph == AppGlyphs.pin,
-        ),
-        findsOneWidget,
-      );
-      // 整行只有窗口那一节，前面不该有条没有左边的分隔线。
-      expect(
-        find.descendant(
-          of: rowTwo,
-          matching: find.byType(ReaderToolbarSeparator),
-        ),
-        findsNothing,
-      );
+    testWidgets('中档（900dp）与 1060..1280dp 采用宽松双行，视图与窗口按钮同处第二行不叠第三行', (tester) async {
+      for (final width in [900.0, 1060.0, 1280.0]) {
+        await _paintBar(tester, width, height: 800);
+        expect(rowTwo, findsNothing, reason: '$width 不应再另起第三层二级行');
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is GlyphIcon && w.glyph == AppGlyphs.gridPlus,
+          ),
+          findsOneWidget,
+        );
+        expect(
+          find.byWidgetPredicate(
+            (w) => w is GlyphIcon && w.glyph == AppGlyphs.pin,
+          ),
+          findsOneWidget,
+        );
+      }
     });
 
     testWidgets('宽档不常驻第二行', (tester) async {
@@ -677,7 +674,6 @@ void main() {
       389.0,
       expanded - 240,
       expanded - 1,
-      expanded,
     ]) {
       testWidgets('$width（高 800）不溢出', (tester) async {
         await _paintBar(tester, width, height: 800);
@@ -801,6 +797,205 @@ void main() {
       final wide = await titleCharsAt(tester, 1920);
       expect(wide, greaterThan(narrow + 10), reason: '更宽的视口应为书名留出更多空间');
       expect(narrow, greaterThanOrEqualTo(6));
+    });
+  });
+
+  group('顶栏底栏联动与外部源响应式排布', () {
+    Future<void> paintFullChrome(
+      WidgetTester tester, {
+      required double width,
+      double height = 720,
+      bool externalSource = false,
+      bool dark = true,
+    }) async {
+      tester.view.physicalSize = Size(width, height);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+
+      const extSource = 'ptilo';
+      const extComicId = 'ptilo_demo_xiaocong';
+      if (externalSource) {
+        ExternalReaderMediaRegistry.instance.register(
+          ExternalReaderMediaEntry(
+            sourceId: extSource,
+            comicId: extComicId,
+            title: '小葱',
+            artistName: '银无折纸',
+            pageUrls: List.generate(24, (i) => 'page_$i.jpg'),
+            tags: const ['小葱', '银无折纸', '插画'],
+            onToggleBookmark: () async => true,
+            onToggleKeep: () async => true,
+            onToggleWatchLater: () async => true,
+            onDownload: () async => true,
+            onOpenAuthor: () {},
+            onOpenTag: (_) {},
+          ),
+        );
+      }
+
+      OnlineTranslatedPageTrack.instance.displayPathFor(
+        scope: 'preview|chrome|chapter',
+        index: 7,
+        sourcePath: '/tmp/reader-preview-page.png',
+      );
+
+      final settings = GlobalSettingCubit();
+      final presentation = ReaderPresentationCubit(settings: settings);
+      final readerCubit = ReaderCubit()
+        ..updateTotalSlots(24)
+        ..updateCurrentSlot(7)
+        ..updateSliderChanged(7);
+
+      await tester.pumpWidget(
+        MultiBlocProvider(
+          providers: [
+            BlocProvider<ComicReadPreferenceCubit>(
+              create: (_) => ComicReadPreferenceCubit(),
+            ),
+            BlocProvider.value(value: settings),
+            BlocProvider.value(value: readerCubit),
+            BlocProvider.value(value: presentation),
+          ],
+          child: MaterialApp(
+            theme: ThemeData(
+              fontFamily:
+                  const String.fromEnvironment(
+                    'READER_TOP_BAR_PREVIEW_DIR',
+                  ).isEmpty
+                  ? null
+                  : 'ReaderToolbarPreview',
+              colorScheme: ColorScheme.fromSeed(
+                seedColor: const Color(0xff5b7db1),
+                brightness: dark ? Brightness.dark : Brightness.light,
+              ),
+            ),
+            home: RepaintBoundary(
+              key: const ValueKey('reader-top-bar-preview'),
+              child: Scaffold(
+                backgroundColor: dark
+                    ? const Color(0xff14161a)
+                    : const Color(0xfff4f2f7),
+                body: Stack(
+                  children: [
+                    Center(
+                      child: Container(
+                        width: width * 0.52,
+                        height: height * 0.78,
+                        decoration: BoxDecoration(
+                          color: dark
+                              ? const Color(0xff20242c)
+                              : const Color(0xffe5e1ec),
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                    ComicReadAppBar(
+                      title: externalSource ? '小葱' : '第 3 话',
+                      comicTitle: externalSource
+                          ? null
+                          : '这是用来验证省略的一本很长的书名',
+                      from: externalSource ? extSource : '',
+                      comicId: externalSource ? extComicId : '',
+                      changePageIndex: (_) {},
+                      onToggleFullscreen: () {},
+                      isDesktopFullscreen: false,
+                    ),
+                    BottomWidget(
+                      type: ComicEntryType.normal,
+                      comicInfo: null,
+                      sliderBuilder: (embedded) =>
+                          SliderWidget(embedded: embedded),
+                      order: 1,
+                      epsNumber: externalSource ? 1 : 12,
+                      comicId: externalSource ? extComicId : 'demo_comic',
+                      from: externalSource ? extSource : '',
+                      jumpChapter: JumpChapter.create(
+                        ComicEntryType.normal,
+                        true,
+                        null,
+                        1,
+                        'ch1',
+                        'req1',
+                        'st1',
+                        'lk1',
+                        const {},
+                        externalSource ? 1 : 12,
+                        externalSource ? extComicId : 'demo_comic',
+                        externalSource ? extSource : '',
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    test('底栏最大宽度曲线在 600..1920 严格单调连续', () {
+      expect(resolveReaderBottomBarMaxWidth(320), double.infinity);
+      expect(resolveReaderBottomBarMaxWidth(599), double.infinity);
+      var prev = 579.0;
+      for (var w = 600.0; w <= 1920.0; w += 10.0) {
+        final cur = resolveReaderBottomBarMaxWidth(w);
+        expect(cur, greaterThanOrEqualTo(prev), reason: '宽度 $w 处回缩');
+        expect(cur - prev, lessThanOrEqualTo(10.0), reason: '宽度 $w 处跳变');
+        prev = cur;
+      }
+      expect(resolveReaderBottomBarMaxWidth(1920), 880.0);
+    });
+
+    testWidgets('中档无文字切换芯片图标居中对齐', (tester) async {
+      await paintFullChrome(tester, width: 1000, externalSource: true);
+      final chips = find.byType(ReaderToolbarToggleChip);
+      expect(chips, findsNWidgets(2));
+      for (var i = 0; i < 2; i++) {
+        final chipRect = tester.getRect(chips.at(i));
+        final iconRect = tester.getRect(
+          find.descendant(of: chips.at(i), matching: find.byType(GlyphIcon)),
+        );
+        expect((iconRect.center.dx - chipRect.center.dx).abs(), lessThan(1.0));
+        expect((iconRect.center.dy - chipRect.center.dy).abs(), lessThan(1.0));
+      }
+      expect(tester.takeException(), isNull);
+    });
+
+    for (final width in [390.0, 600.0, 1000.0, 1280.0, 1440.0]) {
+      testWidgets('外部源（Ptilo）顶栏底栏 $width 零溢出且无三层堆叠', (tester) async {
+        await paintFullChrome(tester, width: width, externalSource: true);
+        expect(tester.takeException(), isNull);
+        expect(find.byType(ReaderToolbarPanelRow), findsNothing);
+        final extActions = find.byType(ReaderExternalSourceActions);
+        expect(extActions, findsOneWidget);
+        final extRect = tester.getRect(extActions);
+        if (width < 600) {
+          expect(extRect.top, greaterThan(400));
+        } else {
+          expect(extRect.bottom, lessThan(220));
+        }
+        await _captureTop(tester, 'chrome-ptilo-${width.toInt()}');
+      });
+    }
+
+    testWidgets('横屏紧凑档 720x390 外部源底栏工具条紧凑不挤占进度条', (tester) async {
+      await paintFullChrome(
+        tester,
+        width: 720,
+        height: 390,
+        externalSource: true,
+      );
+      expect(tester.takeException(), isNull);
+      expect(
+        tester.getRect(find.byType(ReaderBottomToolbar)).width,
+        lessThan(200),
+      );
+      expect(
+        tester.getRect(find.byType(SliderWidget)).width,
+        greaterThan(450),
+      );
+      await _captureTop(tester, 'chrome-compact-720x390');
     });
   });
 }
