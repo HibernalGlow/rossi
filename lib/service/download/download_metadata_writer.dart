@@ -8,7 +8,9 @@ import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
+import 'package:zephyr/service/download/managed_download_paths.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 
 /// 下载目录里的元数据文件名，与导出包用的是同一组名字（导入端认这组名字）。
 const String downloadOriginalComicInfoFile = 'original_comic_info.json';
@@ -29,6 +31,29 @@ Future<void> writeDownloadComicMetadata(String uniqueKey) async {
     throw StateError('下载记录缺少 storageRoot，无法写入元数据: $uniqueKey');
   }
 
+  final root = await getDownloadPath();
+  if (!await isManagedDownloadMutation(
+    root,
+    comicDir,
+    leafType: FileSystemEntityType.directory,
+  )) {
+    throw FileSystemException('Download directory is not managed', comicDir);
+  }
+  final originalFile = p.join(comicDir, downloadOriginalComicInfoFile);
+  final processedFile = p.join(comicDir, downloadProcessedComicInfoFile);
+  for (final target in [originalFile, processedFile]) {
+    if (!await isManagedDownloadMutation(
+      root,
+      target,
+      leafType: FileSystemEntityType.file,
+    )) {
+      throw FileSystemException(
+        'Download metadata path is not managed',
+        target,
+      );
+    }
+  }
+
   final original = _originalDetail(download);
   final processed = _processedDetail(
     original,
@@ -36,10 +61,8 @@ Future<void> writeDownloadComicMetadata(String uniqueKey) async {
   );
   final dir = Directory(comicDir);
   await dir.create(recursive: true);
-  await File(p.join(comicDir, downloadOriginalComicInfoFile))
-      .writeAsString(jsonEncode(original));
-  await File(p.join(comicDir, downloadProcessedComicInfoFile))
-      .writeAsString(jsonEncode(processed));
+  await File(originalFile).writeAsString(jsonEncode(original));
+  await File(processedFile).writeAsString(jsonEncode(processed));
 }
 
 /// 原始信息：数据库里的 `detailJson` 加上导入端要看的版本与图源。

@@ -13,6 +13,7 @@ import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
+import 'package:zephyr/service/download/managed_download_paths.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
@@ -659,72 +660,59 @@ Future<void> deleteComicDownloadDirectory(
   String comicId, {
   String? legacyStorageRoot,
 }) async {
+  final downloadRoot = await getDownloadPath();
+  final source = normalizePluginId(from);
+  final id = comicId.trim();
+  if (source.isEmpty || id.isEmpty) return;
+  final candidates = <String>{};
+  final hasSafeLegacySource =
+      file_path.basename(source) == source && source != '.' && source != '..';
+  if (hasSafeLegacySource &&
+      file_path.basename(id) == id &&
+      id != '.' &&
+      id != '..') {
+    candidates.add(file_path.join(downloadRoot, source, 'original', id));
+  }
+  try {
+    final encodedComic = encodePath(path: id);
+    candidates.add(
+      file_path.join(downloadRoot, encodePath(path: source), encodedComic),
+    );
+    if (hasSafeLegacySource) {
+      candidates.add(
+        file_path.join(downloadRoot, source, 'original', encodedComic),
+      );
+    }
+  } catch (error) {
+    logger.d('生成编码下载目录失败，继续清理旧目录: $comicId, error=$error');
+  }
   final legacyRoot = legacyStorageRoot?.trim() ?? '';
   if (legacyRoot.isNotEmpty && file_path.isAbsolute(legacyRoot)) {
-    try {
-      final legacyDirectory = Directory(legacyRoot);
-      if (legacyDirectory.existsSync()) {
-        legacyDirectory.deleteSync(recursive: true);
-      }
-    } catch (e) {
-      logger.w('同步删除历史下载目录失败: $legacyRoot', error: e);
+    final segments = file_path.split(
+      file_path.relative(legacyRoot, from: downloadRoot),
+    );
+    // Accept only a per-comic directory, not a whole source's download tree.
+    if ((segments.length == 2 && segments[1] != 'original') ||
+        (segments.length == 3 && segments[1] == 'original')) {
+      candidates.add(legacyRoot);
     }
   }
-
-  final downloadRoot = await getDownloadPath();
-  String? canonicalRoot;
-  try {
-    canonicalRoot = file_path.join(
-      downloadRoot,
-      encodePath(path: normalizePluginId(from)),
-      encodePath(path: comicId.trim()),
-    );
-  } catch (e) {
-    logger.d('生成新下载目录失败，继续清理旧目录: $comicId, error=$e');
+  for (final candidate in candidates) {
+    await _tryDeleteManagedDownloadDirectory(downloadRoot, candidate);
   }
-  final legacyEncodedRoot = await _buildComicDownloadRoot(
-    from,
-    comicId,
-    encoded: true,
-  );
-  final legacyRawRoot = await _buildComicDownloadRoot(
-    from,
-    comicId,
-    encoded: false,
-  );
-
-  if (canonicalRoot != null &&
-      DownloadAssetStore.isWithinRoot(downloadRoot, canonicalRoot)) {
-    await _tryDeleteDirectory(canonicalRoot);
-  }
-  if (DownloadAssetStore.isWithinRoot(downloadRoot, legacyEncodedRoot)) {
-    await _tryDeleteDirectory(legacyEncodedRoot);
-  }
-  if (DownloadAssetStore.isWithinRoot(downloadRoot, legacyRawRoot)) {
-    await _tryDeleteDirectory(legacyRawRoot);
-  } else {
-    logger.w('跳过越界的历史下载目录删除: $legacyRawRoot');
-  }
-
-  // 旧记录可能保存了当前平台之外的绝对 storageRoot。正常读取不依赖它；
-  // 删除下载记录时，如果调用方明确传入且该目录仍存在，则兼容清理这个
-  // 历史目录，避免旧版本导入的数据留下孤立文件。
 }
 
-Future<String> _buildComicDownloadRoot(
-  String from,
-  String comicId, {
-  required bool encoded,
-}) async {
-  return file_path.join(
-    await getDownloadPath(),
-    normalizePluginId(from),
-    'original',
-    encoded ? encodePath(path: comicId.trim()) : comicId.trim(),
-  );
-}
-
-Future<void> _tryDeleteDirectory(String path) async {
+Future<void> _tryDeleteManagedDownloadDirectory(
+  String root,
+  String path,
+) async {
+  if (!await isManagedDownloadMutation(
+    root,
+    path,
+    leafType: FileSystemEntityType.directory,
+  )) {
+    return;
+  }
   final dir = Directory(path);
   if (await dir.exists()) {
     try {
