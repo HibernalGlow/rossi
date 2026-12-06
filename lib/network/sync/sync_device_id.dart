@@ -1,23 +1,26 @@
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:uuid/uuid.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/src/rust/api/freya_sync.dart';
 import 'package:zephyr/src/rust/api/sync_device.dart' as rust_sync;
 
 const String _prefsKey = 'sync.device_id';
 
 String? _cachedDeviceId;
 
-/// 初始化同步设备 ID：从 SharedPreferences 读取，不存在则生成 UUIDv4。
-///
-/// 只在主 isolate 启动时调用一次，并且必须在 `initRustLib()` 之后；拿到值后
-/// 写入 Rust 侧进程级缓存，供读不到 Dart 静态变量的后台 isolate 使用。
-/// 该 ID 只保存在本地，不同步到云端。
+/// Freya 激活时以共享身份为准；首次可沿用已有的私有设备 ID。
+/// 未激活时维持原有 SharedPreferences 行为。
 Future<void> ensureSyncDeviceId() async {
   final prefs = await SharedPreferences.getInstance();
-  var id = prefs.getString(_prefsKey);
-  if (id == null || id.isEmpty) {
-    id = const Uuid().v4();
-    await prefs.setString(_prefsKey, id);
-  }
+  final legacy = prefs.getString(_prefsKey);
+  final candidate = (legacy == null || legacy.isEmpty)
+      ? const Uuid().v4()
+      : legacy;
+  final root = await activeFreyaRossiRoot();
+  final id = root == null
+      ? candidate
+      : await resolveFreyaSyncDeviceId(root: root, candidate: candidate);
+  if (root == null && id != legacy) await prefs.setString(_prefsKey, id);
   _cachedDeviceId = id;
   rust_sync.setSyncDeviceId(id: id);
 }

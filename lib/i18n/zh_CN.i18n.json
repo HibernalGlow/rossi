@@ -278,6 +278,7 @@
     "manualDownload": "立即同步",
     "manualUploadSuccess": "已上传到云端",
     "manualDownloadSuccess": "已从云端同步到本机",
+    "freyaSyncBusy": "另一个 Rossi 入口正在同步此资料库，请等待完成后重试。",
     "manualSyncFailed": "手动同步失败",
     "appBehavior": "应用行为",
     "splashPage": "开屏页",

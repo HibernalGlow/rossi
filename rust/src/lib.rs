@@ -9,6 +9,7 @@ pub mod db;
 #[cfg(test)]
 pub(crate) static HTTP_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
 pub mod decode;
+mod freya_sync;
 mod frb_generated; /* AUTO INJECTED BY flutter_rust_bridge. This line may not be accurate, and you can change it according to your needs. */
 pub mod memory;
 pub mod qjs;

@@ -398,6 +398,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get manualDownload => 'Sync now';
 	@override String get manualUploadSuccess => 'Uploaded to cloud';
 	@override String get manualDownloadSuccess => 'Synced from cloud';
+	@override String get freyaSyncBusy => 'Another Rossi window is already syncing this library. Try again when it finishes.';
 	@override String get manualSyncFailed => 'Manual sync failed';
 	@override String get appBehavior => 'App behavior';
 	@override String get splashPage => 'Startup page';
@@ -4597,6 +4598,7 @@ extension on TranslationsEnUs {
 			'settings.manualDownload' => 'Sync now',
 			'settings.manualUploadSuccess' => 'Uploaded to cloud',
 			'settings.manualDownloadSuccess' => 'Synced from cloud',
+			'settings.freyaSyncBusy' => 'Another Rossi window is already syncing this library. Try again when it finishes.',
 			'settings.manualSyncFailed' => 'Manual sync failed',
 			'settings.appBehavior' => 'App behavior',
 			'settings.splashPage' => 'Startup page',
@@ -4839,9 +4841,9 @@ extension on TranslationsEnUs {
 			'settings.fmNewTabShowInternal' => 'Show internal entries by default',
 			'settings.fmNewTabShowHidden' => 'Show hidden items by default',
 			'settings.fmNewTabPassthrough' => 'Passthrough by default',
-			'settings.fmNewTabStartup' => 'New tab startup options',
 			_ => null,
 		} ?? switch (path) {
+			'settings.fmNewTabStartup' => 'New tab startup options',
 			'settings.importFileTxtJsonEmm' => 'Import file (TXT/JSON/EMM setting.json)',
 			'settings.searchArtistHint' => 'Search artists...',
 			'settings.importFileTxtJson' => 'Import file (TXT/JSON)',
@@ -5353,9 +5355,9 @@ extension on TranslationsEnUs {
 			'bookshelf.selectAll' => 'Select all',
 			'bookshelf.moveTo' => 'Move to',
 			'bookshelf.addToFolder' => 'Add to folder',
-			'bookshelf.folderName' => 'Folder name',
 			_ => null,
 		} ?? switch (path) {
+			'bookshelf.folderName' => 'Folder name',
 			'bookshelf.helpContent' => '• Favorites and bookshelf are linked: favoriting a comic adds it to the bookshelf; only removing it from all favorite folders unfavorites it.\n• On comic detail page, unfavorite removes it from all favorite folders at once.\n• Same for downloads: only removing a comic from all download folders deletes its downloaded files.',
 			'bookshelf.folderCreated' => 'Folder created',
 			'bookshelf.noComic' => 'No comics yet',
@@ -5867,9 +5869,9 @@ extension on TranslationsEnUs {
 			'reader.loupeEnabled' => 'Loupe is on: a small patch of pixels under the pointer is magnified as-is into the side window',
 			'reader.loupe' => 'Loupe',
 			'reader.slideshowAdvanceChapter' => 'At chapter end, go on to the next chapter; stop when there is none',
-			'reader.slideshowLoopInChapter' => 'At chapter end, jump back to the first page and keep playing',
 			_ => null,
 		} ?? switch (path) {
+			'reader.slideshowLoopInChapter' => 'At chapter end, jump back to the first page and keep playing',
 			'reader.slideshowStopAtChapterEnd' => 'Stop at the last page of the chapter and turn the slideshow off',
 			'reader.inference' => 'Inference',
 			'reader.onDemandTranslateOcr' => 'On-demand inset translation and on-device OCR',
@@ -6381,9 +6383,9 @@ extension on TranslationsEnUs {
 			'realSr.modelDeleted' => 'Model deleted',
 			'realSr.modelDeleteFailed' => 'Failed to delete model',
 			'realSr.modelNotDownloaded' => 'Model not downloaded',
-			'realSr.modelNotDownloadedSubtitle' => 'Download model before using super-resolution',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.modelNotDownloadedSubtitle' => 'Download model before using super-resolution',
 			'realSr.downloadModel' => 'Download Model',
 			'realSr.manualDownload' => 'Manual model download',
 			'realSr.manualDownloadUnsupported' => 'Manual model download is not supported on this platform',
@@ -6895,9 +6897,9 @@ extension on TranslationsEnUs {
 			'comicFollow.updatedComicsMultiple' => ({required Object count}) => '${count} followed comics updated',
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '${count} followed comics have updates',
 			'comicFollow.updateBodySingle' => '1 followed comic has updates',
-			'changelog.title' => 'Changelog',
 			_ => null,
 		} ?? switch (path) {
+			'changelog.title' => 'Changelog',
 			'changelog.loadFailed' => 'Load failed',
 			'changelog.loadFailedWithError' => ({required Object error}) => 'Load failed: ${error}',
 			'changelog.cannotOpenLink' => ({required Object url}) => 'Cannot open link: ${url}',
@@ -7409,9 +7411,9 @@ extension on TranslationsEnUs {
 			'workspace.nothingToDisplay' => 'Nothing to display',
 			'workspace.noMatchingPages' => 'No matching pages',
 			'workspace.noMatchingHistory' => 'No matching reading records',
-			'workspace.noMatchingBookmarks' => 'No matching bookmarks',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.noMatchingBookmarks' => 'No matching bookmarks',
 			'workspace.immersiveWorkhole' => 'Immersive workhole',
 			'workspace.deleteForeverQuestion' => 'Delete permanently?',
 			'workspace.deleteForever' => 'Delete permanently',
@@ -7923,9 +7925,9 @@ extension on TranslationsEnUs {
 			'contextMenu.iconOnly' => 'Icon only',
 			'contextMenu.restore' => 'Show',
 			'contextMenu.resetScope' => 'Restore this menu',
-			'contextMenu.resetAll' => 'Restore all',
 			_ => null,
 		} ?? switch (path) {
+			'contextMenu.resetAll' => 'Restore all',
 			'contextMenu.topStripEnabled' => 'Menu icon strip',
 			'contextMenu.topStripEnabledHint' => 'Items pinned to the top or bottom with "icon only" are shown as a row of small icons',
 			'contextMenu.customizeEntryVisible' => 'Show "Customize this menu…" at the bottom',

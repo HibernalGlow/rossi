@@ -940,6 +940,9 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '已从云端同步到本机'
 	String get manualDownloadSuccess => '已从云端同步到本机';
 
+	/// zh-CN: '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。'
+	String get freyaSyncBusy => '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。';
+
 	/// zh-CN: '手动同步失败'
 	String get manualSyncFailed => '手动同步失败';
 
@@ -12258,6 +12261,7 @@ extension on Translations {
 			'settings.manualDownload' => '立即同步',
 			'settings.manualUploadSuccess' => '已上传到云端',
 			'settings.manualDownloadSuccess' => '已从云端同步到本机',
+			'settings.freyaSyncBusy' => '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。',
 			'settings.manualSyncFailed' => '手动同步失败',
 			'settings.appBehavior' => '应用行为',
 			'settings.splashPage' => '开屏页',
@@ -12500,9 +12504,9 @@ extension on Translations {
 			'settings.fmNewTabShowHidden' => '默认显示隐藏项',
 			'settings.fmNewTabPassthrough' => '默认启用穿透',
 			'settings.fmNewTabStartup' => '新页签启动选项',
-			'settings.importFileTxtJsonEmm' => '导入文件 (TXT/JSON/EMM setting.json)',
 			_ => null,
 		} ?? switch (path) {
+			'settings.importFileTxtJsonEmm' => '导入文件 (TXT/JSON/EMM setting.json)',
 			'settings.searchArtistHint' => '搜索画师...',
 			'settings.importFileTxtJson' => '导入文件 (TXT/JSON)',
 			'settings.debugGpuPresentSubtitle' => 'Rust 解码 → wgpu → GPU 拷贝 → 共享纹理，像素不过桥',
@@ -13014,9 +13018,9 @@ extension on Translations {
 			'bookshelf.cancelSelect' => '取消选择',
 			'bookshelf.selectAll' => '全选',
 			'bookshelf.moveTo' => '移动到',
-			'bookshelf.addToFolder' => '加入文件夹',
 			_ => null,
 		} ?? switch (path) {
+			'bookshelf.addToFolder' => '加入文件夹',
 			'bookshelf.folderName' => '文件夹名称',
 			'bookshelf.helpContent' => '• 收藏和书架是联动的：收藏一本漫画，它会出现在书架里；只有把这本漫画从所有收藏文件夹里都删除，才会自动取消收藏。\n• 在漫画详情页“取消收藏”，会一次性从所有收藏文件夹里移除这本漫画。\n• 下载也是一样：只有把一本漫画从所有下载文件夹里都删除，才会自动删除它的下载文件。',
 			'bookshelf.folderCreated' => '文件夹创建成功',
@@ -13528,9 +13532,9 @@ extension on Translations {
 			'reader.loupeEnabled' => '放大镜已开：把指针那一小块像素原样放大到旁边的窗口里',
 			'reader.loupe' => '放大镜',
 			'reader.slideshowAdvanceChapter' => '放到章末就翻进下一章；没有下一章时停住',
-			'reader.slideshowLoopInChapter' => '放到章末就回到第一页，一直放',
 			_ => null,
 		} ?? switch (path) {
+			'reader.slideshowLoopInChapter' => '放到章末就回到第一页，一直放',
 			'reader.slideshowStopAtChapterEnd' => '放到本章最后一页就停住，并关掉放映',
 			'reader.inference' => '推理',
 			'reader.onDemandTranslateOcr' => '按需嵌字翻译与端侧 OCR',
@@ -14042,9 +14046,9 @@ extension on Translations {
 			'realSr.modelDeleted' => '模型已删除',
 			'realSr.modelDeleteFailed' => '模型删除失败',
 			'realSr.modelNotDownloaded' => '模型未下载',
-			'realSr.modelNotDownloadedSubtitle' => '使用超分前需要先下载模型',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.modelNotDownloadedSubtitle' => '使用超分前需要先下载模型',
 			'realSr.downloadModel' => '下载模型',
 			'realSr.manualDownload' => '手动下载模型',
 			'realSr.manualDownloadUnsupported' => '当前平台不支持手动下载超分模型',
@@ -14556,9 +14560,9 @@ extension on Translations {
 			'comicFollow.updatedComicsMultiple' => ({required Object count}) => '有 ${count} 部漫画更新',
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '有 ${count} 部追更漫画更新了',
 			'comicFollow.updateBodySingle' => '有 1 部追更漫画更新了',
-			'changelog.title' => '更新日志',
 			_ => null,
 		} ?? switch (path) {
+			'changelog.title' => '更新日志',
 			'changelog.loadFailed' => '加载失败',
 			'changelog.loadFailedWithError' => ({required Object error}) => '加载失败: ${error}',
 			'changelog.cannotOpenLink' => ({required Object url}) => '无法打开链接: ${url}',
@@ -15070,9 +15074,9 @@ extension on Translations {
 			'workspace.nothingToDisplay' => '没有可显示的条目',
 			'workspace.noMatchingPages' => '没有匹配的页面',
 			'workspace.noMatchingHistory' => '没有匹配的阅读记录',
-			'workspace.noMatchingBookmarks' => '没有匹配的书签',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.noMatchingBookmarks' => '没有匹配的书签',
 			'workspace.immersiveWorkhole' => '沉浸工作孔',
 			'workspace.deleteForeverQuestion' => '永久删除？',
 			'workspace.deleteForever' => '永久删除',
@@ -15584,9 +15588,9 @@ extension on Translations {
 			'contextMenu.iconOnly' => '只显示图标',
 			'contextMenu.restore' => '显示',
 			'contextMenu.resetScope' => '恢复此菜单默认',
-			'contextMenu.resetAll' => '全部恢复默认',
 			_ => null,
 		} ?? switch (path) {
+			'contextMenu.resetAll' => '全部恢复默认',
 			'contextMenu.topStripEnabled' => '菜单图标条',
 			'contextMenu.topStripEnabledHint' => '固定在顶部或底部并开启「只显示图标」的动作会排成一排小图标',
 			'contextMenu.customizeEntryVisible' => '在菜单底部显示「自定义此菜单…」',

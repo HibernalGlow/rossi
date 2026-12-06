@@ -122,6 +122,8 @@ xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
 ndarray = "0.17"
 half = "2.7"
 rayon = "1"
+# Freya 元数据使用同目录暂存文件原子发布。
+tempfile = "3"
 # 上游 Breeze 的 RAR 解包后端（默认关：Rossi 走 vendor/mimageviewer 的 unrar-patched）。
 rars = { version = "0.12.4", default-features = false }
 
@@ -130,10 +132,6 @@ rars = { version = "0.12.4", default-features = false }
 # fontconfig（CI 上的表现是 dav1d 修好之后改红在 yeslogic-fontconfig-sys 的 build script）。
 # 安卓走下面的目录扫描，见 rust/src/api/font.rs 的模块注释。
 font-kit = { version = "0.14", default-features = false, features = ["source"] }
-
-[dev-dependencies]
-# 只给 `api::local` 的会话层测试造 CBZ 夹具用。
-tempfile = "3"
 
 [features]
 # JXL 后端编译期开关（透传给 rossi_local_core，后端对照表见 local_core/src/jxl_backend.rs）。
