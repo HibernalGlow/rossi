@@ -5,7 +5,8 @@ import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
-import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
+import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
@@ -45,6 +46,9 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   bool _configured = false;
   String _ep = OcrSettings.defaultEp;
   OcrStageEpPlan? _epPlan;
+  OcrRecognizerProfile _recognizerProfile =
+      OcrSettings.defaultRecognizerProfile;
+  bool _vlmRefineEnabled = OcrSettings.defaultVlmRefineEnabled;
   List<String> _missing = const [];
   int _readyCount = 0;
   int _cacheCount = 0;
@@ -72,13 +76,15 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   }
 
   Future<void> _load() async {
+    final recognizerProfile = await OcrSettings.loadRecognizerProfile();
     final results = await Future.wait([
       OcrSettings.loadDraft(),
       OcrSettings.loadConfig(),
       OcrSettings.loadEp(),
-      OcrModels.status(),
+      OcrCtcModels.status(recognizerProfile),
       TranslatedPageCache.pageCount(),
       TranslatedPageDisplayMode.load(),
+      OcrSettings.loadVlmRefineEnabled(),
     ]);
     // 语言包状态要**现问系统**：它在系统设置里会被装/卸，缓存到成员里就会撒谎。
     final draft = results[0] as OcrTranslationConfig;
@@ -93,6 +99,8 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
       _configured = results[1] != null;
       _ep = ep;
       _epPlan = _resolveEpPlan(ep);
+      _recognizerProfile = recognizerProfile;
+      _vlmRefineEnabled = results[6] as bool;
       _readyCount = status.$1.length;
       _missing = status.$2;
       _cacheCount = results[4] as int;
@@ -193,6 +201,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
     );
     try {
       await OcrModelDownloader.ensure(
+        profile: _recognizerProfile,
         onProgress: (received, total, file) {
           if (!mounted || total <= 0) return;
           setState(() => _progress = received / total);
@@ -262,6 +271,14 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   String _epLabel(String ep) => OcrSettings.epChoices
       .firstWhere((c) => c.$1 == ep, orElse: () => OcrSettings.epChoices.first)
       .$2;
+
+  String _recognizerProfileLabel(OcrRecognizerProfile profile) =>
+      OcrSettings.recognizerProfileChoices
+          .firstWhere(
+            (c) => c.$1 == profile,
+            orElse: () => OcrSettings.recognizerProfileChoices.last,
+          )
+          .$2;
 
   /// 两档的中文说法。**只有这一处**把它们翻成人话 ——
   /// 裁决那边读的是枚举，这里读的是同一份枚举，不会各说各的。
@@ -508,6 +525,28 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
         icon: AppGlyphs.download,
         children: [
           ListTile(
+            leading: const GlyphIcon(AppGlyphs.sparkle),
+            title: const Text('识别器档位'),
+            subtitle: const Text('轻量 CTC 体积小、内存低，适合 16 GB 机器；切档后缓存自动隔离'),
+            trailing: FluentDropdown<String>(
+              value: _recognizerProfile.id,
+              displayValue: _recognizerProfileLabel(_recognizerProfile),
+              items: {
+                for (final c in OcrSettings.recognizerProfileChoices)
+                  c.$1.id: c.$2,
+              },
+              onChanged: (id) async {
+                final next = OcrRecognizerProfile.fromId(id);
+                if (next == _recognizerProfile) return;
+                OcrService.instance.releaseSessions();
+                await OcrSettings.saveRecognizerProfile(next);
+                if (!mounted) return;
+                await _load();
+                if (mounted) showSuccessToast(t.ocr.saved);
+              },
+            ),
+          ),
+          ListTile(
             leading: const GlyphIcon(AppGlyphs.download),
             title: Text(
               _missing.isEmpty
@@ -521,6 +560,18 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               onPressed: _downloading ? null : _download,
               child: Text(_downloading ? t.ocr.downloading : t.ocr.download),
             ),
+          ),
+          SwitchListTile(
+            secondary: const GlyphIcon(AppGlyphs.eye),
+            title: const Text('低置信度 VLM 视觉精修'),
+            subtitle: const Text('仅对截断或可疑乱码块裁图送多模态端点重读，带防幻觉与磁盘缓存'),
+            value: _vlmRefineEnabled,
+            onChanged: (value) async {
+              await OcrSettings.saveVlmRefineEnabled(value);
+              if (!mounted) return;
+              setState(() => _vlmRefineEnabled = value);
+              showSuccessToast(t.ocr.saved);
+            },
           ),
         ],
       ),

@@ -16,14 +16,21 @@ pub mod group;
 pub mod inpaint;
 pub mod postprocess;
 pub mod recognize;
+pub mod ruby_trim;
+pub mod scheduler;
 pub mod session;
 pub mod types;
 
-pub use ctc_recognize::{CtcConfig, CtcRecognizer};
+pub use ctc_recognize::{CtcConfig, CtcRecognition, CtcRecognizer, decode_ctc_greedy_scored};
 pub use detect::{Detection, Detector};
-pub use group::{GroupParams, TextBlock, group_boxes};
+pub use group::{
+    GroupParams, TextBlock, drop_container_blocks, group_boxes,
+    suppress_contained_horizontal_blocks,
+};
 pub use inpaint::{CropPolicy, Inpainted, Inpainter, mask_from_blocks};
 pub use postprocess::Params as DetectorParams;
 pub use recognize::{Recognition, Recognizer};
+pub use ruby_trim::{Rect, drop_ruby_lines_by_ink, line_ink_thickness, trim_ruby_bands};
+pub use scheduler::{OcrPageScheduler, page_order};
 pub use session::{Ep, StageEpPlan, ep_available, stage_ep_plan};
 pub use types::{Quad, TextBox};

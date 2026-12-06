@@ -6,12 +6,13 @@ import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_overlay.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
-import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 import 'package:zephyr/service/ocr/translated_page_cache.dart';
 import 'package:zephyr/service/ocr/translated_page_display_mode.dart';
+import 'package:zephyr/service/ocr/translated_page_layer.dart';
 import 'package:zephyr/service/ocr/translated_page_builder.dart';
 
 enum TranslatedPagePhase {
@@ -144,6 +145,18 @@ class TranslatedPageController extends ChangeNotifier {
 
   /// 这一页叠层产物所在的指纹档名；没登记过就是 null（不画）。
   String? overlayLabelFor(int index) => _overlayLabels[index];
+
+  /// 读取这一页的图层 JSON（供 `BilingualDialoguePanel` 双语台词栏直接消费）。
+  Future<TranslatedPageLayer?> loadLayerFor(int index) async {
+    final label = _overlayLabels[index];
+    if (label == null) return null;
+    final file = await TranslatedPageCache.layerFile(
+      label: label,
+      pageIndex: index,
+    );
+    if (!await file.exists()) return null;
+    return TranslatedPageLayer.tryDecode(await file.readAsString());
+  }
   Directory? _scratch;
 
   TranslatedPagePhase get phase => _phase;
@@ -545,7 +558,8 @@ class TranslatedPageController extends ChangeNotifier {
   }
 
   Future<List<String>> _missingWeights() async {
-    final (_, missing) = await OcrModels.status();
+    final profile = await OcrSettings.loadRecognizerProfile();
+    final (_, missing) = await OcrCtcModels.status(profile);
     return missing;
   }
 

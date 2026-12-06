@@ -9,7 +9,7 @@
 use crate::api::ocr::OcrModelPaths;
 use anyhow::{Context, Result};
 use rossi_local_core::compute_budget::{self, AiWorkload};
-use rossi_ocr_core::{Detector, Ep, Inpainter, Recognizer};
+use rossi_ocr_core::{CtcRecognizer, Detector, Ep, Inpainter, Recognition, Recognizer};
 use std::fs;
 use std::path::Path;
 use std::sync::{Mutex, OnceLock};
@@ -21,11 +21,45 @@ const OCR_SESSION_IDLE_TTL: Duration = Duration::from_secs(60);
 #[cfg(not(any(target_os = "macos", target_os = "ios")))]
 const OCR_SESSION_IDLE_TTL: Duration = Duration::from_secs(5 * 60);
 
+/// 识别器会话抽象（ADR-0025 Phase 1）：
+/// - `models.decoder` 为空时走轻量 CTC（~21 MB，如 `Kellenok/PP-OCRv6_manga v0.3`）；
+/// - 否则走既有自回归 `manga-ocr`（~441 MB，完全向后兼容）。
+pub(crate) enum RecognizerSession {
+    Seq2Seq(Recognizer),
+    Ctc(CtcRecognizer),
+}
+
+impl RecognizerSession {
+    pub(crate) fn ep(&self) -> Ep {
+        match self {
+            Self::Seq2Seq(r) => r.ep(),
+            Self::Ctc(r) => r.ep(),
+        }
+    }
+
+    pub(crate) fn is_ctc(&self) -> bool {
+        matches!(self, Self::Ctc(_))
+    }
+
+    pub(crate) fn set_max_new_tokens(&mut self, n: usize) {
+        if let Self::Seq2Seq(r) = self {
+            r.set_max_new_tokens(n);
+        }
+    }
+
+    pub(crate) fn recognize(&mut self, crop: &image::RgbImage) -> Result<Recognition> {
+        match self {
+            Self::Seq2Seq(r) => r.recognize(crop),
+            Self::Ctc(r) => r.recognize(crop),
+        }
+    }
+}
+
 pub(crate) struct Sessions {
     key: String,
     last_used: Instant,
     pub(crate) detector: Detector,
-    pub(crate) recognizer: Recognizer,
+    pub(crate) recognizer: RecognizerSession,
     /// `(键, 会话)`。低内存模式下在擦字结束后会立即置 `None` 释放 206 MB+ 内存。
     pub(crate) inpaint: Option<(String, Inpainter)>,
 }
@@ -33,16 +67,26 @@ pub(crate) struct Sessions {
 impl Sessions {
     fn new(models: &OcrModelPaths, ep: Ep, key: String, inpaint: Option<&str>) -> Result<Self> {
         let defer_inpaint = compute_budget::is_low_memory_budget();
+        let recognizer = if models.decoder.trim().is_empty() {
+            RecognizerSession::Ctc(
+                CtcRecognizer::from_files(Path::new(&models.encoder), Path::new(&models.vocab), ep)
+                    .with_context(|| format!("建 CTC 识别会话失败：{}", models.encoder))?,
+            )
+        } else {
+            RecognizerSession::Seq2Seq(
+                Recognizer::from_files(
+                    Path::new(&models.encoder),
+                    Path::new(&models.decoder),
+                    Path::new(&models.vocab),
+                    ep,
+                )
+                .with_context(|| format!("建识别会话失败：{}", models.encoder))?,
+            )
+        };
         Ok(Self {
             detector: Detector::from_file(Path::new(&models.det), ep)
                 .with_context(|| format!("建检测会话失败：{}", models.det))?,
-            recognizer: Recognizer::from_files(
-                Path::new(&models.encoder),
-                Path::new(&models.decoder),
-                Path::new(&models.vocab),
-                ep,
-            )
-            .with_context(|| format!("建识别会话失败：{}", models.encoder))?,
+            recognizer,
             inpaint: if defer_inpaint {
                 None
             } else {

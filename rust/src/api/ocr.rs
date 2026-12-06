@@ -10,7 +10,10 @@
 use crate::api::ocr_sessions;
 use anyhow::{Context, Result, anyhow};
 use flutter_rust_bridge::frb;
-use rossi_ocr_core::{Ep, GroupParams, group_boxes, mask_from_blocks, stage_ep_plan};
+use rossi_ocr_core::{
+    Ep, GroupParams, Rect, drop_container_blocks, group_boxes, mask_from_blocks, stage_ep_plan,
+    suppress_contained_horizontal_blocks, trim_ruby_bands,
+};
 use std::time::Instant;
 
 /// 四个模型文件的路径。检测件与识别件分别来自各自的模型仓库，见 `REFERENCE_RESEARCH.md` §8.6.1。
@@ -115,6 +118,7 @@ fn analyze_rgb_page(
         }
         let ep_recognize = recognizer.ep().label().to_string();
 
+        let is_ctc = recognizer.is_ctc();
         let recognize_start = Instant::now();
         let mut texts: Vec<(String, bool)> = Vec::with_capacity(detection.boxes.len());
         for b in &detection.boxes {
@@ -122,8 +126,13 @@ fn analyze_rgb_page(
             rossi_local_core::compute_budget::yield_if_interactive_busy(
                 std::time::Duration::from_millis(80),
             );
-            let (x0, y0, x1, y1) = b.quad.aabb();
-            let crop = crop_with_pad(page, x0, y0, x1, y1, CROP_PAD);
+            let mut rect = Rect::from_quad(&b.quad);
+            if is_ctc {
+                // ADR-0025 Phase 1：CTC 逐列识别前用跨轴墨迹投影剥离贴边振假名带。
+                let is_vertical = rect.height() > rect.width() * 1.25;
+                rect = trim_ruby_bands(page, rect, is_vertical);
+            }
+            let crop = crop_with_pad(page, rect.left, rect.top, rect.right, rect.bottom, CROP_PAD);
             if crop.width() == 0 || crop.height() == 0 {
                 texts.push((String::new(), false));
                 continue;
@@ -134,22 +143,52 @@ fn analyze_rgb_page(
         let recognize_ms = recognize_start.elapsed().as_millis() as u64;
 
         let blocks_raw = group_boxes(&detection.boxes, &GroupParams::default());
-        let blocks: Vec<OcrBlock> = blocks_raw
+        let raw_texts: Vec<String> = blocks_raw
             .iter()
             .map(|blk| {
-                let ordered = blk.order_reading(&detection.boxes);
-                let text: String = ordered
+                blk.order_reading(&detection.boxes)
                     .iter()
                     .filter_map(|m| texts.get(*m))
                     .map(|(t, _)| t.as_str())
-                    .collect();
+                    .collect()
+            })
+            .collect();
+        let raw_scores: Vec<f32> = blocks_raw
+            .iter()
+            .map(|blk| {
+                blk.members
+                    .iter()
+                    .filter_map(|m| detection.boxes.get(*m))
+                    .map(|b| b.score)
+                    .fold(0.0f32, f32::max)
+            })
+            .collect();
+
+        // ADR-0025 Phase 1：先剔除包含 ≥2 个叶子块的容器父块，再做横排文本包含去重，
+        // 让译文块与擦字掩膜共享净化后的块集，避免叠框重影。
+        let stage1_idx = drop_container_blocks(&blocks_raw, &detection.boxes, &raw_texts);
+        let stage1_blocks: Vec<_> = stage1_idx.iter().map(|&i| blocks_raw[i].clone()).collect();
+        let stage1_scores: Vec<f32> = stage1_idx.iter().map(|&i| raw_scores[i]).collect();
+        let stage1_texts: Vec<String> = stage1_idx.iter().map(|&i| raw_texts[i].clone()).collect();
+        let stage2_idx =
+            suppress_contained_horizontal_blocks(&stage1_blocks, &stage1_scores, &stage1_texts);
+
+        let final_blocks_raw: Vec<_> = stage2_idx
+            .iter()
+            .map(|&i| stage1_blocks[i].clone())
+            .collect();
+        let blocks: Vec<OcrBlock> = stage2_idx
+            .iter()
+            .map(|&i| {
+                let blk = &stage1_blocks[i];
+                let ordered = blk.order_reading(&detection.boxes);
                 let truncated = ordered
                     .iter()
                     .filter_map(|m| texts.get(*m))
                     .any(|(_, trunc)| *trunc);
                 OcrBlock {
                     quad: blk.quad.0.iter().flat_map(|p| [p[0], p[1]]).collect(),
-                    text,
+                    text: stage1_texts[i].clone(),
                     boxes: blk.members.len() as u32,
                     truncated,
                 }
@@ -163,7 +202,7 @@ fn analyze_rgb_page(
             let out = erased_output
                 .clone()
                 .ok_or_else(|| anyhow!("给了擦字模型就必须给输出路径"))?;
-            let mask = mask_from_blocks(&blocks_raw, page_w, page_h, ERASE_MASK_DILATE_PX);
+            let mask = mask_from_blocks(&final_blocks_raw, page_w, page_h, ERASE_MASK_DILATE_PX);
             if mask.iter().any(|v| *v > 0) {
                 rossi_local_core::compute_budget::yield_if_interactive_busy(
                     std::time::Duration::from_millis(80),

@@ -102,7 +102,8 @@ impl CtcRecognizer {
             .copied()
             .ok_or_else(|| anyhow!("CTC 输出缺少类别维：{shape:?}"))?
             as usize;
-        let (text, tokens) = decode_ctc_greedy(logits, time_steps, num_classes, &self.charset);
+        let (text, tokens, _) =
+            decode_ctc_greedy_scored(logits, time_steps, num_classes, &self.charset);
         let elapsed = started.elapsed().as_millis();
         Ok(Recognition {
             text,
@@ -112,18 +113,97 @@ impl CtcRecognizer {
             decoder_ms: 0,
         })
     }
+
+    /// 带吐字帧最小 softmax 置信度的 CTC 识别，供低置信度 VLM 视觉精修路由使用。
+    pub fn recognize_scored(&mut self, crop: &RgbImage) -> Result<CtcRecognition> {
+        if crop.width() == 0 || crop.height() == 0 {
+            return Err(anyhow!("空裁剪块"));
+        }
+        let started = Instant::now();
+        let (pixels, h, w) = preprocess_ctc(crop, &self.config);
+        let tensor =
+            TensorRef::from_array_view(([1usize, 3, h as usize, w as usize], pixels.as_slice()))
+                .context("构造 CTC 识别输入张量")?;
+        let outputs = self
+            .session
+            .run(ort::inputs![tensor])
+            .map_err(|e| anyhow!("CTC 识别推理失败：{e:?}"))?;
+        let (shape, logits) = outputs[0]
+            .try_extract_tensor::<f32>()
+            .context("读取 CTC 识别输出")?;
+        let time_steps = shape
+            .get(1)
+            .copied()
+            .ok_or_else(|| anyhow!("CTC 输出缺少时间步维：{shape:?}"))?
+            as usize;
+        let num_classes = shape
+            .get(2)
+            .copied()
+            .ok_or_else(|| anyhow!("CTC 输出缺少类别维：{shape:?}"))?
+            as usize;
+        let (text, tokens, min_confidence) =
+            decode_ctc_greedy_scored(logits, time_steps, num_classes, &self.charset);
+        Ok(CtcRecognition {
+            recognition: Recognition {
+                text,
+                tokens,
+                truncated: false,
+                encoder_ms: started.elapsed().as_millis(),
+                decoder_ms: 0,
+            },
+            min_confidence,
+        })
+    }
 }
 
-/// 加载 PaddleOCR / PP-OCRv6 字典文件（每行一个字符，自动在下标 0 插入 CTC blank，
-/// 末尾追加空格占位以兼容 `use_space_char=true` 导出的模型）。
+/// 带吐字最小置信度的 CTC 识别结果。
+pub struct CtcRecognition {
+    pub recognition: Recognition,
+    /// 所有吐字时间步上的最小 softmax 概率（0..=1）；空输出时为 `None`。
+    pub min_confidence: Option<f32>,
+}
+
+/// 加载 PaddleOCR / PP-OCRv6 字典文件。
+///
+/// 同时支持两类常见格式：
+/// - 纯文本字典（每行一个字符，如 `Kellenok/PP-OCRv6_manga` v0.3 的 `ppocrv6_dict.txt`）；
+/// - PaddleOCR `inference.yml`（从 `character_dict:` 区块提取 YAML 列表项）。
+/// 自动在下标 0 插入 CTC blank，末尾追加空格占位以兼容 `use_space_char=true`。
 pub fn load_ctc_dict(path: &Path) -> Result<Vec<String>> {
     let raw = std::fs::read_to_string(path)
         .with_context(|| format!("读 CTC 字典失败：{}", path.display()))?;
     let mut charset = Vec::new();
     charset.push(String::new()); // index 0 = CTC blank
-    for line in raw.lines() {
-        let ch = line.trim_end_matches('\r');
-        charset.push(ch.to_string());
+
+    let is_yaml = path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.eq_ignore_ascii_case("yml") || e.eq_ignore_ascii_case("yaml"))
+        .unwrap_or(false)
+        || raw.contains("character_dict:");
+
+    if is_yaml {
+        let mut in_dict = false;
+        for raw_line in raw.lines() {
+            let line = raw_line.trim_end_matches('\r');
+            let trimmed = line.trim_start();
+            if !in_dict {
+                if trimmed.starts_with("character_dict:") {
+                    in_dict = true;
+                }
+                continue;
+            }
+            if let Some(rest) = trimmed.strip_prefix("- ") {
+                charset.push(unquote_yaml_scalar(rest));
+            } else if !trimmed.is_empty() && !line.starts_with(' ') && !line.starts_with('\t') {
+                break;
+            }
+        }
+    } else {
+        for line in raw.lines() {
+            let ch = line.trim_end_matches('\r');
+            charset.push(ch.to_string());
+        }
     }
     charset.push(" ".to_string());
     if charset.len() < 16 {
@@ -134,6 +214,19 @@ pub fn load_ctc_dict(path: &Path) -> Result<Vec<String>> {
         ));
     }
     Ok(charset)
+}
+
+fn unquote_yaml_scalar(raw: &str) -> String {
+    let s = raw.trim();
+    if s.len() >= 2 && s.starts_with('\'') && s.ends_with('\'') {
+        return s[1..s.len() - 1].replace("''", "'");
+    }
+    if s.len() >= 2 && s.starts_with('"') && s.ends_with('"') {
+        return s[1..s.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\");
+    }
+    s.to_string()
 }
 
 /// CTC 识别图像预处理：竖排自动逆时针转 90° → 等比缩放到固定高度 `img_height` → NCHW [-1, 1]。
@@ -169,9 +262,21 @@ pub fn decode_ctc_greedy(
     num_classes: usize,
     charset: &[String],
 ) -> (String, usize) {
+    let (text, tokens, _) = decode_ctc_greedy_scored(logits, time_steps, num_classes, charset);
+    (text, tokens)
+}
+
+/// 带置信度的 CTC 贪心解码：同时返回所有吐字时间步上的最小 softmax 概率。
+pub fn decode_ctc_greedy_scored(
+    logits: &[f32],
+    time_steps: usize,
+    num_classes: usize,
+    charset: &[String],
+) -> (String, usize, Option<f32>) {
     let mut out = String::new();
     let mut tokens = 0usize;
     let mut prev_id: usize = 0;
+    let mut min_prob: Option<f32> = None;
 
     for t in 0..time_steps {
         let row_start = t.saturating_mul(num_classes);
@@ -192,11 +297,32 @@ pub fn decode_ctc_greedy(
             if let Some(ch) = charset.get(best_id) {
                 out.push_str(ch);
                 tokens += 1;
+                let prob = row_softmax_prob(row, best_val);
+                min_prob = Some(match min_prob {
+                    Some(cur) => cur.min(prob),
+                    None => prob,
+                });
             }
         }
         prev_id = best_id;
     }
-    (out.trim().to_string(), tokens)
+    (out.trim().to_string(), tokens, min_prob)
+}
+
+fn row_softmax_prob(row: &[f32], max_val: f32) -> f32 {
+    if !max_val.is_finite() {
+        return 0.0;
+    }
+    let sum_raw: f32 = row.iter().copied().sum();
+    if row.iter().all(|&v| (0.0..=1.0).contains(&v)) && (sum_raw - 1.0).abs() < 1e-2 {
+        return max_val;
+    }
+    let denom: f32 = row.iter().map(|&v| (v - max_val).exp()).sum();
+    if denom > 0.0 && denom.is_finite() {
+        (1.0 / denom).clamp(0.0, 1.0)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]
@@ -242,5 +368,36 @@ mod tests {
         assert_eq!(charset[0], "");
         assert_eq!(charset[1], "c0");
         assert_eq!(charset.last().unwrap(), " ");
+    }
+
+    #[test]
+    fn ctc_dict_loads_paddle_yaml_character_dict() {
+        let dir = tempfile::tempdir().unwrap();
+        let dict_path = dir.path().join("inference.yml");
+        let mut yaml = String::from("PostProcess:\n  character_dict:\n");
+        for i in 0..20 {
+            yaml.push_str(&format!("  - '字{i}'\n"));
+        }
+        yaml.push_str("Global:\n  use_space_char: true\n");
+        std::fs::write(&dict_path, yaml).unwrap();
+        let charset = load_ctc_dict(&dict_path).unwrap();
+        assert_eq!(charset[0], "");
+        assert_eq!(charset[1], "字0");
+        assert_eq!(charset[20], "字19");
+        assert_eq!(charset.last().unwrap(), " ");
+    }
+
+    #[test]
+    fn ctc_scored_returns_min_softmax_confidence() {
+        let charset: Vec<String> = ["", "あ", "い"].into_iter().map(String::from).collect();
+        let logits = vec![-5.0, 5.0, -5.0, 0.0, 0.0, 0.5];
+        let (text, tokens, min_conf) = decode_ctc_greedy_scored(&logits, 2, 3, &charset);
+        assert_eq!(text, "あい");
+        assert_eq!(tokens, 2);
+        let conf = min_conf.expect("应返回最小置信度");
+        assert!(
+            conf > 0.3 && conf < 0.6,
+            "第二字较弱，最小置信度应落在 (0.3, 0.6)，实际 {conf}"
+        );
     }
 }
