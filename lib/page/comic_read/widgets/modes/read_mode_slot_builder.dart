@@ -185,28 +185,41 @@ Widget _buildRowFrame({
   return BlocSelector<
     ImageSizeCubit,
     ImageSizeState,
-    List<({Size cached, Size? intrinsic})>
+    List<({Size cached, Size? intrinsic, bool resolved})>
   >(
     selector: (state) => [
       for (final pair in items.indexed)
-        _sliceSizes(
-          pair.$2.slice,
-          cached: state.getSizeValue(cacheIndices[pair.$1]),
-          intrinsic: state.getIntrinsic(cacheIndices[pair.$1]),
-        ),
+        () {
+          final sliced = _sliceSizes(
+            pair.$2.slice,
+            cached: state.getSizeValue(cacheIndices[pair.$1]),
+            intrinsic: state.getIntrinsic(cacheIndices[pair.$1]),
+          );
+          return (
+            cached: sliced.cached,
+            intrinsic: sliced.intrinsic,
+            resolved: state.resolvedIndices.contains(cacheIndices[pair.$1]),
+          );
+        }(),
     ],
     builder: (context, sizes) {
-      // 本地 GPU 页由 native 解码，未知尺寸时不能把 1:1.2 的占位比例当真。
-      // 先让 GPU 在整个视口内等比显示，真实尺寸上报后再交给帧模型。
-      final awaitingLocalSize = items.indexed.any(
-        (item) =>
-            item.$2.entry.doc?.extern['isLocalGpu'] == true &&
-            sizes[item.$1].intrinsic == null,
-      );
-      final frame = awaitingLocalSize
+      // 未知真实尺寸时（本地 GPU 尚未上报 intrinsic，或在线/外部页既无 intrinsic
+      // 也无已测量的尺寸缓存）不能把 1:1.2 的默认占位比例当真。
+      // 先让图片在视口内按原比例等比显示，真实尺寸上报后再交给帧模型。
+      final awaitingSize = items.indexed.any((item) {
+        final size = sizes[item.$1];
+        if (item.$2.entry.doc?.extern['isLocalGpu'] == true) {
+          return size.intrinsic == null;
+        }
+        return size.intrinsic == null && !size.resolved;
+      });
+      final frame = awaitingSize
           ? null
           : _frameOf(
-              sizes: sizes,
+              sizes: [
+                for (final size in sizes)
+                  (cached: size.cached, intrinsic: size.intrinsic),
+              ],
               contentWidth: contentWidth,
               viewportHeight: viewportHeight,
               presentation: presentation,
@@ -495,9 +508,12 @@ Widget _buildColumnSingleImage({
   final trimEnabled = context.watchEffectiveReadSetting().autoTrimPageMargins;
   Widget buildSlot(
     BuildContext context,
-  ) => BlocSelector<ImageSizeCubit, ImageSizeState, (Size, Size?)>(
-    selector: (state) =>
-        (state.getSizeValue(cacheIndex), state.getIntrinsic(cacheIndex)),
+  ) => BlocSelector<ImageSizeCubit, ImageSizeState, (Size, Size?, bool)>(
+    selector: (state) => (
+      state.getSizeValue(cacheIndex),
+      state.getIntrinsic(cacheIndex),
+      state.resolvedIndices.contains(cacheIndex),
+    ),
     builder: (context, sizes) {
       final rect = trimEnabled
           ? trimLayout.rectFor(
@@ -510,13 +526,16 @@ Widget _buildColumnSingleImage({
       final intrinsic = sizes.$2 == null
           ? null
           : Size(sizes.$2!.width * ratio, sizes.$2!.height);
-      final frame = _frameOf(
-        sizes: [(cached: cached, intrinsic: intrinsic)],
-        contentWidth: contentWidth,
-        viewportHeight: viewportHeight,
-        presentation: presentation,
-        axis: ReaderFrameAxis.strip,
-      );
+      final resolved = sizes.$3;
+      final frame = (intrinsic == null && !resolved)
+          ? null
+          : _frameOf(
+              sizes: [(cached: cached, intrinsic: intrinsic)],
+              contentWidth: contentWidth,
+              viewportHeight: viewportHeight,
+              presentation: presentation,
+              axis: ReaderFrameAxis.strip,
+            );
       final placed = frame?.pages.first;
 
       // 长条滚动下「列表项多高」必须等于「这一节画多高」，否则节与节重叠。

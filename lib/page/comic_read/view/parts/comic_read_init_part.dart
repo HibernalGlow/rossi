@@ -299,6 +299,9 @@ extension _ComicReadInitPart on _ComicReadPageState {
       entryHintName:
           widget.chapterExtern[LocalBookNavigationController.entryHintKey]
               as String?,
+      initialPageIndex:
+          widget.chapterExtern[ExternalReaderMediaRegistry.initialPageKey]
+              as int?,
     );
 
     unawaited(_historyController.init());

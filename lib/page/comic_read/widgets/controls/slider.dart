@@ -68,10 +68,16 @@ class _SliderWidgetState extends State<SliderWidget> {
 
   @override
   Widget build(BuildContext context) {
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
+    final barHeight = isCompactMobile ? 46.0 : 52.0;
     final content = Container(
-      height: 52,
+      height: barHeight,
       padding: const EdgeInsets.symmetric(horizontal: 10),
-      child: _SliderContents(configuration: widget, owner: this),
+      child: _SliderContents(
+        configuration: widget,
+        owner: this,
+        compact: isCompactMobile,
+      ),
     );
 
     // 与缩略图同处一张面板时复用父级材质。
@@ -85,7 +91,7 @@ class _SliderWidgetState extends State<SliderWidget> {
           child: BackdropFilter(
             filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
             child: Container(
-              height: 52,
+              height: barHeight,
               padding: const EdgeInsets.symmetric(horizontal: 10),
               decoration: BoxDecoration(
                 color: c.surface.withValues(alpha: 0.94),
@@ -93,7 +99,11 @@ class _SliderWidgetState extends State<SliderWidget> {
                 border: Border.all(color: c.border),
                 boxShadow: c.shadowMd,
               ),
-              child: _SliderContents(configuration: widget, owner: this),
+              child: _SliderContents(
+                configuration: widget,
+                owner: this,
+                compact: isCompactMobile,
+              ),
             ),
           ),
         ),
@@ -260,10 +270,15 @@ class _SliderWidgetState extends State<SliderWidget> {
 }
 
 class _SliderContents extends StatelessWidget {
-  const _SliderContents({required this.configuration, required this.owner});
+  const _SliderContents({
+    required this.configuration,
+    required this.owner,
+    this.compact = false,
+  });
 
   final SliderWidget configuration;
   final _SliderWidgetState owner;
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -326,9 +341,11 @@ class _SliderContents extends StatelessWidget {
     // 从右到左阅读时反转滑杆：起始页落在右侧，拖动方向与翻页方向一致。
     final track = SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 16,
+        trackHeight: compact ? 12 : 16,
         thumbShape: const HandleThumbShape(),
-        thumbSize: const WidgetStatePropertyAll(Size(4, 36)),
+        thumbSize: WidgetStatePropertyAll(
+          compact ? const Size(4, 28) : const Size(4, 36),
+        ),
         trackShape: const GappedSliderTrackShape(),
         trackGap: 6,
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),

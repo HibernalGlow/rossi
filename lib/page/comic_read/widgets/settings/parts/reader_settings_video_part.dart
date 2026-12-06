@@ -43,6 +43,17 @@ class _VideoSectionState extends State<_VideoSection> {
       children: [
         SettingsCardGroup(
           children: [
+            SettingsDropdownTile<MediaPlayerBackendKind>(
+              title: t.video.playerBackend,
+              subtitle: t.video.playerBackendDesc,
+              value: _settings.playerBackend,
+              values: MediaPlayerBackendKind.values,
+              labelOf: (kind) => switch (kind) {
+                MediaPlayerBackendKind.rossi => t.video.playerBackendRossi,
+                MediaPlayerBackendKind.fushi => t.video.playerBackendFushi,
+              },
+              onChanged: (value) => _write(_copy(playerBackend: value)),
+            ),
             SettingsSwitchTile(
               title: t.video.autoPlay,
               subtitle: t.video.autoPlayDesc,
@@ -146,6 +157,7 @@ class _VideoSectionState extends State<_VideoSection> {
     bool? deinterlace,
     List<String>? extraVideoExtensions,
     List<String>? animatedVideoKeywords,
+    MediaPlayerBackendKind? playerBackend,
   }) => _settings.copyWith(
     controlsPinned: controlsPinned,
     integrateControlsWithBottomBar: integrateControlsWithBottomBar,
@@ -158,6 +170,7 @@ class _VideoSectionState extends State<_VideoSection> {
     deinterlace: deinterlace,
     extraVideoExtensions: extraVideoExtensions,
     animatedVideoKeywords: animatedVideoKeywords,
+    playerBackend: playerBackend,
   );
 }
 

@@ -14,6 +14,10 @@
 
 一个用 **Flutter + Rust** 写的跨平台漫画阅读器。
 
+> `venire` 分支作为 `vendor/rossi` 从 Venire 根目录构建，复用其设计系统与播放器。
+> 初始化 Venire 子模块后，在 Venire 根执行 `task pub` 和 `task dev:rossi`。
+> 原仓库独立构建流程仍适用于 `main`。
+
 ### ☕ 个人赞助（爱发电）
 
 ☕ 感谢每一位愿意赞助的朋友，你们的支持是持续维护下去的重要动力。

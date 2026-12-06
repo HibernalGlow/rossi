@@ -12,7 +12,9 @@ import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
+import 'package:zephyr/page/comic_read/model/plugin_read_launch.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/util/async/worker_pool.dart';
 
@@ -48,6 +50,8 @@ class ReaderHistoryService {
   String? _comicId;
   normal.ComicInfo? _comicInfo;
   UnifiedComicHistory? _history;
+  ExternalReaderMediaEntry? _externalEntry;
+  int? _lastReportedExternalPage;
   Timer? _timer;
   DateTime? _lastUpdateTime;
   bool _isInserting = false;
@@ -89,6 +93,11 @@ class ReaderHistoryService {
 
     _source = source;
     _comicId = resolvedComicId;
+    _externalEntry = ExternalReaderMediaRegistry.instance.lookup(
+      source,
+      resolvedComicId,
+    );
+    _lastReportedExternalPage = null;
     final resolvedComicInfo = await _resolveComicInfo(
       source: source,
       comicId: resolvedComicId,
@@ -98,6 +107,12 @@ class ReaderHistoryService {
     _comicInfo = resolvedComicInfo;
     _isLoading = true;
     _markedChapterId = null;
+
+    // ADR-0015：外部来源（如 Ptilo）默认不读写 Rossi 本地漫画历史表，防止跨库污染。
+    if (_externalEntry != null && !_externalEntry!.persistInHostHistory) {
+      _history = null;
+      return;
+    }
 
     final loadedHistory = await database.histories.getByKey(
       '$source:$resolvedComicId',
@@ -133,7 +148,13 @@ class ReaderHistoryService {
   }
 
   /// 上次加载到的历史页码，未加载或为 null 时返回 0。
-  int get lastPageIndex => _history?.pageIndex ?? 0;
+  int get lastPageIndex {
+    final ext = _externalEntry;
+    if (ext != null && !ext.persistInHostHistory) {
+      return ext.initialPage;
+    }
+    return _history?.pageIndex ?? 0;
+  }
 
   /// 标记数据加载完成，可以开始写入。
   void markLoaded() => _isLoading = false;
@@ -150,6 +171,9 @@ class ReaderHistoryService {
     NormalComicEpInfo epInfo,
     int chapterOrder,
   ) async {
+    if (_externalEntry != null && !_externalEntry!.persistInHostHistory) {
+      return;
+    }
     final source = _source;
     final comicId = _comicId;
     final chapterId = epInfo.epId.trim();
@@ -200,6 +224,19 @@ class ReaderHistoryService {
 
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;
+
+    // ADR-0015：外部来源不落 Rossi 历史库，改为把 0-based 页码与总页数回调给内容源。
+    final ext = _externalEntry;
+    if (ext != null && !ext.persistInHostHistory) {
+      final totalPages = snapshot.epInfo.docs.length;
+      final zeroBasedPage = (snapshot.pageIndex - 1).clamp(0, totalPages);
+      if (force || _lastReportedExternalPage != zeroBasedPage) {
+        _lastReportedExternalPage = zeroBasedPage;
+        ext.onProgressChanged?.call(zeroBasedPage, totalPages);
+      }
+      _lastUpdateTime = DateTime.now();
+      return;
+    }
 
     await _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
 
@@ -319,6 +356,35 @@ class ReaderHistoryService {
           name: title,
           path: coverPath,
           extern: {'isLocal': true, 'localPath': coverPath},
+        ),
+        metadata: const [],
+      );
+    }
+    if (comicInfo is PluginReadLaunch) {
+      final externalEntry = ExternalReaderMediaRegistry.instance.lookup(
+        source,
+        comicId,
+      );
+      if (externalEntry != null) {
+        return externalEntry.toNormalComicInfo();
+      }
+      final comic = comicInfo.snapshot.comic;
+      return normal.ComicInfo(
+        id: comic.id.isNotEmpty ? comic.id : comicId,
+        title: comic.title.isNotEmpty ? comic.title : comicId,
+        titleMeta: const [],
+        creator: normal.Creator(
+          id: source,
+          name: comic.extern['artistName']?.toString() ?? source,
+          avatar: const normal.ComicImage(id: '', url: '', name: ''),
+        ),
+        description: '',
+        cover: normal.ComicImage(
+          id: comic.id.isNotEmpty ? comic.id : comicId,
+          url: comic.extern['coverUrl']?.toString() ?? '',
+          name: comic.title,
+          path: '${comicId}_cover.jpg',
+          extern: {'from': source},
         ),
         metadata: const [],
       );

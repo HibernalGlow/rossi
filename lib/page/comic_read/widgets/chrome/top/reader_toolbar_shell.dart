@@ -422,6 +422,7 @@ class ReaderToolbarToggleChip extends StatelessWidget {
                 ExpressiveMotion.effectDuration,
               ),
               curve: Curves.easeOut,
+              alignment: Alignment.center,
               constraints: const BoxConstraints(
                 minWidth: ReaderToolbarMetrics.buttonSize,
                 minHeight: ReaderToolbarMetrics.chipHeight,
@@ -439,6 +440,7 @@ class ReaderToolbarToggleChip extends StatelessWidget {
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   GlyphIcon(
                     icon,

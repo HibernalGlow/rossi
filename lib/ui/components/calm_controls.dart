@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
-/// 精确垂直居中的轻量胶囊开关（38×22，内部 16×16 圆球）。
+/// Stock switch fitted to Calm's density and palette.
 class CalmSwitch extends StatelessWidget {
   const CalmSwitch({super.key, required this.value, required this.onChanged});
 
@@ -12,43 +12,26 @@ class CalmSwitch extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.calm;
     final m = context.calmMetrics;
-    final enabled = onChanged != null;
-    return MouseRegion(
-      cursor: enabled ? SystemMouseCursors.click : SystemMouseCursors.basic,
-      child: GestureDetector(
-        onTap: enabled ? () => onChanged!(!value) : null,
-        child: AnimatedOpacity(
-          opacity: enabled ? 1.0 : 0.45,
-          duration: const Duration(milliseconds: 140),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOutCubic,
-            width: m.switchWidth,
-            height: m.switchHeight,
-            padding: const EdgeInsets.all(3),
-            decoration: BoxDecoration(
-              color: value ? c.accent : c.surfaceHover,
-              borderRadius: BorderRadius.circular(999),
-            ),
-            child: AnimatedAlign(
-              duration: const Duration(milliseconds: 180),
-              curve: Curves.easeOutCubic,
-              alignment: value ? Alignment.centerRight : Alignment.centerLeft,
-              child: Container(
-                width: m.switchThumbSize,
-                height: m.switchThumbSize,
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  shape: BoxShape.circle,
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.14),
-                      blurRadius: 3,
-                      offset: const Offset(0, 1),
-                    ),
-                  ],
-                ),
-              ),
+    return SizedBox(
+      width: m.switchWidth,
+      height: m.switchHeight,
+      child: FittedBox(
+        child: Switch(
+          value: value,
+          onChanged: onChanged,
+          materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+          trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
+          trackColor: WidgetStateProperty.resolveWith((states) {
+            final color = states.contains(WidgetState.selected)
+                ? c.accent
+                : c.surfaceHover;
+            return states.contains(WidgetState.disabled)
+                ? color.withValues(alpha: 0.45)
+                : color;
+          }),
+          thumbColor: WidgetStateProperty.resolveWith(
+            (states) => Colors.white.withValues(
+              alpha: states.contains(WidgetState.disabled) ? 0.45 : 1,
             ),
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/video/controller/video_transport.dart';
 import 'package:zephyr/video/controller/reader_video_controller.dart';
@@ -74,7 +75,7 @@ void main() {
       await tester.pumpWidget(
         _ControlsHarness(key: key, brightness: brightness),
       );
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final state = key.currentState!;
       final colors = state.colors;
       final toolbar = tester.widget<Material>(
@@ -82,7 +83,7 @@ void main() {
       );
       expect(toolbar.color, colors.surfaceContainerHigh);
       await tester.tap(find.byTooltip(videoLabels().filters));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(state.panels.value, isTrue);
       final brightnessText = find.text(t.video.brightness);
       expect(brightnessText, findsOneWidget);
@@ -97,52 +98,52 @@ void main() {
       );
       expect(panelMaterial.color, colors.surfaceContainer);
 
-      final slider = find.byType(Slider).at(1); // 进度条之后是亮度。
+      final slider = find.byType(M3ESlider).at(1); // 进度条之后是亮度。
       await tester.tapAt(tester.getCenter(slider) + const Offset(50, 0));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(state.filter.brightness, greaterThan(100));
       expect(
-        tester.widget<Slider>(slider).value,
+        tester.widget<M3ESlider>(slider).value,
         state.filter.brightness.toDouble(),
       );
       await _capturePreview(tester, 'video-controls-${brightness.name}');
       await tester.tap(find.text(videoLabels().resetFilters));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(state.filter.isDefault, isTrue);
 
       // 弹层开着时切换主题，背景与前景必须同步更新。
       state.changeBrightness();
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final switched = tester.renderObject<RenderParagraph>(
         find.descendant(of: brightnessText, matching: find.byType(RichText)),
       );
       expect(switched.text.style?.color, state.colors.onSurface);
       await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(find.text(t.video.brightness), findsNothing);
       expect(state.panels.value, isFalse);
       await tester.tap(find.byTooltip(videoLabels().filters));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       await tester.tapAt(const Offset(30, 30));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(state.panels.value, isFalse);
       expect(find.text(t.video.brightness), findsNothing);
 
       await tester.tap(find.byKey(const ValueKey('video-pin-controls')));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(
         tester
-            .widget<IconButton>(
+            .widget<M3EIconButton>(
               find.byKey(const ValueKey('video-pin-controls')),
             )
             .isSelected,
         isTrue,
       );
       await tester.tap(find.byKey(const ValueKey('video-pin-controls')));
-      await tester.pumpAndSettle();
+      await _settle(tester);
       expect(
         tester
-            .widget<IconButton>(
+            .widget<M3EIconButton>(
               find.byKey(const ValueKey('video-pin-controls')),
             )
             .isSelected,
@@ -164,7 +165,7 @@ void main() {
     await tester.pumpWidget(
       _ControlsHarness(key: key, brightness: Brightness.dark),
     );
-    await tester.pumpAndSettle();
+    await _settle(tester);
     final transport = key.currentState!.controller.transport! as _UiTransport;
     final bar = find.byKey(const ValueKey('video-progress-bar'));
     final center = tester.getCenter(bar);
@@ -218,7 +219,7 @@ void main() {
       await tester.pumpWidget(
         const _ControlsHarness(brightness: Brightness.dark),
       );
-      await tester.pumpAndSettle();
+      await _settle(tester);
       final labels = videoLabels();
       final previous = tester.getRect(find.byTooltip(labels.backward));
       final play = tester.getRect(find.byTooltip(labels.pause));
@@ -243,29 +244,27 @@ void main() {
     await tester.pumpWidget(
       _ControlsHarness(key: key, brightness: Brightness.dark),
     );
-    await tester.pumpAndSettle();
+    await _settle(tester);
     await tester.tap(find.byTooltip(videoLabels().speed));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('2.0x'));
-    await tester.pumpAndSettle();
+    await _settle(tester);
+    await tester.tap(find.text('2.0x').first);
+    await _settle(tester);
     expect(key.currentState!.controller.snapshot.playbackRate, 2);
     expect(
-      tester
-          .widget<ChoiceChip>(find.widgetWithText(ChoiceChip, '2.0x'))
-          .selected,
-      isTrue,
+      tester.widget<M3EButtonGroup>(find.byType(M3EButtonGroup)).selectedIndex,
+      3,
     );
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     await tester.tap(find.byTooltip(videoLabels().volume));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     await tester.tap(find.byKey(const ValueKey('video-toggle-mute')));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     expect(key.currentState!.controller.snapshot.muted, isTrue);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
-    await tester.pumpAndSettle();
+    await _settle(tester);
     await tester.tap(find.byTooltip(videoLabels().subtitles));
-    await tester.pumpAndSettle();
+    await _settle(tester);
     final subtitleRect = tester.getRect(find.text(videoLabels().subtitleOff));
     expect(subtitleRect.left, greaterThanOrEqualTo(0));
     expect(subtitleRect.right, lessThanOrEqualTo(360));
@@ -283,6 +282,11 @@ class _Host implements ReaderVideoHost {
 
   @override
   void onVideoProgress(VideoPlaybackProgress progress) {}
+}
+
+Future<void> _settle(WidgetTester tester) async {
+  await tester.pump();
+  await tester.pump(const Duration(milliseconds: 350));
 }
 
 class _ControlsHarness extends StatefulWidget {

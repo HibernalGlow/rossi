@@ -113,8 +113,9 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
     );
   }
 
-  Widget _rowModeWidget() {
-    final readSetting = context.watchEffectiveReadSetting();
+  Widget _rowModeWidget() => Builder(
+    builder: (context) {
+      final readSetting = context.watchEffectiveReadSetting();
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
     final entries = seamlessCubit.buildRowEntries(readSetting);
@@ -215,5 +216,5 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
             }
           : (_) {},
     );
-  }
+  });
 }

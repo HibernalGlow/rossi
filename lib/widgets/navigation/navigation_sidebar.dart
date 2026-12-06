@@ -32,6 +32,8 @@ import 'dart:ui' show lerpDouble;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMotion;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/action_group.dart';
@@ -49,7 +51,7 @@ const _iconSize = 24.0;
 const _labelGap = 12.0;
 const _indicatorWidth = 3.0;
 const _indicatorHeight = 16.0;
-const _expandDuration = Duration(milliseconds: 250);
+const _expandDuration = VenireMotion.sidebarTransition;
 const _indicatorDuration = Duration(milliseconds: 320);
 // MD3 Expressive 导航目的地采用胶囊轮廓，与独立工具按钮区隔。
 final _itemShape = AppShape.full;
@@ -123,7 +125,7 @@ class _NavigationSidebarState extends State<NavigationSidebar>
   );
   late final CurvedAnimation _overlayProgress = CurvedAnimation(
     parent: _overlayExpansion,
-    curve: Easing.standard,
+    curve: VenireMotion.standardSpatialCurve,
   );
 
   @override
@@ -203,7 +205,7 @@ class _NavigationSidebarState extends State<NavigationSidebar>
           child: TweenAnimationBuilder<double>(
             tween: Tween(end: widget.expanded ? 1.0 : 0.0),
             duration: _expandDuration,
-            curve: Easing.standard,
+            curve: VenireMotion.standardSpatialCurve,
             builder: (context, progress, _) => _SidebarPane(
               progress: progress,
               windowControls: widget.windowControls,

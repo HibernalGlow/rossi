@@ -201,7 +201,7 @@ class WorkspaceLayoutConfig {
         LaneId.right: LaneConfig(
           width: 360.0,
           minWidth: 280.0,
-          maxWidth: 620.0,
+          maxWidth: 1400.0,
           title: t.workspace.discoverToolsEn,
         ),
       },

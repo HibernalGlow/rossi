@@ -109,6 +109,7 @@ ThemeData buildAppThemeData({
   required bool eInkEnabled,
   bool isAMOLED = false,
   AppUiThemeStyle? uiThemeStyle,
+  bool useResolvedColorScheme = false,
 }) {
   final effectiveStyle =
       uiThemeStyle ?? ExpressiveThemeController.instance.uiThemeStyle;
@@ -118,6 +119,13 @@ ThemeData buildAppThemeData({
       brightness: brightness,
       seedColor: calmSeedColor,
       isAmoled: isAMOLED,
+      colorScheme: useResolvedColorScheme ? expressiveColorScheme : null,
+      colors: useResolvedColorScheme
+          ? calmColorsFromExpressiveScheme(
+              expressiveColorScheme,
+              isAMOLED: isAMOLED,
+            )
+          : null,
       textThemeTransform: textThemeTransform,
     );
   }

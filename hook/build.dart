@@ -40,10 +40,21 @@ void main(List<String> args) async {
           ? BuildMode.release
           : BuildMode.debug,
       assetName: 'src/rust/frb_generated.dart',
+      cratePath: _resolveCratePath(input.packageRoot.toFilePath()),
       features: _cargoFeatures(),
       extraCargoEnvironmentVariables: extraCargoEnvironmentVariables,
     ).run(input: input, output: output);
   });
+}
+
+/// 解析 `rust/` 软链为真实物理路径，避免 Cargo 按符号链接词法父目录
+/// 解析 `../../../vendor/mimageviewer` 等相对路径时落错层级。
+String _resolveCratePath(String packageRoot) {
+  final rustDir = Directory(p.join(packageRoot, 'rust'));
+  if (rustDir.existsSync()) {
+    return rustDir.resolveSymbolicLinksSync();
+  }
+  return 'rust';
 }
 
 /// cargo feature 开关：域名前置（`host-fronting`）默认编译进产物。

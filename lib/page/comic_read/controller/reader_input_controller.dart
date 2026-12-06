@@ -256,6 +256,8 @@ class ReaderInputController {
     _lastWheelActionTime = null;
     _lastWheelActionDirection = null;
     _lastWheelEventTime = null;
+    _lastWheelAbsDelta = 0;
+    _wheelAbsorbingInertia = false;
     _keyboard?.dispose();
     _pointerBindings.dispose();
     transformationController.removeListener(_onTransformationChanged);
@@ -274,8 +276,9 @@ class ReaderInputController {
       (_activeTouchPointers.isNotEmpty || _zoomedScrollHandoff.isActive);
 
   /// 构建阅读核心交互层：键盘、手势、缩放、多指锁滚动。
-  Widget buildInteractiveViewer() {
-    final readSetting = context.watchEffectiveReadSetting();
+  Widget buildInteractiveViewer([BuildContext? buildContext]) {
+    final effectiveContext = buildContext ?? context;
+    final readSetting = effectiveContext.watchEffectiveReadSetting();
     final continuousScroll = zoomedContinuousScrollActive;
 
     return Focus(
@@ -589,20 +592,24 @@ class ReaderInputController {
   double _trackpadPanAccumulator = 0;
   DateTime? _lastTrackpadWheelTime;
 
-  /// 滚轮增量累加器（仅用于桌面端 PointerScrollEvent）。
-  /// 避免单次物理滚轮触发的微步流（例如 macOS 减速惯性、Windows 高分滚轮）瞬间触发多次翻页。
+  /// 滚轮增量累加器与惯性吸收态（对齐 Ptilo `ComicWheelPageStepper` / `4bc8da324`）。
+  /// 抑制 macOS 触控板惯性滚动与 MOS/LinearMouse 平滑插件余波，确保“拨一下只翻一页”。
   double _wheelScrollAccumulator = 0;
   DateTime? _lastWheelActionTime;
   String? _lastWheelActionDirection;
   DateTime? _lastWheelEventTime;
+  double _lastWheelAbsDelta = 0;
+  bool _wheelAbsorbingInertia = false;
 
   /// 滚轮动作触发的位移阈值（与触控板 24px 对齐）。
   static const double kWheelDeltaThreshold = 24.0;
 
-  /// 滚轮动作触发后的冷却时间（吞掉同方向的平滑滚动与减速惯性余波）。
-  static const Duration kWheelActionCooldown = Duration(milliseconds: 200);
+  /// 同方向翻页冷却（280ms）与反向快速回翻短冷却（120ms）。
+  static const Duration kWheelActionCooldown = Duration(milliseconds: 280);
+  static const Duration kWheelReverseCooldown = Duration(milliseconds: 120);
 
-  /// 滚轮手势超时（超过此时间未收到事件则视为新的一次手势，清理累加残余）。
+  /// 手势间隙（超过 90ms 视作惯性结束）与完整手势超时（300ms）。
+  static const Duration kWheelGestureGap = Duration(milliseconds: 90);
   static const Duration kWheelGestureTimeout = Duration(milliseconds: 300);
 
   bool _resolveWheelHit(double dy) {
@@ -761,29 +768,32 @@ class ReaderInputController {
     final currentDirection = bindingWheelDirection(rawDy, invert: invert);
     final now = DateTime.now();
 
-    // 手势间隔超时：超过 300ms 无滚轮事件，清空旧累加器残余
-    if (_lastWheelEventTime != null &&
-        now.difference(_lastWheelEventTime!) > kWheelGestureTimeout) {
+    final absDelta = rawDy.abs();
+    final gapSinceLastEvent = _lastWheelEventTime == null
+        ? kWheelGestureTimeout
+        : now.difference(_lastWheelEventTime!);
+
+    // 手势间隙超过 90ms 视作上一次惯性滚动结束；超过 300ms 彻底清理旧状态
+    if (gapSinceLastEvent >= kWheelGestureGap) {
       _wheelScrollAccumulator = 0;
+      _wheelAbsorbingInertia = false;
+    }
+    if (gapSinceLastEvent > kWheelGestureTimeout) {
       _lastWheelActionTime = null;
       _lastWheelActionDirection = null;
     }
     _lastWheelEventTime = now;
 
-    // 1. 换向处理：若滚轮中途反向滚动，立刻重置累加器并解除旧方向冷却
-    if (_lastWheelActionDirection != null &&
-        _lastWheelActionDirection != currentDirection) {
-      _wheelScrollAccumulator = 0;
-      _lastWheelActionTime = null;
-      _lastWheelActionDirection = null;
-    } else if ((_wheelScrollAccumulator > 0 && rawDy < 0) ||
-        (_wheelScrollAccumulator < 0 && rawDy > 0)) {
-      _wheelScrollAccumulator = 0;
-    }
-
-    // 2. 冷却检查：上一次触发动作后，吞掉同方向的平滑微步/惯性余波
+    // 1. 冷却检查：同向 280ms 强冷却，反向 120ms 快速回翻短冷却
+    final isReverse = _lastWheelActionDirection != null &&
+        _lastWheelActionDirection != currentDirection;
+    final requiredCooldown = isReverse
+        ? kWheelReverseCooldown
+        : kWheelActionCooldown;
     if (_lastWheelActionTime != null &&
-        now.difference(_lastWheelActionTime!) < kWheelActionCooldown) {
+        now.difference(_lastWheelActionTime!) < requiredCooldown) {
+      _lastWheelAbsDelta = absDelta;
+      _wheelScrollAccumulator = 0;
       final before = transformationController.value.clone();
       GestureBinding.instance.pointerSignalResolver.register(event, (_) {
         transformationController.value = before;
@@ -791,12 +801,37 @@ class ReaderInputController {
       return;
     }
 
-    _wheelScrollAccumulator += rawDy;
+    // 2. 惯性余波吸收：冷却结束后仍处于同向减速微步流时继续吞掉，仅当新冲量突增时解锁
+    if (_wheelAbsorbingInertia &&
+        !isReverse &&
+        gapSinceLastEvent < kWheelGestureGap) {
+      final isNewImpulse = absDelta > _lastWheelAbsDelta * 1.5 && absDelta >= 12.0;
+      if (!isNewImpulse) {
+        _lastWheelAbsDelta = absDelta;
+        final before = transformationController.value.clone();
+        GestureBinding.instance.pointerSignalResolver.register(event, (_) {
+          transformationController.value = before;
+        });
+        return;
+      }
+      _wheelAbsorbingInertia = false;
+      _wheelScrollAccumulator = 0;
+    }
 
-    // 3. 达到阈值才触发一次动作
+    if (isReverse ||
+        (_wheelScrollAccumulator > 0 && rawDy < 0) ||
+        (_wheelScrollAccumulator < 0 && rawDy > 0)) {
+      _wheelScrollAccumulator = 0;
+    }
+
+    _wheelScrollAccumulator += rawDy;
+    _lastWheelAbsDelta = absDelta;
+
+    // 3. 达到阈值才触发一次动作并进入惯性吸收态
     if (_wheelScrollAccumulator.abs() >= kWheelDeltaThreshold) {
       final effectiveDy = _wheelScrollAccumulator;
       _wheelScrollAccumulator = 0;
+      _wheelAbsorbingInertia = true;
 
       if (_runtimeBindings != null) {
         if (_dispatchWheelDelta(effectiveDy, signalEvent: event)) {
@@ -810,8 +845,6 @@ class ReaderInputController {
           transformationController.value = before;
         });
         _lastWheelActionTime = now;
-        // 真正翻页用的是累加后的 effectiveDy，方向词与动作必须从同一个 dy 判定，
-        // 否则事件方向（currentDirection）与累加方向相反时会把冷却状态记成反向。
         final effectiveDirection = bindingWheelDirection(
           effectiveDy,
           invert: invert,

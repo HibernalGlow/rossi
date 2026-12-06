@@ -29,6 +29,7 @@ class ReaderHistoryController {
     required this.isHistoryEntry,
     required this.jumpToGlobalSlot,
     this.entryHintName,
+    this.initialPageIndex,
   });
 
   final String comicId;
@@ -44,6 +45,9 @@ class ReaderHistoryController {
 
   /// 松散图片被提升到「所在目录那一本书」时，点开的那一张的文件名。
   final String? entryHintName;
+
+  /// 外部源（如 Ptilo 多图作品点第 N 页打开）显式指定的初始 0 基页码。
+  final int? initialPageIndex;
 
   final _service = ReaderHistoryService();
   StreamSubscription<String>? _statusSubscription;
@@ -141,6 +145,19 @@ class ReaderHistoryController {
 
     if (!shouldScroll) {
       if (isHistoryEntry() || (isLocal && historyIndex > 1) || isSkipped) {
+        return;
+      }
+      final requestedPage = initialPageIndex;
+      if (requestedPage != null && requestedPage > 0) {
+        final totalSlots = context.read<ReaderCubit>().state.totalSlots;
+        if (totalSlots <= 0) return;
+        final targetIndex = requestedPage.clamp(0, totalSlots - 1);
+        WidgetsBinding.instance.addPostFrameCallback((_) async {
+          await Future.delayed(Duration.zero);
+          if (!context.mounted) return;
+          await jumpToGlobalSlot(targetIndex);
+          isSkipped = true;
+        });
         return;
       }
       final readSetting = context.readEffectiveReadSetting();

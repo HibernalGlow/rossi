@@ -37,7 +37,6 @@ class _ReaderSettingsOutsideTapScopeState
     extends State<_ReaderSettingsOutsideTapScope> {
   /// 这一下的起点是否落在本 Overlay 之外；null = 没在观察。
   bool? _downOutside;
-  bool _closing = false;
 
   @override
   void initState() {
@@ -59,7 +58,6 @@ class _ReaderSettingsOutsideTapScopeState
   }
 
   void _onPointer(PointerEvent event) {
-    if (_closing) return;
     if (event is PointerDownEvent) {
       final host = _hostRect();
       if (host == null) return;
@@ -72,13 +70,15 @@ class _ReaderSettingsOutsideTapScopeState
       if (!startedOutside) return;
       final host = _hostRect();
       if (host == null || host.contains(event.position)) return;
-      _closing = true;
-      // 与 Esc 那条同一口径：先让焦点失焦，pop 推到下一帧，
-      // 免得在指针事件的派发过程中同步改路由栈。
-      FocusManager.instance.primaryFocus?.unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
+      final dismiss = _ReaderSettingsDismissScope.maybeOf(context);
+      if (dismiss != null) {
+        dismiss.dismiss(context, deferToNextFrame: true);
+      } else {
+        FocusManager.instance.primaryFocus?.unfocus();
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (mounted) Navigator.of(context).maybePop();
+        });
+      }
       return;
     }
     if (event is PointerCancelEvent) _downOutside = null;

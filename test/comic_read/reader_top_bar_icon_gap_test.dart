@@ -138,7 +138,7 @@ void main() {
     final pin = _glyphButton(AppGlyphs.pin);
 
     testWidgets('每两颗都只差组内的 4', (tester) async {
-      await _paintBar(tester, 1280);
+      await _paintBar(tester, 1440);
       final group = _runGroup(pin);
       final rects = _runRects(tester, group);
       // 阳性对照之一：这一带必须真的画出了控件，否则空列表也能「全都等于 4」。
@@ -169,7 +169,7 @@ void main() {
     });
 
     testWidgets('钉住左边那条只差 4，不再是组间的 12', (tester) async {
-      await _paintBar(tester, 1280);
+      await _paintBar(tester, 1440);
       final group = _runGroup(pin);
       final rects = _runRects(tester, group);
       final pinRect = tester.getRect(pin);
@@ -182,7 +182,7 @@ void main() {
     });
 
     testWidgets('没有全屏那颗时，钉住紧跟在芯片后面（仍差 4）', (tester) async {
-      await _paintBar(tester, 1280, withFullscreen: false);
+      await _paintBar(tester, 1440, withFullscreen: false);
       final group = _runGroup(pin);
       final rects = _runRects(tester, group);
       expect(pin, findsOneWidget);
@@ -192,7 +192,7 @@ void main() {
     });
 
     testWidgets('同一把尺量得出组间的 12（阳性对照）', (tester) async {
-      await _paintBar(tester, 1280);
+      await _paintBar(tester, 1440);
       final group = _runGroup(pin);
       // 版式组与图标带之间是**组间**的 12：尺只会读 4 的话，这条应该红。
       final layoutGroup = find

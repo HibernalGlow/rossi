@@ -167,7 +167,14 @@ class _ReaderSettingsHeader extends StatelessWidget {
                 tooltip: t.common.close,
                 size: 48,
                 shape: ExpressiveButtonShape.circle,
-                onPressed: () => Navigator.of(context).pop(),
+                onPressed: () {
+                  final dismiss = _ReaderSettingsDismissScope.maybeOf(context);
+                  if (dismiss != null) {
+                    dismiss.dismiss(context);
+                  } else {
+                    Navigator.of(context).maybePop();
+                  }
+                },
               ),
             ),
           ],

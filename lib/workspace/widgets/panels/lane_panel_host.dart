@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
@@ -236,15 +237,14 @@ class PanelHeaderBar extends StatelessWidget {
         final iconOnly = width < 360;
         final showHiddenCount = width >= 420;
 
-        final hiddenButton = FluentPopupMenuButton<String>(
+        final hiddenButton = VenireMoreMenuButton(
           tooltip: t.workspace.restoreCollapsedCards,
-          onSelected: (cardId) => cubit.setCardVisible(cardId, true),
-          itemBuilder: (context) => [
+          itemsBuilder: (_) => [
             for (final card in hidden)
-              FluentPopupMenuItem<String>(
-                value: card.id,
+              VenireMoreMenuItem(
                 leading: GlyphIcon(card.icon, size: 18, color: scheme.primary),
-                title: Text(card.title, style: theme.textTheme.bodySmall),
+                label: card.title,
+                onPressed: () => cubit.setCardVisible(card.id, true),
               ),
           ],
           child: Container(

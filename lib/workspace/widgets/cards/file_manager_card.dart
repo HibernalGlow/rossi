@@ -40,10 +40,11 @@ import 'package:zephyr/workspace/widgets/library_view/library_view.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation.dart';
 import 'package:zephyr/workspace/service/library_file_statistics.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_inline_details.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
-import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';

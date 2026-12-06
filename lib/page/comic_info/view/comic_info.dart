@@ -36,8 +36,9 @@ import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/widgets/error_view.dart';
-import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -263,57 +264,42 @@ class _ComicInfoState extends State<_ComicInfo>
               );
             },
           ),
-          FluentPopupMenuButton<MenuOption>(
-            icon: const GlyphIcon(AppGlyphs.more),
-            onSelected: (MenuOption item) {
-              switch (item) {
-                case MenuOption.export:
-                  _handleExport();
-                  break;
-                case MenuOption.edit:
-                  _handleEdit();
-                  break;
-                case MenuOption.follow:
-                  _toggleFollowFromMenu();
-                  break;
-              }
-            },
-            itemBuilder: (BuildContext context) {
+          VenireMoreMenuButton(
+            itemsBuilder: (BuildContext menuContext) {
               final isFollowing = context.read<ComicFollowCubit>().isFollowing(
                 widget.from,
                 _comicId,
               );
-              final menuItems = <FluentPopupMenuItem<MenuOption>>[
-                FluentPopupMenuItem<MenuOption>(
-                  value: MenuOption.follow,
+              return [
+                VenireMoreMenuItem(
                   leading: GlyphIcon(
                     isFollowing ? AppGlyphs.bellOff : AppGlyphs.bell,
+                    size: 20,
                   ),
-                  title: Text(
-                    isFollowing ? t.comicInfo.unfollow : t.comicInfo.follow,
-                  ),
+                  label: isFollowing
+                      ? t.comicInfo.unfollow
+                      : t.comicInfo.follow,
+                  onPressed: _toggleFollowFromMenu,
                 ),
+                if (_type == ComicEntryType.download) ...[
+                  VenireMoreMenuItem(
+                    leading: const GlyphIcon(AppGlyphs.edit, size: 20),
+                    label: t.comicEdit.title,
+                    onPressed: _handleEdit,
+                  ),
+                  VenireMoreMenuItem(
+                    leading: const GlyphIcon(AppGlyphs.download, size: 20),
+                    label: t.comicInfo.exportComic,
+                    onPressed: _handleExport,
+                  ),
+                ],
               ];
-
-              if (_type == ComicEntryType.download) {
-                menuItems.add(
-                  FluentPopupMenuItem<MenuOption>(
-                    value: MenuOption.edit,
-                    leading: const GlyphIcon(AppGlyphs.edit),
-                    title: Text(t.comicEdit.title),
-                  ),
-                );
-                menuItems.add(
-                  FluentPopupMenuItem<MenuOption>(
-                    value: MenuOption.export,
-                    leading: const GlyphIcon(AppGlyphs.download),
-                    title: Text(t.comicInfo.exportComic),
-                  ),
-                );
-              }
-
-              return menuItems;
             },
+            child: const SizedBox(
+              width: 40,
+              height: 40,
+              child: Center(child: GlyphIcon(AppGlyphs.more)),
+            ),
           ),
         ],
       ),
