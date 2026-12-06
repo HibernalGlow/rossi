@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 
@@ -187,6 +188,54 @@ class OcrSettings {
   static Future<void> saveAutoTranslatePage(bool value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setBool(_keyAutoTranslatePage, value);
+    _changes.notify();
+  }
+
+  /// OCR 识别器档位持久化（ADR-0025 Phase 1）。
+  static const _keyRecognizerProfile = 'ocr_recognizer_profile';
+  static const defaultRecognizerProfile = OcrRecognizerProfile.mangaOcrLegacy;
+  static const recognizerProfileChoices = <(OcrRecognizerProfile, String)>[
+    (
+      OcrRecognizerProfile.ctcLight,
+      '轻量 CTC（PP-OCRv6 漫画版，~26 MB，低内存推荐）',
+    ),
+    (
+      OcrRecognizerProfile.mangaOcrLegacy,
+      '标准 manga-ocr（ViT+BERT，~460 MB，旧版兼容）',
+    ),
+  ];
+
+  static Future<OcrRecognizerProfile> loadRecognizerProfile() async {
+    final prefs = await SharedPreferences.getInstance();
+    final saved = prefs.getString(_keyRecognizerProfile);
+    if (saved == null || saved.trim().isEmpty) {
+      return defaultRecognizerProfile;
+    }
+    return OcrRecognizerProfile.fromId(saved);
+  }
+
+  static Future<void> saveRecognizerProfile(
+    OcrRecognizerProfile profile,
+  ) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString(_keyRecognizerProfile, profile.id);
+    _changes.notify();
+  }
+
+  /// 低置信度 / 可疑块 VLM 视觉精修开关（ADR-0025 Phase 2.2）。
+  ///
+  /// 默认关闭：需要用户配置支持图像输入的多模态端点（OpenAI-compatible `image_url`）。
+  static const _keyVlmRefine = 'ocr_vlm_refine_enabled';
+  static const defaultVlmRefineEnabled = false;
+
+  static Future<bool> loadVlmRefineEnabled() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyVlmRefine) ?? defaultVlmRefineEnabled;
+  }
+
+  static Future<void> saveVlmRefineEnabled(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyVlmRefine, value);
     _changes.notify();
   }
 }

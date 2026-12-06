@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:path/path.dart' as p;
 import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/src/rust/api/ocr.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
@@ -56,14 +58,16 @@ class OcrService {
   /// [erasedOutput] 给了就把擦干净的底图写在那里（做成品页时给）。
   Future<OcrPageResult> analyzePage({
     required String imagePath,
+    OcrRecognizerProfile? profile,
     bool inpaint = false,
     String? erasedOutput,
     String ep = 'auto',
     int? maxNewTokens,
   }) async {
+    final resolvedProfile = profile ?? await OcrSettings.loadRecognizerProfile();
     final missing = <String>[];
-    if (!await OcrModels.recognizeReady()) {
-      missing.addAll(await _missingRecognize());
+    if (!await OcrCtcModels.recognizeReady(resolvedProfile)) {
+      missing.addAll(await _missingRecognize(profile: resolvedProfile));
     }
     if (inpaint && !await OcrModels.inpaintReady()) {
       missing.add(OcrModels.inpaintFile);
@@ -75,15 +79,25 @@ class OcrService {
       throw ArgumentError('inpaint: true 时必须给 erasedOutput');
     }
 
-    _sessionsHeld = true;
-    return ocrAnalyzePage(
-      imagePath: imagePath,
-      models: OcrModelPaths(
+    final models = switch (resolvedProfile) {
+      OcrRecognizerProfile.ctcLight => OcrModelPaths(
+        det: await OcrModels.pathOf(OcrModels.detFile),
+        encoder: await OcrModels.pathOf(OcrCtcModels.ctcRecFile),
+        decoder: '',
+        vocab: await OcrModels.pathOf(OcrCtcModels.ctcDictFile),
+      ),
+      OcrRecognizerProfile.mangaOcrLegacy => OcrModelPaths(
         det: await OcrModels.pathOf(OcrModels.detFile),
         encoder: await OcrModels.pathOf(OcrModels.encoderFile),
         decoder: await OcrModels.pathOf(OcrModels.decoderFile),
         vocab: await OcrModels.pathOf(OcrModels.vocabFile),
       ),
+    };
+
+    _sessionsHeld = true;
+    return ocrAnalyzePage(
+      imagePath: imagePath,
+      models: models,
       ep: ep,
       inpaintModel: inpaint
           ? await OcrModels.pathOf(OcrModels.inpaintFile)
@@ -93,8 +107,10 @@ class OcrService {
     );
   }
 
-  Future<List<String>> _missingRecognize() async {
-    final (_, missing) = await OcrModels.status();
+  Future<List<String>> _missingRecognize({
+    OcrRecognizerProfile profile = OcrRecognizerProfile.mangaOcrLegacy,
+  }) async {
+    final (_, missing) = await OcrCtcModels.status(profile);
     return missing
         .where((f) => f != OcrModels.inpaintFile)
         .toList(growable: false);

@@ -174,6 +174,123 @@ fn overlap(a0: f32, a1: f32, b0: f32, b1: f32) -> f32 {
     (a1.min(b1) - a0.max(b0)).max(0.0)
 }
 
+/// 几何容器块过滤参数（ADR-0025 Phase 1）。
+const CONTAINER_LEAF_MAX_AREA_RATIO: f32 = 0.80;
+const CONTAINER_LEAF_MIN_INSIDE_RATIO: f32 = 0.90;
+const CONTAINER_MIN_LEAVES: usize = 2;
+const CONTAINER_MIN_COVERED_RATIO: f32 = 0.75;
+
+fn aabb_area(r: (f32, f32, f32, f32)) -> f32 {
+    (r.2 - r.0).max(0.0) * (r.3 - r.1).max(0.0)
+}
+
+fn aabb_intersection_area(a: (f32, f32, f32, f32), b: (f32, f32, f32, f32)) -> f32 {
+    let w = (a.2.min(b.2) - a.0.max(b.0)).max(0.0);
+    let h = (a.3.min(b.3) - a.1.max(b.1)).max(0.0);
+    w * h
+}
+
+/// 剔除「容器父块」：当一个块在几何上包含至少 2 个非空叶子块、且叶子块覆盖了该父块
+/// 成员行面积（或父块面积）的 75% 以上时，让位给叶子块，防止叠框导致擦字重影。
+///
+/// 返回保留块的下标列表（保持原顺序）。
+pub fn drop_container_blocks(
+    blocks: &[TextBlock],
+    boxes: &[TextBox],
+    texts: &[String],
+) -> Vec<usize> {
+    let block_rects: Vec<(f32, f32, f32, f32)> = blocks.iter().map(|b| b.quad.aabb()).collect();
+    let box_rects: Vec<(f32, f32, f32, f32)> = boxes.iter().map(|b| b.quad.aabb()).collect();
+
+    let mut kept = Vec::with_capacity(blocks.len());
+    for i in 0..blocks.len() {
+        let outer = block_rects[i];
+        let outer_area = aabb_area(outer);
+        if outer_area <= 0.0 {
+            continue;
+        }
+        let leaves: Vec<usize> = (0..blocks.len())
+            .filter(|&j| {
+                if j == i || texts.get(j).map(|t| t.trim().is_empty()).unwrap_or(true) {
+                    return false;
+                }
+                let inner = block_rects[j];
+                let inner_area = aabb_area(inner);
+                inner_area > 0.0
+                    && inner_area <= CONTAINER_LEAF_MAX_AREA_RATIO * outer_area
+                    && aabb_intersection_area(outer, inner)
+                        >= CONTAINER_LEAF_MIN_INSIDE_RATIO * inner_area
+            })
+            .collect();
+
+        if leaves.len() >= CONTAINER_MIN_LEAVES {
+            let (mut total_area, mut covered_area) = (0.0f32, 0.0f32);
+            if !blocks[i].members.is_empty() {
+                for &m in &blocks[i].members {
+                    if let Some(&line_r) = box_rects.get(m) {
+                        let la = aabb_area(line_r);
+                        total_area += la;
+                        let cov: f32 = leaves
+                            .iter()
+                            .map(|&l| aabb_intersection_area(line_r, block_rects[l]))
+                            .sum();
+                        covered_area += la.min(cov);
+                    }
+                }
+            } else {
+                total_area = outer_area;
+                let cov: f32 = leaves
+                    .iter()
+                    .map(|&l| aabb_intersection_area(outer, block_rects[l]))
+                    .sum();
+                covered_area = outer_area.min(cov);
+            }
+            if total_area > 0.0 && covered_area / total_area >= CONTAINER_MIN_COVERED_RATIO {
+                continue;
+            }
+        }
+        kept.push(i);
+    }
+    kept
+}
+
+/// 横排场景下的文本确认包含去重：若高分横排父块完整包裹低分横排子块且文本逐字包含，
+/// 剔除重复子块。返回保留块的下标列表。
+pub fn suppress_contained_horizontal_blocks(
+    blocks: &[TextBlock],
+    scores: &[f32],
+    texts: &[String],
+) -> Vec<usize> {
+    let rects: Vec<(f32, f32, f32, f32)> = blocks.iter().map(|b| b.quad.aabb()).collect();
+    (0..blocks.len())
+        .filter(|&i| {
+            let inner = rects[i];
+            let (iw, ih) = (inner.2 - inner.0, inner.3 - inner.1);
+            let text_i = texts.get(i).map(|s| s.as_str()).unwrap_or("");
+            if text_i.is_empty() || iw <= 0.0 || ih <= 0.0 || iw < ih {
+                return true;
+            }
+            let score_i = scores.get(i).copied().unwrap_or(0.0);
+            !(0..blocks.len()).any(|j| {
+                if i == j {
+                    return false;
+                }
+                let outer = rects[j];
+                let (ow, oh) = (outer.2 - outer.0, outer.3 - outer.1);
+                let score_j = scores.get(j).copied().unwrap_or(0.0);
+                let text_j = texts.get(j).map(|s| s.as_str()).unwrap_or("");
+                score_j > score_i
+                    && ow >= oh
+                    && outer.0 <= inner.0
+                    && outer.1 <= inner.1
+                    && outer.2 >= inner.2
+                    && outer.3 >= inner.3
+                    && text_j.contains(text_i)
+            })
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -265,5 +382,49 @@ mod tests {
         let boxes = vec![bx(0.0, 0.0, 10.0, 10.0)];
         let blocks = group_boxes(&boxes, &GroupParams::default());
         assert_eq!(blocks[0].order_reading(&boxes), vec![0]);
+    }
+
+    #[test]
+    fn container_block_yields_to_leaf_blocks() {
+        let boxes = vec![
+            bx(0.0, 0.0, 200.0, 100.0),
+            bx(10.0, 10.0, 80.0, 80.0),
+            bx(110.0, 10.0, 80.0, 80.0),
+        ];
+        let blocks = vec![
+            TextBlock {
+                quad: boxes[0].quad,
+                members: vec![1, 2],
+            },
+            TextBlock {
+                quad: boxes[1].quad,
+                members: vec![1],
+            },
+            TextBlock {
+                quad: boxes[2].quad,
+                members: vec![2],
+            },
+        ];
+        let texts = vec!["AB".to_string(), "A".to_string(), "B".to_string()];
+        let kept = drop_container_blocks(&blocks, &boxes, &texts);
+        assert_eq!(kept, vec![1, 2], "包含两个完整叶子块的父容器块应让位");
+    }
+
+    #[test]
+    fn horizontal_contained_duplicate_is_suppressed() {
+        let blocks = vec![
+            TextBlock {
+                quad: bx(0.0, 0.0, 200.0, 40.0).quad,
+                members: vec![0],
+            },
+            TextBlock {
+                quad: bx(10.0, 5.0, 80.0, 30.0).quad,
+                members: vec![1],
+            },
+        ];
+        let scores = vec![0.95, 0.70];
+        let texts = vec!["HELLO WORLD".to_string(), "HELLO".to_string()];
+        let kept = suppress_contained_horizontal_blocks(&blocks, &scores, &texts);
+        assert_eq!(kept, vec![0]);
     }
 }

@@ -14,6 +14,8 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/translated_page_display_mode.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 
@@ -210,5 +212,46 @@ void main() {
     expect(await TranslatedPageDisplayMode.load(), TranslatedPageDisplayChoice.overlay);
     expect(find.text(t.ocr.displayOverlay), findsOneWidget);
     expect(find.text(t.ocr.displayOverlayHint), findsOneWidget);
+  });
+
+  testWidgets('识别器档位：存的是轻量 CTC 时只要求 CTC 权重，不再列 manga-ocr 编解码器', (tester) async {
+    SharedPreferences.setMockInitialValues({
+      'ocr_recognizer_profile': OcrRecognizerProfile.ctcLight.id,
+    });
+    await pump(tester);
+    expect(find.text('识别器档位'), findsOneWidget);
+    expect(find.textContaining(OcrCtcModels.ctcRecFile), findsOneWidget);
+    expect(find.textContaining(OcrCtcModels.ctcDictFile), findsOneWidget);
+    expect(find.textContaining(OcrModels.encoderFile), findsNothing);
+  });
+
+  testWidgets('识别器档位：点开切到轻量 CTC，持久化与缺失权重列表同步更新', (tester) async {
+    await pump(tester);
+    final legacyLabel = OcrSettings.recognizerProfileChoices
+        .firstWhere((c) => c.$1 == OcrRecognizerProfile.mangaOcrLegacy)
+        .$2;
+    final ctcLabel = OcrSettings.recognizerProfileChoices
+        .firstWhere((c) => c.$1 == OcrRecognizerProfile.ctcLight)
+        .$2;
+    expect(find.text(legacyLabel), findsOneWidget);
+    expect(find.textContaining(OcrModels.encoderFile), findsOneWidget);
+
+    await tester.runAsync(() async {
+      await tester.tap(find.text(legacyLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 300));
+      await tester.tap(find.text(ctcLabel));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      await tester.pumpAndSettle();
+    });
+
+    expect(
+      await OcrSettings.loadRecognizerProfile(),
+      OcrRecognizerProfile.ctcLight,
+    );
+    expect(find.text(ctcLabel), findsOneWidget);
+    expect(find.textContaining(OcrCtcModels.ctcRecFile), findsOneWidget);
+    expect(find.textContaining(OcrModels.encoderFile), findsNothing);
   });
 }

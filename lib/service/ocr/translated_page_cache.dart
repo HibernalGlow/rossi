@@ -4,7 +4,8 @@ import 'dart:typed_data';
 
 import 'package:crypto/crypto.dart';
 import 'package:path/path.dart' as p;
-import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
@@ -71,7 +72,11 @@ class TranslatedPageCache {
     required OcrTranslationConfig config,
     String? modelTag,
   }) async {
-    final tag = modelTag ?? await OcrModels.versionTag();
+    final tag =
+        modelTag ??
+        await OcrCtcModels.versionTag(
+          await OcrSettings.loadRecognizerProfile(),
+        );
     // 「有没有端点」与「术语表是否生效」是**两个问题**，别合成一个布尔：
     // 端点与混元都有 baseUrl/model，但只有混元用原生术语块；将来加「Apple + 输出端替换」
     // 那一档时这两项又会分叉。各写各的，才不用在加第四档时猜哪个条件该跟着变。

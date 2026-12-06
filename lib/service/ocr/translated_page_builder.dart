@@ -8,6 +8,7 @@ import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
+import 'package:zephyr/service/ocr/ocr_vlm_refine.dart';
 import 'package:zephyr/service/ocr/translated_page_cache.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
 import 'package:zephyr/service/ocr/hy_mt2_translator.dart';
@@ -244,6 +245,8 @@ class TranslatedPageBuilder {
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
+    bool skipInpaint = false,
+    OcrPageResult? precomputedOcr,
   }) async {
     final clock = Stopwatch()..start();
     final page = OcrLog.page(pageIndex);
@@ -342,21 +345,23 @@ class TranslatedPageBuilder {
     // 缓存目录里只留成品，免得用户看到两类分不清的 PNG。
     final scratch = await Directory.systemTemp.createTemp('rossi_ocr_erase_');
     try {
-      final erasedPath = p.join(scratch.path, 'erased_p$pageIndex.png');
-      // 两档都在这一趟里擦字：`inpaint: true` 走的是**已有**那条 analyze 过桥入口，
-      // 不另开「只擦字」的第二个原生入口。理由见下面叠层分支那段 —— 量过之后
-      // 「整页每框都采得出平色」在真页上是 0/8 页，那条捷径省不了时间，
-      // 却要多养一份 FRB 生成物与一个永不触发的分支。
-      final result = await _analyze(imagePath, erasedPath, ep);
-      final eps = result.stageEps;
+      final erasedPath = skipInpaint
+          ? null
+          : p.join(scratch.path, 'erased_p$pageIndex.png');
+      // `precomputedOcr` 供 `.mokuro` 导入直通使用：在不需擦字（如双语台词栏）时零耗时跳过本地 OCR。
+      final rawResult = (precomputedOcr != null && skipInpaint)
+          ? precomputedOcr
+          : await _analyze(imagePath, erasedPath, ep);
+      var resolvedBlocks = rawResult.blocks;
+      final eps = rawResult.stageEps;
       OcrLog.add(
-        '$page 分析：${result.blocks.length} 块，'
-        '检测 ${result.detectMs} ms / 识别 ${result.recognizeMs} ms / '
-        '擦字 ${result.inpaintMs} ms；'
+        '$page 分析：${resolvedBlocks.length} 块，'
+        '检测 ${rawResult.detectMs} ms / 识别 ${rawResult.recognizeMs} ms / '
+        '擦字 ${rawResult.inpaintMs} ms；'
         '实际生效 EP：检测=${eps.detect} 识别=${eps.recognize} '
         '擦字=${eps.inpaint ?? '未跑'}',
       );
-      if (result.blocks.isEmpty) {
+      if (resolvedBlocks.isEmpty) {
         OcrLog.add('$page 没识别到文字，直接用原图');
         return TranslatedPage(
           path: imagePath,
@@ -366,10 +371,34 @@ class TranslatedPageBuilder {
           truncatedCount: 0,
           // 没识别到文字 → 什么都没写进缓存，档名只是「本该在哪一档」。
           label: attempts.first.label,
-          stageEps: result.stageEps,
+          stageEps: rawResult.stageEps,
           elapsed: clock.elapsed,
         );
       }
+
+      if (await OcrSettings.loadVlmRefineEnabled()) {
+        final vlmCfg = attempts
+            .map((a) => a.config)
+            .where((c) => c.engine.requiresEndpoint)
+            .firstOrNull;
+        if (vlmCfg != null) {
+          resolvedBlocks = await OcrVlmRefiner.instance.refineBlocks(
+            imagePath: imagePath,
+            blocks: resolvedBlocks,
+            config: vlmCfg,
+          );
+        }
+      }
+      final result = OcrPageResult(
+        blocks: resolvedBlocks,
+        pageWidth: rawResult.pageWidth,
+        pageHeight: rawResult.pageHeight,
+        detectMs: rawResult.detectMs,
+        recognizeMs: rawResult.recognizeMs,
+        inpaintMs: rawResult.inpaintMs,
+        erasedPath: rawResult.erasedPath,
+        stageEps: rawResult.stageEps,
+      );
 
       check(TranslatedPageStage.translating);
       onStage?.call(TranslatedPageStage.translating);
@@ -437,6 +466,32 @@ class TranslatedPageBuilder {
         ],
       );
 
+      if (skipInpaint) {
+        // 轻量双语台词栏模式（ADR-0025 Phase 2.1）：跳过 LaMa 擦字，仅落盘图层 JSON，
+        // 原图与超分像素零改动、零占轨。
+        await TranslatedPageCache.writeLayer(
+          label: used.label,
+          pageIndex: pageIndex,
+          json: layer.encode(),
+          fingerprint: used.fingerprint,
+        );
+        OcrLog.add(
+          '$page 双语台词层就绪：${layer.boxes.length} 框（已跳过擦字），'
+          '档=${used.config.engine.id}',
+        );
+        return TranslatedPage(
+          path: imagePath,
+          fromCache: false,
+          hasText: true,
+          blockCount: layer.boxes.length,
+          truncatedCount: layer.boxes.where((b) => b.truncated).length,
+          label: used.label,
+          stageEps: result.stageEps,
+          overlayNeedsBase: false,
+          elapsed: clock.elapsed,
+        );
+      }
+
       if (retainErasedBase) {
         // 叠层档：不烤 PNG，中文由 `TranslatedPageOverlay` 盖在底图上。
         // 底图 = 刚才那一趟擦出来的字干净底（叠在未擦字的原图上字压字率实测 0.085，
@@ -488,7 +543,7 @@ class TranslatedPageBuilder {
       onStage?.call(TranslatedPageStage.typesetting);
       final typesetClock = Stopwatch()..start();
       png = await TranslatedPageRenderer.render(
-        erasedPng: await File(erasedPath).readAsBytes(),
+        erasedPng: await File(erasedPath!).readAsBytes(),
         blocks: result.blocks,
         translations: translations,
       );
