@@ -107,11 +107,22 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
                 children: [
                   if (!isMacOS) ...[
                     const SizedBox(width: 12),
-                    Image.asset(
-                      'asset/image/app_icon.ico',
-                      width: 18,
-                      height: 18,
-                      fit: BoxFit.contain,
+                    // 应用内图标跟随设置实时切换（macOS 走系统原生标题栏，不需要这一枚）。
+                    ListenableBuilder(
+                      listenable: AppIconController.instance,
+                      builder: (context, _) {
+                        final expressive =
+                            AppIconController.instance.effectiveInternalIcon ==
+                            RossiAppIconStyle.expressive;
+                        return Image.asset(
+                          expressive
+                              ? 'asset/image/app_icon_expressive.ico'
+                              : 'asset/image/app_icon.ico',
+                          width: 18,
+                          height: 18,
+                          fit: BoxFit.contain,
+                        );
+                      },
                     ),
                     const SizedBox(width: 8),
                     Text(

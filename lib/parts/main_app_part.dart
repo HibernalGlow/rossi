@@ -27,6 +27,8 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         onShowWindow: showMainWindow,
         onExitApp: _performGracefulExit,
       );
+      // 系统图标在设置里切换后，托盘图标要跟着换。
+      AppIconController.instance.onSystemIconChanged = updateSystemTrayIcon;
     }
 
     if (Platform.isLinux) {
@@ -58,6 +60,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
         _windowListenerId = null;
       }
       disposeSystemTray();
+      AppIconController.instance.onSystemIconChanged = null;
     }
     super.dispose();
   }

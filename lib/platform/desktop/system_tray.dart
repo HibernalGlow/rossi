@@ -4,6 +4,7 @@ import 'package:tray_manager/tray_manager.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
+import 'package:zephyr/service/app_icon/app_icon_controller.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/config/global/global.dart';
 
@@ -58,6 +59,54 @@ Image? _imageFromLinuxIconName(String name) {
   return null;
 }
 
+/// 按系统图标样式解析托盘图标路径（`*_expressive` 资产与默认小狼资产并存）。
+String _resolveTrayIconPath(RossiAppIconStyle style) {
+  final expressive = style == RossiAppIconStyle.expressive;
+  if (Platform.isWindows) {
+    return expressive
+        ? 'asset/image/app_icon_expressive.ico'
+        : 'asset/image/app_icon.ico';
+  }
+  if (Platform.isLinux && _runningInSandbox()) {
+    // 沙箱里传的是图标名（由 panel 按名查找），只能指向打包时安装的那一个。
+    return 'com.hibernalglow.rossi';
+  }
+  if (Platform.isMacOS) {
+    return expressive
+        ? 'asset/image/menu_bar_icon_expressive.png'
+        : 'asset/image/menu_bar_icon.png';
+  }
+  return expressive
+      ? 'asset/image/app-icon-expressive.png'
+      : 'asset/image/app-icon.png';
+}
+
+Image? _loadTrayImage(String iconPath) {
+  // 注意：ImageAsset.fromAsset 解析的是打包后的 flutter_assets，
+  // debug 下（flutter run）通常解析不到，会降级打 warning，release 正常。
+  return ImageAsset.fromAsset(iconPath) ??
+      Image.fromFile(iconPath) ??
+      (Platform.isLinux ? _imageFromLinuxIconName(iconPath) : null);
+}
+
+/// 系统图标切换后实时替换托盘图标（由 `AppIconController.onSystemIconChanged` 触发）。
+void updateSystemTrayIcon(RossiAppIconStyle style) {
+  final trayIcon = _trayIcon;
+  if (trayIcon == null) return;
+  final iconPath = _resolveTrayIconPath(style);
+  final image = _loadTrayImage(iconPath);
+  if (image == null) {
+    logger.w('Unable to load tray icon: $iconPath');
+    return;
+  }
+  final previous = _trayImage;
+  _trayImage = image;
+  // macOS 菜单栏只接受单色 + 透明底的模板图，浅/深色外观与按下高亮由系统着色。
+  trayIcon.isIconTemplate = Platform.isMacOS;
+  trayIcon.icon = image;
+  previous?.dispose();
+}
+
 Future<void> initSystemTray({
   required void Function() onShowWindow,
   required Future<void> Function() onExitApp,
@@ -80,19 +129,8 @@ Future<void> initSystemTray({
     }
     _trayIcon = trayIcon;
 
-    final iconPath = Platform.isWindows
-        ? 'asset/image/app_icon.ico'
-        : (Platform.isLinux && _runningInSandbox())
-        ? 'com.hibernalglow.rossi'
-        : Platform.isMacOS
-        ? 'asset/image/menu_bar_icon.png'
-        : 'asset/image/app-icon.png';
-    // 注意：ImageAsset.fromAsset 解析的是打包后的 flutter_assets，
-    // debug 下（flutter run）通常解析不到，会降级打 warning，release 正常。
-    final image =
-        ImageAsset.fromAsset(iconPath) ??
-        Image.fromFile(iconPath) ??
-        (Platform.isLinux ? _imageFromLinuxIconName(iconPath) : null);
+    final iconPath = _resolveTrayIconPath(AppIconController.instance.systemIcon);
+    final image = _loadTrayImage(iconPath);
     if (image == null) {
       logger.w('Unable to load tray icon: $iconPath');
     } else {

@@ -11,6 +11,15 @@ export 'animated_glyph_icon.dart';
 export 'app_glyphs.dart';
 
 export 'package:zephyr/icons/brand_app_icon.dart';
+// 品牌图标样式枚举与控制器：切换卡片与测试直接从图标出口拿。
+export 'package:zephyr/service/app_icon/app_icon_controller.dart'
+    show
+        AppIconController,
+        AppIconPlatformBridge,
+        RossiAppIconStyle,
+        RossiInternalIconMode,
+        SystemAppIconApplyResult,
+        SystemAppIconStatus;
 
 export 'glyph.dart';
 export 'glyph_icon.dart';

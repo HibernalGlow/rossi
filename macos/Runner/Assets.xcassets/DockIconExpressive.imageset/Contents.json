@@ -1,0 +1,18 @@
+{
+    "images": [
+        {
+            "idiom": "mac",
+            "filename": "app_icon_expressive_512.png",
+            "scale": "1x"
+        },
+        {
+            "idiom": "mac",
+            "filename": "app_icon_expressive_1024.png",
+            "scale": "2x"
+        }
+    ],
+    "info": {
+        "version": 1,
+        "author": "xcode"
+    }
+}

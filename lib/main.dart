@@ -474,7 +474,9 @@ Future<void> _runDatabaseIncompatibleApp() async {
   runApp(const DatabaseIncompatibleApp());
 }
 
-Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices() async {
+Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
+  bool embeddedInVenire = false,
+}) async {
   await prepareAppIdentity();
 
   // 初始化rust
@@ -608,6 +610,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices() async {
   _startupStage = '初始化字体';
   await FontProfileController.instance.init();
   await ExpressiveThemeController.instance.init();
+  await AppIconController.instance.init(embeddedInVenire: embeddedInVenire);
 
   _startupStage = '初始化插件注册';
   final pluginRegistryCubit = PluginRegistryCubit();
@@ -796,7 +799,9 @@ Future<Widget> bootstrapEmbeddedRossiWidget() {
   }
   return _embeddedRossiBootFuture ??= () async {
     unawaited(OpenIntents.instance.attachMacChannel());
-    final (globalSettingCubit, pluginRegistryCubit) = await _initServices();
+    final (globalSettingCubit, pluginRegistryCubit) = await _initServices(
+      embeddedInVenire: true,
+    );
     final comicFollowCubit = ComicFollowCubit();
     final comicReadPreferenceCubit = ComicReadPreferenceCubit();
     _sharedGlobalSettingCubit = globalSettingCubit;
