@@ -210,24 +210,33 @@ class _StorageSettingPageState extends State<StorageSettingPage>
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Align(
             alignment: Alignment.centerRight,
-            child: snap?.isPermissionRequired == true && Platform.isAndroid
-                ? CalmButton(
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              alignment: WrapAlignment.end,
+              children: [
+                if (Platform.isAndroid)
+                  CalmButton(
                     label: t.settings.freyaGrantPermission,
-                    variant: CalmButtonVariant.primary,
+                    variant: snap?.isActive == true
+                        ? CalmButtonVariant.tonal
+                        : CalmButtonVariant.primary,
                     onPressed: _freyaBusy
                         ? null
                         : () async {
                             _awaitingAndroidPermission = true;
                             await requestAndroidAllFilesAccess();
                           },
-                  )
-                : CalmButton(
-                    label: t.settings.freyaDetectAndMigrate,
-                    variant: CalmButtonVariant.tonal,
-                    onPressed: _freyaBusy
-                        ? null
-                        : () => _loadFreyaStatus(force: true),
                   ),
+                CalmButton(
+                  label: t.settings.freyaDetectAndMigrate,
+                  variant: CalmButtonVariant.tonal,
+                  onPressed: _freyaBusy
+                      ? null
+                      : () => _loadFreyaStatus(force: true),
+                ),
+              ],
+            ),
           ),
         ),
       ],
