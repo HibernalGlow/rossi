@@ -40,9 +40,23 @@ class AppDataMigration {
     List<LegacyAppData> candidates, {
     Future<void> Function(Directory stage)? validateCopy,
   }) async {
-    await destination.parent.create(recursive: true);
-    final lock = await File('${destination.path}.identity-migration.lock')
-        .open(mode: FileMode.append);
+    // 锁放在数据根之外，避免落进事务边界。移动端数据根的父目录
+    // （如 Android 的 /data/user/0）不可写，改放进系统临时目录，并按数据根路径的摘要命名。
+    final File lockFile;
+    if (Platform.isAndroid || Platform.isIOS) {
+      final key = sha1
+          .convert(utf8.encode(p.normalize(destination.path)))
+          .toString()
+          .substring(0, 16);
+      lockFile = File(
+        p.join(Directory.systemTemp.path, 'rossi-identity-$key.migration.lock'),
+      );
+      await lockFile.parent.create(recursive: true);
+    } else {
+      await destination.parent.create(recursive: true);
+      lockFile = File('${destination.path}.identity-migration.lock');
+    }
+    final lock = await lockFile.open(mode: FileMode.append);
     try {
       await lock.lock(FileLock.blockingExclusive);
       return await _run(candidates, validateCopy: validateCopy);

@@ -201,9 +201,11 @@ class DownloadAssetStore {
     }
     final freya = await activeFreyaRossiRoot();
     if (freya == null) return null;
-    final support = file_path.dirname(
-      file_path.dirname(file_path.dirname(freya)),
+    final support = breezeApplicationSupportRoot(
+      Platform.operatingSystem,
+      Platform.environment,
     );
+    if (support == null) return null;
     final stored = await db.downloads.getActiveStorageRoot('$from:$cartoonId');
     if (stored == null) return null;
     for (final chapterKey in chapterKeyCandidates) {

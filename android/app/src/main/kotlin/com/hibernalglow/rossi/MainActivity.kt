@@ -301,6 +301,9 @@ class MainActivity: FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+
+        // Freya 共享 prefs/secrets：独立版同样经 FreyaStoreProvider 读写，与 Venire 共用一份数据。
+        FreyaStoreHost.attachTo(this, flutterEngine)
     }
 
     private fun appIconAlias(icon: String) = android.content.ComponentName(

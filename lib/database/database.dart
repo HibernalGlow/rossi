@@ -51,12 +51,16 @@ class Database {
     required String path,
     required String legacyObjectBoxDir,
     bool archiveLegacyData = false,
+    String storageMode = 'private_pending_freya',
+    String? freyaRoot,
   }) async {
     return Database._(
       await openAppDatabase(
         path: path,
         legacyObjectBoxDir: legacyObjectBoxDir,
         archiveLegacyData: archiveLegacyData,
+        storageMode: storageMode,
+        freyaRoot: freyaRoot,
       ),
     );
   }

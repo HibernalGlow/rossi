@@ -2,7 +2,7 @@ import 'package:zephyr/database/db.dart';
 import 'package:zephyr/database/migration/objectbox_import.dart';
 import 'package:zephyr/database/schema.dart';
 
-const int currentSchemaVersion = 4;
+const int currentSchemaVersion = 5;
 
 class DatabaseIncompatibleException implements Exception {
   const DatabaseIncompatibleException(this.message);
@@ -18,10 +18,12 @@ Future<BreezeDatabase> openAppDatabase({
   required String path,
   required String legacyObjectBoxDir,
   bool archiveLegacyData = false,
+  String storageMode = 'private_pending_freya',
+  String? freyaRoot,
 }) async {
   final db = await BreezeDatabase.open(path);
   try {
-    await _ensureSchema(db);
+    await _ensureSchema(db, storageMode: storageMode, freyaRoot: freyaRoot);
     await ensureObjectBoxImport(
       db,
       legacyObjectBoxDir,
@@ -34,13 +36,18 @@ Future<BreezeDatabase> openAppDatabase({
   }
 }
 
-Future<void> _ensureSchema(BreezeDatabase db) async {
+Future<void> _ensureSchema(
+  BreezeDatabase db, {
+  String storageMode = 'private_pending_freya',
+  String? freyaRoot,
+}) async {
   final rows = await db.query('PRAGMA user_version');
   final version = rows.isEmpty
       ? 0
       : (rows.first['user_version'] as num?)?.toInt() ?? 0;
   if (version == 0) {
     await db.executeScript(databaseSchemaSql);
+    await _stampFreyaMeta(db, storageMode: storageMode, freyaRoot: freyaRoot);
     return;
   }
   if (version > currentSchemaVersion) {
@@ -88,5 +95,36 @@ CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_source" ON "ComicChapterRead
 CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_comicId" ON "ComicChapterReadMark" ("comicId");
 PRAGMA user_version = 4;
 ''');
+  }
+  if (version < 5) {
+    await db.executeScript('''
+CREATE TABLE IF NOT EXISTS app_meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+''');
+    await _stampFreyaMeta(db, storageMode: storageMode, freyaRoot: freyaRoot);
+    await db.executeScript('PRAGMA user_version = 5;');
+    return;
+  }
+  await _stampFreyaMeta(db, storageMode: storageMode, freyaRoot: freyaRoot);
+}
+
+Future<void> _stampFreyaMeta(
+  BreezeDatabase db, {
+  required String storageMode,
+  String? freyaRoot,
+}) async {
+  final entries = <String, String>{
+    'freya.layout_version': '1',
+    'freya.project': 'rossi',
+    'freya.data_version': '2',
+    'freya.schema_version': '$currentSchemaVersion',
+    'freya.storage_mode': storageMode,
+    if (freyaRoot != null && freyaRoot.isNotEmpty) 'freya.root': freyaRoot,
+  };
+  for (final entry in entries.entries) {
+    await db.execute(
+      'INSERT INTO app_meta(key, value) VALUES(?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      <Object?>[entry.key, entry.value],
+    );
   }
 }

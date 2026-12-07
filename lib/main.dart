@@ -19,6 +19,8 @@ import 'package:flutter/material.dart' as flutter show ColorScheme, ThemeMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show VenireColorScope, VenireSystemColorsBuilder, toMaterialUiColorScheme;
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/service/app_identity/freya_preferences.dart';
 import 'package:zephyr/service/reader/embedded_reader_navigator.dart';
 import 'package:zephyr/service/reader/embedded_reader_theme_cache.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -318,6 +320,8 @@ Future<void> main(List<String> args) async {
   _startupStage = '初始化平台插件';
   try {
     installOhosPlatformPlugins();
+    // 必须早于任何 SharedPreferences.getInstance()：单例按进程只建一次。
+    await installFreyaPreferencesBackendAsync();
   } catch (e, stack) {
     _showStartupFailure(e, stack);
     rethrow;
@@ -477,6 +481,7 @@ Future<void> _runDatabaseIncompatibleApp() async {
 Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
   bool embeddedInVenire = false,
 }) async {
+  _startupStage = '准备应用目录与身份';
   await prepareAppIdentity();
 
   // 初始化rust
@@ -568,11 +573,15 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
 
   _startupStage = '定位数据库目录';
   final dbRoot = await getDbPath();
+  final freyaSnap = currentFreyaRossiSnapshot;
+  final freyaActive = freyaSnap != null && freyaSnap.isActive;
   _startupStage = '打开数据库（含旧数据导入）';
   database = await Database.open(
     path: '$dbRoot/breeze_db.sqlite3',
     legacyObjectBoxDir: '$dbRoot/breeze_db',
     archiveLegacyData: true,
+    storageMode: freyaActive ? 'freya_dotdir' : 'private_pending_freya',
+    freyaRoot: freyaSnap?.freyaRoot,
   );
   // 设置库（Rust `SettingsDb`）的路径也在启动期定好：用它的是工作台里的文件浏览卡片，
   // 卡片在 initState 里就要路径，不该在那里现走一次 path_provider。
@@ -798,27 +807,41 @@ Future<Widget> bootstrapEmbeddedRossiWidget() {
     return Future<Widget>.value(_cachedEmbeddedRossiWidget!);
   }
   return _embeddedRossiBootFuture ??= () async {
-    unawaited(OpenIntents.instance.attachMacChannel());
-    final (globalSettingCubit, pluginRegistryCubit) = await _initServices(
-      embeddedInVenire: true,
-    );
-    final comicFollowCubit = ComicFollowCubit();
-    final comicReadPreferenceCubit = ComicReadPreferenceCubit();
-    _sharedGlobalSettingCubit = globalSettingCubit;
-    _sharedPluginRegistryCubit = pluginRegistryCubit;
-    _sharedComicFollowCubit = comicFollowCubit;
-    _sharedComicReadPreferenceCubit = comicReadPreferenceCubit;
-    final widget = MultiBlocProvider(
-      providers: [
-        BlocProvider.value(value: globalSettingCubit),
-        BlocProvider.value(value: pluginRegistryCubit),
-        BlocProvider.value(value: comicFollowCubit),
-        BlocProvider.value(value: comicReadPreferenceCubit),
-      ],
-      child: const MyApp(embeddedInVenire: true),
-    );
-    _cachedEmbeddedRossiWidget = widget;
-    return widget;
+    try {
+      unawaited(OpenIntents.instance.attachMacChannel());
+      final (globalSettingCubit, pluginRegistryCubit) = await _initServices(
+        embeddedInVenire: true,
+      );
+      final comicFollowCubit = ComicFollowCubit();
+      final comicReadPreferenceCubit = ComicReadPreferenceCubit();
+      _sharedGlobalSettingCubit = globalSettingCubit;
+      _sharedPluginRegistryCubit = pluginRegistryCubit;
+      _sharedComicFollowCubit = comicFollowCubit;
+      _sharedComicReadPreferenceCubit = comicReadPreferenceCubit;
+      final widget = MultiBlocProvider(
+        providers: [
+          BlocProvider.value(value: globalSettingCubit),
+          BlocProvider.value(value: pluginRegistryCubit),
+          BlocProvider.value(value: comicFollowCubit),
+          BlocProvider.value(value: comicReadPreferenceCubit),
+        ],
+        child: const MyApp(embeddedInVenire: true),
+      );
+      _cachedEmbeddedRossiWidget = widget;
+      return widget;
+    } catch (error, stack) {
+      // 失败时不缓存坏 Future，并带上精确启动阶段，方便宿主壳“重试加载”。
+      _embeddedRossiBootFuture = null;
+      logger.e(
+        'Embedded Rossi init failed at $_startupStage',
+        error: error,
+        stackTrace: stack,
+      );
+      Error.throwWithStackTrace(
+        StateError('[$_startupStage] $error'),
+        stack,
+      );
+    }
   }();
 }
 
