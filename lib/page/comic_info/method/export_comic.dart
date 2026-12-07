@@ -530,6 +530,17 @@ Future<List<File>> _resolveChapterFiles({
   final futures = images.map((image) async {
     // 下载时已确认 404 的图：没有文件，也不再补下，直接跳过。
     if (!_exportableImage(image)) return null;
+    try {
+      final localPath = await findCachedPicturePath(
+        from: pluginId,
+        path: image.path,
+        cartoonId: comicId,
+        storageChapterId: chapterId,
+      );
+      if (localPath.isNotEmpty) return File(localPath);
+    } catch (_) {
+      // Continue through the existing download retry path.
+    }
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         final downloadedPath = await downloadPicture(
