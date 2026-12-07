@@ -170,6 +170,11 @@ flutter:
       platforms: [windows, linux, macos]
     - path: asset/image/app-icon.png
     - asset/image/menu_bar_icon.png
+    # 「新的 Expressive」图标资产：与上面的小狼默认资产并存，供运行时切换。
+    - path: asset/image/app_icon_expressive.ico
+      platforms: [windows, linux, macos]
+    - path: asset/image/app-icon-expressive.png
+    - asset/image/menu_bar_icon_expressive.png
     - asset/image/error_image/404.png
     - asset/image/bika_image/cat_forum.jpg
     - asset/image/bika_image/cat_latest.jpg

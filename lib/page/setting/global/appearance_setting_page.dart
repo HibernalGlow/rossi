@@ -15,6 +15,7 @@ import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/widgets.dart';
+import 'package:zephyr/page/setting/global/widgets/app_icon_setting_section.dart';
 import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart';
 import 'package:zephyr/page/setting/global/widgets/expressive_theme_studio_section.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
@@ -79,6 +80,8 @@ class AppearanceSettingPage extends StatelessWidget {
                 _alwaysShowScrollbar(state, cubit),
             ],
           ),
+          // 系统图标（启动器 / Dock）与应用内图标两条独立线，置于外观页靠前位置便于直接切换。
+          const AppIconSettingSection(),
           SettingGroup(
             title: '动效与形状',
             icon: AppGlyphs.motion,
