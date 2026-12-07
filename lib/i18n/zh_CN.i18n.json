@@ -341,6 +341,21 @@
     "exportData": "导出数据",
     "importData": "导入数据",
     "customExportPath": "自定义导出路径",
+    "freyaSection": "Freya 共享数据空间（.freya）",
+    "freyaStatusActive": "已启用 .freya 物理共享",
+    "freyaStatusMigrated": "已自动迁移至 .freya 共享空间",
+    "freyaStatusPermissionRequired": "需要所有文件访问权限以启用 .freya 共享",
+    "freyaStatusDivergent": "检测到多个分叉旧库，已暂停自动迁移",
+    "freyaStatusPrivate": "当前使用应用私有目录（未启用共享）",
+    "freyaPathLabel": "Freya 根目录",
+    "freyaProjectPathLabel": "Rossi 项目目录",
+    "freyaVersions": "布局 v$layout · 数据 v$data · 数据库 v$schema",
+    "freyaMigratedFrom": "迁移来源：$source",
+    "freyaGrantPermission": "授予所有文件访问权限",
+    "freyaDetectAndMigrate": "检测并迁移到 .freya",
+    "freyaMigratedRestartHint": "已迁移数据至 .freya 共享空间，重启应用后即可与 Venire 共用同一份数据。",
+    "freyaStillNeedsPermission": "尚未获得所有文件访问权限，请开启后返回重试。",
+    "freyaUpToDate": "Freya .freya 共享存储已就绪。",
     "imageProcessing": "图片处理",
     "realSr": "图片超分（实验性）",
     "realSrSubtitle": "试验性功能，可能不稳定",
@@ -3929,6 +3944,10 @@
     "title": "Rossi 独立安装与数据迁移",
     "copied": "已将旧数据复制到 Rossi 并校验。原目录完整保留，Breeze 仍可使用。此后两边的数据分别保存。\\n\\n原目录：$source",
     "mobileImport": "Rossi 已使用独立包名，可以与 Breeze 共存。系统不允许读取旧应用的私有数据。请先在旧应用中导出完整备份，再在这里导入；原应用及原备份都会保留。",
-    "sandboxImport": "Rossi 已使用独立的数据目录。未发现可自动复制的旧数据；若数据位于另一个沙盒，请从旧应用导出备份后导入，原数据会保留。"
+    "sandboxImport": "Rossi 已使用独立的数据目录。未发现可自动复制的旧数据；若数据位于另一个沙盒，请从旧应用导出备份后导入，原数据会保留。",
+    "freyaPermissionTitle": "启用 .freya 共享数据目录",
+    "freyaPermissionBody": "独立版 Rossi 与 Venire 共享同一份数据需要访问公共隐藏目录：\\n$path\\n\\n请授予「所有文件访问」权限；授权后会自动把当前数据迁移至 .freya 并保留原件。暂不授权将继续使用私有目录。",
+    "freyaDivergentTitle": "检测到多个不同的 Rossi 数据来源",
+    "freyaDivergentBody": "系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\\n\\n$candidates"
   }
 }
