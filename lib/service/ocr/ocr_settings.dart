@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/service/app_identity/freya_secrets.dart';
 import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
@@ -107,7 +108,7 @@ class OcrSettings {
     return OcrTranslationConfig(
       baseUrl: baseUrl.replaceAll(RegExp(r'/+$'), ''),
       model: model,
-      apiKey: (prefs.getString(_keyApiKey) ?? '').trim(),
+      apiKey: await _loadApiKey(prefs),
       targetLanguage: targetLanguage,
       glossary: glossary,
       engine: engine,
@@ -121,7 +122,7 @@ class OcrSettings {
     return OcrTranslationConfig(
       baseUrl: (prefs.getString(_keyBaseUrl) ?? '').trim(),
       model: (prefs.getString(_keyModel) ?? '').trim(),
-      apiKey: (prefs.getString(_keyApiKey) ?? '').trim(),
+      apiKey: await _loadApiKey(prefs),
       targetLanguage: (prefs.getString(_keyTargetLang) ?? defaultTargetLanguage)
           .trim(),
       glossary: prefs.getString(_keyGlossary) ?? '',
@@ -133,11 +134,36 @@ class OcrSettings {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyBaseUrl, config.baseUrl);
     await prefs.setString(_keyModel, config.model);
-    await prefs.setString(_keyApiKey, config.apiKey);
+    await _saveApiKey(prefs, config.apiKey);
     await prefs.setString(_keyTargetLang, config.targetLanguage);
     await prefs.setString(_keyGlossary, config.glossary);
     await prefs.setString(_keyEngine, config.engine.id);
     _changes.notify();
+  }
+
+  /// Freya 激活时 key 只存在共享的 `secrets.json`（0600）；本机旧值首次读取时迁入后删除。
+  /// `ocr_api_key` 仍在本机专属白名单里，所以任何退回路径都不会把它写进 `prefs.json`。
+  static Future<String> _loadApiKey(SharedPreferences prefs) async {
+    final local = (prefs.getString(_keyApiKey) ?? '').trim();
+    final secrets = FreyaSecrets.instance;
+    if (secrets == null) return local;
+    final shared = (await secrets.get(_keyApiKey))?.trim() ?? '';
+    if (shared.isNotEmpty) return shared;
+    if (local.isNotEmpty) {
+      await secrets.set(_keyApiKey, local);
+      await prefs.remove(_keyApiKey);
+    }
+    return local;
+  }
+
+  static Future<void> _saveApiKey(SharedPreferences prefs, String key) async {
+    final secrets = FreyaSecrets.instance;
+    if (secrets == null) {
+      await prefs.setString(_keyApiKey, key);
+      return;
+    }
+    await secrets.set(_keyApiKey, key.trim());
+    await prefs.remove(_keyApiKey);
   }
 
   static OcrTranslateEngine _engineOf(SharedPreferences prefs) {

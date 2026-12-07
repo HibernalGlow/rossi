@@ -40,7 +40,7 @@ class OcrModels {
   };
 
   static Future<Directory> directory() async =>
-      Directory(p.join(await getFilePath(), 'manga_ocr'));
+      Directory(p.join(await getSharedModelsPath(), 'manga_ocr'));
 
   static Future<String> pathOf(String file) async =>
       p.join((await directory()).path, file);

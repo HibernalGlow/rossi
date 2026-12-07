@@ -2,7 +2,8 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:zephyr/service/app_identity/identity_paths.dart';
+import 'package:path/path.dart' as p;
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 
 /// 布局快照所在的**应用数据目录**。
@@ -14,8 +15,8 @@ import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 /// 同一份快照，各自算一遍路径迟早会分叉（一个写到 `<support>/zephyr`、
 /// 另一个写到 `<support>`，现象是「设置里改了，重启回到旧布局」）。
 Future<Directory> workspaceLayoutDirectory() async {
-  final support = await applicationDataRoot();
-  return Directory('$support${Platform.pathSeparator}zephyr');
+  final configRoot = await getRossiConfigPath();
+  return Directory(p.join(configRoot, 'zephyr'));
 }
 
 /// 工作台布局的**存取口**。

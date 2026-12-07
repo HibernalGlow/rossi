@@ -76,9 +76,9 @@ class RealSrSuperResolution {
   static int? _maxConcurrency;
   static Pool _pool = Pool(maxConcurrency);
 
-  /// 桌面端模型下载/解压目录：`<getFilePath()>/super_resolution`
+  /// 模型下载/解压目录：`<getRossiModelsPath()>/super_resolution`
   static Future<String> get _modelDirectory async {
-    return p.join(await getFilePath(), 'super_resolution');
+    return p.join(await getRossiModelsPath(), 'super_resolution');
   }
 
   /// 当前设备是否支持内置超分（包含模型/可执行文件是否已就绪）。

@@ -43,20 +43,20 @@ abstract final class SuperResolutionLog {
   /// **跨启动不复用** —— 上一轮看过的页每次都要重新推理一遍。搬到持久目录后由
   /// [trimCache] 自己封顶（启动期调，见 `main.dart`）。
   static Future<Directory> cacheDirectory() async {
-    final directory = _under(await getFilePath());
+    final directory = _under(await getRossiModelsPath());
     await directory.create(recursive: true);
     return directory;
   }
 
-  static Directory _under(String filesRoot) =>
-      Directory(p.join(filesRoot, 'super_resolution', 'rossi_sr_cache'));
+  static Directory _under(String modelsRoot) =>
+      Directory(p.join(modelsRoot, 'super_resolution', 'rossi_sr_cache'));
 
   /// 缓存里允许留下的产物总字节数。
   static const int cacheBudget = 2 * 1024 * 1024 * 1024;
 
   /// 产物是可重生成的，所以超预算时按修改时间从最旧的开始删；日志不参与。
   static Future<void> trimCache() async {
-    final root = _under(await getFilePath());
+    final root = _under(await getRossiModelsPath());
     if (!await root.exists()) return;
     final products = <(File, int, DateTime)>[];
     for (final file in root.listSync().whereType<File>()) {

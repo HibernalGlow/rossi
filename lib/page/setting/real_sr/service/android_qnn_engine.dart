@@ -25,9 +25,9 @@ abstract class AndroidQnnEngine {
   static bool _probeCacheLoaded = false;
   static AndroidQnnProbe? _probeCache;
 
-  /// DLC 根目录：`<getFilePath()/super_resolution/qnn/`。
+  /// DLC 根目录：`<getRossiModelsPath()/super_resolution/qnn/`。
   static Future<String> get _dlcRoot async => p.join(
-    await getFilePath(),
+    await getRossiModelsPath(),
     'super_resolution',
     AndroidQnnModelConfig.dlcDirName,
   );
