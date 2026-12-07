@@ -213,6 +213,8 @@ class _NavigationBarState extends State<NavigationBar> {
   void _maybeOpenWorkspaceOnStart(bool startWithWorkspace) {
     if (_workspaceAutoOpenHandled) return;
     _workspaceAutoOpenHandled = true;
+    // 移动版启动不再自动跳转到工作台，仅保留桌面端的开屏直达。
+    if (!isWorkspaceDesktopPlatform(defaultTargetPlatform)) return;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       final landing = resolveStartupLanding(
