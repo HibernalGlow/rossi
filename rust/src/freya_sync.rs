@@ -8,7 +8,12 @@ use anyhow::{Context, Result, ensure};
 
 pub(crate) struct SyncState {
     dir: PathBuf,
-    _lock: File,
+    _lock: Option<File>,
+}
+
+fn is_lock_unsupported(error: &io::Error) -> bool {
+    error.kind() == io::ErrorKind::Unsupported
+        || matches!(error.raw_os_error(), Some(95 | 38 | 45))
 }
 
 impl SyncState {
@@ -16,8 +21,15 @@ impl SyncState {
         let dir = state_dir(root)?;
         let lock = open_lock(&dir.join("cloud.lock"))?;
         match lock.try_lock() {
-            Ok(()) => Ok(Some(Self { dir, _lock: lock })),
+            Ok(()) => Ok(Some(Self {
+                dir,
+                _lock: Some(lock),
+            })),
             Err(TryLockError::WouldBlock) => Ok(None),
+            Err(TryLockError::Error(error)) if is_lock_unsupported(&error) => Ok(Some(Self {
+                dir,
+                _lock: None,
+            })),
             Err(TryLockError::Error(error)) => Err(error).context("lock Freya cloud sync"),
         }
     }
@@ -47,8 +59,14 @@ pub(crate) fn device_id(root: &Path, candidate: &str) -> Result<String> {
     let dir = state_dir(root)?;
     // The startup lock is independent of cloud IO. Both apps can start while a
     // sync is running, yet only one may initialize the durable identity.
+    // On Android FUSE shared storage where POSIX flock is unsupported, proceed
+    // with atomic temp-file publish instead of failing startup.
     let lock = open_lock(&dir.join("identity.lock"))?;
-    lock.lock().context("lock Freya sync identity")?;
+    if let Err(error) = lock.lock()
+        && !is_lock_unsupported(&error)
+    {
+        return Err(error).context("lock Freya sync identity");
+    }
     if let Some(existing) = read_optional(&dir.join("device-id"))? {
         ensure!(valid_id(&existing), "invalid Freya sync device ID");
         return Ok(existing);
@@ -105,7 +123,7 @@ fn publish(dir: &Path, name: &str, contents: &str) -> Result<()> {
     temp.as_file().sync_all()?;
     temp.persist(dir.join(name))?;
     #[cfg(unix)]
-    File::open(dir)?.sync_all()?;
+    let _ = File::open(dir).and_then(|d| d.sync_all());
     Ok(())
 }
 
@@ -181,5 +199,19 @@ mod tests {
         assert!(device_id(dir.path(), "alternate-shell-id").is_err());
         assert_eq!(fs::read_to_string(device_file)?, "");
         Ok(())
+    }
+
+    #[test]
+    fn lock_unsupported_errors_are_recognized_for_fuse_fallback() {
+        assert!(is_lock_unsupported(&io::Error::new(
+            io::ErrorKind::Unsupported,
+            "lock() not supported",
+        )));
+        assert!(is_lock_unsupported(&io::Error::from_raw_os_error(95)));
+        assert!(is_lock_unsupported(&io::Error::from_raw_os_error(38)));
+        assert!(!is_lock_unsupported(&io::Error::new(
+            io::ErrorKind::PermissionDenied,
+            "denied",
+        )));
     }
 }

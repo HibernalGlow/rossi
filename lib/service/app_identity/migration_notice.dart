@@ -18,19 +18,43 @@ class AppIdentityMigrationNotice extends StatefulWidget {
       _AppIdentityMigrationNoticeState();
 }
 
-class _AppIdentityMigrationNoticeState
-    extends State<AppIdentityMigrationNotice> {
+class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
+    with WidgetsBindingObserver {
+  int _overlayRetryCount = 0;
+  bool _awaitingAndroidPermission = false;
+
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     WidgetsBinding.instance.addPostFrameCallback((_) => _showNotice());
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingAndroidPermission) {
+      _awaitingAndroidPermission = false;
+      prepareFreyaRossiStorage(forceRefresh: true);
+    }
   }
 
   Future<void> _showNotice() async {
     final notice = identityMigrationNotice;
     if (!mounted || notice == null) return;
     final dialogContext = navigatorKey.currentState?.overlay?.context;
-    if (dialogContext == null) return;
+    if (dialogContext == null) {
+      if (_overlayRetryCount < 30) {
+        _overlayRetryCount++;
+        WidgetsBinding.instance.addPostFrameCallback((_) => _showNotice());
+      }
+      return;
+    }
     identityMigrationNotice = null;
 
     final status = notice['status'] as String?;
@@ -62,8 +86,8 @@ class _AppIdentityMigrationNoticeState
       );
       if (!mounted) return;
       if (action == 'grant') {
+        _awaitingAndroidPermission = true;
         await requestAndroidAllFilesAccess();
-        if (mounted) await appRouter.push(const StorageSettingRoute());
       } else if (action == 'settings') {
         await appRouter.push(const StorageSettingRoute());
       }
