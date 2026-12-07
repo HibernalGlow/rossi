@@ -567,6 +567,16 @@ class UnifiedComicDownloadRepository {
     return rows;
   }
 
+  /// 图片读取只核对当前下载的路径，不读取整本的元数据。
+  Future<String?> getActiveStorageRoot(String uniqueKey) => runDbRead(
+    db,
+    sql:
+        'SELECT "storageRoot" FROM "UnifiedComicDownload" '
+        'WHERE "uniqueKey" = ? AND "deleted" = 0 LIMIT 1',
+    params: <Object?>[uniqueKey],
+    decode: _decodeFirstString('storageRoot'),
+  );
+
   /// 只取 `chapters`（阅读器 worker 用；大字段分开取可少一半 JSON 往返）。
   Future<String?> getChaptersJson(String uniqueKey) => runDbRead(
     db,
