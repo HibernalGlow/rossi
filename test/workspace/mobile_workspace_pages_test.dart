@@ -15,9 +15,9 @@ import 'package:zephyr/workspace/widgets/collapsible_card.dart';
 
 import '../test_helper.dart';
 
-/// 移动端三页的组成测试：首页展开态、阅读数据页（洞察 8 卡复用）、
-/// 单卡整页宿主。这里验「宿主装的是注册表里那张卡」，卡片内部的
-/// 三态（加载 / 空 / 错）由 `HistoryInsightsWindow` 自己的链路负责。
+/// 移动端工作台（Breeze Desk 2.0）组成与交互测试：
+/// 首页 Bento 架构、阅读数据 8 卡页、单卡全屏宿主（含全视口约束校验）
+/// 以及阅读器居中悬浮三页签工作台。
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUpAll(TestDatabaseHelper.setUpTestDatabase);
@@ -27,14 +27,10 @@ void main() {
   });
 
   Widget host(Widget child) => BlocProvider<GlobalSettingCubit>(
-    // 首页「阅读工具」区嵌入的控制面板三卡要读全局设置
-    // (生产里由 main.dart 根部提供)。
     create: (_) => GlobalSettingCubit(),
     child: MaterialApp(
       builder: (context, child) => MediaQuery(
-        data: MediaQuery.of(
-          context,
-        ).copyWith(disableAnimations: true),
+        data: MediaQuery.of(context).copyWith(disableAnimations: true),
         child: child!,
       ),
       home: Scaffold(body: child),
@@ -44,7 +40,7 @@ void main() {
   Finder card(String id) =>
       find.byWidgetPredicate((w) => w is CollapsibleCard && w.cardId == id);
 
-  testWidgets('首页：无历史时 hero 走空态，区块与入口齐全', (tester) async {
+  testWidgets('首页：无历史时 hero 走空态，Bento 四面板与工具快捷舱齐全', (tester) async {
     await tester.pumpWidget(host(const WorkspaceMobileHomePage()));
     await tester.pump(const Duration(milliseconds: 100));
 
@@ -53,32 +49,37 @@ void main() {
     expect(find.text(t.workspace.readingInsights), findsOneWidget);
     expect(find.text(t.workspace.readingHistory), findsOneWidget);
     expect(find.text(t.workspace.fileManagement), findsOneWidget);
-    // 阅读工具区嵌入的是控制面板那三张卡(经注册表 builder),
-    // 不再是通往设置页的入口行。
+    // 4 面板快达 Bento 磁贴
+    expect(find.text(t.workspace.localComics), findsOneWidget);
+    expect(find.text(t.workspace.bookmarks), findsOneWidget);
+    expect(find.text(t.workspace.downloadsOffline), findsOneWidget);
+    expect(find.text(t.workspace.sourceExtensions), findsOneWidget);
+    // 轻量阅读工具舱（替代旧版首页套娃设置卡）
+    expect(find.byKey(const ValueKey('mobile_tool_pod_sr')), findsOneWidget);
     expect(
-      card(WorkspaceCardRegistry.superResolution),
+      find.byKey(const ValueKey('mobile_tool_pod_tuning')),
       findsOneWidget,
-      reason: '超分卡应作为阅读工具的展开态嵌在首页',
     );
-    expect(card(WorkspaceCardRegistry.translate), findsOneWidget);
-    expect(card(WorkspaceCardRegistry.imageTuning), findsOneWidget);
   });
 
-  testWidgets('首页：有历史时 hero 露出书名与继续入口', (tester) async {
+  testWidgets('首页：有历史时 hero 露出书名与继续入口，点工具舱弹出悬浮配置卡', (tester) async {
     await database.histories.put(createTestHistory('widget-home-1'));
     await tester.pumpWidget(host(const WorkspaceMobileHomePage()));
     await tester.pump(const Duration(milliseconds: 100));
 
-    // 书名出现两处是设计使然：hero 标题行 + 封面占位块上的书名。
     expect(find.text('Test Comic widget-home-1'), findsWidgets);
-    // hero 标签是「继续阅读 · <相对日期>」拼接串。
     expect(find.textContaining(t.workspace.continueReading), findsOneWidget);
+
+    // 滚动到工具舱并点击「画面调节」弹出居中悬浮配置卡
+    final tuningPod = find.byKey(const ValueKey('mobile_tool_pod_tuning'));
+    await tester.ensureVisible(tuningPod);
+    await tester.tap(tuningPod);
+    await tester.pumpAndSettle();
+
+    expect(find.text(t.workspace.imageTuning), findsWidgets);
   });
 
   testWidgets('阅读数据页：洞察面板的 8 张卡全部上屏', (tester) async {
-    // 只走 pumpWidget 这一帧：这里验「8 张卡的外壳都在」，数据窗口的
-    // 三态转换（骨架 → 数据的 AnimatedSize 尺寸过渡）不在本页职责内，
-    // 多余的一帧在 widget 测试环境里会触发 RenderAnimatedSize 布局断言。
     await tester.pumpWidget(host(const WorkspaceMobileInsightsPage()));
 
     const board = WorkspaceBoardLayout();
@@ -96,7 +97,7 @@ void main() {
     }
   });
 
-  testWidgets('单卡宿主：reading_streak 整页复用注册表卡片', (tester) async {
+  testWidgets('单卡宿主：reading_streak 与 history 全屏复用无高度约束异常', (tester) async {
     await tester.pumpWidget(
       host(
         const WorkspaceMobileCardPage(
@@ -104,11 +105,21 @@ void main() {
         ),
       ),
     );
-
     expect(card(WorkspaceCardRegistry.readingStreak), findsOneWidget);
+
+    // history 为自带 Expanded 滚动体的全视口 standalone 卡片，确认无无界高度崩溃
+    await tester.pumpWidget(
+      host(
+        const WorkspaceMobileCardPage(
+          cardId: WorkspaceCardRegistry.history,
+        ),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 100));
+    expect(find.text(t.workspace.readingHistory), findsOneWidget);
   });
 
-  testWidgets('Reader 信息底部面板：信息面板五张卡全部在册', (tester) async {
+  testWidgets('Reader 居中悬浮工作台：信息五卡齐全且可切换至画质控制页签', (tester) async {
     await tester.pumpWidget(
       host(
         Builder(
@@ -130,20 +141,20 @@ void main() {
       board,
     );
     expect(cards.length, 5);
-    // 面板高度不足五张卡，ListView 惰性构建 —— 逐卡滚动到可见再断言。
-    final scrollable = find
-        .descendant(
-          of: find.byType(DraggableScrollableSheet),
-          matching: find.byType(Scrollable),
-        )
-        .first;
+    final scrollable = find.byType(Scrollable).first;
     for (final def in cards) {
       await tester.scrollUntilVisible(card(def.id), 160, scrollable: scrollable);
       expect(
         card(def.id),
         findsOneWidget,
-        reason: '信息卡 ${def.id} 应当在 Reader 底部面板里',
+        reason: '信息卡 ${def.id} 应当在 Reader 悬浮工作台信息页签里',
       );
     }
+
+    // 切换至「阅读工具 / 画质控制」页签，复用超分与画面调节两张卡
+    await tester.tap(find.text(t.workspace.readingTools));
+    await tester.pumpAndSettle();
+    expect(card(WorkspaceCardRegistry.superResolution), findsOneWidget);
+    expect(card(WorkspaceCardRegistry.imageTuning), findsOneWidget);
   });
 }

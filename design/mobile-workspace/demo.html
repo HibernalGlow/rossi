@@ -1,0 +1,1878 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Rossi 移动端工作台 · Breeze Desk 2.0 (MD3 Expressive 原型)</title>
+<style>
+/* ==========================================================================
+   Material 3 Expressive Token System (Seed-Driven Light & Dark Palettes)
+   ========================================================================== */
+:root {
+  /* Default Seed: Rossi Rose #9C4B5E (Light) */
+  --md-primary: #9C4B5E;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #FFD9E0;
+  --md-on-primary-container: #3F071A;
+  --md-secondary: #75565C;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #FFE0E5;
+  --md-on-secondary-container: #2B151A;
+  --md-tertiary: #7B5733;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #FFDCBC;
+  --md-on-tertiary-container: #2D1600;
+
+  --md-surface: #FFF8F8;
+  --md-surface-dim: #E7D6D8;
+  --md-surface-bright: #FFF8F8;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #FDF1F2;
+  --md-surface-container: #F7EBEC;
+  --md-surface-container-high: #F1E5E6;
+  --md-surface-container-highest: #EBDFE0;
+
+  --md-on-surface: #22191B;
+  --md-on-surface-variant: #524346;
+  --md-outline: #847376;
+  --md-outline-variant: #D6C2C5;
+  --md-error: #BA1A1A;
+  --md-error-container: #FFDAD6;
+  --md-on-error-container: #410002;
+
+  /* M3E Motion & Shape Tokens */
+  --spring-spatial: cubic-bezier(0.34, 1.42, 0.64, 1);
+  --spring-effect: cubic-bezier(0.2, 0.0, 0.0, 1.0);
+  --r-xs: 8px;
+  --r-sm: 14px;
+  --r-md: 20px;
+  --r-lg: 26px;
+  --r-xl: 30px;
+  --r-full: 9999px;
+
+  /* Stage background */
+  --stage-bg: #131114;
+  --stage-panel: #1E1A1E;
+  --stage-border: rgba(255, 255, 255, 0.1);
+}
+
+/* Dark mode for Rose */
+[data-theme="dark"][data-palette="rose"] {
+  --md-primary: #FFB1C1;
+  --md-on-primary: #5E142A;
+  --md-primary-container: #7C2D43;
+  --md-on-primary-container: #FFD9E0;
+  --md-secondary: #E4BDC4;
+  --md-on-secondary: #43292F;
+  --md-secondary-container: #5B3F45;
+  --md-on-secondary-container: #FFE0E5;
+  --md-tertiary: #EEBE91;
+  --md-on-tertiary: #472A0A;
+  --md-tertiary-container: #60401E;
+  --md-on-tertiary-container: #FFDCBC;
+
+  --md-surface: #1A1113;
+  --md-surface-dim: #1A1113;
+  --md-surface-bright: #413739;
+  --md-surface-container-lowest: #140C0E;
+  --md-surface-container-low: #22191B;
+  --md-surface-container: #271D1F;
+  --md-surface-container-high: #322829;
+  --md-surface-container-highest: #3D3234;
+
+  --md-on-surface: #F0DEE0;
+  --md-on-surface-variant: #D6C2C5;
+  --md-outline: #9F8C8F;
+  --md-outline-variant: #524346;
+}
+
+/* Indigo Palette */
+[data-palette="indigo"] {
+  --md-primary: #3F5AA9;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #DBE1FF;
+  --md-on-primary-container: #00174C;
+  --md-secondary: #585E72;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #DDE2F9;
+  --md-on-secondary-container: #151B2C;
+  --md-tertiary: #745470;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #FFD6F8;
+  --md-on-tertiary-container: #2B122A;
+  --md-surface: #FAF8FF;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F3F2FA;
+  --md-surface-container: #EDECF5;
+  --md-surface-container-high: #E7E6EF;
+  --md-surface-container-highest: #E1E0EA;
+  --md-on-surface: #1A1B21;
+  --md-on-surface-variant: #45464F;
+  --md-outline-variant: #C6C5D0;
+}
+[data-theme="dark"][data-palette="indigo"] {
+  --md-primary: #B4C5FF;
+  --md-on-primary: #062978;
+  --md-primary-container: #254190;
+  --md-on-primary-container: #DBE1FF;
+  --md-secondary: #C1C6DD;
+  --md-on-secondary: #2A3042;
+  --md-secondary-container: #414659;
+  --md-on-secondary-container: #DDE2F9;
+  --md-tertiary: #E2BBDC;
+  --md-on-tertiary: #422741;
+  --md-tertiary-container: #5A3D58;
+  --md-on-tertiary-container: #FFD6F8;
+  --md-surface: #121319;
+  --md-surface-container-lowest: #0D0E13;
+  --md-surface-container-low: #1A1B21;
+  --md-surface-container: #1E1F26;
+  --md-surface-container-high: #292A30;
+  --md-surface-container-highest: #34343B;
+  --md-on-surface: #E3E1E9;
+  --md-on-surface-variant: #C6C5D0;
+  --md-outline-variant: #45464F;
+}
+
+/* Moss Palette */
+[data-palette="moss"] {
+  --md-primary: #3D6848;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #BFF0C6;
+  --md-on-primary-container: #00210B;
+  --md-secondary: #516353;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #D4E8D4;
+  --md-on-secondary-container: #0F1F13;
+  --md-tertiary: #39656E;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #BDEAF5;
+  --md-on-tertiary-container: #001F25;
+  --md-surface: #F6FBF3;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #F0F5ED;
+  --md-surface-container: #EAEFE8;
+  --md-surface-container-high: #E4EAE2;
+  --md-surface-container-highest: #DFE4DC;
+  --md-on-surface: #181D18;
+  --md-on-surface-variant: #414941;
+  --md-outline-variant: #C1C9BF;
+}
+[data-theme="dark"][data-palette="moss"] {
+  --md-primary: #A3D3AB;
+  --md-on-primary: #0B391D;
+  --md-primary-container: #255032;
+  --md-on-primary-container: #BFF0C6;
+  --md-secondary: #B8CCB9;
+  --md-on-secondary: #243427;
+  --md-secondary-container: #3A4B3C;
+  --md-on-secondary-container: #D4E8D4;
+  --md-tertiary: #A1CED8;
+  --md-on-tertiary: #00363F;
+  --md-tertiary-container: #1F4D56;
+  --md-on-tertiary-container: #BDEAF5;
+  --md-surface: #101510;
+  --md-surface-container-lowest: #0B0F0B;
+  --md-surface-container-low: #181D18;
+  --md-surface-container: #1C211C;
+  --md-surface-container-high: #262B26;
+  --md-surface-container-highest: #313631;
+  --md-on-surface: #DFE4DC;
+  --md-on-surface-variant: #C1C9BF;
+  --md-outline-variant: #414941;
+}
+
+/* Amber Palette */
+[data-palette="amber"] {
+  --md-primary: #8C5016;
+  --md-on-primary: #FFFFFF;
+  --md-primary-container: #FFDCBF;
+  --md-on-primary-container: #2E1500;
+  --md-secondary: #745944;
+  --md-on-secondary: #FFFFFF;
+  --md-secondary-container: #FFDCBF;
+  --md-on-secondary-container: #2A1707;
+  --md-tertiary: #5B6237;
+  --md-on-tertiary: #FFFFFF;
+  --md-tertiary-container: #DFE7B1;
+  --md-on-tertiary-container: #181E00;
+  --md-surface: #FFF8F5;
+  --md-surface-container-lowest: #FFFFFF;
+  --md-surface-container-low: #FDF1E9;
+  --md-surface-container: #F7EBE3;
+  --md-surface-container-high: #F1E5DD;
+  --md-surface-container-highest: #EBDFD7;
+  --md-on-surface: #221A14;
+  --md-on-surface-variant: #51443B;
+  --md-outline-variant: #D6C3B7;
+}
+[data-theme="dark"][data-palette="amber"] {
+  --md-primary: #FFB878;
+  --md-on-primary: #4C2700;
+  --md-primary-container: #6E3A00;
+  --md-on-primary-container: #FFDCBF;
+  --md-secondary: #E3C0A5;
+  --md-on-secondary: #422B19;
+  --md-secondary-container: #5A412E;
+  --md-on-secondary-container: #FFDCBF;
+  --md-tertiary: #C3CB97;
+  --md-on-tertiary: #2D330D;
+  --md-tertiary-container: #434A22;
+  --md-on-tertiary-container: #DFE7B1;
+  --md-surface: #19120D;
+  --md-surface-container-lowest: #140D08;
+  --md-surface-container-low: #221A14;
+  --md-surface-container: #261E18;
+  --md-surface-container-high: #312822;
+  --md-surface-container-highest: #3C332C;
+  --md-on-surface: #EFE0D7;
+  --md-on-surface-variant: #D6C3B7;
+  --md-outline-variant: #51443B;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+
+body {
+  font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Hiragino Sans GB", "Microsoft YaHei", sans-serif;
+  background: var(--stage-bg);
+  color: #F4EFF0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 18px 16px 36px;
+  gap: 16px;
+}
+
+/* ==========================================================================
+   Prototype Stage Controls (Outside Device)
+   ========================================================================== */
+.stage-bar {
+  width: 100%;
+  max-width: 960px;
+  background: var(--stage-panel);
+  border: 1px solid var(--stage-border);
+  border-radius: 20px;
+  padding: 10px 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.stage-brand {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.stage-badge {
+  background: linear-gradient(135deg, #9C4B5E, #C96B80);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 800;
+  padding: 4px 10px;
+  border-radius: 99px;
+  letter-spacing: 0.4px;
+}
+.stage-title {
+  font-size: 13px;
+  font-weight: 700;
+  color: #F5ECEE;
+}
+.stage-sub {
+  font-size: 11px;
+  color: #A69A9C;
+}
+
+.stage-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.seg-group {
+  display: inline-flex;
+  background: rgba(255,255,255,0.06);
+  padding: 3px;
+  border-radius: 99px;
+  gap: 2px;
+}
+.seg-btn {
+  border: none;
+  background: transparent;
+  color: #C8BCBF;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+.seg-btn.active {
+  background: #F4E7E9;
+  color: #211618;
+}
+
+.swatch-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 8px;
+  background: rgba(255,255,255,0.06);
+  border-radius: 99px;
+}
+.swatch {
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  border: 2px solid transparent;
+  cursor: pointer;
+  transition: transform 160ms var(--spring-spatial), border-color 160ms;
+}
+.swatch.active {
+  border-color: #FFFFFF;
+  transform: scale(1.15);
+}
+
+.mode-btn {
+  border: 1px solid var(--stage-border);
+  background: rgba(255,255,255,0.06);
+  color: #F4EFF0;
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 99px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+.mode-btn:hover { background: rgba(255,255,255,0.12); }
+
+/* ==========================================================================
+   Device Frame
+   ========================================================================== */
+.device-frame {
+  width: 396px;
+  height: 836px;
+  background: var(--md-surface);
+  color: var(--md-on-surface);
+  border-radius: 44px;
+  box-shadow: 0 32px 80px rgba(0, 0, 0, 0.55), 0 0 0 10px #252226, 0 0 0 11px rgba(255,255,255,0.08);
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+  transition: width 360ms var(--spring-effect), height 360ms var(--spring-effect), border-radius 360ms var(--spring-effect), background 240ms ease, color 240ms ease;
+}
+
+.device-frame.tablet {
+  width: 860px;
+  height: 680px;
+  border-radius: 34px;
+}
+
+/* System Status Bar (Always Protected & Visible) */
+.status-bar {
+  height: 36px;
+  padding: 10px 24px 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--md-on-surface);
+  flex-shrink: 0;
+  z-index: 30;
+  background: var(--md-surface);
+  transition: background 240ms ease;
+}
+.status-icons { display: flex; align-items: center; gap: 6px; font-size: 11px; opacity: 0.85; }
+
+/* Collapsible Top Chrome */
+.top-bar {
+  padding: 8px 16px 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  background: var(--md-surface);
+  z-index: 25;
+  flex-shrink: 0;
+  transition: transform 220ms var(--spring-effect), opacity 200ms ease, padding 220ms ease, background 240ms ease;
+}
+.top-bar.scrolled {
+  box-shadow: 0 1px 0 var(--md-outline-variant);
+}
+
+.top-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+/* Standalone Action Button (No redundant outer pill wrapper!) */
+.icon-btn {
+  width: 38px;
+  height: 38px;
+  border: none;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  border-radius: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  position: relative;
+  overflow: hidden;
+  transition: border-radius 180ms var(--spring-spatial), transform 140ms var(--spring-spatial), background 180ms ease;
+  flex-shrink: 0;
+}
+.icon-btn.shape-circle { border-radius: 50%; }
+.icon-btn.shape-squircle { border-radius: 13px; }
+.icon-btn:active {
+  transform: scale(0.93);
+  border-radius: 10px;
+}
+.icon-btn.active-state {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+
+.title-stack { min-width: 0; }
+.title-main {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.3px;
+  line-height: 1.15;
+}
+.title-date {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--md-on-surface-variant);
+}
+
+.top-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* ==========================================================================
+   Main Scrollable Canvas
+   ========================================================================== */
+.app-scroll {
+  flex: 1;
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 6px 14px 36px;
+  scroll-behavior: smooth;
+}
+.app-scroll::-webkit-scrollbar { width: 0; height: 0; }
+
+.bento-layout {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+
+.device-frame.tablet .bento-layout {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 16px;
+  align-items: start;
+}
+.bento-col {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  min-width: 0;
+}
+
+/* Edit mode indicator banner */
+.edit-banner {
+  display: none;
+  align-items: center;
+  justify-content: space-between;
+  background: var(--md-tertiary-container);
+  color: var(--md-on-tertiary-container);
+  padding: 10px 14px;
+  border-radius: var(--r-md);
+  font-size: 12px;
+  font-weight: 700;
+  margin-bottom: 10px;
+}
+.edit-mode .edit-banner { display: flex; }
+
+/* ==========================================================================
+   Module A: Continue Reading Hero + Recent Carousel
+   ========================================================================== */
+.hero-deck {
+  display: flex;
+  gap: 10px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  padding-bottom: 2px;
+  margin: 0 -14px;
+  padding-left: 14px;
+  padding-right: 14px;
+}
+.hero-deck::-webkit-scrollbar { display: none; }
+
+.hero-card {
+  flex: 0 0 88%;
+  scroll-snap-align: start;
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-radius: var(--r-xl);
+  padding: 14px;
+  position: relative;
+  overflow: hidden;
+  display: flex;
+  gap: 14px;
+  transition: transform 180ms var(--spring-spatial), background 240ms ease;
+}
+.device-frame.tablet .hero-card { flex: 0 0 82%; }
+
+.hero-card.secondary-book {
+  flex: 0 0 76%;
+  background: var(--md-surface-container-high);
+  color: var(--md-on-surface);
+  border-radius: var(--r-lg);
+}
+
+/* Expressive organic corner silhouette (subtle, non-intrusive) */
+.hero-decor {
+  position: absolute;
+  right: -28px;
+  top: -28px;
+  width: 118px;
+  height: 118px;
+  background: var(--md-primary);
+  opacity: 0.12;
+  border-radius: 38% 62% 58% 42% / 44% 38% 62% 56%;
+  pointer-events: none;
+}
+
+.cover-thumb {
+  width: 78px;
+  height: 108px;
+  border-radius: 16px;
+  overflow: hidden;
+  flex-shrink: 0;
+  position: relative;
+  box-shadow: 0 8px 18px rgba(0, 0, 0, 0.16);
+  cursor: pointer;
+}
+.cover-thumb svg { width: 100%; height: 100%; display: block; }
+.cover-source-tag {
+  position: absolute;
+  left: 6px;
+  bottom: 6px;
+  background: rgba(18, 14, 16, 0.72);
+  backdrop-filter: blur(6px);
+  color: #fff;
+  font-size: 9.5px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+}
+
+.hero-body {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  z-index: 1;
+}
+
+.hero-kicker {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+
+.hero-title {
+  font-size: 16.5px;
+  font-weight: 800;
+  line-height: 1.25;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.hero-meta {
+  font-size: 12px;
+  opacity: 0.76;
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-variant-numeric: tabular-nums;
+}
+
+.hero-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+
+.btn-continue {
+  border: none;
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+  font-size: 12.5px;
+  font-weight: 700;
+  padding: 8px 15px;
+  border-radius: var(--r-full);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  transition: transform 150ms var(--spring-spatial), border-radius 150ms var(--spring-spatial);
+}
+.btn-continue:active {
+  transform: scale(0.95);
+  border-radius: 12px;
+}
+
+.hero-card.secondary-book .btn-continue {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+}
+
+.btn-ghost-sm {
+  border: none;
+  background: rgba(0, 0, 0, 0.08);
+  color: inherit;
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 7px 11px;
+  border-radius: var(--r-full);
+  cursor: pointer;
+}
+[data-theme="dark"] .btn-ghost-sm { background: rgba(255, 255, 255, 0.1); }
+
+/* ==========================================================================
+   Section Header
+   ========================================================================== */
+.sec-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  padding: 0 4px;
+  margin-bottom: 8px;
+}
+.sec-title-wrap { display: flex; align-items: baseline; gap: 7px; }
+.sec-title {
+  font-size: 13.5px;
+  font-weight: 800;
+  letter-spacing: 0.1px;
+}
+.sec-sub {
+  font-size: 11px;
+  color: var(--md-on-surface-variant);
+  font-weight: 500;
+}
+.sec-link {
+  border: none;
+  background: transparent;
+  color: var(--md-primary);
+  font-size: 12px;
+  font-weight: 700;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 2px 6px;
+  border-radius: 99px;
+}
+.sec-link:active { background: var(--md-primary-container); }
+
+/* ==========================================================================
+   Module B: 4-Panel Quick Access Bento Grid (Completes Desktop Parity)
+   ========================================================================== */
+.quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.bento-tile {
+  background: var(--md-surface-container-low);
+  border-radius: var(--r-md);
+  padding: 12px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: transform 150ms var(--spring-spatial), background 200ms ease, border-radius 160ms var(--spring-spatial);
+  position: relative;
+}
+.bento-tile:active {
+  transform: scale(0.96);
+  border-radius: 14px;
+}
+.bento-tile.asym-a { border-radius: 22px 22px 8px 22px; }
+.bento-tile.asym-b { border-radius: 22px 22px 22px 8px; }
+.bento-tile.asym-c { border-radius: 22px 8px 22px 22px; }
+.bento-tile.asym-d { border-radius: 8px 22px 22px 22px; }
+
+/* Organic M3E Shape Badges (Cookie / Clover / Arch / SoftBurst) */
+.m3e-badge {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  position: relative;
+}
+.m3e-badge svg.shape-bg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.m3e-badge svg.glyph {
+  position: relative;
+  z-index: 1;
+  width: 19px;
+  height: 19px;
+}
+
+.tile-text { min-width: 0; flex: 1; }
+.tile-name {
+  font-size: 13.5px;
+  font-weight: 800;
+  line-height: 1.2;
+}
+.tile-meta {
+  font-size: 11px;
+  color: var(--md-on-surface-variant);
+  margin-top: 2px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.status-dot {
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #2E8B57;
+  margin-right: 4px;
+  vertical-align: middle;
+}
+
+/* ==========================================================================
+   Module C: Reading Insights Bento + Interactive 12-Week Heatline
+   ========================================================================== */
+.insights-card {
+  background: var(--md-surface-container-low);
+  border-radius: var(--r-lg);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.stat-bento {
+  display: grid;
+  grid-template-columns: 1.15fr 0.85fr;
+  gap: 9px;
+}
+
+.stat-primary {
+  background: var(--md-secondary-container);
+  color: var(--md-on-secondary-container);
+  border-radius: 22px 22px 8px 22px;
+  padding: 13px;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  cursor: pointer;
+}
+.stat-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+}
+.stat-mini {
+  background: var(--md-surface-container-highest);
+  color: var(--md-on-surface);
+  border-radius: 16px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.stat-num {
+  font-size: 26px;
+  font-weight: 800;
+  line-height: 1.05;
+  font-variant-numeric: tabular-nums;
+}
+.stat-unit {
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.72;
+  margin-left: 2px;
+}
+.stat-label {
+  font-size: 11px;
+  font-weight: 700;
+  opacity: 0.78;
+}
+.stat-mini-num {
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Interactive 12-Week Heatline */
+.heat-box {
+  background: var(--md-surface-container);
+  border-radius: 16px;
+  padding: 10px 11px;
+}
+.heat-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 7px;
+  font-size: 11px;
+  color: var(--md-on-surface-variant);
+  font-weight: 600;
+}
+.heat-tip {
+  color: var(--md-primary);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+.heatline {
+  display: grid;
+  grid-template-columns: repeat(42, 1fr);
+  gap: 2px;
+  height: 22px;
+}
+.heat-cell {
+  border-radius: 2.5px;
+  background: var(--md-surface-container-highest);
+  cursor: pointer;
+  transition: transform 120ms ease;
+}
+.heat-cell:hover, .heat-cell.selected {
+  transform: scaleY(1.22);
+  outline: 1.5px solid var(--md-primary);
+}
+.heat-l1 { background: color-mix(in srgb, var(--md-primary) 26%, transparent); }
+.heat-l2 { background: color-mix(in srgb, var(--md-primary) 50%, transparent); }
+.heat-l3 { background: color-mix(in srgb, var(--md-primary) 75%, transparent); }
+.heat-l4 { background: var(--md-primary); }
+
+/* ==========================================================================
+   Module D: Lightweight Reading Tools Quick Pod (No Nested Settings Wall!)
+   ========================================================================== */
+.tools-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 9px;
+}
+
+.tool-pod {
+  background: var(--md-surface-container-low);
+  border-radius: var(--r-md);
+  padding: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  cursor: pointer;
+  transition: background 200ms ease, transform 150ms var(--spring-spatial);
+}
+.tool-pod.is-on {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+}
+.tool-pod:active { transform: scale(0.97); }
+
+.tool-pod-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+/* M3E Switch with morphing handle */
+.m3e-switch {
+  width: 44px;
+  height: 26px;
+  border-radius: 99px;
+  background: var(--md-surface-container-highest);
+  border: 1.5px solid var(--md-outline);
+  position: relative;
+  cursor: pointer;
+  transition: background 200ms ease, border-color 200ms ease;
+  flex-shrink: 0;
+}
+.m3e-switch::after {
+  content: "";
+  position: absolute;
+  left: 4px;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 14px;
+  height: 14px;
+  border-radius: 50%;
+  background: var(--md-outline);
+  transition: left 240ms var(--spring-spatial), width 200ms var(--spring-spatial), height 200ms var(--spring-spatial), background 200ms ease;
+}
+.m3e-switch.on {
+  background: var(--md-primary);
+  border-color: var(--md-primary);
+}
+.m3e-switch.on::after {
+  left: 21px;
+  width: 18px;
+  height: 18px;
+  background: var(--md-on-primary);
+}
+.m3e-switch:active::after {
+  width: 22px;
+  height: 20px;
+}
+
+.tool-name { font-size: 13.5px; font-weight: 800; }
+.tool-desc { font-size: 11px; opacity: 0.78; margin-top: 2px; }
+
+.desktop-hint-pill {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: var(--md-surface-container);
+  color: var(--md-on-surface-variant);
+  padding: 9px 13px;
+  border-radius: var(--r-md);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.pill-tag {
+  background: var(--md-surface-container-highest);
+  padding: 3px 8px;
+  border-radius: 99px;
+  font-size: 10px;
+  font-weight: 700;
+}
+
+/* ==========================================================================
+   Sub-Pages Overlay (Standalone Card Host / Insights 8-Card / Reader Modal)
+   ========================================================================== */
+.subpage {
+  position: absolute;
+  inset: 36px 0 0 0;
+  background: var(--md-surface);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  transform: translateX(102%);
+  transition: transform 300ms var(--spring-effect);
+  pointer-events: none;
+}
+.subpage.open {
+  transform: translateX(0);
+  pointer-events: auto;
+}
+
+.subpage-bar {
+  padding: 10px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
+}
+.subpage-title { font-size: 16px; font-weight: 800; flex: 1; }
+.subpage-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.list-item {
+  background: var(--md-surface-container-low);
+  border-radius: 16px;
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+.list-item-main { flex: 1; min-width: 0; }
+.list-item-title { font-size: 13.5px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.list-item-sub { font-size: 11px; color: var(--md-on-surface-variant); margin-top: 2px; }
+
+/* ==========================================================================
+   Centered Floating Card Modal (MD3E Mobile Standard — No Heavy Bottom Sheet)
+   ========================================================================== */
+.modal-scrim {
+  position: absolute;
+  inset: 0;
+  background: rgba(15, 10, 12, 0.56);
+  backdrop-filter: blur(5px);
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 18px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 200ms ease;
+}
+.modal-scrim.open {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+.floating-card {
+  width: 100%;
+  max-width: 360px;
+  max-height: 82%;
+  background: var(--md-surface-container-low);
+  color: var(--md-on-surface);
+  border-radius: 28px;
+  padding: 16px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.42);
+  transform: scale(0.92) translateY(12px);
+  transition: transform 260ms var(--spring-spatial);
+  overflow: hidden;
+}
+.modal-scrim.open .floating-card {
+  transform: scale(1) translateY(0);
+}
+
+.modal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.modal-title { font-size: 16px; font-weight: 800; }
+
+/* Connected Expressive Segmented Pills (Multi-option Tab Switcher) */
+.connected-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 3px;
+  background: var(--md-surface-container-highest);
+  padding: 3px;
+  border-radius: 99px;
+}
+.conn-tab {
+  border: none;
+  background: transparent;
+  color: var(--md-on-surface-variant);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 6px;
+  border-radius: 99px;
+  cursor: pointer;
+  transition: background 180ms ease, color 180ms ease;
+}
+.conn-tab.active {
+  background: var(--md-primary);
+  color: var(--md-on-primary);
+}
+
+.modal-scroll {
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-height: 360px;
+}
+
+.kv-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+}
+.kv-box {
+  background: var(--md-surface-container);
+  border-radius: 14px;
+  padding: 9px 11px;
+}
+.kv-k { font-size: 10.5px; color: var(--md-on-surface-variant); font-weight: 600; }
+.kv-v { font-size: 13px; font-weight: 700; margin-top: 2px; font-variant-numeric: tabular-nums; }
+
+.chip-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.choice-chip {
+  border: 1px solid var(--md-outline-variant);
+  background: var(--md-surface-container);
+  color: var(--md-on-surface);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 7px 12px;
+  border-radius: 12px;
+  cursor: pointer;
+}
+.choice-chip.active {
+  background: var(--md-primary-container);
+  color: var(--md-on-primary-container);
+  border-color: var(--md-primary);
+}
+
+/* Toast notification */
+.toast {
+  position: absolute;
+  bottom: 24px;
+  left: 50%;
+  transform: translateX(-50%) translateY(20px);
+  background: var(--md-on-surface);
+  color: var(--md-surface);
+  font-size: 12px;
+  font-weight: 700;
+  padding: 9px 16px;
+  border-radius: 99px;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 180ms ease, transform 220ms var(--spring-spatial);
+  z-index: 80;
+  white-space: nowrap;
+}
+.toast.show {
+  opacity: 1;
+  transform: translateX(-50%) translateY(0);
+}
+
+/* Edit mode dashed handle */
+.edit-mode .editable-block {
+  outline: 1.5px dashed var(--md-primary);
+  outline-offset: 3px;
+  border-radius: 24px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0.01ms !important; animation-duration: 0.01ms !important; }
+}
+</style>
+</head>
+<body data-palette="rose" data-theme="light">
+
+<!-- =========================================================================
+     Prototype Stage Control Bar
+     ========================================================================= -->
+<div class="stage-bar">
+  <div class="stage-brand">
+    <span class="stage-badge">ROSSI · BREEZE DESK 2.0</span>
+    <div>
+      <div class="stage-title">移动端工作台优化交互原型</div>
+      <div class="stage-sub">MD3 Expressive · Bento 零冗余首屏 · 全面板直达 · 居中悬浮工具舱</div>
+    </div>
+  </div>
+
+  <div class="stage-controls">
+    <div class="seg-group" id="viewportSwitch">
+      <button class="seg-btn active" data-vp="phone">手机 396px</button>
+      <button class="seg-btn" data-vp="tablet">平板展台 860px</button>
+      <button class="seg-btn" data-vp="reader">阅读器内浮窗</button>
+    </div>
+
+    <div class="swatch-row" title="动态主题种子色">
+      <button class="swatch active" data-pal="rose" style="background:#9C4B5E" title="Rossi 玫瑰酒红"></button>
+      <button class="swatch" data-pal="indigo" style="background:#3F5AA9" title="深海靛蓝"></button>
+      <button class="swatch" data-pal="moss" style="background:#3D6848" title="森林青苔"></button>
+      <button class="swatch" data-pal="amber" style="background:#8C5016" title="暖调琥珀"></button>
+    </div>
+
+    <button class="mode-btn" id="themeToggle">🌙 暗色</button>
+  </div>
+</div>
+
+<!-- =========================================================================
+     Device Frame
+     ========================================================================= -->
+<div class="device-frame" id="device">
+  <!-- Protected System Status Bar -->
+  <div class="status-bar">
+    <span>09:41</span>
+    <div class="status-icons">
+      <span>5G</span>
+      <span>Wi-Fi</span>
+      <span>92%</span>
+    </div>
+  </div>
+
+  <!-- Top Bar (Standalone Expressive Buttons) -->
+  <header class="top-bar" id="topBar">
+    <div class="top-left">
+      <button class="icon-btn shape-circle" title="返回导航栏" onclick="showToast('已返回书架导航栏')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="title-stack">
+        <div class="title-main">工作台</div>
+        <div class="title-date">12 月 7 日 · 周一</div>
+      </div>
+    </div>
+    <div class="top-actions">
+      <button class="icon-btn shape-squircle" title="全局聚合搜索" onclick="showToast('直达全局聚合搜索页')">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>
+      </button>
+      <button class="icon-btn shape-circle" id="editBtn" title="自定义工作台区块" onclick="toggleEditMode()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round"><rect x="3" y="3" width="7" height="7" rx="2"/><rect x="14" y="3" width="7" height="7" rx="2"/><rect x="3" y="14" width="7" height="7" rx="2"/><rect x="14" y="14" width="7" height="7" rx="2"/></svg>
+      </button>
+    </div>
+  </header>
+
+  <!-- Main Scrollable Bento Workspace -->
+  <main class="app-scroll" id="appScroll">
+    <div class="edit-banner">
+      <span>布局编辑态 · 拖拽调整区块顺序或隐藏模块</span>
+      <button class="btn-ghost-sm" onclick="toggleEditMode()">完成</button>
+    </div>
+
+    <div class="bento-layout">
+      <!-- Left / Primary Column -->
+      <div class="bento-col">
+        <!-- Module A: Continue Reading Hero + Recent Carousel -->
+        <section class="editable-block">
+          <div class="sec-head">
+            <div class="sec-title-wrap">
+              <span class="sec-title">继续阅读</span>
+              <span class="sec-sub">最近 4 本 · 一键直达上次页码</span>
+            </div>
+            <button class="sec-link" onclick="openSubpage('history')">全部历史 ›</button>
+          </div>
+
+          <div class="hero-deck">
+            <!-- Book 1 (Active Hero) -->
+            <article class="hero-card">
+              <div class="hero-decor"></div>
+              <div class="cover-thumb" onclick="showToast('打开漫画详情页：葬送的芙莉莲')">
+                <svg viewBox="0 0 120 166" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="cov1" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#354B7C"/>
+                      <stop offset="55%" stop-color="#6A5B8E"/>
+                      <stop offset="100%" stop-color="#C88AA2"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="120" height="166" fill="url(#cov1)"/>
+                  <circle cx="88" cy="40" r="24" fill="#FFF2D6" opacity="0.88"/>
+                  <path d="M0 118 Q40 95 75 112 T120 105 L120 166 L0 166 Z" fill="#1F243D" opacity="0.55"/>
+                  <text x="12" y="140" fill="#fff" font-size="12" font-weight="800">芙莉莲</text>
+                  <text x="12" y="155" fill="#fff" font-size="9" opacity="0.8">VOL. 13</text>
+                </svg>
+                <span class="cover-source-tag">本地 CBZ</span>
+              </div>
+              <div class="hero-body">
+                <div>
+                  <div class="hero-kicker">
+                    <span>今天 · 18 分钟前</span>
+                    <span>第 127 话</span>
+                  </div>
+                  <div class="hero-title">葬送的芙莉莲</div>
+                  <div class="hero-meta">第 14 / 24 页 · 原图无损 4K</div>
+                </div>
+                <div class="hero-actions">
+                  <button class="btn-continue" onclick="openReaderModal()">
+                    <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+                    立即续读
+                  </button>
+                  <button class="btn-ghost-sm" onclick="showToast('已打开目录与详情')">详情</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Book 2 -->
+            <article class="hero-card secondary-book">
+              <div class="cover-thumb" onclick="showToast('打开详情：迷宫饭')">
+                <svg viewBox="0 0 120 166" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="cov2" x1="0" y1="0" x2="0" y2="1">
+                      <stop offset="0%" stop-color="#B85C38"/>
+                      <stop offset="100%" stop-color="#4A271A"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="120" height="166" fill="url(#cov2)"/>
+                  <circle cx="60" cy="64" r="28" fill="#F4D3A1" opacity="0.32"/>
+                  <text x="12" y="140" fill="#fff" font-size="12" font-weight="800">迷宫饭</text>
+                  <text x="12" y="155" fill="#fff" font-size="9" opacity="0.8">VOL. 14</text>
+                </svg>
+                <span class="cover-source-tag">哔咔源</span>
+              </div>
+              <div class="hero-body">
+                <div>
+                  <div class="hero-kicker"><span>昨天</span><span>第 97 话</span></div>
+                  <div class="hero-title">迷宫饭 完结篇</div>
+                  <div class="hero-meta">第 31 页 · 已缓存离线</div>
+                </div>
+                <div class="hero-actions">
+                  <button class="btn-continue" onclick="openReaderModal()">续读</button>
+                </div>
+              </div>
+            </article>
+
+            <!-- Book 3 -->
+            <article class="hero-card secondary-book">
+              <div class="cover-thumb" onclick="showToast('打开详情：跃动青春')">
+                <svg viewBox="0 0 120 166" xmlns="http://www.w3.org/2000/svg">
+                  <defs>
+                    <linearGradient id="cov3" x1="0" y1="0" x2="1" y2="1">
+                      <stop offset="0%" stop-color="#488B72"/>
+                      <stop offset="100%" stop-color="#204538"/>
+                    </linearGradient>
+                  </defs>
+                  <rect width="120" height="166" fill="url(#cov3)"/>
+                  <rect x="22" y="34" width="76" height="44" rx="14" fill="#E6F4EC" opacity="0.25"/>
+                  <text x="12" y="140" fill="#fff" font-size="12" font-weight="800">跃动青春</text>
+                  <text x="12" y="155" fill="#fff" font-size="9" opacity="0.8">第 62 话</text>
+                </svg>
+                <span class="cover-source-tag">拷贝漫画</span>
+              </div>
+              <div class="hero-body">
+                <div>
+                  <div class="hero-kicker"><span>3 天前</span><span>第 62 话</span></div>
+                  <div class="hero-title">跃动青春</div>
+                  <div class="hero-meta">第 8 页</div>
+                </div>
+                <div class="hero-actions">
+                  <button class="btn-continue" onclick="openReaderModal()">续读</button>
+                </div>
+              </div>
+            </article>
+          </div>
+        </section>
+
+        <!-- Module B: 4-Panel Quick Access Bento Grid -->
+        <section class="editable-block">
+          <div class="sec-head">
+            <div class="sec-title-wrap">
+              <span class="sec-title">工作台面板</span>
+              <span class="sec-sub">与桌面端同源注册表</span>
+            </div>
+          </div>
+
+          <div class="quick-grid">
+            <!-- Local Files -->
+            <div class="bento-tile asym-a" onclick="openSubpage('files')">
+              <div class="m3e-badge">
+                <svg class="shape-bg" viewBox="0 0 40 40"><path d="M20 2 C27 2 30 6 34 10 C38 14 38 26 34 30 C30 34 27 38 20 38 C13 38 10 34 6 30 C2 26 2 14 6 10 C10 6 13 2 20 2 Z" fill="var(--md-primary-container)"/></svg>
+                <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="var(--md-on-primary-container)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/></svg>
+              </div>
+              <div class="tile-text">
+                <div class="tile-name">本地文件</div>
+                <div class="tile-meta">CBZ / 文件夹浏览</div>
+              </div>
+            </div>
+
+            <!-- Favorites -->
+            <div class="bento-tile asym-b" onclick="openSubpage('favorites')">
+              <div class="m3e-badge">
+                <svg class="shape-bg" viewBox="0 0 40 40"><path d="M20 1 L26 6 L34 6 L34 14 L39 20 L34 26 L34 34 L26 34 L20 39 L14 34 L6 34 L6 26 L1 20 L6 14 L6 6 L14 6 Z" fill="var(--md-secondary-container)"/></svg>
+                <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="var(--md-on-secondary-container)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"/></svg>
+              </div>
+              <div class="tile-text">
+                <div class="tile-name">我的收藏</div>
+                <div class="tile-meta">142 本 · 追更 6</div>
+              </div>
+            </div>
+
+            <!-- Downloads -->
+            <div class="bento-tile asym-c" onclick="openSubpage('downloads')">
+              <div class="m3e-badge">
+                <svg class="shape-bg" viewBox="0 0 40 40"><rect x="3" y="3" width="34" height="34" rx="14" fill="var(--md-tertiary-container)"/></svg>
+                <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="var(--md-on-tertiary-container)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>
+              </div>
+              <div class="tile-text">
+                <div class="tile-name">离线下载</div>
+                <div class="tile-meta">28 本已缓存</div>
+              </div>
+            </div>
+
+            <!-- Plugins -->
+            <div class="bento-tile asym-d" onclick="openSubpage('plugins')">
+              <div class="m3e-badge">
+                <svg class="shape-bg" viewBox="0 0 40 40"><path d="M20 2 C31 2 38 9 38 20 C38 31 31 38 20 38 C9 38 2 31 2 20 C2 9 9 2 20 2 Z" fill="var(--md-surface-container-highest)"/></svg>
+                <svg class="glyph" viewBox="0 0 24 24" fill="none" stroke="var(--md-primary)" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2v4M12 18v4M4.93 4.93l2.83 2.83M16.24 16.24l2.83 2.83M2 12h4M18 12h4M4.93 19.07l2.83-2.83M16.24 7.76l2.83-2.83"/></svg>
+              </div>
+              <div class="tile-text">
+                <div class="tile-name">图源扩展</div>
+                <div class="tile-meta"><span class="status-dot"></span>5 源在线</div>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
+
+      <!-- Right / Secondary Column -->
+      <div class="bento-col">
+        <!-- Module C: Reading Insights Bento + Interactive 12-Week Heatline -->
+        <section class="editable-block">
+          <div class="sec-head">
+            <div class="sec-title-wrap">
+              <span class="sec-title">阅读洞察</span>
+              <span class="sec-sub">近 12 周 · 同源统计</span>
+            </div>
+            <button class="sec-link" onclick="openSubpage('insights')">8 卡详情 ›</button>
+          </div>
+
+          <div class="insights-card">
+            <div class="stat-bento">
+              <div class="stat-primary" onclick="openSubpage('insights')">
+                <div style="display:flex;align-items:center;justify-content:space-between;">
+                  <span class="stat-label">连续阅读</span>
+                  <span style="font-size:16px;">🔥</span>
+                </div>
+                <div style="margin-top:8px;">
+                  <span class="stat-num">12</span><span class="stat-unit">天</span>
+                </div>
+                <div class="stat-label" style="margin-top:4px;opacity:0.7;">最长记录 29 天</div>
+              </div>
+
+              <div class="stat-stack">
+                <div class="stat-mini">
+                  <div>
+                    <div class="stat-label">今日翻阅</div>
+                    <div class="stat-mini-num">4 <span class="stat-unit">次</span></div>
+                  </div>
+                  <span style="font-size:15px;opacity:0.8;">⏱</span>
+                </div>
+                <div class="stat-mini">
+                  <div>
+                    <div class="stat-label">在读漫画</div>
+                    <div class="stat-mini-num">9 <span class="stat-unit">本</span></div>
+                  </div>
+                  <span style="font-size:15px;opacity:0.8;">📖</span>
+                </div>
+              </div>
+            </div>
+
+            <!-- Interactive Heatline -->
+            <div class="heat-box">
+              <div class="heat-head">
+                <span>近 6 周逐日热力（点击查看某日）</span>
+                <span class="heat-tip" id="heatTip">今天 · 4 次</span>
+              </div>
+              <div class="heatline" id="heatline"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Module D: Reading Tools Quick Pod (Replaces Heavy Nested Settings Wall) -->
+        <section class="editable-block">
+          <div class="sec-head">
+            <div class="sec-title-wrap">
+              <span class="sec-title">阅读工具舱</span>
+              <span class="sec-sub">点开关即生效 · 点卡片调参数</span>
+            </div>
+          </div>
+
+          <div class="tools-grid">
+            <!-- Super Resolution Pod -->
+            <div class="tool-pod is-on" id="podSr" onclick="openToolModal('sr')">
+              <div class="tool-pod-top">
+                <span style="font-size:18px;">✨</span>
+                <div class="m3e-switch on" id="swSr" onclick="event.stopPropagation(); togglePod('sr')"></div>
+              </div>
+              <div>
+                <div class="tool-name">AI 超分辨率</div>
+                <div class="tool-desc" id="descSr">Real-ESRGAN · 2x</div>
+              </div>
+            </div>
+
+            <!-- Image Tuning Pod -->
+            <div class="tool-pod" id="podTune" onclick="openToolModal('tune')">
+              <div class="tool-pod-top">
+                <span style="font-size:18px;">🎨</span>
+                <div class="m3e-switch" id="swTune" onclick="event.stopPropagation(); togglePod('tune')"></div>
+              </div>
+              <div>
+                <div class="tool-name">画面调节</div>
+                <div class="tool-desc" id="descTune">原画直出 · 护眼关</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Graceful Unsupported Hint (Instead of a Huge Disabled OCR Card) -->
+          <div class="desktop-hint-pill" style="margin-top:9px;">
+            <span>🌐 本地漫画 OCR 翻译</span>
+            <span class="pill-tag">仅桌面端可用</span>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <!-- =======================================================================
+       Sub-Page Host (Standalone Card / 8-Card Insights)
+       ======================================================================= -->
+  <section class="subpage" id="subpage">
+    <div class="subpage-bar">
+      <button class="icon-btn shape-circle" onclick="closeSubpage()">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M15 18l-6-6 6-6"/></svg>
+      </button>
+      <div class="subpage-title" id="subpageTitle">详情</div>
+      <span class="pill-tag" id="subpageTag">standalone 复用</span>
+    </div>
+    <div class="subpage-body" id="subpageBody"></div>
+  </section>
+
+  <!-- =======================================================================
+       Centered Floating Modal (Tool Quick Config / In-Reader Workbench)
+       ======================================================================= -->
+  <div class="modal-scrim" id="modalScrim" onclick="closeModal()">
+    <div class="floating-card" onclick="event.stopPropagation()" id="modalCard"></div>
+  </div>
+
+  <!-- Toast -->
+  <div class="toast" id="toast"></div>
+</div>
+
+<script>
+// ---------------------------------------------------------------------------
+// 1. Heatline Data Generation (42 days interactive cells)
+// ---------------------------------------------------------------------------
+const heatlineEl = document.getElementById('heatline');
+const heatTipEl = document.getElementById('heatTip');
+const sampleCounts = [
+  0,1,2,0,3,1,0, 1,0,2,4,2,1,0,
+  2,3,1,0,0,1,2, 3,4,2,1,2,0,1,
+  2,1,3,4,3,2,1, 2,3,4,2,3,1,4
+];
+sampleCounts.forEach((cnt, idx) => {
+  const cell = document.createElement('div');
+  const lvl = cnt === 0 ? '' : `heat-l${Math.min(cnt, 4)}`;
+  cell.className = `heat-cell ${lvl}` + (idx === sampleCounts.length - 1 ? ' selected' : '');
+  const daysAgo = sampleCounts.length - 1 - idx;
+  const label = daysAgo === 0 ? '今天' : (daysAgo === 1 ? '昨天' : `${daysAgo} 天前`);
+  cell.onclick = () => {
+    document.querySelectorAll('.heat-cell.selected').forEach(c => c.classList.remove('selected'));
+    cell.classList.add('selected');
+    heatTipEl.textContent = `${label} · ${cnt} 次阅读`;
+  };
+  heatlineEl.appendChild(cell);
+});
+
+// ---------------------------------------------------------------------------
+// 2. Stage Controls (Viewport, Palette, Light/Dark)
+// ---------------------------------------------------------------------------
+const deviceEl = document.getElementById('device');
+document.querySelectorAll('#viewportSwitch .seg-btn').forEach(btn => {
+  btn.onclick = () => {
+    document.querySelectorAll('#viewportSwitch .seg-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    const vp = btn.dataset.vp;
+    closeSubpage();
+    closeModal();
+    if (vp === 'tablet') {
+      deviceEl.classList.add('tablet');
+    } else if (vp === 'reader') {
+      deviceEl.classList.remove('tablet');
+      openReaderModal();
+    } else {
+      deviceEl.classList.remove('tablet');
+    }
+  };
+});
+
+document.querySelectorAll('.swatch').forEach(sw => {
+  sw.onclick = () => {
+    document.querySelectorAll('.swatch').forEach(s => s.classList.remove('active'));
+    sw.classList.add('active');
+    document.body.setAttribute('data-palette', sw.dataset.pal);
+  };
+});
+
+const themeBtn = document.getElementById('themeToggle');
+themeBtn.onclick = () => {
+  const isDark = document.body.getAttribute('data-theme') === 'dark';
+  document.body.setAttribute('data-theme', isDark ? 'light' : 'dark');
+  themeBtn.textContent = isDark ? '🌙 暗色' : '☀️ 浅色';
+};
+
+// Scroll shadow on top bar
+document.getElementById('appScroll').addEventListener('scroll', (e) => {
+  document.getElementById('topBar').classList.toggle('scrolled', e.target.scrollTop > 6);
+});
+
+// ---------------------------------------------------------------------------
+// 3. Edit Mode & Quick Tool Pods
+// ---------------------------------------------------------------------------
+function toggleEditMode() {
+  const isEdit = deviceEl.classList.toggle('edit-mode');
+  document.getElementById('editBtn').classList.toggle('active-state', isEdit);
+}
+
+const podState = { sr: true, tune: false, srModel: 'Real-ESRGAN 2x', tunePreset: '原画直出' };
+
+function togglePod(key) {
+  podState[key] = !podState[key];
+  const pod = document.getElementById(key === 'sr' ? 'podSr' : 'podTune');
+  const sw = document.getElementById(key === 'sr' ? 'swSr' : 'swTune');
+  pod.classList.toggle('is-on', podState[key]);
+  sw.classList.toggle('on', podState[key]);
+  if (key === 'sr') {
+    document.getElementById('descSr').textContent = podState.sr ? `${podState.srModel}` : '已关闭 · 原图直出';
+    showToast(podState.sr ? '已开启 AI 超分辨率' : '已关闭 AI 超分辨率');
+  } else {
+    document.getElementById('descTune').textContent = podState.tune ? `${podState.tunePreset} · 已启用` : '原画直出 · 护眼关';
+    showToast(podState.tune ? '已启用画面调节预设' : '已恢复原画直出');
+  }
+}
+
+// ---------------------------------------------------------------------------
+// 4. Standalone Sub-Pages (Simulating WorkspaceMobileCardPage & InsightsPage)
+// ---------------------------------------------------------------------------
+const subpageEl = document.getElementById('subpage');
+const subpageTitle = document.getElementById('subpageTitle');
+const subpageTag = document.getElementById('subpageTag');
+const subpageBody = document.getElementById('subpageBody');
+
+const subpageData = {
+  files: {
+    title: '本地文件管理',
+    tag: 'FileManagerCard · 全屏直铺',
+    items: [
+      ['📁 /Manga/完结收藏', '34 个压缩包 · 18.4 GB'],
+      ['📦 葬送的芙莉莲 Vol.13.cbz', '214 页 · 412 MB · 上次 P.14'],
+      ['📦 迷宫饭 完全版 Vol.14.cbz', '198 页 · 368 MB'],
+      ['📦 异兽魔都 全彩典藏.zip', '310 页 · 1.12 GB']
+    ]
+  },
+  favorites: {
+    title: '我的收藏',
+    tag: 'FavoriteShelfCard · 142 本',
+    items: [
+      ['🔖 葬送的芙莉莲', '本地书库 · 更新至 127 话'],
+      ['🔖 迷宫饭', '哔咔源 · 已完结'],
+      ['🔖 跃动青春', '拷贝漫画 · 有 1 话未读'],
+      ['🔖 黄金神威', '本地书库 · 已读完']
+    ]
+  },
+  downloads: {
+    title: '离线下载队列',
+    tag: 'DownloadShelfCard · 28 本',
+    items: [
+      ['⬇️ 跃动青春 第 63 话', '下载中 · 18 / 26 页'],
+      ['✅ 迷宫饭 第 97 话', '已缓存 · 64 MB · 无损原图'],
+      ['✅ 链锯人 第 184 话', '已缓存 · 41 MB · 无损原图']
+    ]
+  },
+  plugins: {
+    title: '图源与扩展状态',
+    tag: 'DiscoverPluginsCard · 5 源在线',
+    items: [
+      ['🟢 哔咔漫画 (QuickJS)', '延迟 118ms · 登录有效'],
+      ['🟢 拷贝漫画 (QuickJS)', '延迟 142ms · 正常'],
+      ['🟢 EHentai (QuickJS)', '延迟 210ms · 代理通道'],
+      ['🟡 禁漫天堂 (QuickJS)', '镜像自动切换中']
+    ]
+  },
+  history: {
+    title: '全部阅读历史',
+    tag: 'HistoryShelfCard · 时间线',
+    items: [
+      ['📖 葬送的芙莉莲', '第 127 话 · P.14 · 今天 09:23'],
+      ['📖 迷宫饭 完结篇', '第 97 话 · P.31 · 昨天'],
+      ['📖 跃动青春', '第 62 话 · P.8 · 3 天前'],
+      ['📖 蓝色时期', '第 68 话 · P.22 · 5 天前']
+    ]
+  },
+  insights: {
+    title: '阅读洞察 (8 卡完整视图)',
+    tag: 'WorkspaceMobileInsightsPage',
+    items: [
+      ['📊 1. 阅读总览 (reading_overview)', '累计 1,284 次翻阅 · 覆盖 64 本漫画'],
+      ['📈 2. 近 7 日趋势 (daily_trend)', '本周日均 3.4 次 · 较上周 +18%'],
+      ['🔥 3. 连续阅读 (reading_streak)', '当前连读 12 天 · 历史最长 29 天'],
+      ['🗓️ 4. 近 12 周热力图 (reading_heatmap)', '活跃率 74% · 周末峰值明显'],
+      ['🥧 5. 来源占比 (source_breakdown)', '本地 CBZ 58% · 哔咔 24% · 拷贝 18%'],
+      ['📅 6. 近 28 天活跃日历 (activity_calendar)', '23 / 28 天有阅读记录'],
+      ['🎵 7. 周内阅读节律 (weekly_rhythm)', '周五、周六晚间最集中'],
+      ['🌙 8. 阅读时段分布 (reading_periods)', '夜间 21:00–00:30 占比 61%']
+    ]
+  }
+};
+
+function openSubpage(key) {
+  const d = subpageData[key];
+  if (!d) return;
+  subpageTitle.textContent = d.title;
+  subpageTag.textContent = d.tag;
+  subpageBody.innerHTML = d.items.map(([t, s]) => `
+    <div class="list-item" onclick="showToast('已点击：${t.replace(/'/g, '')}')">
+      <div class="list-item-main">
+        <div class="list-item-title">${t}</div>
+        <div class="list-item-sub">${s}</div>
+      </div>
+      <span style="color:var(--md-on-surface-variant);font-weight:700;">›</span>
+    </div>
+  `).join('');
+  subpageEl.classList.add('open');
+}
+function closeSubpage() { subpageEl.classList.remove('open'); }
+
+// ---------------------------------------------------------------------------
+// 5. Centered Floating Modal (Quick Tool Config & In-Reader Workbench)
+// ---------------------------------------------------------------------------
+const modalScrim = document.getElementById('modalScrim');
+const modalCard = document.getElementById('modalCard');
+
+function openToolModal(type) {
+  if (type === 'sr') {
+    modalCard.innerHTML = `
+      <div class="modal-head">
+        <div class="modal-title">✨ AI 超分辨率</div>
+        <button class="btn-ghost-sm" onclick="closeModal()">关闭</button>
+      </div>
+      <div class="kv-box">
+        <div class="kv-k">当前引擎</div>
+        <div class="kv-v">ONNX Runtime · Metal / Vulkan 硬件加速</div>
+      </div>
+      <div>
+        <div class="kv-k" style="margin-bottom:6px;">选择超分模型（即时生效）</div>
+        <div class="chip-row">
+          ${['Real-ESRGAN 2x', 'MangaJaNai 2x', 'Real-CUGAN 降噪'].map(m => `
+            <button class="choice-chip ${podState.srModel === m ? 'active' : ''}" onclick="selectSrModel('${m}')">${m}</button>
+          `).join('')}
+        </div>
+      </div>
+      <button class="btn-continue" style="justify-content:center;" onclick="closeModal(); showToast('超分参数已保存')">完成</button>
+    `;
+  } else {
+    modalCard.innerHTML = `
+      <div class="modal-head">
+        <div class="modal-title">🎨 画面调节</div>
+        <button class="btn-ghost-sm" onclick="closeModal()">关闭</button>
+      </div>
+      <div>
+        <div class="kv-k" style="margin-bottom:6px;">快捷预设</div>
+        <div class="chip-row">
+          ${['原画直出', '护眼暖纸', '暗夜高对比', '墨水屏锐化'].map(p => `
+            <button class="choice-chip ${podState.tunePreset === p ? 'active' : ''}" onclick="selectTunePreset('${p}')">${p}</button>
+          `).join('')}
+        </div>
+      </div>
+      <div class="kv-grid">
+        <div class="kv-box"><div class="kv-k">伽马校正</div><div class="kv-v">1.05</div></div>
+        <div class="kv-box"><div class="kv-k">对比度增益</div><div class="kv-v">+6%</div></div>
+      </div>
+      <button class="btn-continue" style="justify-content:center;" onclick="closeModal(); showToast('画面调节已应用')">完成</button>
+    `;
+  }
+  modalScrim.classList.add('open');
+}
+
+function selectSrModel(m) {
+  podState.srModel = m;
+  if (!podState.sr) togglePod('sr');
+  document.getElementById('descSr').textContent = m;
+  openToolModal('sr');
+}
+function selectTunePreset(p) {
+  podState.tunePreset = p;
+  if (!podState.tune) togglePod('tune');
+  document.getElementById('descTune').textContent = `${p} · 已启用`;
+  openToolModal('tune');
+}
+
+// In-Reader Floating Workbench Modal (3-Tab: Info / Controls / Pages)
+let readerTab = 'info';
+function openReaderModal() {
+  renderReaderModal();
+  modalScrim.classList.add('open');
+}
+function switchReaderTab(t) {
+  readerTab = t;
+  renderReaderModal();
+}
+function renderReaderModal() {
+  let content = '';
+  if (readerTab === 'info') {
+    content = `
+      <div class="kv-grid">
+        <div class="kv-box"><div class="kv-k">当前作品</div><div class="kv-v">葬送的芙莉莲</div></div>
+        <div class="kv-box"><div class="kv-k">原图分辨率</div><div class="kv-v">2840 × 4096</div></div>
+        <div class="kv-box"><div class="kv-k">解码管线</div><div class="kv-v">Rust 零拷贝纹理</div></div>
+        <div class="kv-box"><div class="kv-k">预加载窗口</div><div class="kv-v">前 2 / 后 5 页就绪</div></div>
+      </div>
+      <div class="kv-box">
+        <div class="kv-k">存储来源</div>
+        <div class="kv-v">/Manga/葬送的芙莉莲 Vol.13.cbz · 412 MB</div>
+      </div>
+    `;
+  } else if (readerTab === 'control') {
+    content = `
+      <div class="list-item" onclick="togglePod('sr'); renderReaderModal();">
+        <div class="list-item-main">
+          <div class="list-item-title">AI 超分辨率</div>
+          <div class="list-item-sub">${podState.sr ? podState.srModel : '已关闭'}</div>
+        </div>
+        <div class="m3e-switch ${podState.sr ? 'on' : ''}"></div>
+      </div>
+      <div class="list-item" onclick="togglePod('tune'); renderReaderModal();">
+        <div class="list-item-main">
+          <div class="list-item-title">画面调节</div>
+          <div class="list-item-sub">${podState.tune ? podState.tunePreset : '原画直出'}</div>
+        </div>
+        <div class="m3e-switch ${podState.tune ? 'on' : ''}"></div>
+      </div>
+    `;
+  } else {
+    content = `
+      <div class="kv-grid">
+        ${[12,13,14,15,16,17].map(p => `
+          <div class="kv-box" style="cursor:pointer;${p===14?'border:1.5px solid var(--md-primary);background:var(--md-primary-container);color:var(--md-on-primary-container);':''}" onclick="closeModal(); showToast('已跳转至第 ${p} 页')">
+            <div class="kv-k">第 127 话</div>
+            <div class="kv-v">第 ${p} 页 ${p===14?'· 当前':''}</div>
+          </div>
+        `).join('')}
+      </div>
+    `;
+  }
+
+  modalCard.innerHTML = `
+    <div class="modal-head">
+      <div class="modal-title">阅读器工作台浮窗</div>
+      <button class="btn-ghost-sm" onclick="closeModal()">返回阅读</button>
+    </div>
+    <div class="connected-tabs">
+      <button class="conn-tab ${readerTab==='info'?'active':''}" onclick="switchReaderTab('info')">信息 5 卡</button>
+      <button class="conn-tab ${readerTab==='control'?'active':''}" onclick="switchReaderTab('control')">画质控制</button>
+      <button class="conn-tab ${readerTab==='pages'?'active':''}" onclick="switchReaderTab('pages')">页面导航</button>
+    </div>
+    <div class="modal-scroll">${content}</div>
+  `;
+}
+
+function closeModal() { modalScrim.classList.remove('open'); }
+
+// Toast helper
+let toastTimer;
+function showToast(msg) {
+  const el = document.getElementById('toast');
+  el.textContent = msg;
+  el.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove('show'), 1800);
+}
+</script>
+</body>
+</html>

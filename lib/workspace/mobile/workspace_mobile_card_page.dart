@@ -11,9 +11,9 @@ import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 /// `standalone: true`（不画折叠外壳与固定高度，卡自己就是整页主体，
 /// 与桌面独占面板的直铺口径一致，见 `PanelCardList` 的 standalone 分支）。
 ///
-/// 布局上刻意**不读也不写** [WorkspaceBoardLayout] 的用户记账：那份数据
-/// 描述的是泳道几何（左右、宽度、折叠），在整页形态里没有意义；
-/// 展开态是页面的局部状态，进出页面回到默认展开。
+/// 约束分流：自带完整滚动视口 / `Expanded` 列表的卡片（文件管理 / 历史 / 收藏 /
+/// 下载 / 图源 / 页面导航）直接给有界全屏高度，避免外层 `ListView` 引发无界高度冲突；
+/// 其余内容卡片（如洞察单卡、控制单卡）再包一层 `ListView`。
 @RoutePage()
 class WorkspaceMobileCardPage extends StatefulWidget {
   const WorkspaceMobileCardPage({super.key, required this.cardId});
@@ -27,6 +27,15 @@ class WorkspaceMobileCardPage extends StatefulWidget {
 }
 
 class _WorkspaceMobileCardPageState extends State<WorkspaceMobileCardPage> {
+  static const Set<String> _fullViewportStandaloneCards = {
+    WorkspaceCardRegistry.localFolder,
+    WorkspaceCardRegistry.history,
+    WorkspaceCardRegistry.favorite,
+    WorkspaceCardRegistry.download,
+    WorkspaceCardRegistry.plugins,
+    WorkspaceCardRegistry.pageList,
+  };
+
   bool _expanded = true;
 
   @override
@@ -61,25 +70,36 @@ class _WorkspaceMobileCardPageState extends State<WorkspaceMobileCardPage> {
                 def,
                 const WorkspaceBoardLayout(),
               );
+              final cardWidget = def.builder(
+                context,
+                WorkspaceCardChrome(
+                  expanded: _expanded,
+                  onToggle: () => setState(() => _expanded = !_expanded),
+                  index: 0,
+                  count: 1,
+                  standalone: true,
+                  widthSpan: layout.widthSpan ?? def.defaultWidthSpan,
+                  heightSpan: layout.heightSpan ?? def.defaultHeightSpan,
+                ),
+              );
+
+              if (_fullViewportStandaloneCards.contains(def.id)) {
+                return SizedBox.expand(child: cardWidget);
+              }
+
               return ListView(
                 padding: const EdgeInsets.fromLTRB(8, 8, 8, 24),
-                children: [
-                  def.builder(
-                    context,
-                    WorkspaceCardChrome(
-                      expanded: _expanded,
-                      onToggle: () => setState(() => _expanded = !_expanded),
-                      index: 0,
-                      count: 1,
-                      standalone: true,
-                      widthSpan: layout.widthSpan ?? def.defaultWidthSpan,
-                      heightSpan: layout.heightSpan ?? def.defaultHeightSpan,
-                    ),
-                  ),
-                ],
+                children: [cardWidget],
               );
             },
           );
+
+    // 下载面板在 standalone 模式下直接复用自带 AppBar 的 DownloadTaskPage，
+    // 避免双层 AppBar 叠加。
+    final usesOwnScaffold = widget.cardId == WorkspaceCardRegistry.download;
+    if (usesOwnScaffold && def != null) {
+      return body;
+    }
 
     return Scaffold(
       appBar: AppBar(title: Text(def?.title ?? t.workspace.workspaceHome)),
