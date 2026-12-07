@@ -21,6 +21,7 @@ import 'package:zephyr/page/setting/global/debug_setting_page.dart';
 import 'package:zephyr/page/setting/global/eink_setting_page.dart';
 import 'package:zephyr/page/setting/global/file_manager_setting_page.dart';
 import 'package:zephyr/page/setting/global/notify_setting_page.dart';
+import 'package:zephyr/page/setting/global/permission_center_setting_page.dart';
 import 'package:zephyr/page/setting/global/storage_setting_page.dart';
 import 'package:zephyr/page/setting/global/swimlane_panel_setting_page.dart';
 import 'package:zephyr/page/setting/global/sync_setting_page.dart';

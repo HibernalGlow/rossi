@@ -1,6 +1,7 @@
 package com.hibernalglow.rossi
 
 import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -10,6 +11,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Handler
 import android.os.Looper
+import android.os.PowerManager
 import android.provider.Settings
 import android.util.Log
 import io.flutter.embedding.engine.FlutterEngine
@@ -22,7 +24,7 @@ import java.util.concurrent.TimeoutException
 
 /**
  * Rossi 独立版的 `com.hibernalglow.freya/store` 通道：
- * - 提供 Android 平台根路径与权限探测（`getPlatformFreyaContext` / `requestManageExternalStorage`）；
+ * - 提供 Android 平台根路径与权限探测（`getPlatformFreyaContext` / `requestManageExternalStorage` / `getPermissionStatus` / `requestPermission`）；
  * - 权限未授前仍可通过本进程 FreyaStoreProvider 读写共享 prefs/secrets。
  */
 object FreyaStoreHost {
@@ -48,6 +50,41 @@ object FreyaStoreHost {
         }
     }
 
+    fun hasNotificationPermission(context: Context): Boolean {
+        val nm = context.getSystemService(NotificationManager::class.java)
+        val enabled = nm?.areNotificationsEnabled() ?: true
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val granted = context.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) ==
+                PackageManager.PERMISSION_GRANTED
+            return enabled && granted
+        }
+        return enabled
+    }
+
+    fun hasMediaStoragePermission(context: Context): Boolean {
+        if (hasAllFilesAccess(context)) return true
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            context.checkSelfPermission(Manifest.permission.READ_MEDIA_IMAGES) ==
+                PackageManager.PERMISSION_GRANTED
+        } else {
+            context.checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) ==
+                PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    fun hasInstallPackagesPermission(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.packageManager.canRequestPackageInstalls()
+        } else {
+            true
+        }
+    }
+
+    fun isIgnoringBatteryOptimizations(context: Context): Boolean {
+        val pm = context.getSystemService(PowerManager::class.java)
+        return pm?.isIgnoringBatteryOptimizations(context.packageName) ?: true
+    }
+
     fun resolveFreyaRoot(): File {
         val extRoot = runCatching { Environment.getExternalStorageDirectory() }
             .getOrNull()
@@ -69,6 +106,28 @@ object FreyaStoreHost {
         )
     }
 
+    private fun permissionStatusMap(context: Context): Map<String, Any?> {
+        return mapOf(
+            "platform" to "android",
+            "sdkInt" to Build.VERSION.SDK_INT,
+            "packageName" to context.packageName,
+            "freyaRoot" to resolveFreyaRoot().absolutePath,
+            "allFilesAccess" to hasAllFilesAccess(context),
+            "notifications" to hasNotificationPermission(context),
+            "storage" to hasMediaStoragePermission(context),
+            "installPackages" to hasInstallPackagesPermission(context),
+            "batteryOptimization" to isIgnoringBatteryOptimizations(context),
+        )
+    }
+
+    private fun openAppDetailsSettings(context: Context): Boolean {
+        val detailsIntent = Intent(
+            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+            Uri.parse("package:${context.packageName}"),
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        return runCatching { context.startActivity(detailsIntent) }.isSuccess
+    }
+
     private fun openManageStorageSettings(context: Context): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
             val appIntent = Intent(
@@ -80,11 +139,52 @@ object FreyaStoreHost {
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             if (runCatching { context.startActivity(globalIntent) }.isSuccess) return true
         }
-        val detailsIntent = Intent(
-            Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        return openAppDetailsSettings(context)
+    }
+
+    private fun openNotificationSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        }
+        return openAppDetailsSettings(context)
+    }
+
+    private fun openInstallPackagesSettings(context: Context): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val intent = Intent(
+                Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                Uri.parse("package:${context.packageName}"),
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (runCatching { context.startActivity(intent) }.isSuccess) return true
+        }
+        return openAppDetailsSettings(context)
+    }
+
+    private fun openBatteryOptimizationSettings(context: Context): Boolean {
+        val directIntent = Intent(
+            Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
             Uri.parse("package:${context.packageName}"),
         ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        return runCatching { context.startActivity(detailsIntent) }.isSuccess
+        if (runCatching { context.startActivity(directIntent) }.isSuccess) return true
+        val listIntent = Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        if (runCatching { context.startActivity(listIntent) }.isSuccess) return true
+        return openAppDetailsSettings(context)
+    }
+
+    private fun handleRequestPermission(context: Context, permission: String?): Boolean {
+        return when (permission) {
+            "allFilesAccess" -> openManageStorageSettings(context)
+            "notifications" -> openNotificationSettings(context)
+            "storage" -> openAppDetailsSettings(context)
+            "installPackages" -> openInstallPackagesSettings(context)
+            "batteryOptimization" -> openBatteryOptimizationSettings(context)
+            "appSettings" -> openAppDetailsSettings(context)
+            else -> openAppDetailsSettings(context)
+        }
     }
 
     fun attachTo(context: Context, flutterEngine: FlutterEngine) {
@@ -97,6 +197,15 @@ object FreyaStoreHost {
             }
             if (method == "requestManageExternalStorage") {
                 result.success(openManageStorageSettings(appContext))
+                return@setMethodCallHandler
+            }
+            if (method == "getPermissionStatus") {
+                result.success(permissionStatusMap(appContext))
+                return@setMethodCallHandler
+            }
+            if (method == "requestPermission") {
+                val permission = call.argument<String>("permission")
+                result.success(handleRequestPermission(appContext, permission))
                 return@setMethodCallHandler
             }
             val key = call.argument<String>("key")

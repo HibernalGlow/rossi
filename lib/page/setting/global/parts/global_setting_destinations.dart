@@ -155,6 +155,23 @@ extension _GlobalSettingDestinations on _GlobalSettingPageState {
             route: const StorageSettingRoute(),
             detail: const StorageSettingPage(),
           ),
+          SettingDestination(
+            id: 'permissions',
+            title: Localizations.localeOf(context).languageCode == 'en'
+                ? 'Permission Center'
+                : '权限中心',
+            subtitle: Localizations.localeOf(context).languageCode == 'en'
+                ? 'All Files Access · Notifications · System Permissions'
+                : '所有文件访问 · 通知 · 系统权限主动申请',
+            icon: AppGlyphs.shield,
+            onOpen: () => Navigator.of(context).push(
+              settingPageRoute<void>(
+                context: context,
+                builder: (_) => const PermissionCenterSettingPage(),
+              ),
+            ),
+            detailBuilder: (_) => const PermissionCenterSettingPage(),
+          ),
           destination(
             id: 'sync',
             title: t.more.sync,
