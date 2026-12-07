@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
@@ -61,6 +62,10 @@ class SwimlaneColumn extends StatelessWidget {
   final VoidCallback onToggleSolo;
   final VoidCallback? onResetWidth;
 
+  /// Replaces desktop geometry commands with a tappable lane picker.
+  final ValueChanged<String>? onSelectPage;
+  bool get _paged => onSelectPage != null;
+
   /// 覆盖栏头标题（例如阅读器泳道显示当前书名）。
   final String? titleOverride;
 
@@ -92,6 +97,7 @@ class SwimlaneColumn extends StatelessWidget {
     required this.onToggleCollapse,
     required this.onToggleSolo,
     this.onResetWidth,
+    this.onSelectPage,
     this.titleOverride,
     this.headerActions = const <Widget>[],
     this.panelSide,
@@ -196,7 +202,9 @@ class SwimlaneColumn extends StatelessWidget {
     final side = panelSide;
     if (side == null || titleMounted) return null;
     final barLayout = config.panelBar;
-    if (barLayout.mode == PanelBarMode.floating && !barLayout.constrained) {
+    if (barLayout.mode == PanelBarMode.floating &&
+        !barLayout.constrained &&
+        !_paged) {
       return null;
     }
 
@@ -223,7 +231,7 @@ class SwimlaneColumn extends StatelessWidget {
   ///
   /// 单独抽出来是因为「更多」菜单里那一项的标签要照**画出来的样子**写，
   /// 而不是照 `config.collapsed` 那条记账 —— 见 `LaneMenu.showsAsRail`。
-  bool get _showsAsRail => (config.collapsed || isRail) && !isSolo;
+  bool get _showsAsRail => !_paged && (config.collapsed || isRail) && !isSolo;
 
   /// 这条泳道的「更多」菜单内容。
   ///
@@ -235,6 +243,7 @@ class SwimlaneColumn extends StatelessWidget {
       viewportWidth: viewportWidth,
       panelSide: panelSide,
       showsAsRail: _showsAsRail,
+      paged: _paged,
       onToggleCollapse: onToggleCollapse,
       onToggleSolo: onToggleSolo,
       onResetWidth: onResetWidth,
@@ -294,57 +303,67 @@ class SwimlaneColumn extends StatelessWidget {
           // 徽标却是**硬**的 —— 留 0 宽它照样要 62.5，于是整行溢出（黄黑斜纹）。
           // 因此这一颗由 [_fitHeader] 决定画不画。
           Expanded(
-            child: Tooltip(
-              message: t.workspace.doubleTapResetLaneWidth,
-              child: InkWell(
-                onDoubleTap: onResetWidth,
-                child: Row(
-                  children: [
-                    Flexible(
-                      child: Text(
-                        titleOverride ?? config.title,
-                        style: theme.textTheme.titleSmall?.copyWith(
-                          fontWeight: FontWeight.bold,
-                        ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
+            child: _paged
+                ? Text(
+                    titleOverride ?? config.title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.bold,
                     ),
-                    if (fit.showBadge) ...[
-                      const SizedBox(width: 6),
-                      // 宽度徽标是**定宽**的：栏头的让位判断要的是硬数，
-                      // 而这一颗的宽跟着字号与字体走（`labelSmall` + 项目自带字体，
-                      // 数字差不多一个字一个全角宽）。早先按「实测 62.5」记一笔，
-                      // 字体口径一换就少算了 5px，表现为 440px 的泳道整行溢出。
-                      // 定宽之后剩下的只是「四位数会不会省略号」，而那不再影响版式。
-                      SizedBox(
-                        width: _LaneChrome.badgeInner,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 2,
-                          ),
-                          decoration: ShapeDecoration(
-                            color: theme.colorScheme.secondaryContainer,
-                            shape: const StadiumBorder(),
-                          ),
-                          child: Text(
-                            '${resolvedWidth.toInt()}px',
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            textAlign: TextAlign.center,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: theme.colorScheme.onSecondaryContainer,
-                              fontWeight: FontWeight.w700,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  )
+                : Tooltip(
+                    message: t.workspace.doubleTapResetLaneWidth,
+                    child: InkWell(
+                      onDoubleTap: onResetWidth,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              titleOverride ?? config.title,
+                              style: theme.textTheme.titleSmall?.copyWith(
+                                fontWeight: FontWeight.bold,
+                              ),
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ),
-                        ),
+                          if (fit.showBadge) ...[
+                            const SizedBox(width: 6),
+                            // 宽度徽标是**定宽**的：栏头的让位判断要的是硬数，
+                            // 而这一颗的宽跟着字号与字体走（`labelSmall` + 项目自带字体，
+                            // 数字差不多一个字一个全角宽）。早先按「实测 62.5」记一笔，
+                            // 字体口径一换就少算了 5px，表现为 440px 的泳道整行溢出。
+                            // 定宽之后剩下的只是「四位数会不会省略号」，而那不再影响版式。
+                            SizedBox(
+                              width: _LaneChrome.badgeInner,
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 6,
+                                  vertical: 2,
+                                ),
+                                decoration: ShapeDecoration(
+                                  color: theme.colorScheme.secondaryContainer,
+                                  shape: const StadiumBorder(),
+                                ),
+                                child: Text(
+                                  '${resolvedWidth.toInt()}px',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  textAlign: TextAlign.center,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color:
+                                        theme.colorScheme.onSecondaryContainer,
+                                    fontWeight: FontWeight.w700,
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ],
                       ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+                    ),
+                  ),
           ),
 
           ...headerActions,
@@ -453,17 +472,17 @@ class SwimlaneColumn extends StatelessWidget {
     var rest =
         laneWidth -
         _LaneChrome.borderAndPadding(isActive) -
-        _LaneChrome.handle -
+        (_paged ? 48 + 6 : _LaneChrome.handle) -
         _LaneChrome.iconButton * headerActions.length;
 
     if (stripNeed > 0) rest -= _LaneChrome.stripGaps + stripNeed;
 
     // 越晚让位的越先要 —— 所以「更多」排在最前面领位置。
-    final showMore = rest >= _LaneChrome.moreButton;
+    final showMore = _paged || rest >= _LaneChrome.moreButton;
     if (showMore) rest -= _LaneChrome.moreButton;
-    final showCollapse = rest >= _LaneChrome.collapseButton;
+    final showCollapse = !_paged && rest >= _LaneChrome.collapseButton;
     if (showCollapse) rest -= _LaneChrome.collapseButton;
-    final showSolo = rest >= _LaneChrome.soloButton;
+    final showSolo = !_paged && rest >= _LaneChrome.soloButton;
     if (showSolo) rest -= _LaneChrome.soloButton;
 
     // 宽度徽标默认**不画**（`WorkspaceInteractionSettings.showLaneWidthBadge`）。
@@ -472,7 +491,7 @@ class SwimlaneColumn extends StatelessWidget {
     final badgeEnabled = context.select<WorkspaceCubit, bool>(
       (c) => c.state.interaction.showLaneWidthBadge,
     );
-    final showBadge = badgeEnabled && rest >= _LaneChrome.badge;
+    final showBadge = !_paged && badgeEnabled && rest >= _LaneChrome.badge;
     if (showBadge) rest -= _LaneChrome.badge;
 
     return _LaneHeaderFit(
@@ -506,6 +525,30 @@ class SwimlaneColumn extends StatelessWidget {
       },
       active: isActive || isSolo,
     );
+
+    if (onSelectPage case final onSelected?) {
+      final layout = context.read<WorkspaceCubit>().state.layout;
+      return CommonPopupBox<void>(
+        targetBuilder: (open) => SizedBox.square(
+          dimension: 48,
+          child: IconButton(
+            icon: icon,
+            tooltip: context.t.workspace.switchLanes,
+            onPressed: open,
+          ),
+        ),
+        popupBuilder: (_) => CommonPopupMenu(
+          items: [
+            for (final id in layout.laneOrder)
+              CommonPopupMenuItem(
+                label: layout.lanes[id]?.title ?? id,
+                checked: id == laneId,
+                onPressed: () => onSelected(id),
+              ),
+          ],
+        ),
+      );
+    }
 
     final editing = context
         .watch<WorkspaceCubit>()

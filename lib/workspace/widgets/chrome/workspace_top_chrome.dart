@@ -66,6 +66,7 @@ class WorkspaceTopChrome extends StatelessWidget {
   const WorkspaceTopChrome({
     super.key,
     required this.mode,
+    this.pagedOnTouch = false,
     required this.onExit,
     required this.onResetLayout,
   });
@@ -73,6 +74,7 @@ class WorkspaceTopChrome extends StatelessWidget {
   /// 形态。刻意**不给默认值**：调用方一定知道自己在哪个平台上，
   /// 猜错的表现是「触摸屏上没有出口」——那正是这个参数存在的理由。
   final WorkspaceTopChromeMode mode;
+  final bool pagedOnTouch;
 
   /// 退出工作台（回到进入前的页面）。
   final VoidCallback onExit;
@@ -177,7 +179,9 @@ class WorkspaceTopChrome extends StatelessWidget {
               shape: const StadiumBorder(),
             ),
             child: Text(
-              isSwimlane
+              pagedOnTouch
+                  ? context.t.settings.startupViewSwimlane
+                  : isSwimlane
                   ? t.workspace.multiColumnLanes
                   : t.workspace.immersiveWorkhole,
               style: theme.textTheme.labelSmall?.copyWith(
@@ -211,17 +215,18 @@ class WorkspaceTopChrome extends StatelessWidget {
               visualDensity: VisualDensity.compact,
               onPressed: cubit.closeReader,
             ),
-          IconButton(
-            icon: GlyphIcon(
-              isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
-              size: 18,
+          if (!pagedOnTouch)
+            IconButton(
+              icon: GlyphIcon(
+                isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
+                size: 18,
+              ),
+              tooltip: isSwimlane
+                  ? t.workspace.switchToWorkhole
+                  : t.workspace.switchToSwimlane,
+              visualDensity: VisualDensity.compact,
+              onPressed: cubit.toggleMode,
             ),
-            tooltip: isSwimlane
-                ? t.workspace.switchToWorkhole
-                : t.workspace.switchToSwimlane,
-            visualDensity: VisualDensity.compact,
-            onPressed: cubit.toggleMode,
-          ),
           IconButton(
             icon: const GlyphIcon(AppGlyphs.reset, size: 18),
             tooltip: t.workspace.resetLayoutHint,

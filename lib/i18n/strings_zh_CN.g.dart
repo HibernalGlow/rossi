@@ -1636,6 +1636,18 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '进入工作台'
 	String get enterWorkspace => '进入工作台';
 
+	/// zh-CN: '移动设备使用桌面工作台'
+	String get workspaceMobileDesktopHost => '移动设备使用桌面工作台';
+
+	/// zh-CN: '重新进入工作台后，一屏显示一条泳道；用双指向左或向右滑动切换。关闭后使用移动端工作台。'
+	String get workspaceMobileDesktopHostSubtitle => '重新进入工作台后，一屏显示一条泳道；用双指向左或向右滑动切换。关闭后使用移动端工作台。';
+
+	/// zh-CN: '桌面设备使用移动工作台'
+	String get workspaceDesktopMobileHost => '桌面设备使用移动工作台';
+
+	/// zh-CN: '重新进入工作台后，不论窗口宽度都使用移动端界面。'
+	String get workspaceDesktopMobileHostSubtitle => '重新进入工作台后，不论窗口宽度都使用移动端界面。';
+
 	/// zh-CN: '窄窗口使用移动工作台'
 	String get workspaceNarrowMobileHost => '窄窗口使用移动工作台';
 
@@ -10495,6 +10507,9 @@ class Translations$workspace$zh_CN {
 	/// zh-CN: '发现与工具 (Tools)'
 	String get discoverToolsEn => '发现与工具 (Tools)';
 
+	/// zh-CN: '切换泳道'
+	String get switchLanes => '切换泳道';
+
 	/// zh-CN: '切换为沉浸工作孔 (Workhole)'
 	String get switchToWorkholeEn => '切换为沉浸工作孔 (Workhole)';
 
@@ -12583,6 +12598,10 @@ extension on Translations {
 			'settings.defaultHoverDelay' => '默认悬停定位延迟',
 			'settings.enterWorkspaceSubtitle' => '按下面选好的呈现打开；退出用系统返回键',
 			'settings.enterWorkspace' => '进入工作台',
+			'settings.workspaceMobileDesktopHost' => '移动设备使用桌面工作台',
+			'settings.workspaceMobileDesktopHostSubtitle' => '重新进入工作台后，一屏显示一条泳道；用双指向左或向右滑动切换。关闭后使用移动端工作台。',
+			'settings.workspaceDesktopMobileHost' => '桌面设备使用移动工作台',
+			'settings.workspaceDesktopMobileHostSubtitle' => '重新进入工作台后，不论窗口宽度都使用移动端界面。',
 			'settings.workspaceNarrowMobileHost' => '窄窗口使用移动工作台',
 			'settings.workspaceNarrowMobileHostSubtitle' => '桌面端窗口宽度低于导航窄屏阈值时，工作台入口改开移动端视图（方便验证移动布局）。关闭后桌面始终使用泳道工作台。',
 			'settings.kanbanLaneMoveRight' => '泳道右移',
@@ -12590,12 +12609,12 @@ extension on Translations {
 			'settings.kanbanPanelMoveDown' => '下移面板',
 			'settings.kanbanPanelMoveUp' => '上移面板',
 			'settings.kanbanLaneDefaultHidden' => '默认隐藏',
+			_ => null,
+		} ?? switch (path) {
 			'settings.kanbanLanePinned' => '固定泳道',
 			'settings.kanbanFullyHidden' => '已彻底隐藏',
 			'settings.kanbanVisible' => '显示中',
 			'settings.kanbanRestoreDefault' => '恢复默认排布',
-			_ => null,
-		} ?? switch (path) {
 			'settings.swimlanePanelKanbanDesc' => '使用看板调整泳道顺序、各泳道上面板的顺序以及显示与彻底隐藏',
 			'settings.laneHoverDelayInherit' => '恢复继承全局延迟',
 			'settings.laneHoverDelay' => '悬停定位延迟',
@@ -13104,12 +13123,12 @@ extension on Translations {
 			'bookshelf.sortAsc' => '时间(早→晚)',
 			'bookshelf.viewSortDesc' => '观看时间(晚→早)',
 			'bookshelf.viewSortAsc' => '观看时间(早→晚)',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.source' => '漫画源',
 			'bookshelf.deselectAll' => '取消全选',
 			'bookshelf.renameFolder' => '重命名收藏夹',
 			'bookshelf.createFolder' => '新建收藏夹',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.multiSelect' => '多选',
 			'bookshelf.copyTo' => '复制到',
 			'bookshelf.batchExport' => '批量导出',
@@ -13618,12 +13637,12 @@ extension on Translations {
 			'reader.webtoonStepScreens' => '条漫（上下滚动）每一拍推进多少屏：只作用于条漫，横翻按整页走',
 			'reader.webtoonTrimSidesOnly' => '条漫只裁左右，保留上下接缝。满版或检测不可靠的页面保留原样。',
 			'reader.weights' => '权重',
+			_ => null,
+		} ?? switch (path) {
 			'reader.noManualOrderHere' => '本章没有手动顺序可清除',
 			'reader.bookImageProcessing' => '本书：图像处理',
 			'reader.bookEnableAiUpscale' => '本书：启用 AI 超分辨率',
 			'reader.bookUpscaleOnFetch' => '本书已开启超分（后续取图在取图层处理）',
-			_ => null,
-		} ?? switch (path) {
 			'reader.bookAiUpscaleOn' => '本书已启用 AI 超分',
 			'reader.bookTrimOnOverride' => '本书已单独开启裁边 · 全局为关闭',
 			'reader.bookTrimOffOverride' => '本书已单独关闭裁边 · 全局为开启，当前阅读不会裁边',
@@ -14132,12 +14151,12 @@ extension on Translations {
 			'realSr.autoUpscaleSubtitleUnavailable' => '模型未下载，开启后无法自动超分',
 			'realSr.autoUpscaleSubtitleAvailable' => '下载或加载图片时自动调用超分',
 			'realSr.conditionSection' => '超分条件',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.resolutionThreshold' => '分辨率阈值',
 			'realSr.resolutionThresholdSubtitle' => '仅当图片宽度小于该值时才自动超分',
 			'realSr.performanceSection' => '性能',
 			'realSr.concurrency' => '并发数量',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.concurrencySubtitle' => '高端显卡可适当提高，移动设备或性能较低时不建议设置高于1的并发量',
 			'realSr.tileSize' => '分块大小',
 			'realSr.tileSizeSubtitle' => '遇到崩溃可设置较小值，0为不分块，桌面端可尝试设置为0',
@@ -14646,12 +14665,12 @@ extension on Translations {
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => '最新：${count} 话 / ${chapter}',
 			'comicFollow.noUnread' => '暂无已更新未看内容',
 			'comicFollow.showAll' => '显示全部',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.latestChapterFailed' => '最新章节获取失败',
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话，共 ${total} 话',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话未阅读，共 ${total} 话',
 			'comicFollow.latestCount' => ({required Object count}) => '最新 ${count} 话',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.fetchFailed' => '获取失败',
 			'comicFollow.newChaptersShort' => ({required Object diff}) => '新增 ${diff} 话',
 			'comicFollow.newUnreadChaptersShort' => ({required Object diff}) => '新增 ${diff} 话未阅读',
@@ -15160,12 +15179,12 @@ extension on Translations {
 			'workspace.wallTabCover' => '封面',
 			'workspace.wallTabWeights' => '权重',
 			'workspace.idleState' => '空闲',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.moveToTrashNoUndo' => '移到回收站（无法撤销）',
 			'workspace.moveToTrash' => '移到回收站',
 			'workspace.folderPath' => '目录路径',
 			'workspace.folderLabel' => '目录',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.imageTuning' => '画面调节',
 			'workspace.aspectComposition' => '画幅构成',
 			'workspace.aspectFormat' => '画幅',
@@ -15449,6 +15468,7 @@ extension on Translations {
 			'workspace.mergeOnlyBookmarks' => '只合并，不会删除或覆盖已有的书签。',
 			'workspace.changesLabel' => '变更',
 			'workspace.discoverToolsEn' => '发现与工具 (Tools)',
+			'workspace.switchLanes' => '切换泳道',
 			'workspace.switchToWorkholeEn' => '切换为沉浸工作孔 (Workhole)',
 			'workspace.switchToSwimlaneEn' => '切换为多列泳道 (Swimlane)',
 			'workspace.closeSidebarEn' => '关闭边栏 (Close)',
@@ -15673,13 +15693,13 @@ extension on Translations {
 			'ocr.failedShort' => '译文失败',
 			'ocr.busyToast' => '这一页正在生成译文，稍等',
 			'ocr.needWeights' => '权重还没下全，去设置里下载',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.engine' => '译文引擎',
 			'ocr.engineSubtitle' => '选「API 端点」按 token 计费/要网络；选「Apple 系统翻译」走端侧，免费离线',
 			'ocr.autoTranslatePage' => '翻到新的一页自动译',
 			'ocr.autoTranslatePageSubtitle' => '一张成品页要十几秒，开着等于往后每页都得等。关掉只管之后的页，已经生成的译文页留着。',
 			'ocr.engineAppleInstalled' => '语言包已装，直接生效（整页 15 块实测约 300 ms）',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.engineAppleMissing' => '还没装 ja → 目标语言 的翻译语言包。系统里没有 app 能替你下载的 API —— 请到「系统设置 › 通用 › 语言与地区」里装好再回来',
 			'ocr.engineAppleUnsupportedPair' => '系统不认识这个语言对，换目标语言或改用端点',
 			'ocr.engineAppleUnavailable' => '这台机器上没有系统翻译这条路（仅 macOS 15+ / iOS 18+）',

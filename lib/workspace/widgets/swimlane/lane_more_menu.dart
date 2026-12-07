@@ -66,6 +66,7 @@ class LaneMenu {
     this.onResetWidth,
     this.panelSide,
     this.showsAsRail = false,
+    this.paged = false,
   });
 
   final String laneId;
@@ -92,6 +93,7 @@ class LaneMenu {
   /// （见 `SwimlaneWorkspace._buildLane`）。对着一条轨写「折叠为紧凑条」、
   /// 按下去却是展开，标签就成了假话 —— 只有画它的那一层知道此刻是哪一种。
   final bool showsAsRail;
+  final bool paged;
 
   /// 在**全局坐标** [position] 处弹出这份菜单（右键栏头那条路）。
   ///
@@ -117,7 +119,10 @@ class LaneMenu {
   /// 显隐 / pin / 折叠。`_legacyItems` 去掉分隔线后的顺序必须与定义里的
   /// entry 顺序一致（含 `available` 过滤），否则会错位。
   ContextMenuBuildResult build(BuildContext context) {
-    final definition = buildLaneMenuDefinition(hasPanelSide: panelSide != null);
+    final definition = buildLaneMenuDefinition(
+      hasPanelSide: panelSide != null,
+      paged: paged,
+    );
     final legacy = _legacyItems(context);
     if (legacy.isEmpty) {
       return const ContextMenuBuildResult(items: <CommonPopupMenuItem>[]);
@@ -188,58 +193,60 @@ class LaneMenu {
         checked: state.interaction.panelTabSortMode,
         hint: t.workspace.editLongPressHints,
       ),
-      item(
-        value: 'solo',
-        glyph: AppGlyphs.target,
-        label: solo ? t.workspace.exitSolo : t.workspace.soloThisLane,
-        checked: solo,
-      ),
-      item(
-        value: 'collapse',
-        glyph: AppGlyphs.fold,
-        label: collapsed ? t.workspace.expandLane : t.workspace.collapseToBar,
-        checked: collapsed,
-      ),
-      const CommonPopupMenuItem.divider(),
-      // 二级分类：宽度那一组与面板栏那一组各收成一个父行。全展开时这张菜单
-      // 有 15 行（其中四行还带次要说明），高度已经越过一屏菜单的量。
-      // 父行标签必须带当前值 —— 子菜单行画的是箭头而不是勾选标记
-      // （`common_popup.dart` 的 `_buildRow` 里 subItems 优先），
-      // 收起之后父行就是唯一的状态出口；子项也不再重复组名。
-      CommonPopupMenuItem(
-        label: t.workspace.laneWidthPx(
-          px: lane.resolveWidth(viewportWidth).round(),
+      if (!paged) ...[
+        item(
+          value: 'solo',
+          glyph: AppGlyphs.target,
+          label: solo ? t.workspace.exitSolo : t.workspace.soloThisLane,
+          checked: solo,
         ),
-        glyph: AppGlyphs.resize,
-        subItems: [
-          // 宽度这一项点下去**不能**收起菜单：里面住着输入框。
-          //
-          // 在这一份弹出器里这是自然成立的 —— 行的 `onTap` 为 null（有 `content`
-          // 的行只保留亮色，不挂点击），菜单卡片自己也不吃「点空白即关」
-          // （dismiss 层在卡片**后面**），所以点输入框不会冒到任何关闭逻辑上。
-          //
-          // `BlocProvider.value` 仍是必须的：菜单卡片住在**根**路由里，
-          // 那棵子树往上找不到页面的 `BlocProvider<WorkspaceCubit>`，
-          // 而输入框内部的 `context.select` 要用它。
-          CommonPopupMenuItem(
-            glyph: AppGlyphs.resize,
-            content: BlocProvider<WorkspaceCubit>.value(
-              value: cubit,
-              child: _LaneWidthField(
-                laneId: laneId,
-                viewportWidth: viewportWidth,
+        item(
+          value: 'collapse',
+          glyph: AppGlyphs.fold,
+          label: collapsed ? t.workspace.expandLane : t.workspace.collapseToBar,
+          checked: collapsed,
+        ),
+        const CommonPopupMenuItem.divider(),
+        // 二级分类：宽度那一组与面板栏那一组各收成一个父行。全展开时这张菜单
+        // 有 15 行（其中四行还带次要说明），高度已经越过一屏菜单的量。
+        // 父行标签必须带当前值 —— 子菜单行画的是箭头而不是勾选标记
+        // （`common_popup.dart` 的 `_buildRow` 里 subItems 优先），
+        // 收起之后父行就是唯一的状态出口；子项也不再重复组名。
+        CommonPopupMenuItem(
+          label: t.workspace.laneWidthPx(
+            px: lane.resolveWidth(viewportWidth).round(),
+          ),
+          glyph: AppGlyphs.resize,
+          subItems: [
+            // 宽度这一项点下去**不能**收起菜单：里面住着输入框。
+            //
+            // 在这一份弹出器里这是自然成立的 —— 行的 `onTap` 为 null（有 `content`
+            // 的行只保留亮色，不挂点击），菜单卡片自己也不吃「点空白即关」
+            // （dismiss 层在卡片**后面**），所以点输入框不会冒到任何关闭逻辑上。
+            //
+            // `BlocProvider.value` 仍是必须的：菜单卡片住在**根**路由里，
+            // 那棵子树往上找不到页面的 `BlocProvider<WorkspaceCubit>`，
+            // 而输入框内部的 `context.select` 要用它。
+            CommonPopupMenuItem(
+              glyph: AppGlyphs.resize,
+              content: BlocProvider<WorkspaceCubit>.value(
+                value: cubit,
+                child: _LaneWidthField(
+                  laneId: laneId,
+                  viewportWidth: viewportWidth,
+                ),
               ),
             ),
-          ),
-          item(
-            value: 'reset',
-            glyph: AppGlyphs.reset,
-            label: t.workspace.restoreDefaultWidth,
-            enabled: onResetWidth != null,
-            hint: t.workspace.samePathAsHeaderDoubleClick,
-          ),
-        ],
-      ),
+            item(
+              value: 'reset',
+              glyph: AppGlyphs.reset,
+              label: t.workspace.restoreDefaultWidth,
+              enabled: onResetWidth != null,
+              hint: t.workspace.samePathAsHeaderDoubleClick,
+            ),
+          ],
+        ),
+      ],
       if (panelSide != null)
         CommonPopupMenuItem(
           label: bar.mode == PanelBarMode.pinned
@@ -289,15 +296,16 @@ class LaneMenu {
       // 栏头宽度徽标的总开关（默认关）。与「顶栏」同一节：
       // 两者都是「栏头 / 工作台那一层画什么」，不是某条泳道自己的记账 ——
       // 所以它出现在每一条泳道的菜单里，改的是同一个值。
-      item(
-        value: 'widthBadge',
-        glyph: AppGlyphs.resize,
-        label: widthBadge
-            ? t.workspace.hideLaneWidthBadge
-            : t.contextMenu.widthBadge,
-        checked: widthBadge,
-        hint: t.workspace.theWidthBadgeNextToHeader,
-      ),
+      if (!paged)
+        item(
+          value: 'widthBadge',
+          glyph: AppGlyphs.resize,
+          label: widthBadge
+              ? t.workspace.hideLaneWidthBadge
+              : t.contextMenu.widthBadge,
+          checked: widthBadge,
+          hint: t.workspace.theWidthBadgeNextToHeader,
+        ),
       item(
         value: 'topChrome',
         glyph: chrome ? AppGlyphs.eye : AppGlyphs.eyeOff,

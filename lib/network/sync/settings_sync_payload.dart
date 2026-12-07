@@ -38,6 +38,9 @@ const Set<String> localOnlySettingPaths = <String>{
   'eInkSetting.detectionHandled',
   // 上次停留的书架页签属于本机 UI 状态。
   'bookshelfSetting.homePageIndex',
+  // 工作台呈现是设备偏好，不应由另一台设备覆盖。
+  'workspaceMobileHostsDesktop',
+  'workspaceDesktopHostsMobile',
   // Rossi 本机路径、调试外观、隐私列表开关与操作绑定迁移备份。
   'fileManagerSetting.homePath',
   'operationBindingSetting.bindingsMigrationBackupJson',

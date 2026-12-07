@@ -9,7 +9,6 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/widgets/swimlane_panel_kanban_card.dart';
@@ -22,6 +21,7 @@ import 'package:zephyr/workspace/model/workspace_mode.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/model/workspace_reveal_zones.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
+import 'package:zephyr/workspace/router/configured_workspace_route.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
 import 'package:zephyr/icons/icons.dart';
 
@@ -81,6 +81,15 @@ class _WorkspaceLayoutSettingPageState
   @override
   Widget build(BuildContext context) {
     final snapshot = _snapshot;
+    final isDesktop = isWorkspaceDesktopPlatform(defaultTargetPlatform);
+    final settings = context.select(
+      (GlobalSettingCubit cubit) => (
+        workspaceDesktopHostsMobile: cubit.state.workspaceDesktopHostsMobile,
+        workspaceMobileHostsDesktop: cubit.state.workspaceMobileHostsDesktop,
+        workspaceDesktopNarrowHostsMobile:
+            cubit.state.workspaceDesktopNarrowHostsMobile,
+      ),
+    );
     return SettingPageShell(
       title: t.settings.workspaceLayout,
       description: t.settings.workspaceLayoutSubtitle,
@@ -94,35 +103,49 @@ class _WorkspaceLayoutSettingPageState
                   t.settings.laneAndLayout,
                   icon: AppGlyphs.columnsThree,
                 ),
-                // 手机端没有那颗侧栏按钮 —— `hasWorkspaceEntry` 回答的是
-                // 「四边栏布局的 trailing 上有没有按钮」，那边真正的入口就在这一页。
-                // 桌面/平板不摆：那颗按钮本来就在导航栏上，重复一个入口只会多一行。
-                // 触摸设备进的是**移动端首页**（展开态面板），不是桌面泳道 ——
-                // 同一套注册表与卡片，只是宿主不同（见 workspace/mobile/）。
                 if (!hasWorkspaceEntry(context)) ...[
                   settingCategoryTile(
                     icon: AppGlyphs.gridPlus,
-                    title: t.settings.enterWorkspace,
-                    subtitle: t.settings.enterWorkspaceSubtitle,
-                    onTap: () =>
-                        context.pushRoute(const WorkspaceMobileHomeRoute()),
+                    title: context.t.settings.enterWorkspace,
+                    subtitle: context.t.settings.enterWorkspaceSubtitle,
+                    onTap: () => openConfiguredWorkspace(context),
                   ),
                   const SizedBox(height: 12),
                 ],
-                // 桌面端窄窗口时工作台开哪个宿主。只在桌面三平台摆：触摸
-                // 平台（手机 / 平板）的宿主永远是移动首页，这颗开关在那边
-                // 是死数据，摆出来只会让人怀疑它没生效。
-                if (isWorkspaceDesktopPlatform(defaultTargetPlatform))
+                SettingGroup.switchTile(
+                  leading: const GlyphIcon(AppGlyphs.columnsThree),
+                  title: Text(
+                    isDesktop
+                        ? context.t.settings.workspaceDesktopMobileHost
+                        : context.t.settings.workspaceMobileDesktopHost,
+                  ),
+                  subtitle: Text(
+                    isDesktop
+                        ? context.t.settings.workspaceDesktopMobileHostSubtitle
+                        : context.t.settings.workspaceMobileDesktopHostSubtitle,
+                  ),
+                  value: isDesktop
+                      ? settings.workspaceDesktopHostsMobile
+                      : settings.workspaceMobileHostsDesktop,
+                  onChanged: (value) =>
+                      context.read<GlobalSettingCubit>().updateState(
+                        (current) => isDesktop
+                            ? current.copyWith(
+                                workspaceDesktopHostsMobile: value,
+                              )
+                            : current.copyWith(
+                                workspaceMobileHostsDesktop: value,
+                              ),
+                      ),
+                ),
+                if (isDesktop && !settings.workspaceDesktopHostsMobile)
                   SettingGroup.switchTile(
                     leading: const GlyphIcon(AppGlyphs.columnsThree),
-                    title: Text(t.settings.workspaceNarrowMobileHost),
+                    title: Text(context.t.settings.workspaceNarrowMobileHost),
                     subtitle: Text(
-                      t.settings.workspaceNarrowMobileHostSubtitle,
+                      context.t.settings.workspaceNarrowMobileHostSubtitle,
                     ),
-                    value: context
-                        .watch<GlobalSettingCubit>()
-                        .state
-                        .workspaceDesktopNarrowHostsMobile,
+                    value: settings.workspaceDesktopNarrowHostsMobile,
                     onChanged: (value) =>
                         context.read<GlobalSettingCubit>().updateState(
                           (current) => current.copyWith(
@@ -130,13 +153,14 @@ class _WorkspaceLayoutSettingPageState
                           ),
                         ),
                   ),
-                _StartupViewCard(
-                  mode: snapshot.mode,
-                  onChanged: (mode) {
-                    setState(() => _snapshot = _snapshot!.copyWithMode(mode));
-                    _write(mode: mode);
-                  },
-                ),
+                if (isDesktop)
+                  _StartupViewCard(
+                    mode: snapshot.mode,
+                    onChanged: (mode) {
+                      setState(() => _snapshot = _snapshot!.copyWithMode(mode));
+                      _write(mode: mode);
+                    },
+                  ),
                 const SizedBox(height: 12),
                 WorkspaceSwimlanePanelKanbanCard(
                   snapshot: snapshot,

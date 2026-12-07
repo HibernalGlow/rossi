@@ -346,8 +346,12 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
         // 激活什么都不看」的口头承诺。
         buildWhen: (previous, next) => !previous.differsOnlyByActiveLane(next),
         builder: (context, state) {
-          final isSwimlane = state.mode == WorkspaceMode.swimlane;
           final chromeMode = _chromeMode;
+          // Touch never renders the desktop's multi-column or edge geometry.
+          // Leave its stored startup mode intact for when it is used on desktop.
+          final pagedOnTouch = chromeMode == WorkspaceTopChromeMode.persistent;
+          final isSwimlane =
+              pagedOnTouch || state.mode == WorkspaceMode.swimlane;
           // 顶栏到底画不画。**默认不画**（`showTopChrome` 的默认值），全屏铺满时
           // 也一律不画 —— 这两档原先各写一个 `!state.isReaderFullscreen`，合成一个
           // 值是为了让「此刻顶栏在不在」只有一处真相。
@@ -360,6 +364,7 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
             child: isSwimlane
                 ? SwimlaneWorkspace(
                     key: const ValueKey('swimlane'),
+                    pagedOnTouch: pagedOnTouch,
                     debugLaneContentBuilder: widget.debugLaneContentBuilder,
                   )
                 : const ControlledEdgeShell(key: ValueKey('edges')),
@@ -394,6 +399,7 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
                               children: [
                                 WorkspaceTopChrome(
                                   mode: chromeMode,
+                                  pagedOnTouch: pagedOnTouch,
                                   onExit: _exitWorkspace,
                                   onResetLayout: _resetLayout,
                                 ),

@@ -29,14 +29,12 @@ import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/widgets/memory/memory_overlay_widget.dart';
 import 'package:zephyr/widgets/image_sleep.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
 import 'package:zephyr/util/async/debouncer.dart';
-import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
@@ -46,6 +44,7 @@ import 'package:zephyr/widgets/navigation/navigation_entries.dart';
 import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
 import 'package:zephyr/workspace/model/workspace_presence.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
+import 'package:zephyr/workspace/router/configured_workspace_route.dart';
 import 'package:zephyr/icons/icons.dart';
 
 part 'navigation_bar_layout.dart';
@@ -179,31 +178,8 @@ class _NavigationBarState extends State<NavigationBar> {
     super.dispose();
   }
 
-  /// 打开工作台。三个入口共用：四边栏布局 trailing 上的按钮、
-  /// 导航栏上的「工作台」动作，以及「启动时直接打开工作台」。
-  ///
-  /// 宿主判定收在 [workspaceHostsMobileView]（真值表可测）：触摸平台一律
-  /// 移动首页；桌面平台跟随「窄窗口用移动工作台」开关 —— 开着（默认）时，
-  /// 窗口宽度低于导航窄屏阈值就开移动首页，与导航栏的窄屏自动切同源同触发，
-  /// 也顺手给了桌面端一条验证移动视图的路径；关掉则桌面无论多窄都走泳道。
-  ///
-  /// 走路由表（`context.pushRoute`）而不是 `Navigator.push`：工作台里摊的是上游
-  /// 原版页面，它们会按 auto_route 的常规写法查自己那条路由，手工推的一页给不出
-  /// 那个上下文（注册理由见 `AppRouter.routes`）。
-  void _openWorkspace() {
-    final setting = context.read<GlobalSettingCubit>().state;
-    final hostsMobile = workspaceHostsMobileView(
-      desktopPlatform: isWorkspaceDesktopPlatform(defaultTargetPlatform),
-      narrowHostsMobile: setting.workspaceDesktopNarrowHostsMobile,
-      windowWidth: MediaQuery.sizeOf(context).width,
-      narrowWidth: setting.navigationSetting.narrowNavigationWidth,
-    );
-    if (hostsMobile) {
-      context.pushRoute(const WorkspaceMobileHomeRoute());
-    } else {
-      context.pushRoute(BreezeWorkspaceRoute());
-    }
-  }
+  /// 导航动作、侧栏按钮和启动落点共用的入口。
+  void _openWorkspace() => openConfiguredWorkspace(context);
 
   /// 启动后是否**直接**进工作台（判定见 `resolveStartupLanding`）。
   ///

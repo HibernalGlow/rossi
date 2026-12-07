@@ -24,6 +24,7 @@ import 'package:zephyr/workspace/widgets/panels/panel_bar_positioner.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_host.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_column.dart';
+import 'package:zephyr/workspace/widgets/swimlane/paged_swimlane_viewport.dart';
 import 'package:zephyr/icons/icons.dart';
 
 import 'package:zephyr/workspace/widgets/swimlane/workspace_lane_scroll_controller.dart';
@@ -45,7 +46,11 @@ part 'swimlane_workspace_interaction.dart';
 /// 某处够久」，两者的逻辑在 `WorkspaceDwell` 里（纯 Dart、可断言），
 /// 这里只负责喂真实时钟与把结果翻译成滚动 / 激活。
 class SwimlaneWorkspace extends StatefulWidget {
-  const SwimlaneWorkspace({super.key, this.debugLaneContentBuilder});
+  const SwimlaneWorkspace({
+    super.key,
+    this.debugLaneContentBuilder,
+    this.pagedOnTouch = false,
+  });
 
   /// **判据用**的泳道内容替身；`null` = 真内容。
   ///
@@ -60,6 +65,9 @@ class SwimlaneWorkspace extends StatefulWidget {
   /// 应用路径**永不**传它（`BreezeWorkspacePage` 也不传），所以它存在与否
   /// 对线上行为的差别只有「内容由谁构造」，别的一字不改。
   final Widget Function(String laneId)? debugLaneContentBuilder;
+
+  /// Use the same lanes and content with full-viewport pages on touch devices.
+  final bool pagedOnTouch;
 
   /// 条带四周的外边距。
   ///
@@ -155,7 +163,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
         if (!_activatingFromHover) {
           _inputRouter.selectExplicitly(state.activeLaneId ?? LaneId.reader);
         }
-        _scheduleFocus();
+        if (!widget.pagedOnTouch) _scheduleFocus();
       },
       child: BlocBuilder<WorkspaceCubit, WorkspaceState>(
         builder: (context, state) => LayoutBuilder(
@@ -164,6 +172,10 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
             // - `viewportWidth`：阅读器泳道的**比例**要乘它（乘可用宽会把比例算歪）；
             // - `availableWidth`：条带实际能摆多宽 = 富余 / 滚动的判断基准。
             final viewportWidth = constraints.maxWidth;
+            if (widget.pagedOnTouch) {
+              return _buildPaged(context, state, viewportWidth);
+            }
+
             final stripPadding = state.isReaderFullscreen
                 ? 0.0
                 : SwimlaneWorkspace._stripPadding;
@@ -241,6 +253,53 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
   }
 
   // ── 条带 ───────────────────────────────────────────────────────────────
+
+  Widget _buildPaged(
+    BuildContext context,
+    WorkspaceState state,
+    double viewportWidth,
+  ) {
+    final cubit = context.read<WorkspaceCubit>();
+    final layout = state.layout;
+    final ids = layout.laneOrder;
+    final activeId = state.isReaderFullscreen
+        ? LaneId.reader
+        : state.activeLaneId ?? LaneId.reader;
+    final activeIndex = math.max(0, ids.indexOf(activeId));
+    _syncLaneContent(context, state, cubit);
+
+    void selectLane(String id) {
+      if (id != LaneId.reader) cubit.exitReaderFullscreen();
+      cubit.activateLane(id);
+    }
+
+    return PagedSwimlaneViewport(
+      laneIds: ids,
+      activeIndex: activeIndex,
+      onSwipe: (step) {
+        if (ReaderRadialMenu.isOpen) return false;
+        final current = cubit.state;
+        final currentId = current.isReaderFullscreen
+            ? LaneId.reader
+            : current.activeLaneId ?? LaneId.reader;
+        final order = current.layout.laneOrder;
+        final next = math.max(0, order.indexOf(currentId)) + step;
+        if (next < 0 || next >= order.length) return false;
+        selectLane(order[next]);
+        return true;
+      },
+      laneBuilder: (id) => _buildLane(
+        context,
+        state,
+        id,
+        viewportWidth,
+        resolvedWidth: viewportWidth,
+        isActive: ids[activeIndex] == id,
+        isFullscreen: state.isReaderFullscreen && id == LaneId.reader,
+        onSelectPage: selectLane,
+      ),
+    );
+  }
 
   Widget _buildStrip(
     BuildContext context,
@@ -357,6 +416,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
     double? resolvedWidth,
     bool isRail = false,
     bool isFullscreen = false,
+    ValueChanged<String>? onSelectPage,
   }) {
     final cubit = context.read<WorkspaceCubit>();
     final config =
@@ -368,7 +428,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
       config: config,
       resolvedWidth: laneWidth,
       viewportWidth: viewportWidth,
-      isSolo: state.effectiveSoloLaneId == laneId,
+      isSolo: onSelectPage == null && state.effectiveSoloLaneId == laneId,
       isFullscreen: isFullscreen,
       isActive: isActive,
       isRail: isRail,
@@ -394,9 +454,16 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
           ? () => cubit.activateLane(laneId)
           : () => cubit.toggleLaneCollapsed(laneId),
       onToggleSolo: () => cubit.toggleSoloLane(laneId),
-      onResetWidth: () => cubit.resetLaneWidth(laneId),
-      child: _buildInteractiveContent(laneId),
+      onResetWidth: onSelectPage == null
+          ? () => cubit.resetLaneWidth(laneId)
+          : null,
+      onSelectPage: onSelectPage,
+      child: onSelectPage == null
+          ? _buildInteractiveContent(laneId)
+          : _laneContent[laneId]!,
     );
+
+    if (onSelectPage != null) return column;
 
     return MouseRegion(
       onEnter: (_) => _handleLaneHoverEnter(laneId, state, isRail: isRail),
@@ -458,17 +525,18 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
   ) {
     final isSwimlane = state.mode == WorkspaceMode.swimlane;
     return [
-      IconButton(
-        icon: GlyphIcon(
-          isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
-          size: 18,
+      if (!widget.pagedOnTouch)
+        IconButton(
+          icon: GlyphIcon(
+            isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
+            size: 18,
+          ),
+          tooltip: isSwimlane
+              ? t.workspace.switchToWorkholeEn
+              : t.workspace.switchToSwimlaneEn,
+          visualDensity: VisualDensity.compact,
+          onPressed: () => cubit.toggleMode(),
         ),
-        tooltip: isSwimlane
-            ? t.workspace.switchToWorkholeEn
-            : t.workspace.switchToSwimlaneEn,
-        visualDensity: VisualDensity.compact,
-        onPressed: () => cubit.toggleMode(),
-      ),
       if (state.readerTarget != null)
         IconButton(
           icon: const GlyphIcon(AppGlyphs.close, size: 18),
