@@ -660,6 +660,17 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get libraryGroup => 'Files, library & data';
 	@override String get applicationGroup => 'App & controls';
 	@override String get windowGroup => 'Window';
+	@override String get appIconGroup => 'App icon';
+	@override String get appIconSystem => 'System icon';
+	@override String get appIconSystemSubtitle => 'The one shown in the launcher / Dock';
+	@override String get appIconInternal => 'In-app icon';
+	@override String get appIconInternalSubtitle => 'The one shown on the about page, more page and desktop title bar';
+	@override String get appIconWolf => 'Wolf';
+	@override String get appIconExpressive => 'Expressive';
+	@override String get appIconFollowSystem => 'Follow system icon';
+	@override String get appIconSystemUnsupported => 'Switching the system icon at runtime is not supported on this platform';
+	@override String get appIconSystemEmbedded => 'The host app owns the system icon; only the in-app icon can be switched here';
+	@override String appIconApplyFailed({required Object message}) => 'Failed to switch the system icon: ${message}';
 	@override String get syncDestinationsSubtitle => 'Sync service · Cloud backup';
 	@override String get tweakcnTitle => 'Import Tweakcn theme';
 	@override String get tweakcnSubtitle => 'Paste the CSS variables copied from tweakcn, or a shadcn registry JSON';
@@ -4862,6 +4873,17 @@ extension on TranslationsEnUs {
 			'settings.libraryGroup' => 'Files, library & data',
 			'settings.applicationGroup' => 'App & controls',
 			'settings.windowGroup' => 'Window',
+			'settings.appIconGroup' => 'App icon',
+			'settings.appIconSystem' => 'System icon',
+			'settings.appIconSystemSubtitle' => 'The one shown in the launcher / Dock',
+			'settings.appIconInternal' => 'In-app icon',
+			'settings.appIconInternalSubtitle' => 'The one shown on the about page, more page and desktop title bar',
+			'settings.appIconWolf' => 'Wolf',
+			'settings.appIconExpressive' => 'Expressive',
+			'settings.appIconFollowSystem' => 'Follow system icon',
+			'settings.appIconSystemUnsupported' => 'Switching the system icon at runtime is not supported on this platform',
+			'settings.appIconSystemEmbedded' => 'The host app owns the system icon; only the in-app icon can be switched here',
+			'settings.appIconApplyFailed' => ({required Object message}) => 'Failed to switch the system icon: ${message}',
 			'settings.syncDestinationsSubtitle' => 'Sync service · Cloud backup',
 			'settings.tweakcnTitle' => 'Import Tweakcn theme',
 			'settings.tweakcnSubtitle' => 'Paste the CSS variables copied from tweakcn, or a shadcn registry JSON',
@@ -5344,6 +5366,8 @@ extension on TranslationsEnUs {
 			'bookshelf.confirmRemoveComicContent' => ({required Object title}) => 'Remove "${title}" from current folder?',
 			'bookshelf.importStarted' => 'Importing comics (zip only)',
 			'bookshelf.importCompleted' => ({required Object title}) => 'Import completed: ${title}',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.comicExists' => 'Comic already exists',
 			'bookshelf.confirmOverwriteImport' => ({required Object title}) => '${title} already exists in download list. Overwrite?',
 			'bookshelf.noExportableComics' => 'No exportable comics in selection',
@@ -5355,8 +5379,6 @@ extension on TranslationsEnUs {
 			'bookshelf.selectAll' => 'Select all',
 			'bookshelf.moveTo' => 'Move to',
 			'bookshelf.addToFolder' => 'Add to folder',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.folderName' => 'Folder name',
 			'bookshelf.helpContent' => '• Favorites and bookshelf are linked: favoriting a comic adds it to the bookshelf; only removing it from all favorite folders unfavorites it.\n• On comic detail page, unfavorite removes it from all favorite folders at once.\n• Same for downloads: only removing a comic from all download folders deletes its downloaded files.',
 			'bookshelf.folderCreated' => 'Folder created',
@@ -5858,6 +5880,8 @@ extension on TranslationsEnUs {
 			'reader.fileSize' => 'File size',
 			'reader.pageOrderNatural' => 'Natural file-name order (page2 before page10)',
 			'reader.fileLabel' => 'File',
+			_ => null,
+		} ?? switch (path) {
 			'reader.slideshowOffTapStart' => 'The slideshow is off: tap to start it',
 			'reader.slideshowDwellIndicator' => 'Show which page is up and whether it is paused during the slideshow',
 			'reader.slideshowOnButIdle' => 'The slideshow is on but not ticking: tap to continue',
@@ -5869,8 +5893,6 @@ extension on TranslationsEnUs {
 			'reader.loupeEnabled' => 'Loupe is on: a small patch of pixels under the pointer is magnified as-is into the side window',
 			'reader.loupe' => 'Loupe',
 			'reader.slideshowAdvanceChapter' => 'At chapter end, go on to the next chapter; stop when there is none',
-			_ => null,
-		} ?? switch (path) {
 			'reader.slideshowLoopInChapter' => 'At chapter end, jump back to the first page and keep playing',
 			'reader.slideshowStopAtChapterEnd' => 'Stop at the last page of the chapter and turn the slideshow off',
 			'reader.inference' => 'Inference',
@@ -6372,6 +6394,8 @@ extension on TranslationsEnUs {
 			'realSr.androidSuperResolutionSubtitle' => 'Currently uses waifu2x upconv anime model, 2x upscale',
 			'realSr.desktopStrategy' => 'Upscale Strategy',
 			'realSr.desktopStrategySubtitle' => 'Efficiency priority uses waifu2x; quality priority uses Real-CUGAN',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.desktopNoiseLevel' => 'Denoise Level',
 			'realSr.desktopNoiseLevelSubtitle' => 'Conservative suits normal comics; higher levels produce stronger smearing',
 			'realSr.modelManagementSection' => 'Model Management',
@@ -6383,8 +6407,6 @@ extension on TranslationsEnUs {
 			'realSr.modelDeleted' => 'Model deleted',
 			'realSr.modelDeleteFailed' => 'Failed to delete model',
 			'realSr.modelNotDownloaded' => 'Model not downloaded',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.modelNotDownloadedSubtitle' => 'Download model before using super-resolution',
 			'realSr.downloadModel' => 'Download Model',
 			'realSr.manualDownload' => 'Manual model download',
@@ -6886,6 +6908,8 @@ extension on TranslationsEnUs {
 			'comicFollow.lastReadMinutesAgo' => ({required Object minutes}) => 'Read ${minutes} min ago',
 			'comicFollow.lastReadHoursAgo' => ({required Object hours}) => 'Read ${hours} h ago',
 			'comicFollow.lastReadDaysAgo' => ({required Object days}) => 'Read ${days} d ago',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.checkFailedTapRetry' => 'Check failed, tap to retry',
 			'comicFollow.unreadCountBadge' => ({required Object count}) => '${count} unread',
 			'comicFollow.markAllReadHint' => 'Mark all as read',
@@ -6897,8 +6921,6 @@ extension on TranslationsEnUs {
 			'comicFollow.updatedComicsMultiple' => ({required Object count}) => '${count} followed comics updated',
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '${count} followed comics have updates',
 			'comicFollow.updateBodySingle' => '1 followed comic has updates',
-			_ => null,
-		} ?? switch (path) {
 			'changelog.title' => 'Changelog',
 			'changelog.loadFailed' => 'Load failed',
 			'changelog.loadFailedWithError' => ({required Object error}) => 'Load failed: ${error}',
@@ -7400,6 +7422,8 @@ extension on TranslationsEnUs {
 			'workspace.comicIdLabel' => 'Comic ID',
 			'workspace.chineseLocalized' => 'CN-localised',
 			'workspace.renderPath' => 'Render path',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.clearSearchAndCollapse' => 'Clear the search and collapse',
 			'workspace.lateNight' => 'Late night',
 			'workspace.activePeak' => 'Active peak',
@@ -7411,8 +7435,6 @@ extension on TranslationsEnUs {
 			'workspace.nothingToDisplay' => 'Nothing to display',
 			'workspace.noMatchingPages' => 'No matching pages',
 			'workspace.noMatchingHistory' => 'No matching reading records',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.noMatchingBookmarks' => 'No matching bookmarks',
 			'workspace.immersiveWorkhole' => 'Immersive workhole',
 			'workspace.deleteForeverQuestion' => 'Delete permanently?',
@@ -7914,6 +7936,8 @@ extension on TranslationsEnUs {
 			'contextMenu.topSection' => 'Pinned to top',
 			'contextMenu.listSection' => 'Menu items',
 			'contextMenu.collapsedSection' => 'Collapsed into More',
+			_ => null,
+		} ?? switch (path) {
 			'contextMenu.bottomSection' => 'Pinned to bottom',
 			'contextMenu.hiddenSection' => 'Hidden',
 			'contextMenu.normal' => 'Show normally',
@@ -7925,8 +7949,6 @@ extension on TranslationsEnUs {
 			'contextMenu.iconOnly' => 'Icon only',
 			'contextMenu.restore' => 'Show',
 			'contextMenu.resetScope' => 'Restore this menu',
-			_ => null,
-		} ?? switch (path) {
 			'contextMenu.resetAll' => 'Restore all',
 			'contextMenu.topStripEnabled' => 'Menu icon strip',
 			'contextMenu.topStripEnabledHint' => 'Items pinned to the top or bottom with "icon only" are shown as a row of small icons',

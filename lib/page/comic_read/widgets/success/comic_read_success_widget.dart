@@ -92,9 +92,15 @@ class _ComicReadSuccessWidgetState extends State<ComicReadSuccessWidget> {
     // 持久化尺寸不在这儿等。`persistedCache` 留空即让 `ImageSizeCubit` 走
     // 它本来就有的异步水合（`hydrateOnInit`），阅读器主体第一帧就能建起来；
     // 盘还是只读那一次，只是不再挡在正文前面。
+    // `BlocProvider.create` 只在首次读取时执行一次，不能调用会注册依赖的
+    // `MediaQuery.sizeOf(ctx)`（会触发 provider 的 `_debugInheritLocked` 断言）；
+    // 用 `getInheritedWidgetOfExactType` 做一次性只读查询，同时避免整棵阅读器子树
+    // 因窗口尺寸变化而在顶层无谓订阅重建。
     return BlocProvider(
       create: (ctx) => ImageSizeCubit.create(
-        defaultWidth: MediaQuery.sizeOf(ctx).width,
+        defaultWidth:
+            ctx.getInheritedWidgetOfExactType<MediaQuery>()?.data.size.width ??
+            400.0,
         count: widget.epInfo.length,
         sourceTag: widget.from,
         pageKeys: _pageKeys,

@@ -9,6 +9,7 @@ import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/model/comic_read_snapshot.dart';
 import 'package:zephyr/page/comic_read/model/plugin_read_launch.dart';
+import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 
 /// 解析外部源图片 URL 为本地缓存路径的异步回调。
@@ -163,13 +164,22 @@ class ExternalReaderMediaRegistry {
 
     final pages = <ComicReadSnapshotPage>[
       for (var i = 0; i < effectiveUrls.length; i++)
-        ComicReadSnapshotPage(
-          id: '${entry.comicId}-p$i',
-          name: '${resolvedTitle}_${i + 1}.jpg',
-          path: '${entry.comicId}_p$i.jpg',
-          url: effectiveUrls[i],
-          extern: const {'isExternal': true},
-        ),
+        () {
+          final u = effectiveUrls[i];
+          final isAnimated = u.startsWith('ptilo-ugoira://') ||
+              animatedByExtensionName(Uri.tryParse(u)?.path ?? u);
+          final ext = isAnimated ? 'gif' : 'jpg';
+          return ComicReadSnapshotPage(
+            id: '${entry.comicId}-p$i',
+            name: '${resolvedTitle}_${i + 1}.$ext',
+            path: '${entry.comicId}_p$i.$ext',
+            url: u,
+            extern: {
+              'isExternal': true,
+              if (isAnimated) 'isAnimated': true,
+            },
+          );
+        }(),
     ];
 
     final snapshot = ComicReadSnapshot(

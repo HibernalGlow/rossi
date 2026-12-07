@@ -58,6 +58,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val SYSTEM_UI_CHANNEL = "system_ui_control"
     private val REALSR_CHANNEL = "realsr_super_resolution"
     private val FILE_PICKER_CHANNEL = "com.zephyr.breeze/file_picker"
+    private val APP_ICON_CHANNEL = "com.hibernalglow.rossi/app_icon"
     private val REQUEST_CODE_PICK_BACKUP_ZIP = 1001
     private val REQUEST_CODE_PICK_COMIC_ARCHIVE = 1002
     private val REQUEST_CODE_PICK_COMIC_DIRECTORY = 1003
@@ -210,6 +211,52 @@ class MainActivity: FlutterFragmentActivity() {
             }
         }
 
+        // 系统图标（启动器）切换：只操作两个 activity-alias 的启用状态，
+        // 图标本身由 alias 的 android:icon 决定。
+        MethodChannel(flutterEngine.dartExecutor.binaryMessenger, APP_ICON_CHANNEL).setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getStatus" -> {
+                    result.success(
+                        mapOf(
+                            "supported" to true,
+                            "activeIcon" to activeAppIcon(),
+                            "requiresRestart" to false,
+                        )
+                    )
+                }
+                "setSystemIcon" -> {
+                    val icon = call.argument<String>("icon")
+                    if (icon != "wolf" && icon != "expressive") {
+                        result.error("INVALID_ARGS", "icon must be wolf or expressive", null)
+                    } else if (activeAppIcon() == icon) {
+                        // 幂等：已是目标态就不再动组件状态，避免启动器无谓刷新。
+                        result.success(
+                            mapOf(
+                                "applied" to true,
+                                "activeIcon" to icon,
+                                "requiresRestart" to false,
+                            )
+                        )
+                    } else {
+                        try {
+                            applyAppIcon(icon)
+                            result.success(
+                                mapOf(
+                                    "applied" to true,
+                                    "activeIcon" to icon,
+                                    "requiresRestart" to false,
+                                )
+                            )
+                        } catch (e: Exception) {
+                            Log.e("AppIcon", "切换系统图标失败: $icon", e)
+                            result.error("APPLY_FAILED", e.message, e.stackTraceToString())
+                        }
+                    }
+                }
+                else -> result.notImplemented()
+            }
+        }
+
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, FILE_PICKER_CHANNEL).setMethodCallHandler { call, result ->
             when (call.method) {
                 "isLegacyAppInstalled" -> {
@@ -254,6 +301,38 @@ class MainActivity: FlutterFragmentActivity() {
                 else -> result.notImplemented()
             }
         }
+    }
+
+    private fun appIconAlias(icon: String) = android.content.ComponentName(
+        packageName,
+        "$packageName.MainActivity" + if (icon == "expressive") "Expressive" else "Wolf",
+    )
+
+    /// 读回启动器当前实际启用的 alias。只有 expressive 被显式启用才算 expressive，
+    /// 其余（含两个都没启用的异常态）一律按默认小狼算，让下一次切换能自愈。
+    private fun activeAppIcon(): String {
+        val pm = packageManager
+        val expressiveEnabled = pm.getComponentEnabledSetting(appIconAlias("expressive")) ==
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED
+        return if (expressiveEnabled) "expressive" else "wolf"
+    }
+
+    /// 先启用目标 alias、再禁用旧 alias：顺序反了会出现「两个图标都没有」的窗口期，
+    /// 启动器会直接把应用从桌面抹掉。DONT_KILL_APP 保证进程不被系统杀掉。
+    private fun applyAppIcon(icon: String) {
+        val pm = packageManager
+        val target = appIconAlias(icon)
+        val previous = appIconAlias(if (icon == "expressive") "wolf" else "expressive")
+        pm.setComponentEnabledSetting(
+            target,
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP,
+        )
+        pm.setComponentEnabledSetting(
+            previous,
+            android.content.pm.PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+            android.content.pm.PackageManager.DONT_KILL_APP,
+        )
     }
 
     private fun openBackupZipPicker() {

@@ -4,6 +4,19 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/service/app_identity/freya_paths.dart';
 
 void main() {
+  test('host roots follow ADR-0019', () {
+    expect(freyaHostRoot('macos', {'HOME': '/Users/a'}),
+        '/Users/a/Library/Application Support/Freya');
+    expect(freyaHostRoot('windows', {'LOCALAPPDATA': r'C:\Users\a\AppData\Local'}),
+        r'C:\Users\a\AppData\Local\Freya');
+    expect(freyaHostRoot('windows', {}), isNull);
+    expect(freyaHostRoot('linux', {'HOME': '/home/a', 'XDG_DATA_HOME': '/x'}), '/x/freya');
+    expect(freyaHostRoot('linux', {'HOME': '/home/a', 'XDG_DATA_HOME': 'rel'}),
+        '/home/a/.local/share/freya');
+    expect(freyaHostRoot('linux', {'HOME': '/home/a'}), '/home/a/.local/share/freya');
+    expect(freyaHostRoot('android', {'HOME': '/x'}), isNull);
+  });
+
   test(
     'only activated Rossi library is selected, with closed failure modes',
     () async {

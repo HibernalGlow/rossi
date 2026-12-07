@@ -15,6 +15,7 @@ import 'package:zephyr/page/comic_read/model/page_trim.dart';
 import 'package:zephyr/page/setting/real_sr/service/upscaled_image_cache.dart';
 import 'package:zephyr/reader/margin_fit_cache.dart';
 import 'package:zephyr/reader/auto_trim_settings.dart';
+import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/reader/page_trim_transform.dart';
 
 /// 同一路径被超分覆盖后，用文件版本号让 ResizeImage 走新的缓存键。
@@ -87,6 +88,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
   bool _wasRowActive = false;
 
   bool get isColumn => widget.isColumn;
+  bool get _isAnimatedImage => animatedByExtensionName(widget.imagePath);
 
   @override
   void initState() {
@@ -285,7 +287,8 @@ class _ImageDisplayState extends State<ImageDisplay> {
   }
 
   Future<void> _detectTrim() async {
-    if (widget.slice.isHalf ||
+    if (_isAnimatedImage ||
+        widget.slice.isHalf ||
         _rawWidth == null ||
         _rawHeight == null ||
         _trimRequestRevision == _imageRevision) {
@@ -444,17 +447,18 @@ class _ImageDisplayState extends State<ImageDisplay> {
           );
         }
 
+        final baseImage = _RevisionFileImage(
+          File(widget.imagePath),
+          UpscaledImageCache.revisionFor(widget.imagePath),
+        );
+        // 动图（GIF / APNG）绕过 ResizeImage，避免 targetWidth 破坏 Skia 多帧动画播放。
+        final ImageProvider effectiveImage = _isAnimatedImage
+            ? baseImage
+            : ResizeImage.resizeIfNeeded(cacheWidth, null, baseImage);
         final Widget page = Align(
           alignment: widget.imageAlignment,
           child: _GaplessPageImage(
-            image: ResizeImage.resizeIfNeeded(
-              cacheWidth,
-              null,
-              _RevisionFileImage(
-                File(widget.imagePath),
-                UpscaledImageCache.revisionFor(widget.imagePath),
-              ),
-            ),
+            image: effectiveImage,
             // 新页或文件修订必须重置首帧状态，不能沿用旧内容。
             key: ValueKey((widget.imagePath, _imageRevision)),
             width: width,

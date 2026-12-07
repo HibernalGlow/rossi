@@ -12,6 +12,7 @@ import 'package:zephyr/network/http/picture/picture_result.dart';
 import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
+import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/managed_download_paths.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
@@ -205,13 +206,17 @@ Future<String> getCachePicture({
   if (breezeDownload != null) return breezeDownload;
 
   // 外部来源（Ptilo 等）：本地解析器优先，其次带 headers 直连；不走插件运行时。
+  // 动图文件（如 Pixiv ugoira GIF）跳过静态超分，避免压成单帧静图。
   final sr = pictureType == PictureType.page && applyRealSr;
   final external = await ExternalReaderMediaResolver.resolve(
     url: url,
     source: resolvedFrom,
     comicId: cartoonId,
     onLocalPath: sr
-        ? (path) => unawaited(upscaleInBackground(path, bookKey: srBookKey))
+        ? (path) {
+            if (animatedByExtensionName(path)) return;
+            unawaited(upscaleInBackground(path, bookKey: srBookKey));
+          }
         : null,
   );
   if (external.localPath case final path?) return path;
