@@ -60,11 +60,38 @@
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"
             />
+        </activity>
+
+        <!-- 系统图标（启动器）运行时切换：两个 alias 各自带 MAIN/LAUNCHER，
+             MainActivity 本身保留 exported 但不再直接声明 LAUNCHER。
+             应用内切换时由 MainActivity 的 app_icon MethodChannel 先启用目标
+             alias、再禁用旧 alias（都带 DONT_KILL_APP），避免出现「两个图标都
+             没有」或「两个图标都在」的中间态。默认启用小狼。 -->
+        <activity-alias
+            android:name=".MainActivityWolf"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Rossi"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityExpressive"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Rossi"
+            android:icon="@mipmap/ic_launcher_expressive"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />

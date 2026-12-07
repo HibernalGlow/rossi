@@ -1723,6 +1723,39 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '窗口'
 	String get windowGroup => '窗口';
 
+	/// zh-CN: '应用图标'
+	String get appIconGroup => '应用图标';
+
+	/// zh-CN: '系统图标'
+	String get appIconSystem => '系统图标';
+
+	/// zh-CN: '启动器 / Dock 上显示的那一枚'
+	String get appIconSystemSubtitle => '启动器 / Dock 上显示的那一枚';
+
+	/// zh-CN: '应用内图标'
+	String get appIconInternal => '应用内图标';
+
+	/// zh-CN: '关于页、更多页与桌面标题栏里的那一枚'
+	String get appIconInternalSubtitle => '关于页、更多页与桌面标题栏里的那一枚';
+
+	/// zh-CN: '小狼'
+	String get appIconWolf => '小狼';
+
+	/// zh-CN: 'Expressive'
+	String get appIconExpressive => 'Expressive';
+
+	/// zh-CN: '跟随系统图标'
+	String get appIconFollowSystem => '跟随系统图标';
+
+	/// zh-CN: '当前平台不支持运行时切换系统图标'
+	String get appIconSystemUnsupported => '当前平台不支持运行时切换系统图标';
+
+	/// zh-CN: '由宿主应用统一管理系统图标，这里只能切换应用内图标'
+	String get appIconSystemEmbedded => '由宿主应用统一管理系统图标，这里只能切换应用内图标';
+
+	/// zh-CN: '切换系统图标失败：$message'
+	String appIconApplyFailed({required Object message}) => '切换系统图标失败：${message}';
+
 	/// zh-CN: '同步服务 · 云端备份'
 	String get syncDestinationsSubtitle => '同步服务 · 云端备份';
 
@@ -12524,6 +12557,17 @@ extension on Translations {
 			'settings.libraryGroup' => '文件、书架与数据',
 			'settings.applicationGroup' => '应用与操作',
 			'settings.windowGroup' => '窗口',
+			'settings.appIconGroup' => '应用图标',
+			'settings.appIconSystem' => '系统图标',
+			'settings.appIconSystemSubtitle' => '启动器 / Dock 上显示的那一枚',
+			'settings.appIconInternal' => '应用内图标',
+			'settings.appIconInternalSubtitle' => '关于页、更多页与桌面标题栏里的那一枚',
+			'settings.appIconWolf' => '小狼',
+			'settings.appIconExpressive' => 'Expressive',
+			'settings.appIconFollowSystem' => '跟随系统图标',
+			'settings.appIconSystemUnsupported' => '当前平台不支持运行时切换系统图标',
+			'settings.appIconSystemEmbedded' => '由宿主应用统一管理系统图标，这里只能切换应用内图标',
+			'settings.appIconApplyFailed' => ({required Object message}) => '切换系统图标失败：${message}',
 			'settings.syncDestinationsSubtitle' => '同步服务 · 云端备份',
 			'settings.tweakcnTitle' => '导入 Tweakcn 主题',
 			'settings.tweakcnSubtitle' => '粘贴 tweakcn 复制的 CSS 变量，或 shadcn registry 的 JSON',
@@ -13007,6 +13051,8 @@ extension on Translations {
 			'bookshelf.confirmRemoveComicContent' => ({required Object title}) => '确定要从当前文件夹移除《${title}》吗？',
 			'bookshelf.importComicZipOnly' => '开始导入漫画（仅支持 zip）',
 			'bookshelf.importStarted' => '开始导入漫画（仅支持 zip）',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.importCompleted' => ({required Object title}) => '导入完成：${title}',
 			'bookshelf.comicExists' => '漫画已存在',
 			'bookshelf.confirmOverwriteImport' => ({required Object title}) => '《${title}》已经存在于下载列表中，是否覆盖导入？',
@@ -13018,8 +13064,6 @@ extension on Translations {
 			'bookshelf.cancelSelect' => '取消选择',
 			'bookshelf.selectAll' => '全选',
 			'bookshelf.moveTo' => '移动到',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.addToFolder' => '加入文件夹',
 			'bookshelf.folderName' => '文件夹名称',
 			'bookshelf.helpContent' => '• 收藏和书架是联动的：收藏一本漫画，它会出现在书架里；只有把这本漫画从所有收藏文件夹里都删除，才会自动取消收藏。\n• 在漫画详情页“取消收藏”，会一次性从所有收藏文件夹里移除这本漫画。\n• 下载也是一样：只有把一本漫画从所有下载文件夹里都删除，才会自动删除它的下载文件。',
@@ -13521,6 +13565,8 @@ extension on Translations {
 			'reader.fileSize' => '文件大小',
 			'reader.pageOrderNatural' => '文件名自然序（page2 排在 page10 前）',
 			'reader.fileLabel' => '文件',
+			_ => null,
+		} ?? switch (path) {
 			'reader.slideshowOffTapStart' => '放映未开启：点击开始放映',
 			'reader.slideshowDwellIndicator' => '放映时在画面上显示「第几页 / 是否暂停」',
 			'reader.slideshowOnButIdle' => '放映已开启但没在计时：点击继续',
@@ -13532,8 +13578,6 @@ extension on Translations {
 			'reader.loupeEnabled' => '放大镜已开：把指针那一小块像素原样放大到旁边的窗口里',
 			'reader.loupe' => '放大镜',
 			'reader.slideshowAdvanceChapter' => '放到章末就翻进下一章；没有下一章时停住',
-			_ => null,
-		} ?? switch (path) {
 			'reader.slideshowLoopInChapter' => '放到章末就回到第一页，一直放',
 			'reader.slideshowStopAtChapterEnd' => '放到本章最后一页就停住，并关掉放映',
 			'reader.inference' => '推理',
@@ -14035,6 +14079,8 @@ extension on Translations {
 			'realSr.androidSuperResolutionSubtitle' => '当前使用 waifu2x upconv 动漫模型，2 倍放大',
 			'realSr.desktopStrategy' => '超分策略',
 			'realSr.desktopStrategySubtitle' => '效率优先使用 waifu2x，质量优先使用 Real-CUGAN',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.desktopNoiseLevel' => '降噪级别',
 			'realSr.desktopNoiseLevelSubtitle' => '保守适合普通漫画，降噪级别越高涂抹感越强',
 			'realSr.modelManagementSection' => '模型管理',
@@ -14046,8 +14092,6 @@ extension on Translations {
 			'realSr.modelDeleted' => '模型已删除',
 			'realSr.modelDeleteFailed' => '模型删除失败',
 			'realSr.modelNotDownloaded' => '模型未下载',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.modelNotDownloadedSubtitle' => '使用超分前需要先下载模型',
 			'realSr.downloadModel' => '下载模型',
 			'realSr.manualDownload' => '手动下载模型',
@@ -14549,6 +14593,8 @@ extension on Translations {
 			'comicFollow.lastReadMinutesAgo' => ({required Object minutes}) => '${minutes} 分钟前读过',
 			'comicFollow.lastReadHoursAgo' => ({required Object hours}) => '${hours} 小时前读过',
 			'comicFollow.lastReadDaysAgo' => ({required Object days}) => '${days} 天前读过',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.checkFailedTapRetry' => '检测失败，点击重试',
 			'comicFollow.unreadCountBadge' => ({required Object count}) => '${count} 话未读',
 			'comicFollow.markAllReadHint' => '全部标为已读',
@@ -14560,8 +14606,6 @@ extension on Translations {
 			'comicFollow.updatedComicsMultiple' => ({required Object count}) => '有 ${count} 部漫画更新',
 			'comicFollow.updateBodyMultiple' => ({required Object count}) => '有 ${count} 部追更漫画更新了',
 			'comicFollow.updateBodySingle' => '有 1 部追更漫画更新了',
-			_ => null,
-		} ?? switch (path) {
 			'changelog.title' => '更新日志',
 			'changelog.loadFailed' => '加载失败',
 			'changelog.loadFailedWithError' => ({required Object error}) => '加载失败: ${error}',
@@ -15063,6 +15107,8 @@ extension on Translations {
 			'workspace.comicIdLabel' => '漫画 ID',
 			'workspace.chineseLocalized' => '漢化',
 			'workspace.renderPath' => '渲染路径',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.clearSearchAndCollapse' => '清除搜索并收起',
 			'workspace.lateNight' => '深夜',
 			'workspace.activePeak' => '活跃峰值',
@@ -15074,8 +15120,6 @@ extension on Translations {
 			'workspace.nothingToDisplay' => '没有可显示的条目',
 			'workspace.noMatchingPages' => '没有匹配的页面',
 			'workspace.noMatchingHistory' => '没有匹配的阅读记录',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.noMatchingBookmarks' => '没有匹配的书签',
 			'workspace.immersiveWorkhole' => '沉浸工作孔',
 			'workspace.deleteForeverQuestion' => '永久删除？',
@@ -15577,6 +15621,8 @@ extension on Translations {
 			'contextMenu.topSection' => '顶部固定',
 			'contextMenu.listSection' => '菜单列表',
 			'contextMenu.collapsedSection' => '折叠到「更多」',
+			_ => null,
+		} ?? switch (path) {
 			'contextMenu.bottomSection' => '底部固定',
 			'contextMenu.hiddenSection' => '已隐藏',
 			'contextMenu.normal' => '正常显示',
@@ -15588,8 +15634,6 @@ extension on Translations {
 			'contextMenu.iconOnly' => '只显示图标',
 			'contextMenu.restore' => '显示',
 			'contextMenu.resetScope' => '恢复此菜单默认',
-			_ => null,
-		} ?? switch (path) {
 			'contextMenu.resetAll' => '全部恢复默认',
 			'contextMenu.topStripEnabled' => '菜单图标条',
 			'contextMenu.topStripEnabledHint' => '固定在顶部或底部并开启「只显示图标」的动作会排成一排小图标',

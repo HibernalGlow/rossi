@@ -10,12 +10,30 @@ Future<String?> activeFreyaRossiRoot() =>
     _resolvedFreyaRoot ??= _resolveHostFreyaRoot();
 
 Future<String?> _resolveHostFreyaRoot() async {
-  if (!Platform.isMacOS) return null;
-  final home = Platform.environment['HOME'];
-  if (home == null || home.isEmpty) return null;
-  return resolveFreyaRossiRoot(
-    p.join(home, 'Library', 'Application Support', 'Freya'),
-  );
+  final root = freyaHostRoot(Platform.operatingSystem, Platform.environment);
+  return root == null ? null : resolveFreyaRossiRoot(root);
+}
+
+/// ADR-0019 desktop roots. Without an activation marker callers fall back
+/// to their legacy paths, so wiring a platform here changes nothing by itself.
+String? freyaHostRoot(String os, Map<String, String> env) {
+  switch (os) {
+    case 'macos':
+      final home = env['HOME'];
+      if (home == null || home.isEmpty) return null;
+      return p.join(home, 'Library', 'Application Support', 'Freya');
+    case 'windows':
+      final local = env['LOCALAPPDATA'];
+      if (local == null || !p.windows.isAbsolute(local)) return null;
+      return p.windows.join(local, 'Freya');
+    case 'linux':
+      final xdg = env['XDG_DATA_HOME'];
+      if (xdg != null && p.posix.isAbsolute(xdg)) return p.posix.join(xdg, 'freya');
+      final home = env['HOME'];
+      if (home == null || home.isEmpty) return null;
+      return p.posix.join(home, '.local', 'share', 'freya');
+  }
+  return null;
 }
 
 Future<String?> resolveFreyaRossiRoot(String root) async {
