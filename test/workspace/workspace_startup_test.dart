@@ -344,7 +344,7 @@ void main() {
   });
 
     group('workspaceHostsMobileView：工作台宿主分流', () {
-      test('触摸平台一律移动宿主，不读宽度与开关', () {
+      test('触摸平台默认使用移动宿主，不读桌面窄屏开关', () {
         expect(
           workspaceHostsMobileView(
             desktopPlatform: false,
@@ -360,6 +360,33 @@ void main() {
             narrowHostsMobile: false,
             windowWidth: 2000,
             narrowWidth: 320,
+          ),
+          isTrue,
+        );
+      });
+
+      test('触摸平台可以明确选择桌面工作台', () {
+        expect(
+          workspaceHostsMobileView(
+            desktopPlatform: false,
+            narrowHostsMobile: true,
+            mobileHostsDesktop: true,
+            desktopHostsMobile: true,
+            windowWidth: 390,
+            narrowWidth: 600,
+          ),
+          isFalse,
+        );
+      });
+
+      test('桌面可以在宽窗口明确选择移动工作台', () {
+        expect(
+          workspaceHostsMobileView(
+            desktopPlatform: true,
+            narrowHostsMobile: false,
+            desktopHostsMobile: true,
+            windowWidth: 1440,
+            narrowWidth: 600,
           ),
           isTrue,
         );

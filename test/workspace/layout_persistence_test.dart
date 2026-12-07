@@ -122,14 +122,6 @@ Future<void> _pumpPage(
   await tester.pumpAndSettle();
 }
 
-Finder _laneButton(String laneTitle, IconData icon) => find.descendant(
-  of: find.ancestor(
-    of: find.text(laneTitle),
-    matching: find.byType(SwimlaneColumn),
-  ),
-  matching: find.byIcon(icon),
-);
-
 /// 按 glyph 找栏头按钮（栏头图标 glyph 化之后的 finder）。
 Finder _laneGlyphButton(String laneTitle, Glyph glyph) => find.descendant(
   of: find.ancestor(
@@ -257,7 +249,7 @@ void main() {
           '刚读回来的东西不该被立刻原样写回去：纯浪费，而且在慢盘上会与'
           '下一次真实改动抢同一个文件',
     );
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('全新安装：用出厂默认，也没有无端写盘', (tester) async {
     final store = WorkspaceLayoutMemoryStore();
@@ -266,7 +258,7 @@ void main() {
 
     expect(find.text(_defaultLeftTitle), findsOneWidget);
     expect(store.writes, 0, reason: '什么都没改 —— 启动不该产生一次写盘（没有存过 ≠ 需要存一份默认的）');
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('界面上改一下：去抖之后落盘，存的是改后的那一份', (tester) async {
     final store = WorkspaceLayoutMemoryStore();
@@ -294,7 +286,7 @@ void main() {
       isTrue,
       reason: '而且落下去的必须是**这一下改动**，不是别的什么',
     );
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 
   testWidgets('「重置布局」把磁盘上那份一起作废，否则重启又变回去', (tester) async {
     final store = WorkspaceLayoutMemoryStore();
@@ -307,14 +299,12 @@ void main() {
       reason: '前置：这一轮启动读的是自定义那份',
     );
 
-    // 从**顶栏**按「重置布局」。顶栏是悬停揭示的：先把鼠标贴到窗口最顶端
-    // 召唤它（x 取 2 —— 落在那 8px 内边距里，不算「进了某条泳道」，
-    // 免得顺带触发悬停驻留，把这条判据变得取决于真实时间走多快）。
+    // 默认的顶部唤出区只覆盖中间 80%，从窗口中间贴到顶边。
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     addTearDown(pointer.removePointer);
-    await pointer.addPointer(location: const Offset(2, 300));
+    await pointer.addPointer(location: const Offset(600, 300));
     await tester.pump();
-    await pointer.moveTo(const Offset(2, 5));
+    await pointer.moveTo(const Offset(600, 5));
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 200)); // 淡入动画
 
@@ -333,7 +323,7 @@ void main() {
       findsOneWidget,
       reason: '界面同时回到出厂默认（状态那一半也要生效）',
     );
-  });
+  }, variant: TargetPlatformVariant.only(TargetPlatform.macOS));
 }
 
 /// 只为了造出「一次次略有不同的快照」——去抖判据要能分辨「写的是最后一次」。

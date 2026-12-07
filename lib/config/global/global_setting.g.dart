@@ -93,6 +93,10 @@ _GlobalSettingState _$GlobalSettingStateFromJson(
   startWithWorkspace: json['startWithWorkspace'] as bool? ?? false,
   workspaceDesktopNarrowHostsMobile:
       json['workspaceDesktopNarrowHostsMobile'] as bool? ?? true,
+  workspaceMobileHostsDesktop:
+      json['workspaceMobileHostsDesktop'] as bool? ?? false,
+  workspaceDesktopHostsMobile:
+      json['workspaceDesktopHostsMobile'] as bool? ?? false,
   workspaceSleepCoveredUi: json['workspaceSleepCoveredUi'] as bool? ?? true,
   transparentDesktopTitleBar:
       json['transparentDesktopTitleBar'] as bool? ?? false,
@@ -266,6 +270,8 @@ Map<String, dynamic> _$GlobalSettingStateToJson(
   'startWithWorkspace': instance.startWithWorkspace,
   'workspaceDesktopNarrowHostsMobile':
       instance.workspaceDesktopNarrowHostsMobile,
+  'workspaceMobileHostsDesktop': instance.workspaceMobileHostsDesktop,
+  'workspaceDesktopHostsMobile': instance.workspaceDesktopHostsMobile,
   'workspaceSleepCoveredUi': instance.workspaceSleepCoveredUi,
   'transparentDesktopTitleBar': instance.transparentDesktopTitleBar,
   'transparentTitleBarFused': instance.transparentTitleBarFused,

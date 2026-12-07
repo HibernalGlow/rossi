@@ -49,6 +49,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/workspace/breeze_workspace_page.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
@@ -109,6 +110,7 @@ Future<void> _openWorkspace(
   await store.save(
     WorkspaceLayoutSnapshot(
       mode: WorkspaceMode.swimlane,
+      activeLaneId: declaredPlatform == _touch ? LaneId.left : null,
       layout: WorkspaceLayoutConfig.defaults(),
       interaction: interaction,
     ),
@@ -125,7 +127,9 @@ Future<void> _openWorkspace(
   await tester.pumpWidget(
     BlocProvider<GlobalSettingCubit>(
       create: (_) => GlobalSettingCubit(),
-      child: MaterialApp(home: _Launcher(store: store)),
+      child: TranslationProvider(
+        child: MaterialApp(home: _Launcher(store: store)),
+      ),
     ),
   );
   await tester.tap(find.text('打开工作台'));

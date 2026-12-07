@@ -631,6 +631,10 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get defaultHoverDelay => 'Default hover reveal delay';
 	@override String get enterWorkspaceSubtitle => 'Opens with the presentation selected below; use the system back key to exit';
 	@override String get enterWorkspace => 'Enter workspace';
+	@override String get workspaceMobileDesktopHost => 'Desktop workspace on mobile devices';
+	@override String get workspaceMobileDesktopHostSubtitle => 'Reopen the workspace to show one lane per screen. Swipe left or right with two fingers to switch lanes. Turn off to use the mobile workspace.';
+	@override String get workspaceDesktopMobileHost => 'Mobile workspace on desktop devices';
+	@override String get workspaceDesktopMobileHostSubtitle => 'Reopen the workspace to use the mobile layout at any window width.';
 	@override String get workspaceNarrowMobileHost => 'Mobile workspace in narrow windows';
 	@override String get workspaceNarrowMobileHostSubtitle => 'On desktop, workspace entries below the navigation narrow-width threshold open the mobile workspace. Turn off to always use the desktop lanes.';
 	@override String get kanbanLaneMoveRight => 'Move lane right';
@@ -3781,6 +3785,7 @@ class _Translations$workspace$en_US extends Translations$workspace$zh_CN {
 	@override String get mergeOnlyBookmarks => 'Merges only — existing bookmarks are never deleted or overwritten.';
 	@override String get changesLabel => 'Changes';
 	@override String get discoverToolsEn => 'Tools';
+	@override String get switchLanes => 'Switch lanes';
 	@override String get switchToWorkholeEn => 'Workhole';
 	@override String get switchToSwimlaneEn => 'Swimlane';
 	@override String get closeSidebarEn => 'Close';
@@ -4861,18 +4866,22 @@ extension on TranslationsEnUs {
 			'settings.defaultHoverDelay' => 'Default hover reveal delay',
 			'settings.enterWorkspaceSubtitle' => 'Opens with the presentation selected below; use the system back key to exit',
 			'settings.enterWorkspace' => 'Enter workspace',
+			'settings.workspaceMobileDesktopHost' => 'Desktop workspace on mobile devices',
+			'settings.workspaceMobileDesktopHostSubtitle' => 'Reopen the workspace to show one lane per screen. Swipe left or right with two fingers to switch lanes. Turn off to use the mobile workspace.',
+			'settings.workspaceDesktopMobileHost' => 'Mobile workspace on desktop devices',
+			'settings.workspaceDesktopMobileHostSubtitle' => 'Reopen the workspace to use the mobile layout at any window width.',
 			'settings.workspaceNarrowMobileHost' => 'Mobile workspace in narrow windows',
 			'settings.workspaceNarrowMobileHostSubtitle' => 'On desktop, workspace entries below the navigation narrow-width threshold open the mobile workspace. Turn off to always use the desktop lanes.',
 			'settings.kanbanLaneMoveRight' => 'Move lane right',
 			'settings.kanbanLaneMoveLeft' => 'Move lane left',
 			'settings.kanbanPanelMoveDown' => 'Move panel down',
 			'settings.kanbanPanelMoveUp' => 'Move panel up',
+			_ => null,
+		} ?? switch (path) {
 			'settings.kanbanLaneDefaultHidden' => 'Hidden by default',
 			'settings.kanbanLanePinned' => 'Pinned lane',
 			'settings.kanbanFullyHidden' => 'Fully hidden',
 			'settings.kanbanVisible' => 'Visible',
-			_ => null,
-		} ?? switch (path) {
 			'settings.kanbanRestoreDefault' => 'Restore default layout',
 			'settings.swimlanePanelKanbanDesc' => 'Use the kanban to reorder lanes, order the panels on each lane, and show or fully hide them',
 			'settings.laneHoverDelayInherit' => 'Restore the inherited global delay',
@@ -5381,12 +5390,12 @@ extension on TranslationsEnUs {
 			'bookshelf.sortAsc' => 'Time (oldest first)',
 			'bookshelf.viewSortDesc' => 'View time (newest first)',
 			'bookshelf.viewSortAsc' => 'View time (oldest first)',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.source' => 'Comic source',
 			'bookshelf.deselectAll' => 'Deselect all',
 			'bookshelf.renameFolder' => 'Rename folder',
 			'bookshelf.createFolder' => 'Create folder',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.multiSelect' => 'Multi-select',
 			'bookshelf.copyTo' => 'Copy to',
 			'bookshelf.batchExport' => 'Batch export',
@@ -5895,12 +5904,12 @@ extension on TranslationsEnUs {
 			'reader.webtoonStepScreens' => 'How many screens a webtoon advances per tick: webtoons only; paginated books move a whole page',
 			'reader.webtoonTrimSidesOnly' => 'Webtoons trim only the sides, keeping the vertical seam. Full-bleed or unreliable detections stay as-is.',
 			'reader.weights' => 'Weights',
+			_ => null,
+		} ?? switch (path) {
 			'reader.noManualOrderHere' => 'This chapter has no manual order to clear',
 			'reader.bookImageProcessing' => 'This book: image processing',
 			'reader.bookEnableAiUpscale' => 'This book: enable AI super-resolution',
 			'reader.bookUpscaleOnFetch' => 'Upscaling is on for this book (later fetches are processed at the fetch layer)',
-			_ => null,
-		} ?? switch (path) {
 			'reader.bookAiUpscaleOn' => 'AI upscaling is enabled for this book',
 			'reader.bookTrimOnOverride' => 'Trim is on for this book alone · global is off',
 			'reader.bookTrimOffOverride' => 'Trim is off for this book alone · global is on, so this session will not trim',
@@ -6409,12 +6418,12 @@ extension on TranslationsEnUs {
 			'realSr.autoUpscaleSubtitleUnavailable' => 'Model not downloaded; auto upscale will not work',
 			'realSr.autoUpscaleSubtitleAvailable' => 'Automatically upscale when downloading or loading images',
 			'realSr.conditionSection' => 'Condition',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.resolutionThreshold' => 'Resolution Threshold',
 			'realSr.resolutionThresholdSubtitle' => 'Only auto-upscale when image width is below this value',
 			'realSr.performanceSection' => 'Performance',
 			'realSr.concurrency' => 'Concurrency',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.concurrencySubtitle' => 'Higher values suit high-end GPUs; mobile/low-end devices should keep it at 1',
 			'realSr.tileSize' => 'Tile Size',
 			'realSr.tileSizeSubtitle' => 'Set smaller if crashes occur; 0 means no tiling; desktop can try 0',
@@ -6923,12 +6932,12 @@ extension on TranslationsEnUs {
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => 'Latest: ${count} / ${chapter}',
 			'comicFollow.noUnread' => 'No updated unread comics',
 			'comicFollow.showAll' => 'Show all',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.latestChapterFailed' => 'Failed to get latest chapter',
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '${diff} new chapters, ${total} total',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '${diff} new unread chapters, ${total} total',
 			'comicFollow.latestCount' => ({required Object count}) => 'Latest ${count} chapters',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.fetchFailed' => 'Fetch failed',
 			'comicFollow.newChaptersShort' => ({required Object diff}) => '${diff} new',
 			'comicFollow.newUnreadChaptersShort' => ({required Object diff}) => '${diff} unread',
@@ -7437,12 +7446,12 @@ extension on TranslationsEnUs {
 			'workspace.wallTabCover' => 'Cover',
 			'workspace.wallTabWeights' => 'Weights',
 			'workspace.idleState' => 'Idle',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.moveToTrashNoUndo' => 'Move to trash (can\'t be undone)',
 			'workspace.moveToTrash' => 'Move to trash',
 			'workspace.folderPath' => 'Folder path',
 			'workspace.folderLabel' => 'Folder',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.imageTuning' => 'Image tuning',
 			'workspace.aspectComposition' => 'Aspect mix',
 			'workspace.aspectFormat' => 'Aspect',
@@ -7726,6 +7735,7 @@ extension on TranslationsEnUs {
 			'workspace.mergeOnlyBookmarks' => 'Merges only — existing bookmarks are never deleted or overwritten.',
 			'workspace.changesLabel' => 'Changes',
 			'workspace.discoverToolsEn' => 'Tools',
+			'workspace.switchLanes' => 'Switch lanes',
 			'workspace.switchToWorkholeEn' => 'Workhole',
 			'workspace.switchToSwimlaneEn' => 'Swimlane',
 			'workspace.closeSidebarEn' => 'Close',
@@ -7950,13 +7960,13 @@ extension on TranslationsEnUs {
 			'ocr.failedShort' => 'Failed',
 			'ocr.busyToast' => 'This page is still being translated',
 			'ocr.needWeights' => 'Weights are incomplete; download them in Settings',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.engine' => 'Translation engine',
 			'ocr.engineSubtitle' => 'API endpoint bills per token and needs network; Apple system translation runs on-device, free and offline',
 			'ocr.autoTranslatePage' => 'Auto-translate each new page',
 			'ocr.autoTranslatePageSubtitle' => 'A finished page takes 10s+, so leaving this on means waiting on every page. Turning it off only affects later pages; already built pages stay.',
 			'ocr.engineAppleInstalled' => 'Language pack installed — active now (15 blocks measured at ~300 ms)',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.engineAppleMissing' => 'The ja → target translation language pack is not installed. There is no API for an app to download it — install it in System Settings › General › Language & Region, then come back',
 			'ocr.engineAppleUnsupportedPair' => 'The system does not know this language pair; change the target language or use an endpoint',
 			'ocr.engineAppleUnavailable' => 'No system translation on this machine (macOS 15+ / iOS 18+ only)',

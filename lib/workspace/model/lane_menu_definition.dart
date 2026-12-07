@@ -7,26 +7,33 @@
 
 import 'package:zephyr/model/context_menu/context_menu.dart';
 
-ContextMenuDefinition buildLaneMenuDefinition({required bool hasPanelSide}) =>
-    ContextMenuDefinition(
-      scope: 'lane',
-      entries: <ContextMenuEntryDefinition>[
-        ContextMenuEntryDefinition(id: 'lane.panelEditMode'),
-        ContextMenuEntryDefinition(id: 'lane.solo'),
-        ContextMenuEntryDefinition(id: 'lane.collapse'),
-        ContextMenuEntryDefinition(
-          id: 'lane.width',
-          group: 1,
-          capabilities: ContextMenuEntryCapabilities.structural,
-        ),
-        ContextMenuEntryDefinition(
-          id: 'lane.panelBar',
-          group: 1,
-          available: hasPanelSide,
-          capabilities: ContextMenuEntryCapabilities.structural,
-        ),
-        ContextMenuEntryDefinition(id: 'lane.widthBadge', group: 2),
-        ContextMenuEntryDefinition(id: 'lane.topChrome', group: 2),
-        ContextMenuEntryDefinition(id: 'lane.exit', group: 2),
-      ],
-    );
+ContextMenuDefinition buildLaneMenuDefinition({
+  required bool hasPanelSide,
+  bool paged = false,
+}) => ContextMenuDefinition(
+  scope: 'lane',
+  entries: <ContextMenuEntryDefinition>[
+    ContextMenuEntryDefinition(id: 'lane.panelEditMode'),
+    ContextMenuEntryDefinition(id: 'lane.solo', available: !paged),
+    ContextMenuEntryDefinition(id: 'lane.collapse', available: !paged),
+    ContextMenuEntryDefinition(
+      id: 'lane.width',
+      available: !paged,
+      group: 1,
+      capabilities: ContextMenuEntryCapabilities.structural,
+    ),
+    ContextMenuEntryDefinition(
+      id: 'lane.panelBar',
+      group: 1,
+      available: hasPanelSide,
+      capabilities: ContextMenuEntryCapabilities.structural,
+    ),
+    ContextMenuEntryDefinition(
+      id: 'lane.widthBadge',
+      group: 2,
+      available: !paged,
+    ),
+    ContextMenuEntryDefinition(id: 'lane.topChrome', group: 2),
+    ContextMenuEntryDefinition(id: 'lane.exit', group: 2),
+  ],
+);
