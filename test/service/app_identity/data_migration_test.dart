@@ -52,6 +52,31 @@ void main() {
     );
   });
 
+  test('leaves shared translation weights at the legacy root', () async {
+    final weights = File(
+      p.join(legacy.path, 'files', 'mt_bench_models', 'murasaki.gguf'),
+    );
+    await weights.create(recursive: true);
+    await weights.writeAsString('shared weights');
+
+    final result = await AppDataMigration(current).run([
+      LegacyAppData(legacy.path),
+    ]);
+
+    expect(result['status'], 'copied');
+    expect(result['fileCount'], 2);
+    expect(await weights.readAsString(), 'shared weights');
+    expect(
+      await Directory(p.join(current.path, 'files', 'mt_bench_models')).exists(),
+      isFalse,
+    );
+    expect(
+      await File(p.join(current.path, 'files', 'downloads', 'book.cbz'))
+          .readAsString(),
+      'comic',
+    );
+  });
+
   test('does not recopy after a marker exists', () async {
     final migration = AppDataMigration(current);
     await migration.run([LegacyAppData(legacy.path)]);

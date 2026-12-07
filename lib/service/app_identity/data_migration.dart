@@ -166,6 +166,9 @@ class AppDataMigration {
   ) async {
     final files = <String, String>{};
     Future<void> visit(String source, String relative) async {
+      // Translation benchmark weights are shared in place, not imported into
+      // each app's private root. This matches the Freya cutover exclusion.
+      if (p.equals(relative, p.join('files', 'mt_bench_models'))) return;
       final type = await FileSystemEntity.type(source, followLinks: false);
       if (type == FileSystemEntityType.notFound) return;
       if (type == FileSystemEntityType.link) {
