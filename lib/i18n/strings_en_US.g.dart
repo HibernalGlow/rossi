@@ -462,6 +462,21 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get exportData => 'Export data';
 	@override String get importData => 'Import data';
 	@override String get customExportPath => 'Custom export path';
+	@override String get freyaSection => 'Freya Shared Data Space (.freya)';
+	@override String get freyaStatusActive => 'Active (.freya physical sharing)';
+	@override String get freyaStatusMigrated => 'Migrated to .freya shared space';
+	@override String get freyaStatusPermissionRequired => 'All Files Access required for .freya sharing';
+	@override String get freyaStatusDivergent => 'Divergent legacy databases detected; migration paused';
+	@override String get freyaStatusPrivate => 'Using app-private directory (shared root inactive)';
+	@override String get freyaPathLabel => 'Freya root';
+	@override String get freyaProjectPathLabel => 'Rossi project directory';
+	@override String freyaVersions({required Object layout, required Object data, required Object schema}) => 'Layout v${layout} · Data v${data} · Schema v${schema}';
+	@override String freyaMigratedFrom({required Object source}) => 'Migrated from: ${source}';
+	@override String get freyaGrantPermission => 'Grant All Files Access';
+	@override String get freyaDetectAndMigrate => 'Detect & Migrate to .freya';
+	@override String get freyaMigratedRestartHint => 'Data migrated to .freya. Restart the app to share the live store with Venire.';
+	@override String get freyaStillNeedsPermission => 'All Files Access is not granted yet.';
+	@override String get freyaUpToDate => 'Freya .freya shared storage is up to date.';
 	@override String get imageProcessing => 'Image processing';
 	@override String get realSr => 'Image Super-Resolution (Experimental)';
 	@override String get realSrSubtitle => 'Experimental feature, may be unstable';
@@ -4330,6 +4345,10 @@ class _Translations$appIdentityMigration$en_US extends Translations$appIdentityM
 	@override String copied({required Object source}) => 'Your previous data was copied to Rossi and verified. The original directory is preserved and Breeze can still use it. Each app will save its own data from now on.\n\nOriginal directory: ${source}';
 	@override String get mobileImport => 'Rossi now has its own app ID and can coexist with Breeze. The system prevents access to the old app’s private data. Export a full backup from the old app, then import it here. The old app and backup will be preserved.';
 	@override String get sandboxImport => 'Rossi now has its own data directory. No readable legacy data was found. If your data is in another sandbox, export a backup from the old app and import it here. The original data will be preserved.';
+	@override String get freyaPermissionTitle => 'Enable .freya Shared Directory';
+	@override String freyaPermissionBody({required Object path}) => 'Standalone Rossi and Venire share physical data under:\n${path}\n\nGrant All Files Access to automatically migrate your data to .freya (preserving originals). Otherwise private storage will continue to be used.';
+	@override String get freyaDivergentTitle => 'Divergent Rossi Sources Detected';
+	@override String freyaDivergentBody({required Object candidates}) => 'Multiple differing Rossi databases were found. Automatic migration was paused to prevent overwriting data. Please reconcile first:\n\n${candidates}';
 }
 
 /// The flat map containing all translations for locale <en-US>.
@@ -4673,6 +4692,21 @@ extension on TranslationsEnUs {
 			'settings.exportData' => 'Export data',
 			'settings.importData' => 'Import data',
 			'settings.customExportPath' => 'Custom export path',
+			'settings.freyaSection' => 'Freya Shared Data Space (.freya)',
+			'settings.freyaStatusActive' => 'Active (.freya physical sharing)',
+			'settings.freyaStatusMigrated' => 'Migrated to .freya shared space',
+			'settings.freyaStatusPermissionRequired' => 'All Files Access required for .freya sharing',
+			'settings.freyaStatusDivergent' => 'Divergent legacy databases detected; migration paused',
+			'settings.freyaStatusPrivate' => 'Using app-private directory (shared root inactive)',
+			'settings.freyaPathLabel' => 'Freya root',
+			'settings.freyaProjectPathLabel' => 'Rossi project directory',
+			'settings.freyaVersions' => ({required Object layout, required Object data, required Object schema}) => 'Layout v${layout} · Data v${data} · Schema v${schema}',
+			'settings.freyaMigratedFrom' => ({required Object source}) => 'Migrated from: ${source}',
+			'settings.freyaGrantPermission' => 'Grant All Files Access',
+			'settings.freyaDetectAndMigrate' => 'Detect & Migrate to .freya',
+			'settings.freyaMigratedRestartHint' => 'Data migrated to .freya. Restart the app to share the live store with Venire.',
+			'settings.freyaStillNeedsPermission' => 'All Files Access is not granted yet.',
+			'settings.freyaUpToDate' => 'Freya .freya shared storage is up to date.',
 			'settings.imageProcessing' => 'Image processing',
 			'settings.realSr' => 'Image Super-Resolution (Experimental)',
 			'settings.realSrSubtitle' => 'Experimental feature, may be unstable',
@@ -4837,6 +4871,8 @@ extension on TranslationsEnUs {
 			'settings.kanbanLanePinned' => 'Pinned lane',
 			'settings.kanbanFullyHidden' => 'Fully hidden',
 			'settings.kanbanVisible' => 'Visible',
+			_ => null,
+		} ?? switch (path) {
 			'settings.kanbanRestoreDefault' => 'Restore default layout',
 			'settings.swimlanePanelKanbanDesc' => 'Use the kanban to reorder lanes, order the panels on each lane, and show or fully hide them',
 			'settings.laneHoverDelayInherit' => 'Restore the inherited global delay',
@@ -4852,8 +4888,6 @@ extension on TranslationsEnUs {
 			'settings.fmNewTabShowInternal' => 'Show internal entries by default',
 			'settings.fmNewTabShowHidden' => 'Show hidden items by default',
 			'settings.fmNewTabPassthrough' => 'Passthrough by default',
-			_ => null,
-		} ?? switch (path) {
 			'settings.fmNewTabStartup' => 'New tab startup options',
 			'settings.importFileTxtJsonEmm' => 'Import file (TXT/JSON/EMM setting.json)',
 			'settings.searchArtistHint' => 'Search artists...',
@@ -5351,6 +5385,8 @@ extension on TranslationsEnUs {
 			'bookshelf.deselectAll' => 'Deselect all',
 			'bookshelf.renameFolder' => 'Rename folder',
 			'bookshelf.createFolder' => 'Create folder',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.multiSelect' => 'Multi-select',
 			'bookshelf.copyTo' => 'Copy to',
 			'bookshelf.batchExport' => 'Batch export',
@@ -5366,8 +5402,6 @@ extension on TranslationsEnUs {
 			'bookshelf.confirmRemoveComicContent' => ({required Object title}) => 'Remove "${title}" from current folder?',
 			'bookshelf.importStarted' => 'Importing comics (zip only)',
 			'bookshelf.importCompleted' => ({required Object title}) => 'Import completed: ${title}',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.comicExists' => 'Comic already exists',
 			'bookshelf.confirmOverwriteImport' => ({required Object title}) => '${title} already exists in download list. Overwrite?',
 			'bookshelf.noExportableComics' => 'No exportable comics in selection',
@@ -5865,6 +5899,8 @@ extension on TranslationsEnUs {
 			'reader.bookImageProcessing' => 'This book: image processing',
 			'reader.bookEnableAiUpscale' => 'This book: enable AI super-resolution',
 			'reader.bookUpscaleOnFetch' => 'Upscaling is on for this book (later fetches are processed at the fetch layer)',
+			_ => null,
+		} ?? switch (path) {
 			'reader.bookAiUpscaleOn' => 'AI upscaling is enabled for this book',
 			'reader.bookTrimOnOverride' => 'Trim is on for this book alone · global is off',
 			'reader.bookTrimOffOverride' => 'Trim is off for this book alone · global is on, so this session will not trim',
@@ -5880,8 +5916,6 @@ extension on TranslationsEnUs {
 			'reader.fileSize' => 'File size',
 			'reader.pageOrderNatural' => 'Natural file-name order (page2 before page10)',
 			'reader.fileLabel' => 'File',
-			_ => null,
-		} ?? switch (path) {
 			'reader.slideshowOffTapStart' => 'The slideshow is off: tap to start it',
 			'reader.slideshowDwellIndicator' => 'Show which page is up and whether it is paused during the slideshow',
 			'reader.slideshowOnButIdle' => 'The slideshow is on but not ticking: tap to continue',
@@ -6379,6 +6413,8 @@ extension on TranslationsEnUs {
 			'realSr.resolutionThresholdSubtitle' => 'Only auto-upscale when image width is below this value',
 			'realSr.performanceSection' => 'Performance',
 			'realSr.concurrency' => 'Concurrency',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.concurrencySubtitle' => 'Higher values suit high-end GPUs; mobile/low-end devices should keep it at 1',
 			'realSr.tileSize' => 'Tile Size',
 			'realSr.tileSizeSubtitle' => 'Set smaller if crashes occur; 0 means no tiling; desktop can try 0',
@@ -6394,8 +6430,6 @@ extension on TranslationsEnUs {
 			'realSr.androidSuperResolutionSubtitle' => 'Currently uses waifu2x upconv anime model, 2x upscale',
 			'realSr.desktopStrategy' => 'Upscale Strategy',
 			'realSr.desktopStrategySubtitle' => 'Efficiency priority uses waifu2x; quality priority uses Real-CUGAN',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.desktopNoiseLevel' => 'Denoise Level',
 			'realSr.desktopNoiseLevelSubtitle' => 'Conservative suits normal comics; higher levels produce stronger smearing',
 			'realSr.modelManagementSection' => 'Model Management',
@@ -6893,6 +6927,8 @@ extension on TranslationsEnUs {
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '${diff} new chapters, ${total} total',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '${diff} new unread chapters, ${total} total',
 			'comicFollow.latestCount' => ({required Object count}) => 'Latest ${count} chapters',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.fetchFailed' => 'Fetch failed',
 			'comicFollow.newChaptersShort' => ({required Object diff}) => '${diff} new',
 			'comicFollow.newUnreadChaptersShort' => ({required Object diff}) => '${diff} unread',
@@ -6908,8 +6944,6 @@ extension on TranslationsEnUs {
 			'comicFollow.lastReadMinutesAgo' => ({required Object minutes}) => 'Read ${minutes} min ago',
 			'comicFollow.lastReadHoursAgo' => ({required Object hours}) => 'Read ${hours} h ago',
 			'comicFollow.lastReadDaysAgo' => ({required Object days}) => 'Read ${days} d ago',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.checkFailedTapRetry' => 'Check failed, tap to retry',
 			'comicFollow.unreadCountBadge' => ({required Object count}) => '${count} unread',
 			'comicFollow.markAllReadHint' => 'Mark all as read',
@@ -7407,6 +7441,8 @@ extension on TranslationsEnUs {
 			'workspace.moveToTrash' => 'Move to trash',
 			'workspace.folderPath' => 'Folder path',
 			'workspace.folderLabel' => 'Folder',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.imageTuning' => 'Image tuning',
 			'workspace.aspectComposition' => 'Aspect mix',
 			'workspace.aspectFormat' => 'Aspect',
@@ -7422,8 +7458,6 @@ extension on TranslationsEnUs {
 			'workspace.comicIdLabel' => 'Comic ID',
 			'workspace.chineseLocalized' => 'CN-localised',
 			'workspace.renderPath' => 'Render path',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.clearSearchAndCollapse' => 'Clear the search and collapse',
 			'workspace.lateNight' => 'Late night',
 			'workspace.activePeak' => 'Active peak',
@@ -7921,6 +7955,8 @@ extension on TranslationsEnUs {
 			'ocr.autoTranslatePage' => 'Auto-translate each new page',
 			'ocr.autoTranslatePageSubtitle' => 'A finished page takes 10s+, so leaving this on means waiting on every page. Turning it off only affects later pages; already built pages stay.',
 			'ocr.engineAppleInstalled' => 'Language pack installed — active now (15 blocks measured at ~300 ms)',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.engineAppleMissing' => 'The ja → target translation language pack is not installed. There is no API for an app to download it — install it in System Settings › General › Language & Region, then come back',
 			'ocr.engineAppleUnsupportedPair' => 'The system does not know this language pair; change the target language or use an endpoint',
 			'ocr.engineAppleUnavailable' => 'No system translation on this machine (macOS 15+ / iOS 18+ only)',
@@ -7936,8 +7972,6 @@ extension on TranslationsEnUs {
 			'contextMenu.topSection' => 'Pinned to top',
 			'contextMenu.listSection' => 'Menu items',
 			'contextMenu.collapsedSection' => 'Collapsed into More',
-			_ => null,
-		} ?? switch (path) {
 			'contextMenu.bottomSection' => 'Pinned to bottom',
 			'contextMenu.hiddenSection' => 'Hidden',
 			'contextMenu.normal' => 'Show normally',
@@ -8195,6 +8229,10 @@ extension on TranslationsEnUs {
 			'appIdentityMigration.copied' => ({required Object source}) => 'Your previous data was copied to Rossi and verified. The original directory is preserved and Breeze can still use it. Each app will save its own data from now on.\n\nOriginal directory: ${source}',
 			'appIdentityMigration.mobileImport' => 'Rossi now has its own app ID and can coexist with Breeze. The system prevents access to the old app’s private data. Export a full backup from the old app, then import it here. The old app and backup will be preserved.',
 			'appIdentityMigration.sandboxImport' => 'Rossi now has its own data directory. No readable legacy data was found. If your data is in another sandbox, export a backup from the old app and import it here. The original data will be preserved.',
+			'appIdentityMigration.freyaPermissionTitle' => 'Enable .freya Shared Directory',
+			'appIdentityMigration.freyaPermissionBody' => ({required Object path}) => 'Standalone Rossi and Venire share physical data under:\n${path}\n\nGrant All Files Access to automatically migrate your data to .freya (preserving originals). Otherwise private storage will continue to be used.',
+			'appIdentityMigration.freyaDivergentTitle' => 'Divergent Rossi Sources Detected',
+			'appIdentityMigration.freyaDivergentBody' => ({required Object candidates}) => 'Multiple differing Rossi databases were found. Automatic migration was paused to prevent overwriting data. Please reconcile first:\n\n${candidates}',
 			_ => null,
 		};
 	}

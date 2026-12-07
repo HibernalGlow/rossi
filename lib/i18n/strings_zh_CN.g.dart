@@ -1129,6 +1129,51 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '自定义导出路径'
 	String get customExportPath => '自定义导出路径';
 
+	/// zh-CN: 'Freya 共享数据空间（.freya）'
+	String get freyaSection => 'Freya 共享数据空间（.freya）';
+
+	/// zh-CN: '已启用 .freya 物理共享'
+	String get freyaStatusActive => '已启用 .freya 物理共享';
+
+	/// zh-CN: '已自动迁移至 .freya 共享空间'
+	String get freyaStatusMigrated => '已自动迁移至 .freya 共享空间';
+
+	/// zh-CN: '需要所有文件访问权限以启用 .freya 共享'
+	String get freyaStatusPermissionRequired => '需要所有文件访问权限以启用 .freya 共享';
+
+	/// zh-CN: '检测到多个分叉旧库，已暂停自动迁移'
+	String get freyaStatusDivergent => '检测到多个分叉旧库，已暂停自动迁移';
+
+	/// zh-CN: '当前使用应用私有目录（未启用共享）'
+	String get freyaStatusPrivate => '当前使用应用私有目录（未启用共享）';
+
+	/// zh-CN: 'Freya 根目录'
+	String get freyaPathLabel => 'Freya 根目录';
+
+	/// zh-CN: 'Rossi 项目目录'
+	String get freyaProjectPathLabel => 'Rossi 项目目录';
+
+	/// zh-CN: '布局 v$layout · 数据 v$data · 数据库 v$schema'
+	String freyaVersions({required Object layout, required Object data, required Object schema}) => '布局 v${layout} · 数据 v${data} · 数据库 v${schema}';
+
+	/// zh-CN: '迁移来源：$source'
+	String freyaMigratedFrom({required Object source}) => '迁移来源：${source}';
+
+	/// zh-CN: '授予所有文件访问权限'
+	String get freyaGrantPermission => '授予所有文件访问权限';
+
+	/// zh-CN: '检测并迁移到 .freya'
+	String get freyaDetectAndMigrate => '检测并迁移到 .freya';
+
+	/// zh-CN: '已迁移数据至 .freya 共享空间，重启应用后即可与 Venire 共用同一份数据。'
+	String get freyaMigratedRestartHint => '已迁移数据至 .freya 共享空间，重启应用后即可与 Venire 共用同一份数据。';
+
+	/// zh-CN: '尚未获得所有文件访问权限，请开启后返回重试。'
+	String get freyaStillNeedsPermission => '尚未获得所有文件访问权限，请开启后返回重试。';
+
+	/// zh-CN: 'Freya .freya 共享存储已就绪。'
+	String get freyaUpToDate => 'Freya .freya 共享存储已就绪。';
+
 	/// zh-CN: '图片处理'
 	String get imageProcessing => '图片处理';
 
@@ -12015,6 +12060,18 @@ class Translations$appIdentityMigration$zh_CN {
 
 	/// zh-CN: 'Rossi 已使用独立的数据目录。未发现可自动复制的旧数据；若数据位于另一个沙盒，请从旧应用导出备份后导入，原数据会保留。'
 	String get sandboxImport => 'Rossi 已使用独立的数据目录。未发现可自动复制的旧数据；若数据位于另一个沙盒，请从旧应用导出备份后导入，原数据会保留。';
+
+	/// zh-CN: '启用 .freya 共享数据目录'
+	String get freyaPermissionTitle => '启用 .freya 共享数据目录';
+
+	/// zh-CN: '独立版 Rossi 与 Venire 共享同一份数据需要访问公共隐藏目录：\n$path\n\n请授予「所有文件访问」权限；授权后会自动把当前数据迁移至 .freya 并保留原件。暂不授权将继续使用私有目录。'
+	String freyaPermissionBody({required Object path}) => '独立版 Rossi 与 Venire 共享同一份数据需要访问公共隐藏目录：\n${path}\n\n请授予「所有文件访问」权限；授权后会自动把当前数据迁移至 .freya 并保留原件。暂不授权将继续使用私有目录。';
+
+	/// zh-CN: '检测到多个不同的 Rossi 数据来源'
+	String get freyaDivergentTitle => '检测到多个不同的 Rossi 数据来源';
+
+	/// zh-CN: '系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\n\n$candidates'
+	String freyaDivergentBody({required Object candidates}) => '系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\n\n${candidates}';
 }
 
 /// The flat map containing all translations for locale <zh-CN>.
@@ -12357,6 +12414,21 @@ extension on Translations {
 			'settings.exportData' => '导出数据',
 			'settings.importData' => '导入数据',
 			'settings.customExportPath' => '自定义导出路径',
+			'settings.freyaSection' => 'Freya 共享数据空间（.freya）',
+			'settings.freyaStatusActive' => '已启用 .freya 物理共享',
+			'settings.freyaStatusMigrated' => '已自动迁移至 .freya 共享空间',
+			'settings.freyaStatusPermissionRequired' => '需要所有文件访问权限以启用 .freya 共享',
+			'settings.freyaStatusDivergent' => '检测到多个分叉旧库，已暂停自动迁移',
+			'settings.freyaStatusPrivate' => '当前使用应用私有目录（未启用共享）',
+			'settings.freyaPathLabel' => 'Freya 根目录',
+			'settings.freyaProjectPathLabel' => 'Rossi 项目目录',
+			'settings.freyaVersions' => ({required Object layout, required Object data, required Object schema}) => '布局 v${layout} · 数据 v${data} · 数据库 v${schema}',
+			'settings.freyaMigratedFrom' => ({required Object source}) => '迁移来源：${source}',
+			'settings.freyaGrantPermission' => '授予所有文件访问权限',
+			'settings.freyaDetectAndMigrate' => '检测并迁移到 .freya',
+			'settings.freyaMigratedRestartHint' => '已迁移数据至 .freya 共享空间，重启应用后即可与 Venire 共用同一份数据。',
+			'settings.freyaStillNeedsPermission' => '尚未获得所有文件访问权限，请开启后返回重试。',
+			'settings.freyaUpToDate' => 'Freya .freya 共享存储已就绪。',
 			'settings.imageProcessing' => '图片处理',
 			'settings.realSr' => '图片超分（实验性）',
 			'settings.realSrSubtitle' => '试验性功能，可能不稳定',
@@ -12522,6 +12594,8 @@ extension on Translations {
 			'settings.kanbanFullyHidden' => '已彻底隐藏',
 			'settings.kanbanVisible' => '显示中',
 			'settings.kanbanRestoreDefault' => '恢复默认排布',
+			_ => null,
+		} ?? switch (path) {
 			'settings.swimlanePanelKanbanDesc' => '使用看板调整泳道顺序、各泳道上面板的顺序以及显示与彻底隐藏',
 			'settings.laneHoverDelayInherit' => '恢复继承全局延迟',
 			'settings.laneHoverDelay' => '悬停定位延迟',
@@ -12537,8 +12611,6 @@ extension on Translations {
 			'settings.fmNewTabShowHidden' => '默认显示隐藏项',
 			'settings.fmNewTabPassthrough' => '默认启用穿透',
 			'settings.fmNewTabStartup' => '新页签启动选项',
-			_ => null,
-		} ?? switch (path) {
 			'settings.importFileTxtJsonEmm' => '导入文件 (TXT/JSON/EMM setting.json)',
 			'settings.searchArtistHint' => '搜索画师...',
 			'settings.importFileTxtJson' => '导入文件 (TXT/JSON)',
@@ -13036,6 +13108,8 @@ extension on Translations {
 			'bookshelf.deselectAll' => '取消全选',
 			'bookshelf.renameFolder' => '重命名收藏夹',
 			'bookshelf.createFolder' => '新建收藏夹',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.multiSelect' => '多选',
 			'bookshelf.copyTo' => '复制到',
 			'bookshelf.batchExport' => '批量导出',
@@ -13051,8 +13125,6 @@ extension on Translations {
 			'bookshelf.confirmRemoveComicContent' => ({required Object title}) => '确定要从当前文件夹移除《${title}》吗？',
 			'bookshelf.importComicZipOnly' => '开始导入漫画（仅支持 zip）',
 			'bookshelf.importStarted' => '开始导入漫画（仅支持 zip）',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.importCompleted' => ({required Object title}) => '导入完成：${title}',
 			'bookshelf.comicExists' => '漫画已存在',
 			'bookshelf.confirmOverwriteImport' => ({required Object title}) => '《${title}》已经存在于下载列表中，是否覆盖导入？',
@@ -13550,6 +13622,8 @@ extension on Translations {
 			'reader.bookImageProcessing' => '本书：图像处理',
 			'reader.bookEnableAiUpscale' => '本书：启用 AI 超分辨率',
 			'reader.bookUpscaleOnFetch' => '本书已开启超分（后续取图在取图层处理）',
+			_ => null,
+		} ?? switch (path) {
 			'reader.bookAiUpscaleOn' => '本书已启用 AI 超分',
 			'reader.bookTrimOnOverride' => '本书已单独开启裁边 · 全局为关闭',
 			'reader.bookTrimOffOverride' => '本书已单独关闭裁边 · 全局为开启，当前阅读不会裁边',
@@ -13565,8 +13639,6 @@ extension on Translations {
 			'reader.fileSize' => '文件大小',
 			'reader.pageOrderNatural' => '文件名自然序（page2 排在 page10 前）',
 			'reader.fileLabel' => '文件',
-			_ => null,
-		} ?? switch (path) {
 			'reader.slideshowOffTapStart' => '放映未开启：点击开始放映',
 			'reader.slideshowDwellIndicator' => '放映时在画面上显示「第几页 / 是否暂停」',
 			'reader.slideshowOnButIdle' => '放映已开启但没在计时：点击继续',
@@ -14064,6 +14136,8 @@ extension on Translations {
 			'realSr.resolutionThresholdSubtitle' => '仅当图片宽度小于该值时才自动超分',
 			'realSr.performanceSection' => '性能',
 			'realSr.concurrency' => '并发数量',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.concurrencySubtitle' => '高端显卡可适当提高，移动设备或性能较低时不建议设置高于1的并发量',
 			'realSr.tileSize' => '分块大小',
 			'realSr.tileSizeSubtitle' => '遇到崩溃可设置较小值，0为不分块，桌面端可尝试设置为0',
@@ -14079,8 +14153,6 @@ extension on Translations {
 			'realSr.androidSuperResolutionSubtitle' => '当前使用 waifu2x upconv 动漫模型，2 倍放大',
 			'realSr.desktopStrategy' => '超分策略',
 			'realSr.desktopStrategySubtitle' => '效率优先使用 waifu2x，质量优先使用 Real-CUGAN',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.desktopNoiseLevel' => '降噪级别',
 			'realSr.desktopNoiseLevelSubtitle' => '保守适合普通漫画，降噪级别越高涂抹感越强',
 			'realSr.modelManagementSection' => '模型管理',
@@ -14578,6 +14650,8 @@ extension on Translations {
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话，共 ${total} 话',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话未阅读，共 ${total} 话',
 			'comicFollow.latestCount' => ({required Object count}) => '最新 ${count} 话',
+			_ => null,
+		} ?? switch (path) {
 			'comicFollow.fetchFailed' => '获取失败',
 			'comicFollow.newChaptersShort' => ({required Object diff}) => '新增 ${diff} 话',
 			'comicFollow.newUnreadChaptersShort' => ({required Object diff}) => '新增 ${diff} 话未阅读',
@@ -14593,8 +14667,6 @@ extension on Translations {
 			'comicFollow.lastReadMinutesAgo' => ({required Object minutes}) => '${minutes} 分钟前读过',
 			'comicFollow.lastReadHoursAgo' => ({required Object hours}) => '${hours} 小时前读过',
 			'comicFollow.lastReadDaysAgo' => ({required Object days}) => '${days} 天前读过',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.checkFailedTapRetry' => '检测失败，点击重试',
 			'comicFollow.unreadCountBadge' => ({required Object count}) => '${count} 话未读',
 			'comicFollow.markAllReadHint' => '全部标为已读',
@@ -15092,6 +15164,8 @@ extension on Translations {
 			'workspace.moveToTrash' => '移到回收站',
 			'workspace.folderPath' => '目录路径',
 			'workspace.folderLabel' => '目录',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.imageTuning' => '画面调节',
 			'workspace.aspectComposition' => '画幅构成',
 			'workspace.aspectFormat' => '画幅',
@@ -15107,8 +15181,6 @@ extension on Translations {
 			'workspace.comicIdLabel' => '漫画 ID',
 			'workspace.chineseLocalized' => '漢化',
 			'workspace.renderPath' => '渲染路径',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.clearSearchAndCollapse' => '清除搜索并收起',
 			'workspace.lateNight' => '深夜',
 			'workspace.activePeak' => '活跃峰值',
@@ -15606,6 +15678,8 @@ extension on Translations {
 			'ocr.autoTranslatePage' => '翻到新的一页自动译',
 			'ocr.autoTranslatePageSubtitle' => '一张成品页要十几秒，开着等于往后每页都得等。关掉只管之后的页，已经生成的译文页留着。',
 			'ocr.engineAppleInstalled' => '语言包已装，直接生效（整页 15 块实测约 300 ms）',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.engineAppleMissing' => '还没装 ja → 目标语言 的翻译语言包。系统里没有 app 能替你下载的 API —— 请到「系统设置 › 通用 › 语言与地区」里装好再回来',
 			'ocr.engineAppleUnsupportedPair' => '系统不认识这个语言对，换目标语言或改用端点',
 			'ocr.engineAppleUnavailable' => '这台机器上没有系统翻译这条路（仅 macOS 15+ / iOS 18+）',
@@ -15621,8 +15695,6 @@ extension on Translations {
 			'contextMenu.topSection' => '顶部固定',
 			'contextMenu.listSection' => '菜单列表',
 			'contextMenu.collapsedSection' => '折叠到「更多」',
-			_ => null,
-		} ?? switch (path) {
 			'contextMenu.bottomSection' => '底部固定',
 			'contextMenu.hiddenSection' => '已隐藏',
 			'contextMenu.normal' => '正常显示',
@@ -15880,6 +15952,10 @@ extension on Translations {
 			'appIdentityMigration.copied' => ({required Object source}) => '已将旧数据复制到 Rossi 并校验。原目录完整保留，Breeze 仍可使用。此后两边的数据分别保存。\n\n原目录：${source}',
 			'appIdentityMigration.mobileImport' => 'Rossi 已使用独立包名，可以与 Breeze 共存。系统不允许读取旧应用的私有数据。请先在旧应用中导出完整备份，再在这里导入；原应用及原备份都会保留。',
 			'appIdentityMigration.sandboxImport' => 'Rossi 已使用独立的数据目录。未发现可自动复制的旧数据；若数据位于另一个沙盒，请从旧应用导出备份后导入，原数据会保留。',
+			'appIdentityMigration.freyaPermissionTitle' => '启用 .freya 共享数据目录',
+			'appIdentityMigration.freyaPermissionBody' => ({required Object path}) => '独立版 Rossi 与 Venire 共享同一份数据需要访问公共隐藏目录：\n${path}\n\n请授予「所有文件访问」权限；授权后会自动把当前数据迁移至 .freya 并保留原件。暂不授权将继续使用私有目录。',
+			'appIdentityMigration.freyaDivergentTitle' => '检测到多个不同的 Rossi 数据来源',
+			'appIdentityMigration.freyaDivergentBody' => ({required Object candidates}) => '系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\n\n${candidates}',
 			_ => null,
 		};
 	}
