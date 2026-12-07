@@ -5,6 +5,7 @@ import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/app_identity/identity_paths.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 
@@ -28,6 +29,12 @@ bool get _isStandardDesktop => Platform.isLinux || Platform.isMacOS;
 
 /// 获取应用“逻辑”根目录
 Future<String> getAppDirectory() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.projectRoot != null) {
+    return snap.projectRoot!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) return freya;
   if (_isPortableStrategy) {
     // Windows: 保持原样 (exe 所在目录)
     return p.dirname(Platform.resolvedExecutable);
@@ -45,6 +52,18 @@ Future<String> getAppDirectory() async {
 
 /// 获取数据库路径
 Future<String> getDbPath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.databaseDir != null) {
+    await _ensureDirExists(snap.databaseDir!);
+    return snap.databaseDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'database');
+    await _ensureDirExists(path);
+    return path;
+  }
+
   String dbDirPath;
 
   if (_isPortableStrategy) {
@@ -63,8 +82,20 @@ Future<String> getDbPath() async {
   return dbDirPath;
 }
 
-/// 获取文件存储路径
+/// 获取文件存储路径（`.freya/projects/rossi/library/`）
 Future<String> getFilePath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.libraryDir != null) {
+    await _ensureDirExists(snap.libraryDir!);
+    return snap.libraryDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'library');
+    await _ensureDirExists(path);
+    return path;
+  }
+
   String path;
   if (_isPortableStrategy) {
     path = p.join(await applicationDataRoot(), 'files');
@@ -75,6 +106,73 @@ Future<String> getFilePath() async {
 
   await _ensureDirExists(path);
   return path;
+}
+
+/// 获取插件与字节码目录（`.freya/projects/rossi/plugins/bytecode/`）
+Future<String> getPluginBytecodePath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.pluginsDir != null) {
+    final path = p.join(snap.pluginsDir!, 'bytecode');
+    await _ensureDirExists(path);
+    return path;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'plugins', 'bytecode');
+    await _ensureDirExists(path);
+    return path;
+  }
+  final path = p.join(await getFilePath(), 'plugin_bytecode');
+  await _ensureDirExists(path);
+  return path;
+}
+
+/// 获取全局共享模型目录（`.freya/shared/models/`）
+Future<String> getSharedModelsPath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.sharedModelsDir != null) {
+    await _ensureDirExists(snap.sharedModelsDir!);
+    return snap.sharedModelsDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(p.dirname(p.dirname(freya)), 'shared', 'models');
+    await _ensureDirExists(path);
+    return path;
+  }
+  return getFilePath();
+}
+
+/// 获取 Rossi 专属模型目录（`.freya/projects/rossi/models/`）
+Future<String> getRossiModelsPath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.modelsDir != null) {
+    await _ensureDirExists(snap.modelsDir!);
+    return snap.modelsDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'models');
+    await _ensureDirExists(path);
+    return path;
+  }
+  return getFilePath();
+}
+
+/// 获取 Rossi 配置目录（`.freya/projects/rossi/config/`）
+Future<String> getRossiConfigPath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.configDir != null) {
+    await _ensureDirExists(snap.configDir!);
+    return snap.configDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'config');
+    await _ensureDirExists(path);
+    return path;
+  }
+  return applicationDataRoot();
 }
 
 /// 获取 Rust 侧设置库（`SettingsDb`）的路径。
@@ -114,6 +212,17 @@ set preparedSettingsDbPathForTests(String? path) =>
 
 /// 获取缓存路径
 Future<String> getCachePath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.cacheDir != null) {
+    await _ensureDirExists(snap.cacheDir!);
+    return snap.cacheDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'cache');
+    await _ensureDirExists(path);
+    return path;
+  }
   if (_isPortableStrategy) {
     final path = p.join(await applicationDataRoot(), 'cache');
     await _ensureDirExists(path);
@@ -143,6 +252,17 @@ Future<String> getDownloadPath() async {
     await _ensureDirExists(override);
     return override;
   }
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.downloadsDir != null) {
+    await _ensureDirExists(snap.downloadsDir!);
+    return snap.downloadsDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(freya, 'downloads');
+    await _ensureDirExists(path);
+    return path;
+  }
   final fileDir = await getFilePath();
   final downloadPath = p.join(fileDir, "downloads");
   await _ensureDirExists(downloadPath);
@@ -162,6 +282,18 @@ Future<File> getLogPath() async {
 
 /// 获取日志目录；未捕获异常日志也放在这里。
 Future<String> getLogDirectoryPath() async {
+  final snap = currentFreyaRossiSnapshot;
+  if (snap != null && snap.isActive && snap.logsDir != null) {
+    await _ensureDirExists(snap.logsDir!);
+    return snap.logsDir!;
+  }
+  final freya = await activeFreyaRossiRoot();
+  if (freya != null) {
+    final path = p.join(p.dirname(p.dirname(freya)), 'logs', 'rossi');
+    await _ensureDirExists(path);
+    return path;
+  }
+
   String logDirPath;
 
   if (_isPortableStrategy) {

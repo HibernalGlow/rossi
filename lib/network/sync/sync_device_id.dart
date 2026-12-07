@@ -16,7 +16,7 @@ Future<void> ensureSyncDeviceId() async {
   final candidate = (legacy == null || legacy.isEmpty)
       ? const Uuid().v4()
       : legacy;
-  final root = await activeFreyaRossiRoot();
+  final root = await activeFreyaRossiConfigRoot();
   final id = root == null
       ? candidate
       : await resolveFreyaSyncDeviceId(root: root, candidate: candidate);

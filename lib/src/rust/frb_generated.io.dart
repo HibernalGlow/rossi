@@ -14,6 +14,7 @@ import 'api/file_manager/tree.dart';
 import 'api/file_manager/types.dart';
 import 'api/file_ops.dart';
 import 'api/font.dart';
+import 'api/freya_storage.dart';
 import 'api/freya_sync.dart';
 import 'api/http.dart';
 import 'api/image.dart';

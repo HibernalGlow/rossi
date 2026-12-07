@@ -34,9 +34,9 @@ void main() {
         'temporary',
       );
       final support = p.join(home, 'Library', 'Application Support');
-      final root = p.join(support, 'Freya', 'data', 'rossi');
+      final root = p.join(home, '.freya', 'projects', 'rossi');
       expect(await applicationDataRoot(), root);
-      expect(await getDbPath(), p.join(root, 'db'));
+      expect(await getDbPath(), p.join(root, 'database'));
       PathProviderPlatform.instance = _QaPaths(p.join(home, 'qa-cache'));
       final library = await Database.open(
         path: p.join(await getDbPath(), 'breeze_db.sqlite3'),

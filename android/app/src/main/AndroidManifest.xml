@@ -33,6 +33,11 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 振动权限 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Freya 共享存储：仅同签名应用（Venire）可访问 -->
+    <permission
+        android:name="com.hibernalglow.freya.permission.SHARED_STORE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.hibernalglow.freya.permission.SHARED_STORE" />
 
     <application
         android:label="Rossi"
@@ -119,6 +124,13 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync"> </service>
+
+        <!-- Freya 共享 prefs/secrets；call() 内另行校验权限 -->
+        <provider
+            android:name=".FreyaStoreProvider"
+            android:authorities="com.hibernalglow.rossi.freya_store"
+            android:exported="true"
+            android:permission="com.hibernalglow.freya.permission.SHARED_STORE" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

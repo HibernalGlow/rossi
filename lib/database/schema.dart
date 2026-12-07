@@ -416,5 +416,5 @@ CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_source" ON "ComicChapterRead
 CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_comicId" ON "ComicChapterReadMark" ("comicId");
 
 -- 所有表/索引创建成功后才标记版本，失败时下次启动会重试。
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;
 ''';

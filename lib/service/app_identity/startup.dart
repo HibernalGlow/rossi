@@ -9,14 +9,27 @@ import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/service/app_identity/data_migration.dart';
 import 'package:zephyr/service/app_identity/desktop_preferences.dart';
 import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/service/app_identity/freya_preferences.dart';
 import 'package:zephyr/service/app_identity/identity_paths.dart';
 
 Map<String, dynamic>? identityMigrationNotice;
 
 /// 在打开 ObjectBox、生成设备 ID、加载全局设置之前完成首启迁移。
 Future<void> prepareAppIdentity() async {
-  // Freya was verified and published by the maintenance coordinator. Do not
-  // copy Breeze into it or import app-specific preferences over its data.
+  // 先确保 Freya 检测/迁移已就绪；若宿主 main() 已执行则此处复用缓存结果。
+  final freyaSnap = await prepareFreyaRossiStorage();
+  installFreyaPreferencesBackend();
+  if (freyaSnap != null && freyaSnap.needsUserAction) {
+    identityMigrationNotice ??= <String, dynamic>{
+      'status': freyaSnap.status,
+      if (freyaSnap.freyaRoot != null) 'freyaRoot': freyaSnap.freyaRoot,
+      if (freyaSnap.message != null) 'message': freyaSnap.message,
+      if (freyaSnap.legacyCandidates.isNotEmpty)
+        'candidates': freyaSnap.legacyCandidates,
+    };
+  }
+  // Freya was verified and published by freya_core. Do not copy Breeze into
+  // it or import app-specific preferences over its data.
   if (await activeFreyaRossiRoot() != null) {
     await ensureSyncDeviceId();
     return;

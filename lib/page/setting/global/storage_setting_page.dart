@@ -4,16 +4,17 @@ import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:file_selector/file_selector.dart';
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/main.dart';
 import 'package:zephyr/icons/icons.dart';
 
 @RoutePage()
@@ -24,14 +25,59 @@ class StorageSettingPage extends StatefulWidget {
   State<StorageSettingPage> createState() => _StorageSettingPageState();
 }
 
-class _StorageSettingPageState extends State<StorageSettingPage> {
+class _StorageSettingPageState extends State<StorageSettingPage>
+    with WidgetsBindingObserver {
   int? _cacheSizeBytes;
   bool _cacheCalculating = false;
+  FreyaStorageSnapshot? _freyaSnap;
+  bool _freyaBusy = false;
+  bool _awaitingAndroidPermission = false;
 
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _freyaSnap = currentFreyaRossiSnapshot;
     _loadCacheSize();
+    _loadFreyaStatus(force: false);
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _awaitingAndroidPermission) {
+      _awaitingAndroidPermission = false;
+      _loadFreyaStatus(force: true);
+    }
+  }
+
+  Future<void> _loadFreyaStatus({required bool force}) async {
+    if (_freyaBusy) return;
+    if (!force && _freyaSnap != null) return;
+    setState(() => _freyaBusy = true);
+    try {
+      final snap = await prepareFreyaRossiStorage(forceRefresh: force);
+      if (!mounted) return;
+      setState(() {
+        _freyaSnap = snap ?? currentFreyaRossiSnapshot;
+        _freyaBusy = false;
+      });
+      if (force && snap?.status == 'migrated') {
+        showSuccessToast(t.settings.freyaMigratedRestartHint);
+      } else if (force && snap?.isPermissionRequired == true) {
+        showSuccessToast(t.settings.freyaStillNeedsPermission);
+      } else if (force && snap?.isActive == true) {
+        showSuccessToast(t.settings.freyaUpToDate);
+      }
+    } catch (e, st) {
+      logger.e('Freya status check failed', error: e, stackTrace: st);
+      if (mounted) setState(() => _freyaBusy = false);
+    }
   }
 
   Future<void> _loadCacheSize() async {
@@ -97,6 +143,95 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
     } else {
       return '$bytes B';
     }
+  }
+
+  Widget _freyaSection() {
+    final snap = _freyaSnap;
+    final String statusText;
+    if (snap == null) {
+      statusText = t.settings.freyaStatusPrivate;
+    } else if (snap.status == 'migrated') {
+      statusText = t.settings.freyaStatusMigrated;
+    } else if (snap.isActive) {
+      statusText = t.settings.freyaStatusActive;
+    } else if (snap.isPermissionRequired) {
+      statusText = t.settings.freyaStatusPermissionRequired;
+    } else if (snap.isDivergent) {
+      statusText = t.settings.freyaStatusDivergent;
+    } else {
+      statusText = t.settings.freyaStatusPrivate;
+    }
+
+    final displayPath =
+        snap?.projectRoot ??
+        snap?.freyaRoot ??
+        freyaHostRoot(Platform.operatingSystem, Platform.environment) ??
+        t.settings.notSet;
+
+    final versionsText = t.settings.freyaVersions(
+      layout: snap?.dataLayoutVersion ?? 1,
+      data: snap?.dataVersion ?? 2,
+      schema: snap?.schemaVersion ?? 5,
+    );
+
+    return SettingSectionCard(
+      children: [
+        ListTile(
+          leading: const GlyphIcon(AppGlyphs.folder),
+          title: Text(t.settings.freyaSection),
+          subtitle: Text(statusText),
+        ),
+        ListTile(
+          leading: const GlyphIcon(AppGlyphs.folderCopy),
+          title: Text(t.settings.freyaPathLabel),
+          subtitle: Text(
+            displayPath,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+          ),
+          trailing: const GlyphIcon(AppGlyphs.copy, size: 18),
+          onTap: () {
+            Clipboard.setData(ClipboardData(text: displayPath));
+            showSuccessToast(t.common.copy);
+          },
+        ),
+        ListTile(
+          leading: const GlyphIcon(AppGlyphs.info),
+          title: Text(versionsText),
+          subtitle: snap?.migratedFrom != null
+              ? Text(
+                  t.settings.freyaMigratedFrom(source: snap!.migratedFrom!),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                )
+              : null,
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
+          child: Align(
+            alignment: Alignment.centerRight,
+            child: snap?.isPermissionRequired == true && Platform.isAndroid
+                ? CalmButton(
+                    label: t.settings.freyaGrantPermission,
+                    variant: CalmButtonVariant.primary,
+                    onPressed: _freyaBusy
+                        ? null
+                        : () async {
+                            _awaitingAndroidPermission = true;
+                            await requestAndroidAllFilesAccess();
+                          },
+                  )
+                : CalmButton(
+                    label: t.settings.freyaDetectAndMigrate,
+                    variant: CalmButtonVariant.tonal,
+                    onPressed: _freyaBusy
+                        ? null
+                        : () => _loadFreyaStatus(force: true),
+                  ),
+          ),
+        ),
+      ],
+    );
   }
 
   Widget _customExportPath(GlobalSettingState state, GlobalSettingCubit cubit) {
@@ -193,6 +328,8 @@ class _StorageSettingPageState extends State<StorageSettingPage> {
               _exportIncludeCover(state, cubit),
             ],
           ),
+          const SizedBox(height: 16),
+          _freyaSection(),
           const SizedBox(height: 32),
         ],
       ),

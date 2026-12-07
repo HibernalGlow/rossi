@@ -112,7 +112,7 @@ Future<bool> _runWithSyncState(
   GlobalSettingCubit? cubit,
   Future<void> Function(GlobalSettingState, FreyaSyncLease?) body,
 ) async {
-  final root = await activeFreyaRossiRoot();
+  final root = await activeFreyaRossiConfigRoot();
   return runWithFreyaSyncLease(root, (lease) async {
     // Refresh after acquiring the lease so a process that launched earlier
     // does not start with another process's stale credentials or options.
