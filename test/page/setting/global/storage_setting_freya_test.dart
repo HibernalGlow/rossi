@@ -45,22 +45,20 @@ FreyaStorageSnapshot _snapshot({
 
 Future<void> _pumpPage(WidgetTester tester) async {
   await tester.pumpWidget(
-    TranslationProvider(
-      child: BlocProvider<GlobalSettingCubit>.value(
-        value: _TestGlobalSettingCubit(),
-        child: const MaterialApp(home: StorageSettingPage()),
-      ),
+    BlocProvider<GlobalSettingCubit>.value(
+      value: _TestGlobalSettingCubit(),
+      child: const MaterialApp(home: StorageSettingPage()),
     ),
   );
   await tester.pump();
 }
 
 void main() {
-  setUp(() async {
-    resetFreyaPathsForTest();
+  setUpAll(() async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
   });
 
+  setUp(resetFreyaPathsForTest);
   tearDown(resetFreyaPathsForTest);
 
   testWidgets('StorageSettingPage displays active .freya storage card', (tester) async {
@@ -72,8 +70,16 @@ void main() {
     );
     await _pumpPage(tester);
 
+    final listScrollable = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
     final sectionFinder = find.text(t.settings.freyaSection);
-    await tester.scrollUntilVisible(sectionFinder, 200);
+    await tester.scrollUntilVisible(
+      sectionFinder,
+      200,
+      scrollable: listScrollable,
+    );
     await tester.pump();
 
     expect(sectionFinder, findsOneWidget);
@@ -92,8 +98,16 @@ void main() {
     );
     await _pumpPage(tester);
 
+    final listScrollable = find.descendant(
+      of: find.byType(ListView),
+      matching: find.byType(Scrollable),
+    );
     final statusFinder = find.text(t.settings.freyaStatusPermissionRequired);
-    await tester.scrollUntilVisible(statusFinder, 200);
+    await tester.scrollUntilVisible(
+      statusFinder,
+      200,
+      scrollable: listScrollable,
+    );
     await tester.pump();
 
     expect(find.text(t.settings.freyaSection), findsOneWidget);
