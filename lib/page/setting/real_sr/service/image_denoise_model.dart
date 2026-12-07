@@ -24,7 +24,7 @@ abstract final class ImageDenoiseModel {
       'https://github.com/MikageSawatari/mimageviewer/raw/$revision/models/${MImageOnnxModelConfig.denoiseFileName}';
   static Future<File> get file async => File(
     p.join(
-      await getFilePath(),
+      await getRossiModelsPath(),
       'super_resolution',
       'mimage_onnx',
       MImageOnnxModelConfig.denoiseFileName,

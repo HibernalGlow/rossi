@@ -158,7 +158,7 @@ abstract class CoreMLModelConfig {
   /// 放在 `super_resolution/` 里与 mImage ONNX 同级，`deleteModel` 的整目录清理才覆盖得到它。
   static Future<Directory> get modelsDirectory async => Directory(
     p.join(
-      await getFilePath(),
+      await getRossiModelsPath(),
       'super_resolution', // 与 `real_sr_super_resolution.dart` 的 `_modelDirectory` 同源
       rootSegment,
       archiveSubDir,

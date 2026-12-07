@@ -138,6 +138,7 @@ Map<String, String> _hostEnvironmentVariables() {
     // for rquickjs_macro`，看不到 dlopen。2026-10-03 单变量对照（同一 `--package windcore` 图，
     // 只换这个开关）：默认档 stroff mod8=4、编不过；none 后 mod8=0、windcore 编完。
     // 代价是宿主 release 的 Rust 静态库留着符号（`.a` 201MB，dev 是 242MB）。
+    'CARGO_PROFILE_DEV_STRIP': 'none',
     'CARGO_PROFILE_RELEASE_STRIP': 'none',
   };
   for (final key in passthrough) {

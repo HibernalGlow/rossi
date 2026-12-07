@@ -74,7 +74,7 @@ class PluginBytecodeCache {
   int? _bytecodeVersion;
 
   static Future<String> _defaultDirectory() async {
-    return p.join(await getFilePath(), directoryName);
+    return getPluginBytecodePath();
   }
 
   /// 读取该插件的字节码缓存；不存在、读取失败、插件调试模式或
