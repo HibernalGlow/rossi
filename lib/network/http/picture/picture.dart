@@ -200,6 +200,10 @@ Future<String> getCachePicture({
     return existingCache.path;
   }
 
+  // Breeze is read-only: never pass the upstream file to processing or migration.
+  final breezeDownload = await assetStore.findBreezeReadOnlyDownload();
+  if (breezeDownload != null) return breezeDownload;
+
   // 外部来源（Ptilo 等）：本地解析器优先，其次带 headers 直连；不走插件运行时。
   final sr = pictureType == PictureType.page && applyRealSr;
   final external = await ExternalReaderMediaResolver.resolve(
@@ -367,7 +371,7 @@ Future<void> _syncToDownloadDirectoryIfEnabled({
 /// 在不触发下载的前提下，解析图片已存在的本地路径。
 ///
 /// 查找顺序与 [getCachePicture] 的缓存命中分支一致：
-/// 新下载路径 → 高概率旧下载路径 → 新缓存路径。
+/// 新下载路径 → 高概率旧下载路径 → 新缓存路径 → Breeze 只读下载。
 /// 找不到时返回空字符串。用于阅读器预解析图片尺寸等只需要本地文件的场景。
 Future<String> findCachedPicturePath({
   required String from,
@@ -386,16 +390,16 @@ Future<String> findCachedPicturePath({
   if (directPath.isEmpty) {
     return '';
   }
-  final existing = await DownloadAssetStore(
+  final store = DownloadAssetStore(
     from: resolvedFrom,
     path: directPath,
     cartoonId: cartoonId,
     chapterId: chapterId,
     storageChapterId: storageChapterId,
     pictureType: pictureType,
-  ).findExisting();
-  if (existing == null) return '';
-  return existing.path;
+  );
+  final local = await store.findExisting();
+  return local?.path ?? await store.findBreezeReadOnlyDownload() ?? '';
 }
 
 Future<String> downloadPicture({

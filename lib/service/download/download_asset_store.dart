@@ -2,6 +2,8 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as file_path;
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/service/download/breeze_download_reader.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
@@ -186,9 +188,33 @@ class DownloadAssetStore {
     return _findExisting(await canonicalCacheCandidates());
   }
 
-  /// 读取本地图片时，先查下载目录，再查新缓存目录。
+  /// 读取本地图片时，先查受管下载，再查缓存；不暴露上游给修改调用方。
   Future<DownloadAssetCandidate?> findExisting() async {
     return await findExistingDownload() ?? await findCanonicalCache();
+  }
+
+  /// 仅阅读/导出可见的上游路径。不进入下载候选、编辑、迁移或清理流程。
+  Future<String?> findBreezeReadOnlyDownload() async {
+    final db = databaseOrNull;
+    if (db == null || path.isEmpty || from.isEmpty || cartoonId.isEmpty) {
+      return null;
+    }
+    final freya = await activeFreyaRossiRoot();
+    if (freya == null) return null;
+    final support = file_path.dirname(
+      file_path.dirname(file_path.dirname(freya)),
+    );
+    final stored = await db.downloads.getActiveStorageRoot('$from:$cartoonId');
+    if (stored == null) return null;
+    for (final chapterKey in chapterKeyCandidates) {
+      final candidate = await resolveBreezeDownloadAsset(
+        applicationSupport: support,
+        storedBookRoot: stored,
+        assetSegments: _canonicalSegments(chapterKey),
+      );
+      if (candidate != null) return candidate;
+    }
+    return null;
   }
 
   /// 将旧下载文件迁移到新布局；删除源文件必须发生在目标文件确认完成之后。
@@ -232,19 +258,22 @@ class DownloadAssetStore {
     DownloadAssetLocation location,
     String chapterKey,
   ) {
-    final segments = <String>[
+    final candidate = file_path.joinAll([
       root,
-      encodePath(path: from),
-      encodePath(path: cartoonId),
-      encodePath(path: chapterKey),
-      encodePath(path: normalizeStoredAssetPath(path)),
-    ];
-    final candidate = file_path.joinAll(segments);
+      ..._canonicalSegments(chapterKey),
+    ]);
     if (!isWithinRoot(root, candidate)) {
       throw StateError('生成的资产路径越出根目录: $candidate');
     }
     return DownloadAssetCandidate(path: candidate, location: location);
   }
+
+  List<String> _canonicalSegments(String chapterKey) => [
+    encodePath(path: from),
+    encodePath(path: cartoonId),
+    encodePath(path: chapterKey),
+    encodePath(path: normalizeStoredAssetPath(path)),
+  ];
 
   String _buildLegacyFilePath(
     String root, {
