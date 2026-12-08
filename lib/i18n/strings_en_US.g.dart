@@ -85,6 +85,7 @@ class TranslationsEnUs extends Translations with BaseTranslations<AppLocale, Tra
 	@override late final _Translations$bindingEditor$en_US bindingEditor = _Translations$bindingEditor$en_US._(_root);
 	@override late final _Translations$plat$en_US plat = _Translations$plat$en_US._(_root);
 	@override late final _Translations$appIdentityMigration$en_US appIdentityMigration = _Translations$appIdentityMigration$en_US._(_root);
+	@override late final _Translations$embeddedReader$en_US embeddedReader = _Translations$embeddedReader$en_US._(_root);
 }
 
 // Path: database
@@ -4358,6 +4359,43 @@ class _Translations$appIdentityMigration$en_US extends Translations$appIdentityM
 	@override String freyaDivergentBody({required Object candidates}) => 'Multiple differing Rossi databases were found. Automatic migration was paused to prevent overwriting data. Please reconcile first:\n\n${candidates}';
 }
 
+// Path: embeddedReader
+class _Translations$embeddedReader$en_US extends Translations$embeddedReader$zh_CN {
+	_Translations$embeddedReader$en_US._(TranslationsEnUs root) : this._root = root, super.internal(root);
+
+	final TranslationsEnUs _root; // ignore: unused_field
+
+	// Translations
+	@override String get title => 'Rossi Image and Manga Reader';
+	@override String get readMode => 'Reading mode';
+	@override String get webtoon => 'Continuous scrolling';
+	@override String get leftToRight => 'Single page left to right (LTR)';
+	@override String get rightToLeft => 'Single page right to left (RTL)';
+	@override String get background => 'Reader background';
+	@override String get themeBackground => 'Follow theme';
+	@override String get black => 'Black';
+	@override String get white => 'White';
+	@override String get grey => 'Dark gray';
+	@override String get adaptive => 'Sample from page';
+	@override String get doublePage => 'Double-page spreads';
+	@override String get doublePageHint => 'Show two pages side by side in landscape or on wide screens';
+	@override String get trim => 'Auto-trim page margins';
+	@override String get trimHint => 'Zoom to content without modifying the image';
+	@override String get volumeKeys => 'Turn pages with volume keys';
+	@override String get enableBindings => 'Enable Rossi operation bindings';
+	@override String get enableBindingsHint => 'Use custom shortcuts, mouse gestures, and radial bindings';
+	@override String get fullSettings => 'Open full reader settings';
+	@override String get editBindings => 'Edit shortcuts and radial bindings';
+	@override String get profileDescription => 'Ptilo saves its reading preferences and operation bindings separately. Import and export copy only those settings, not per-book or app-level service settings.';
+	@override String get importFromRossi => 'Import from Rossi';
+	@override String get exportToRossi => 'Export to Rossi';
+	@override String get confirmImport => 'Replace Ptilo’s current reading preferences and operation bindings with Rossi’s? Rossi will not change.';
+	@override String get confirmExport => 'Replace Rossi’s current reading preferences and operation bindings with Ptilo’s? Ptilo will not change.';
+	@override String get replace => 'Replace settings';
+	@override String get transferSaved => 'Reader settings copied and saved';
+	@override String get transferFailed => 'Could not save reader settings. Please try again.';
+}
+
 /// The flat map containing all translations for locale <en-US>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -8247,6 +8285,34 @@ extension on TranslationsEnUs {
 			'appIdentityMigration.freyaPermissionBody' => ({required Object path}) => 'Standalone Rossi and Venire share physical data under:\n${path}\n\nGrant All Files Access to automatically migrate your data to .freya (preserving originals). Otherwise private storage will continue to be used.',
 			'appIdentityMigration.freyaDivergentTitle' => 'Divergent Rossi Sources Detected',
 			'appIdentityMigration.freyaDivergentBody' => ({required Object candidates}) => 'Multiple differing Rossi databases were found. Automatic migration was paused to prevent overwriting data. Please reconcile first:\n\n${candidates}',
+			'embeddedReader.title' => 'Rossi Image and Manga Reader',
+			'embeddedReader.readMode' => 'Reading mode',
+			'embeddedReader.webtoon' => 'Continuous scrolling',
+			'embeddedReader.leftToRight' => 'Single page left to right (LTR)',
+			'embeddedReader.rightToLeft' => 'Single page right to left (RTL)',
+			'embeddedReader.background' => 'Reader background',
+			'embeddedReader.themeBackground' => 'Follow theme',
+			'embeddedReader.black' => 'Black',
+			'embeddedReader.white' => 'White',
+			'embeddedReader.grey' => 'Dark gray',
+			'embeddedReader.adaptive' => 'Sample from page',
+			'embeddedReader.doublePage' => 'Double-page spreads',
+			'embeddedReader.doublePageHint' => 'Show two pages side by side in landscape or on wide screens',
+			'embeddedReader.trim' => 'Auto-trim page margins',
+			'embeddedReader.trimHint' => 'Zoom to content without modifying the image',
+			'embeddedReader.volumeKeys' => 'Turn pages with volume keys',
+			'embeddedReader.enableBindings' => 'Enable Rossi operation bindings',
+			'embeddedReader.enableBindingsHint' => 'Use custom shortcuts, mouse gestures, and radial bindings',
+			'embeddedReader.fullSettings' => 'Open full reader settings',
+			'embeddedReader.editBindings' => 'Edit shortcuts and radial bindings',
+			'embeddedReader.profileDescription' => 'Ptilo saves its reading preferences and operation bindings separately. Import and export copy only those settings, not per-book or app-level service settings.',
+			'embeddedReader.importFromRossi' => 'Import from Rossi',
+			'embeddedReader.exportToRossi' => 'Export to Rossi',
+			'embeddedReader.confirmImport' => 'Replace Ptilo’s current reading preferences and operation bindings with Rossi’s? Rossi will not change.',
+			'embeddedReader.confirmExport' => 'Replace Rossi’s current reading preferences and operation bindings with Ptilo’s? Ptilo will not change.',
+			'embeddedReader.replace' => 'Replace settings',
+			'embeddedReader.transferSaved' => 'Reader settings copied and saved',
+			'embeddedReader.transferFailed' => 'Could not save reader settings. Please try again.',
 			_ => null,
 		};
 	}

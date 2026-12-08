@@ -15,6 +15,7 @@ const List<String> _localKeyPrefixes = [
   'flutter.desktop_close_behavior',
   'flutter_local_notifications',
   'flutter.ocr_api_key',
+  'flutter.ptilo_rossi_reader_profile_v1',
 ];
 
 bool isFreyaLocalOnlyKey(String key) =>
