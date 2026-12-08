@@ -125,6 +125,7 @@ rayon = "1"
 # Freya 元数据使用同目录暂存文件原子发布。
 tempfile = "3"
 freya_core = { path = "../../../core/freya_core" }
+venire-sync-core = { path = "../../../core/venire_sync_core" }
 # 上游 Breeze 的 RAR 解包后端（默认关：Rossi 走 vendor/mimageviewer 的 unrar-patched）。
 rars = { version = "0.12.4", default-features = false }
 
