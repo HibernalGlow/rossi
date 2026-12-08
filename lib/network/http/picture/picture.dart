@@ -8,11 +8,14 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/network/http/picture/picture_inflight.dart';
+import 'package:zephyr/network/http/picture/external_picture_file.dart';
+import 'package:zephyr/service/download/external_comic_download.dart';
 import 'package:zephyr/network/http/picture/picture_result.dart';
 import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/reader/page_animation.dart';
+import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/managed_download_paths.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
@@ -185,7 +188,10 @@ Future<String> getCachePicture({
     // 超分 + WebP 转换统一封装，内部会判断分辨率并保留原文件名。
     // **不阻塞显示**：一页超分实测 6–22 s（预取还会同时排十几页），等到它
     // 完成才交图就是「加载不出来」；超分落定后由 `UpscaledImageCache` 通知换图。
-    if (pictureType == PictureType.page && applyRealSr) {
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(existingDownload.path) &&
+        !isVideoName(existingDownload.path)) {
       unawaited(upscaleInBackground(existingDownload.path, bookKey: srBookKey));
     }
     return existingDownload.path;
@@ -195,7 +201,10 @@ Future<String> getCachePicture({
   if (existingCache != null) {
     // 这里以前会在超分抛异常时把缓存删掉重下：文件本身是好的，删了只会让这张图
     // 每一轮都重新下载、再撞同一个超分失败，永远出不来。现在超分不在显示路径上等。
-    if (pictureType == PictureType.page && applyRealSr) {
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(existingCache.path) &&
+        !isVideoName(existingCache.path)) {
       unawaited(upscaleInBackground(existingCache.path, bookKey: srBookKey));
     }
     return existingCache.path;
@@ -205,22 +214,21 @@ Future<String> getCachePicture({
   final breezeDownload = await assetStore.findBreezeReadOnlyDownload();
   if (breezeDownload != null) return breezeDownload;
 
-  // 外部来源（Ptilo 等）：本地解析器优先，其次带 headers 直连；不走插件运行时。
-  // 动图文件（如 Pixiv ugoira GIF）跳过静态超分，避免压成单帧静图。
-  final sr = pictureType == PictureType.page && applyRealSr;
-  final external = await ExternalReaderMediaResolver.resolve(
-    url: url,
-    source: resolvedFrom,
-    comicId: cartoonId,
-    onLocalPath: sr
-        ? (path) {
-            if (animatedByExtensionName(path)) return;
-            unawaited(upscaleInBackground(path, bookKey: srBookKey));
-          }
-        : null,
-  );
-  if (external.localPath case final path?) return path;
-  if (external.isMissing) return '404';
+  if (ExternalReaderMediaResolver.isExternal(resolvedFrom, cartoonId)) {
+    final file = await ExternalPictureFile.resolve(store: assetStore, url: url);
+    if (file == '404') return file;
+    // The external queue promotes this same file through ExternalPictureFile.
+    // The reader only renders it; it must not also write to the download root.
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(url) &&
+        !animatedByExtensionName(file) &&
+        !isVideoName(url) &&
+        !isVideoName(file)) {
+      unawaited(upscaleInBackground(file, bookKey: srBookKey));
+    }
+    return file;
+  }
 
   if (url.isEmpty) {
     throw Exception('404');
@@ -232,9 +240,7 @@ Future<String> getCachePicture({
   extern['priority'] ??= 0;
 
   final Uint8List imageData;
-  if (external.isExternal) {
-    imageData = await external.fetchBytes!();
-  } else if (usePlugin) {
+  if (usePlugin) {
     imageData = await downloadImageWithRetry(
       url,
       source: resolvedFrom,
@@ -261,7 +267,7 @@ Future<String> getCachePicture({
   final shouldDeobfuscateCache = await _shouldApplyJmDeobfuscation(
     pluginId: resolvedFrom,
     pictureType: pictureType,
-    probePlugin: usePlugin && !external.isExternal,
+    probePlugin: usePlugin,
   );
   if (shouldDeobfuscateCache) {
     await decodeAndSaveImage(
@@ -553,6 +559,16 @@ Future<DownloadPictureResult> downloadPictureResult({
         error: e,
       );
     }
+  }
+
+  final externalHeaders = extern[ExternalComicDownload.pictureHeadersKey];
+  if (externalHeaders is Map) {
+    return ExternalPictureFile.download(
+      store: assetStore,
+      url: url,
+      headers: Map<String, String>.from(externalHeaders),
+      taskKey: qjsTaskGroupKey,
+    );
   }
 
   Uint8List imageData;

@@ -39,6 +39,7 @@ import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scop
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
@@ -66,6 +67,7 @@ part 'parts/comic_read_eink_part.dart';
 part 'parts/comic_read_system_ui_part.dart';
 // 页面拼装与历史定位相关。
 part 'parts/comic_read_view_part.dart';
+part 'parts/comic_read_external_chapters_part.dart';
 
 @RoutePage()
 class ComicReadPage extends StatelessWidget {
@@ -100,6 +102,13 @@ class ComicReadPage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    if (comicInfo case final ExternalReaderChapterCollection collection) {
+      return _ExternalReaderChapterHost(
+        key: ObjectKey(collection),
+        collection: collection,
+        stringSelectCubit: stringSelectCubit,
+      );
+    }
     return MultiBlocProvider(
       providers: [
         BlocProvider(

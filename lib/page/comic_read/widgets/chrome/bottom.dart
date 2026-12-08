@@ -29,6 +29,8 @@ import 'package:zephyr/page/comic_read/widgets/chrome/bottom_thumbnail_strip.dar
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/reader/page_source.dart';
+import 'package:zephyr/service/reader/external_reader_chapters.dart';
+import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
@@ -95,7 +97,14 @@ class _BottomWidgetState extends State<BottomWidget> {
 
   late ComicEntryType tempType;
   late String comicId;
-  List<UnifiedComicChapterRef> chapterRefs = [];
+  late final List<UnifiedComicChapterRef> _initialChapterRefs;
+  ExternalReaderChapterSession? get _externalSession =>
+      switch (widget.comicInfo) {
+        ExternalReaderChapterLaunch(:final session) => session,
+        _ => null,
+      };
+  List<UnifiedComicChapterRef> get chapterRefs =>
+      _externalSession?.chapterRefs ?? _initialChapterRefs;
 
   @override
   void initState() {
@@ -109,7 +118,10 @@ class _BottomWidgetState extends State<BottomWidget> {
     if (tempType == ComicEntryType.history) {
       tempType = ComicEntryType.normal;
     }
-    chapterRefs = resolveUnifiedComicChapters(widget.comicInfo, widget.from);
+    _initialChapterRefs = resolveUnifiedComicChapters(
+      widget.comicInfo,
+      widget.from,
+    );
   }
 
   /// 缩略图条的显隐住在**全局设置**里，不是本 State。
@@ -376,36 +388,50 @@ class _BottomWidgetState extends State<BottomWidget> {
   }
 
   Future<void> _jumpToChapter(bool isPrev) async {
-    final dialogMessage = isPrev
-        ? t.reader.previousChapter
-        : t.reader.nextChapter;
-    final result = await buttonDialog(
-      context,
-      t.reader.jumpToChapterTitle,
-      t.reader.jumpToChapterMessage(chapter: dialogMessage),
-    );
-    if (!result) return;
+    if (ReaderChapterJumpPreference.confirmBeforeJump.value) {
+      final dialogMessage = isPrev
+          ? t.reader.previousChapter
+          : t.reader.nextChapter;
+      final result = await buttonDialog(
+        context,
+        t.reader.jumpToChapterTitle,
+        t.reader.jumpToChapterMessage(chapter: dialogMessage),
+        useRootNavigator: _externalSession == null ? null : false,
+      );
+      if (!result) return;
+    }
     if (!mounted) return;
     await jumpChapter.jumpToChapter(context, isPrev);
   }
 
   Future<void> _selectJumpChapter() async {
-    final router = AutoRouter.of(context);
-    final initialIndex = jumpChapter.currentChapterIndexIn(chapterRefs);
+    final external = _externalSession;
+    final refs = chapterRefs;
+    final initialIndex = jumpChapter.currentChapterIndexIn(refs);
     final result = await showPopupPanel<UnifiedComicChapterRef?>(
       presentation: PopupPresentation.relative,
       context: context,
-      // 新入口没有 barrierDismissible：原来禁止点外部关闭，现在点外部也会关掉。
-      builder: (BuildContext context) {
-        return _ChapterPickerDialog(
-          refs: chapterRefs,
+      // Keep external chapter dialogs in the embedded reader's own scope.
+      useRootNavigator: external == null ? null : false,
+      builder: (context) {
+        Widget picker(BuildContext context, Widget? _) => _ChapterPickerDialog(
+          refs: external?.chapterRefs ?? refs,
           initialIndex: initialIndex,
+          externalSession: external,
           onSelected: (ep) =>
               Navigator.of(context, rootNavigator: false).pop(ep),
         );
+        return external == null
+            ? picker(context, null)
+            : ListenableBuilder(listenable: external, builder: picker);
       },
     );
     if (result != null && mounted) {
+      if (external != null) {
+        await jumpChapter.selectExternalChapter(context, result.id);
+        return;
+      }
+      final router = AutoRouter.of(context);
       final chapter = const DownloadChapterAdapter().fromChapterRef(result);
       router.replace(
         ComicReadRoute(
@@ -432,11 +458,13 @@ class _ChapterPickerDialog extends StatefulWidget {
   final List<UnifiedComicChapterRef> refs;
   final int initialIndex;
   final ValueChanged<UnifiedComicChapterRef> onSelected;
+  final ExternalReaderChapterSession? externalSession;
 
   const _ChapterPickerDialog({
     required this.refs,
     required this.initialIndex,
     required this.onSelected,
+    this.externalSession,
   });
 
   @override
@@ -457,7 +485,31 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
   int _revealAttempts = 0;
 
   /// 扁平行：组头（不可点）与章节交错，单组时无组头，与今天一致。
-  late final List<_PickerRow> _rows = _buildRows(widget.refs);
+  late List<_PickerRow> _rows = _buildRows(widget.refs);
+  bool _loadingMore = false;
+  bool _loadFailed = false;
+
+  @override
+  void didUpdateWidget(_ChapterPickerDialog oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!identical(widget.refs, oldWidget.refs))
+      _rows = _buildRows(widget.refs);
+  }
+
+  Future<void> _loadMore() async {
+    setState(() {
+      _loadingMore = true;
+      _loadFailed = false;
+    });
+    try {
+      await widget.externalSession!.loadMore();
+    } catch (_) {
+      if (mounted) setState(() => _loadFailed = true);
+    } finally {
+      if (mounted) setState(() => _loadingMore = false);
+    }
+  }
+
   late final int _initialRow = _hasValidInitial
       ? _rows.indexWhere(
           (row) =>
@@ -559,10 +611,12 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
     );
     final screenSize = MediaQuery.sizeOf(context);
     final maxHeight = screenSize.height * 0.5;
-    final listHeight = (_estimatedOffsetForRow(_rows.length) + 16).clamp(
-      120.0,
-      maxHeight,
-    );
+    final showLoadMore = widget.externalSession?.hasMore ?? false;
+    final listHeight =
+        (_estimatedOffsetForRow(_rows.length) +
+                16 +
+                (showLoadMore ? _estimatedRowHeight : 0))
+            .clamp(120.0, maxHeight);
     final listWidth = (screenSize.width * 0.9).clamp(0.0, 440.0).toDouble();
 
     return PopupPanel(
@@ -572,8 +626,20 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
         height: listHeight,
         child: ListView.builder(
           controller: _scrollController,
-          itemCount: _rows.length,
+          itemCount: _rows.length + (showLoadMore ? 1 : 0),
           itemBuilder: (context, i) {
+            if (i == _rows.length) {
+              return TextButton(
+                onPressed: _loadingMore ? null : _loadMore,
+                child: Text(
+                  _loadingMore
+                      ? t.common.loading
+                      : _loadFailed
+                      ? t.oldHome.loadMoreFailed
+                      : t.oldHome.loadMore,
+                ),
+              );
+            }
             final row = _rows[i];
             if (row is _PickerGroupRow) {
               return Padding(

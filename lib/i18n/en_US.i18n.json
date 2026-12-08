@@ -1381,6 +1381,8 @@
     "backToHome": "Back to home",
     "jumpToChapterTitle": "Jump",
     "jumpToChapterMessage": "Jump to $chapter?",
+    "confirmChapterJump": "Confirm before jumping chapters",
+    "confirmChapterJumpSubtitle": "Off by default: jump immediately from chapter buttons or overscroll",
     "selectChapter": "Select chapter",
     "enterFullscreen": "Fullscreen (F11)",
     "exitFullscreen": "Exit fullscreen",

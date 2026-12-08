@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_disclosure.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
@@ -182,7 +184,7 @@ class SettingsCardGroup extends StatelessWidget {
   }
 }
 
-/// MD3 分段选择器封装
+/// MD3 Expressive Connected Button Group 分段选择器封装
 class SettingsSegmentedTile<T> extends StatelessWidget {
   final T selected;
   final List<ButtonSegment<T>> segments;
@@ -197,26 +199,24 @@ class SettingsSegmentedTile<T> extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      width: double.infinity,
-      child: SegmentedButton<T>(
-        showSelectedIcon: false,
-        segments: segments,
-        selected: {selected},
-        onSelectionChanged: (selection) {
-          if (selection.isNotEmpty) {
-            HapticFeedback.selectionClick();
-            onSelectionChanged(selection.first);
-          }
-        },
-        style: ButtonStyle(
-          visualDensity: VisualDensity.compact,
-          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-          shape: WidgetStatePropertyAll(
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
+    return ConnectedButtonGroup.singleSelect<T>(
+      equalWidth: true,
+      size: ConnectedButtonSize.s,
+      selected: selected,
+      options: [
+        for (final seg in segments)
+          ConnectedButtonOption<T>(
+            value: seg.value,
+            label: seg.label,
+            icon: seg.icon,
+            tooltip: seg.tooltip,
+            enabled: seg.enabled,
           ),
-        ),
-      ),
+      ],
+      onChanged: (value) {
+        HapticFeedback.selectionClick();
+        onSelectionChanged(value);
+      },
     );
   }
 }

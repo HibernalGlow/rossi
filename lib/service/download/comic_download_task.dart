@@ -26,6 +26,7 @@ import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/download/image_download.dart';
+import 'package:zephyr/service/download/external_comic_download.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
@@ -143,8 +144,13 @@ Future<void> unifiedDownloadTask(
     throw const DownloadTaskCancelledException();
   }
 
+  final external = ExternalComicDownload.fromTask(task);
   const adapter = DownloadChapterAdapter();
-  final chapter = adapter.fromTaskRef(task.chapterRef);
+  final chapter = adapter.fromTaskRef(
+    external == null
+        ? task.chapterRef
+        : task.chapterRef.copyWith(extern: const {'isExternal': true}),
+  );
   // 上次尝试已落盘的图片路径：恢复时会快速复用，取消时需要一并清理。
   final completedPaths = <String>{...(await currentPayload()).imagePaths};
   // 真 404 而跳过的图片路径：落库时打标记，不计失败。
@@ -179,24 +185,31 @@ Future<void> unifiedDownloadTask(
   }
 
   try {
-    await ensureQjsRuntimeReady(pluginId: pluginId);
     await ensureTaskRunning();
-    await updateCheckpoint(
-      (payload) =>
-          payload.copyWith(stateCode: 'running', phaseCode: 'preparingRuntime'),
-    );
-    await preparePluginDownloadRuntime(
-      from: from,
-      pluginId: pluginId,
-      runtimeName: runtimeName,
-      taskGroupKey: taskKey,
-    );
+    if (external == null) {
+      await ensureQjsRuntimeReady(pluginId: pluginId);
+      await updateCheckpoint(
+        (payload) => payload.copyWith(
+          stateCode: 'running',
+          phaseCode: 'preparingRuntime',
+        ),
+      );
+      await preparePluginDownloadRuntime(
+        from: from,
+        pluginId: pluginId,
+        runtimeName: runtimeName,
+        taskGroupKey: taskKey,
+      );
+    }
 
     // 本地已有本漫画记录时跳过详情和封面，直下本章。
     var existing = await taskRepository.findDownloadRecord(from, comicId);
     late normal.NormalComicAllInfo normalInfo;
     List<Map<String, dynamic>>? onlineCatalog;
-    if (existing == null) {
+    if (external != null) {
+      normalInfo = external.detail;
+      onlineCatalog = buildChapterCatalog(normalInfo.eps);
+    } else if (existing == null) {
       await updateCheckpoint(
         (payload) => payload.copyWith(
           phaseCode: 'fetchingComicInfo',
@@ -325,19 +338,21 @@ Future<void> unifiedDownloadTask(
     logger.d(
       'download getChapter plugin=$pluginId comicId=$comicId chapter.id=${chapter.id} order=${chapter.order} requestChapterId=$requestChapterId storageChapterId=${chapter.effectiveStorageId} extern=$chapterExtern',
     );
-    final response = await retryDownloadOperation<UnifiedPluginChapterResponse>(
-      operation: '获取章节 ${chapter.displayName}',
-      ensureTaskRunning: ensureTaskRunning,
-      shouldRetryUntilSuccess: shouldRetryUntilSuccess,
-      action: () => _getChapterByPlugin(
-        from: from,
-        pluginId: pluginId,
-        comicId: comicId,
-        chapterId: requestChapterId,
-        runtimeName: runtimeName,
-        extern: {...chapterExtern, 'chapterId': requestChapterId},
-      ),
-    );
+    final response =
+        external?.chapter ??
+        await retryDownloadOperation<UnifiedPluginChapterResponse>(
+          operation: '获取章节 ${chapter.displayName}',
+          ensureTaskRunning: ensureTaskRunning,
+          shouldRetryUntilSuccess: shouldRetryUntilSuccess,
+          action: () => _getChapterByPlugin(
+            from: from,
+            pluginId: pluginId,
+            comicId: comicId,
+            chapterId: requestChapterId,
+            runtimeName: runtimeName,
+            extern: {...chapterExtern, 'chapterId': requestChapterId},
+          ),
+        );
     final jobs = <DownloadImageJob>[];
     for (final doc in response.chapter.docs) {
       jobs.add(
@@ -347,7 +362,11 @@ Future<void> unifiedDownloadTask(
           cartoonId: comicId,
           chapterId: response.chapter.epId,
           storageChapterId: chapter.effectiveStorageId,
-          extern: doc.extern,
+          extern: {
+            ...doc.extern,
+            if (external != null)
+              ExternalComicDownload.pictureHeadersKey: external.headers,
+          },
         ),
       );
     }
@@ -374,10 +393,12 @@ Future<void> unifiedDownloadTask(
         reporter: reporter,
         // 上游让插件决定并发；插件没表态时按用户设置走，表态了就把用户值压低。
         concurrency: resolveEffectiveImageConcurrency(
-          pluginLimit: await resolveDownloadConcurrency(
-            from: from,
-            pluginId: pluginId,
-          ),
+          pluginLimit: external != null
+              ? null
+              : await resolveDownloadConcurrency(
+                  from: from,
+                  pluginId: pluginId,
+                ),
           userTarget: resolveConcurrency(),
         ),
         requestDelay: resolveRequestDelay(),

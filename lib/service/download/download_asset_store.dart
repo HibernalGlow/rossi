@@ -1,3 +1,4 @@
+import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
@@ -147,8 +148,174 @@ class DownloadAssetStore {
     return result;
   }
 
+  String? _sharedPixivPageIndex() {
+    if (pictureType != PictureType.page ||
+        from != 'pixiv' ||
+        storageChapterId != cartoonId ||
+        !RegExp(r'^[1-9][0-9]*$').hasMatch(cartoonId)) {
+      return null;
+    }
+    final page = RegExp('^${cartoonId}_p([0-9]+)\\.(jpg|png|webp|gif|mp4|webm)\$')
+        .firstMatch(path);
+    return page?[1];
+  }
+
+  /// Resolves the universal Freya shared slot name for static pages (`p0`),
+  /// Pixiv Ugoira animations (`ugoira`), and generic videos (`video`).
+  String? _sharedAssetSlot() {
+    if (pictureType != PictureType.page ||
+        from.isEmpty ||
+        cartoonId.isEmpty ||
+        storageChapterId != cartoonId) {
+      return null;
+    }
+    final lower = path.toLowerCase();
+    if (from == 'pixiv') {
+      if (lower.startsWith('ugoira_') ||
+          lower.contains('ptilo-ugoira') ||
+          lower == '${cartoonId}_p0.gif') {
+        return 'ugoira';
+      }
+      final page = _sharedPixivPageIndex();
+      if (page != null) return 'p$page';
+      return null;
+    }
+    if (lower.endsWith('.mp4') ||
+        lower.endsWith('.webm') ||
+        lower.endsWith('.mov') ||
+        lower.endsWith('.mkv')) {
+      return 'video';
+    }
+    final pageMatch = RegExp(r'_p([0-9]+)\.[a-z0-9]+$').firstMatch(lower);
+    return pageMatch != null ? 'p${pageMatch[1]}' : 'p0';
+  }
+
+  /// Freya shared Pixiv originals are addressed by work ID and page index,
+  /// not by the currently opened collection's logical chapter ID.
+  String? sharedPixivPagePath(String extension) {
+    final snapshot = currentFreyaRossiSnapshot;
+    final root = snapshot?.sharedDownloadsDir;
+    final pageIndex = _sharedPixivPageIndex();
+    if (snapshot == null ||
+        !snapshot.isActive ||
+        root == null ||
+        pageIndex == null) {
+      return null;
+    }
+    return file_path.join(
+      root,
+      'pixiv',
+      cartoonId,
+      '${cartoonId}_p$pageIndex.$extension',
+    );
+  }
+
+  /// Looks up an image, Pixiv Ugoira animation (`gif`/`mp4`/`webp`/`zip`), or
+  /// generic video (`mp4`/`webm`/`mov`/`mkv`) registered in the universal Freya
+  /// shared download index (`.freya/shared/metadata/downloads/<source>/<id>.json`),
+  /// with backward-compatible fallback to `.freya/shared/metadata/pixiv_downloads/<id>.json`.
+  Future<DownloadAssetCandidate?> findSharedIndexedPixivPage() async {
+    final snapshot = currentFreyaRossiSnapshot;
+    final metaRoot = snapshot?.sharedMetadataDir;
+    final slot = _sharedAssetSlot();
+    if (snapshot == null ||
+        !snapshot.isActive ||
+        metaRoot == null ||
+        slot == null) {
+      return null;
+    }
+    final universalIndex = File(
+      file_path.join(metaRoot, 'downloads', from.toLowerCase(), '$cartoonId.json'),
+    );
+    try {
+      if (await universalIndex.exists()) {
+        final decoded = jsonDecode(await universalIndex.readAsString());
+        if (decoded is Map && decoded['assets'] is Map) {
+          final assets = (decoded['assets'] as Map).values.whereType<Map>();
+          final preferred = slot == 'ugoira'
+              ? const ['gif', 'mp4', 'webp']
+              : slot == 'video'
+              ? const ['mp4', 'webm', 'mov', 'mkv']
+              : const <String>[];
+          final matching = <Map>[];
+          for (final item in assets) {
+            if (item['slot'] == slot) matching.add(item);
+          }
+          if (preferred.isNotEmpty) {
+            for (final fmt in preferred) {
+              for (final item in matching) {
+                final f = (item['format'] as String?)?.toLowerCase();
+                final rawPath = (item['path'] as String?)?.trim() ?? '';
+                if (f == fmt && rawPath.isNotEmpty) {
+                  final target = File(rawPath);
+                  if (await target.exists() && await target.length() > 0) {
+                    return DownloadAssetCandidate(
+                      path: target.path,
+                      location: DownloadAssetLocation.canonicalDownload,
+                    );
+                  }
+                }
+              }
+            }
+          }
+          for (final item in matching) {
+            final rawPath = (item['path'] as String?)?.trim() ?? '';
+            if (rawPath.isEmpty) continue;
+            final target = File(rawPath);
+            if (await target.exists() && await target.length() > 0) {
+              return DownloadAssetCandidate(
+                path: target.path,
+                location: DownloadAssetLocation.canonicalDownload,
+              );
+            }
+          }
+        }
+      }
+    } catch (_) {
+      // Corrupt or mid-write index files never block normal reading.
+    }
+
+    // Backward-compatible legacy Pixiv page index lookup.
+    final pageIndex = _sharedPixivPageIndex();
+    if (pageIndex == null) return null;
+    final indexFile = File(
+      file_path.join(metaRoot, 'pixiv_downloads', '$cartoonId.json'),
+    );
+    try {
+      if (!await indexFile.exists()) return null;
+      final decoded = jsonDecode(await indexFile.readAsString());
+      if (decoded is! Map) return null;
+      final pages = decoded['pages'];
+      if (pages is! Map) return null;
+      final rawPath = pages[pageIndex];
+      if (rawPath is! String || rawPath.trim().isEmpty) return null;
+      final target = File(rawPath.trim());
+      if (await target.exists() && await target.length() > 0) {
+        return DownloadAssetCandidate(
+          path: target.path,
+          location: DownloadAssetLocation.canonicalDownload,
+        );
+      }
+    } catch (_) {
+      // Corrupt or mid-write index files never block normal reading.
+    }
+    return null;
+  }
+
   Future<DownloadAssetCandidate?> findExistingDownload() async {
-    return await findCanonicalDownload() ?? await findLegacyDownload();
+    final indexed = await findSharedIndexedPixivPage();
+    if (indexed != null) return indexed;
+    final shared = await _findExisting([
+      for (final ext in const ['jpg', 'png', 'gif', 'mp4', 'webp', 'webm'])
+        if (sharedPixivPagePath(ext) case final String file)
+          DownloadAssetCandidate(
+            path: file,
+            location: DownloadAssetLocation.canonicalDownload,
+          ),
+    ]);
+    return shared ??
+        await findCanonicalDownload() ??
+        await findLegacyDownload();
   }
 
   Future<DownloadAssetCandidate?> findCanonicalDownload() async {

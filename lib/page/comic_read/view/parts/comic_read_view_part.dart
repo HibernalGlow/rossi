@@ -4,19 +4,24 @@ extension _ComicReadViewPart on _ComicReadPageState {
   void _prefetchImagesAroundSlot(int globalSlot, ReadSettingState readSetting) {
     if (!mounted) return;
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
-    final entries = seamlessCubit.resolveImageEntriesForPrefetch(
-      globalSlot: globalSlot,
-      readSetting: readSetting,
-      count: readSetting.preloadImageCount.clamp(2, 10).toInt(),
-    );
-    unawaited(
-      _imagePrefetchController.prefetch(
-        entries: entries,
-        comicId: comicId,
-        from: widget.from,
-        count: entries.length,
+    final count = readSetting.preloadImageCount.clamp(2, 10);
+    _imagePrefetchController.prefetch(
+      entries: seamlessCubit.resolveImageEntriesForPrefetch(
+        globalSlot: globalSlot,
+        readSetting: readSetting,
+        count: count,
       ),
+      comicId: comicId,
+      from: widget.from,
+      count: count,
     );
+    if (widget.comicInfo case ExternalReaderChapterLaunch(:final session)) {
+      _imagePrefetchController.prefetchExternalChapters(
+        session,
+        chapterCount: readSetting.preloadChapterCount,
+        imageCount: count,
+      );
+    }
   }
 
   Widget _comicReadAppBar() {

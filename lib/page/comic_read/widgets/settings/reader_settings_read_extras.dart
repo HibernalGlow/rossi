@@ -7,40 +7,53 @@ class _ReaderReadExtras extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final setting = context.watchTargetReadSetting();
-    return _settingsToggleGroup([
-      _SettingsSwitchTile(
-        title: t.reader.readingDirectionToggleSetting,
-        subtitle: setting.readMode == 0
-            ? t.reader.readingDirectionToggleDisabled
-            : (setting.readMode == 2
-                  ? t.reader.readingDirectionToggleLeftOpen
-                  : t.reader.readingDirectionToggleRightOpen),
-        value: setting.readingDirectionToggle,
-        onChanged: (value) => context.updateEffectiveReadSetting(
-          setting,
-          (current) => current.copyWith(readingDirectionToggle: value),
-        ),
-      ),
-      if (setting.readMode != 0)
+    return ValueListenableBuilder<bool>(
+      valueListenable: ReaderChapterJumpPreference.confirmBeforeJump,
+      builder: (context, confirmChapterJump, _) => _settingsToggleGroup([
         _SettingsSwitchTile(
-          title: t.reader.swipePreview,
-          subtitle: t.reader.swipePreviewSubtitle,
-          value: setting.swipePreviewEnabled,
+          title: t.reader.readingDirectionToggleSetting,
+          subtitle: setting.readMode == 0
+              ? t.reader.readingDirectionToggleDisabled
+              : (setting.readMode == 2
+                    ? t.reader.readingDirectionToggleLeftOpen
+                    : t.reader.readingDirectionToggleRightOpen),
+          value: setting.readingDirectionToggle,
           onChanged: (value) => context.updateEffectiveReadSetting(
             setting,
-            (current) => current.copyWith(swipePreviewEnabled: value),
+            (current) => current.copyWith(readingDirectionToggle: value),
           ),
         ),
-      _SettingsSwitchTile(
-        title: t.reader.readWhileDownloading,
-        subtitle: t.reader.readWhileDownloadingSubtitle,
-        value: setting.readWhileDownloading,
-        onChanged: (value) => context.updateEffectiveReadSetting(
-          setting,
-          (current) => current.copyWith(readWhileDownloading: value),
+        if (setting.readMode != 0)
+          _SettingsSwitchTile(
+            title: t.reader.swipePreview,
+            subtitle: t.reader.swipePreviewSubtitle,
+            value: setting.swipePreviewEnabled,
+            onChanged: (value) => context.updateEffectiveReadSetting(
+              setting,
+              (current) => current.copyWith(swipePreviewEnabled: value),
+            ),
+          ),
+        _SettingsSwitchTile(
+          title: t.reader.readWhileDownloading,
+          subtitle: t.reader.readWhileDownloadingSubtitle,
+          value: setting.readWhileDownloading,
+          onChanged: (value) => context.updateEffectiveReadSetting(
+            setting,
+            (current) => current.copyWith(readWhileDownloading: value),
+          ),
         ),
-      ),
-    ]);
+        if (!context.isEditingPerComic)
+          _SettingsSwitchTile(
+            title: t.reader.confirmChapterJump,
+            subtitle: t.reader.confirmChapterJumpSubtitle,
+            value: confirmChapterJump,
+            onChanged: (enabled) async {
+              HapticFeedback.selectionClick();
+              await ReaderChapterJumpPreference.save(enabled);
+            },
+          ),
+      ]),
+    );
   }
 }
 

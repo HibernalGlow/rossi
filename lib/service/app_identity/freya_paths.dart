@@ -24,6 +24,8 @@ class FreyaStorageSnapshot {
     required this.pluginsDir,
     required this.modelsDir,
     required this.sharedModelsDir,
+    this.sharedMetadataDir,
+    this.sharedDownloadsDir,
     required this.cacheDir,
     required this.configDir,
     required this.logsDir,
@@ -47,6 +49,8 @@ class FreyaStorageSnapshot {
   final String? pluginsDir;
   final String? modelsDir;
   final String? sharedModelsDir;
+  final String? sharedMetadataDir;
+  final String? sharedDownloadsDir;
   final String? cacheDir;
   final String? configDir;
   final String? logsDir;
@@ -73,9 +77,17 @@ class FreyaStorageSnapshot {
 
   factory FreyaStorageSnapshot.fromJson(Map<String, dynamic> json) {
     final candidatesRaw = json['legacy_candidates'];
+    final freyaRoot = json['freya_root'] as String?;
+    final sharedDownloadsDir = json['shared_downloads_dir'] as String?;
+    final sharedMetadataDir =
+        (json['shared_metadata_dir'] as String?) ??
+        (freyaRoot != null ? p.join(freyaRoot, 'shared', 'metadata') : null) ??
+        (sharedDownloadsDir != null
+            ? p.join(p.dirname(sharedDownloadsDir), 'metadata')
+            : null);
     return FreyaStorageSnapshot(
       status: json['status'] as String? ?? 'unavailable',
-      freyaRoot: json['freya_root'] as String?,
+      freyaRoot: freyaRoot,
       projectRoot: json['project_root'] as String?,
       databaseDir: json['database_dir'] as String?,
       libraryDir: json['library_dir'] as String?,
@@ -83,6 +95,8 @@ class FreyaStorageSnapshot {
       pluginsDir: json['plugins_dir'] as String?,
       modelsDir: json['models_dir'] as String?,
       sharedModelsDir: json['shared_models_dir'] as String?,
+      sharedMetadataDir: sharedMetadataDir,
+      sharedDownloadsDir: sharedDownloadsDir,
       cacheDir: json['cache_dir'] as String?,
       configDir: json['config_dir'] as String?,
       logsDir: json['logs_dir'] as String?,
@@ -101,14 +115,13 @@ class FreyaStorageSnapshot {
   }
 }
 
-typedef FreyaPrepareInvoker =
-    Future<String> Function({
-      String? platformOverrideRoot,
-      String? appPrivateRoot,
-      required bool hasStoragePermission,
-      required bool allowFreshInit,
-      required bool registerVenire,
-    });
+typedef FreyaPrepareInvoker = Future<String> Function({
+  String? platformOverrideRoot,
+  String? appPrivateRoot,
+  required bool hasStoragePermission,
+  required bool allowFreshInit,
+  required bool registerVenire,
+});
 
 @visibleForTesting
 FreyaPrepareInvoker? freyaPrepareInvokerForTests;
@@ -202,7 +215,10 @@ Future<FreyaStorageSnapshot?> _runPrepareFreyaRossiStorage({
 
   final inFlutterTest = Platform.environment.containsKey('FLUTTER_TEST');
   final isSmokeQa = Platform.environment['ROSSI_FREYA_QA_PHASE'] != null;
-  if (invoker == null && inFlutterTest && !isSmokeQa && freyaSkipRustPrepareInTest) {
+  if (invoker == null &&
+      inFlutterTest &&
+      !isSmokeQa &&
+      freyaSkipRustPrepareInTest) {
     return _cachedSnapshot;
   }
 
@@ -262,7 +278,8 @@ Future<String> Function({
   required bool hasStoragePermission,
   required bool allowFreshInit,
   required bool registerVenire,
-}) freyaPrepareRossiBridge = freyaPrepareRossiJson;
+})
+freyaPrepareRossiBridge = freyaPrepareRossiJson;
 
 Future<Map<String, dynamic>?> fetchPlatformFreyaContext() async {
   if (!Platform.isAndroid && !Platform.isIOS) return null;
@@ -343,7 +360,8 @@ String? freyaHostRoot(
     case 'macos':
     case 'linux':
       final home = env['HOME'];
-      if (home == null || home.isEmpty || !p.posix.isAbsolute(home)) return null;
+      if (home == null || home.isEmpty || !p.posix.isAbsolute(home))
+        return null;
       return p.posix.join(home, '.freya');
     case 'windows':
       final profile = env['USERPROFILE'];
@@ -363,7 +381,8 @@ String? breezeApplicationSupportRoot(String os, Map<String, String> env) {
   switch (os) {
     case 'macos':
       final home = env['HOME'];
-      if (home == null || home.isEmpty || !p.posix.isAbsolute(home)) return null;
+      if (home == null || home.isEmpty || !p.posix.isAbsolute(home))
+        return null;
       return p.posix.join(home, 'Library', 'Application Support');
     case 'windows':
       final local = env['LOCALAPPDATA'];
@@ -373,7 +392,8 @@ String? breezeApplicationSupportRoot(String os, Map<String, String> env) {
       final xdg = env['XDG_DATA_HOME'];
       if (xdg != null && p.posix.isAbsolute(xdg)) return xdg;
       final home = env['HOME'];
-      if (home == null || home.isEmpty || !p.posix.isAbsolute(home)) return null;
+      if (home == null || home.isEmpty || !p.posix.isAbsolute(home))
+        return null;
       return p.posix.join(home, '.local', 'share');
   }
   return null;
@@ -394,9 +414,8 @@ Future<String?> resolveFreyaRossiRoot(String root) async {
   return _parseRossiTargetFromManifest(
     await manifestFile.readAsString(),
     target,
-    dbExists: await File(
-      p.join(target, 'database', 'breeze_db.sqlite3'),
-    ).exists(),
+    dbExists: await File(p.join(target, 'database', 'breeze_db.sqlite3'))
+        .exists(),
   );
 }
 
@@ -417,9 +436,8 @@ String? resolveFreyaRossiRootSync(String root) {
   return _parseRossiTargetFromManifest(
     manifestFile.readAsStringSync(),
     target,
-    dbExists: File(
-      p.join(target, 'database', 'breeze_db.sqlite3'),
-    ).existsSync(),
+    dbExists: File(p.join(target, 'database', 'breeze_db.sqlite3'))
+        .existsSync(),
   );
 }
 

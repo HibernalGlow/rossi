@@ -1381,6 +1381,8 @@
     "backToHome": "返回首页",
     "jumpToChapterTitle": "跳转",
     "jumpToChapterMessage": "是否要跳转到$chapter？",
+    "confirmChapterJump": "跳转章节前确认",
+    "confirmChapterJumpSubtitle": "默认关闭：点击上一章／下一章或过卷时直接跳转",
     "selectChapter": "选择章节",
     "enterFullscreen": "全屏（f11）",
     "exitFullscreen": "退出全屏",

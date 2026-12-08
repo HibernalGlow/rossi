@@ -16,6 +16,7 @@ import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
+import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/main.dart';
 
@@ -97,7 +98,12 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
   // ==================== 生命周期 / 初始化 ====================
 
   void _initChapterCatalog() {
-    _chapterRefs = resolveUnifiedComicChapters(_comicInfo, _from);
+    // External chapters have their own source identity, credentials and actions.
+    // Use native discrete chapter jumps rather than preloading under one ID.
+    final info = _comicInfo;
+    _chapterRefs = info is ExternalReaderChapterLaunch
+        ? [info.session.current]
+        : resolveUnifiedComicChapters(info, _from);
     if (_chapterRefs.isEmpty && isLocalComicSource(_from, _comicId)) {
       _chapterRefs = <UnifiedComicChapterRef>[
         UnifiedComicChapterRef(

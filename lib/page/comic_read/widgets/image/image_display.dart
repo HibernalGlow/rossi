@@ -54,6 +54,8 @@ class ImageDisplay extends StatefulWidget {
   /// 不在这里裁，整幅横图就会被塞进半格里（等比缩到一半宽，字小到读不了）。
   final PageSlice slice;
   final void Function(Rect?)? onTrimResolved;
+  /// 外部页由缩略图切换至原图时开启平滑交叉淡入，消除闪烁。
+  final bool fadeIn;
 
   const ImageDisplay({
     super.key,
@@ -65,6 +67,7 @@ class ImageDisplay extends StatefulWidget {
     this.paintSize,
     this.slice = PageSlice.full,
     this.onTrimResolved,
+    this.fadeIn = false,
   });
 
   @override
@@ -473,6 +476,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
             placeholder: loadingPlaceholder,
             showEinkMask:
                 canUseEinkMask && isActiveRowImage && !_einkDelayFinished,
+            fadeIn: widget.fadeIn,
           ),
         );
 
@@ -518,6 +522,7 @@ class _GaplessPageImage extends StatefulWidget {
     required this.alignment,
     required this.placeholder,
     required this.showEinkMask,
+    this.fadeIn = false,
   });
 
   final ImageProvider image;
@@ -527,6 +532,7 @@ class _GaplessPageImage extends StatefulWidget {
   final Alignment alignment;
   final Widget Function() placeholder;
   final bool showEinkMask;
+  final bool fadeIn;
 
   @override
   State<_GaplessPageImage> createState() => _GaplessPageImageState();
@@ -549,6 +555,14 @@ class _GaplessPageImageState extends State<_GaplessPageImage> {
       _hasFrame = _hasFrame || frame != null || wasSynchronouslyLoaded;
       if (widget.showEinkMask) {
         return Container(width: widget.width, color: Colors.white);
+      }
+      if (widget.fadeIn && !wasSynchronouslyLoaded) {
+        return AnimatedOpacity(
+          opacity: _hasFrame ? 1.0 : 0.0,
+          duration: const Duration(milliseconds: 240),
+          curve: Curves.easeOutCubic,
+          child: child,
+        );
       }
       return _hasFrame ? child : widget.placeholder();
     },
