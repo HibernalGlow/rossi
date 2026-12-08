@@ -6585,6 +6585,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "venire-sync-core"
+version = "0.1.0"
+dependencies = [
+ "reqwest",
+ "reqwest-middleware",
+ "reqwest_dav",
+ "serde-xml-rs 0.8.2",
+ "thiserror 2.0.21",
+ "tokio",
+ "url",
+]
+
+[[package]]
 name = "vergen"
 version = "8.3.2"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -7023,6 +7036,7 @@ dependencies = [
  "tz-rs",
  "ureq",
  "url",
+ "venire-sync-core",
  "webp",
  "xxhash-rust",
  "zhconv",
