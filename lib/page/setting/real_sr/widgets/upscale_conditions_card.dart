@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/real_sr/model/super_resolution_condition.dart';
 import 'package:zephyr/page/setting/real_sr/model/upscale_condition_import.dart';

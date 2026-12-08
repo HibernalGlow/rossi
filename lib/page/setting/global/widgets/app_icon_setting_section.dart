@@ -1,5 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -69,23 +71,20 @@ class _SystemIconTile extends StatelessWidget {
           ),
           if (controller.canChangeSystemIcon) ...[
             const SizedBox(height: 12),
-            SizedBox(
-              width: double.infinity,
-              child: SegmentedButton<RossiAppIconStyle>(
-                showSelectedIcon: false,
-                segments: [
-                  for (final style in RossiAppIconStyle.values)
-                    ButtonSegment(
-                      value: style,
-                      label: Text(_styleLabel(style)),
-                      icon: BrandAppIcon(size: 20, styleOverride: style),
-                    ),
-                ],
-                selected: {controller.systemIcon},
-                onSelectionChanged: controller.isUpdatingSystemIcon
-                    ? null
-                    : (selection) => _apply(context, selection.first),
-              ),
+            ConnectedButtonGroup.singleSelect<RossiAppIconStyle>(
+              equalWidth: true,
+              size: ConnectedButtonSize.m,
+              selected: controller.systemIcon,
+              options: [
+                for (final style in RossiAppIconStyle.values)
+                  ConnectedButtonOption<RossiAppIconStyle>(
+                    value: style,
+                    label: Text(_styleLabel(style)),
+                    icon: BrandAppIcon(size: 20, styleOverride: style),
+                    enabled: !controller.isUpdatingSystemIcon,
+                  ),
+              ],
+              onChanged: (style) => _apply(context, style),
             ),
           ],
         ],
@@ -134,30 +133,27 @@ class _InternalIconTile extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 12),
-          SizedBox(
-            width: double.infinity,
-            child: SegmentedButton<RossiInternalIconMode>(
-              showSelectedIcon: false,
-              segments: [
-                ButtonSegment(
-                  value: RossiInternalIconMode.followSystem,
-                  label: Text(t.settings.appIconFollowSystem),
+          ConnectedButtonGroup.singleSelect<RossiInternalIconMode>(
+            equalWidth: true,
+            size: ConnectedButtonSize.m,
+            selected: controller.internalIconMode,
+            options: [
+              ConnectedButtonOption<RossiInternalIconMode>(
+                value: RossiInternalIconMode.followSystem,
+                label: Text(t.settings.appIconFollowSystem),
+              ),
+              for (final style in RossiAppIconStyle.values)
+                ConnectedButtonOption<RossiInternalIconMode>(
+                  value: _modeOf(style),
+                  label: Text(_styleLabel(style)),
+                  icon: BrandAppIcon(size: 20, styleOverride: style),
                 ),
-                for (final style in RossiAppIconStyle.values)
-                  ButtonSegment(
-                    value: _modeOf(style),
-                    label: Text(_styleLabel(style)),
-                    icon: BrandAppIcon(size: 20, styleOverride: style),
-                  ),
-              ],
-              selected: {controller.internalIconMode},
-              onSelectionChanged: (selection) {
-                final mode = selection.first;
-                if (mode == controller.internalIconMode) return;
-                HapticFeedback.selectionClick();
-                controller.setInternalIconMode(mode);
-              },
-            ),
+            ],
+            onChanged: (mode) {
+              if (mode == controller.internalIconMode) return;
+              HapticFeedback.selectionClick();
+              controller.setInternalIconMode(mode);
+            },
           ),
         ],
       ),

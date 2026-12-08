@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
@@ -305,28 +307,28 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
               style: Theme.of(context).textTheme.bodyMedium,
             ),
             const SizedBox(height: 6),
-            SegmentedButton<MangaScaleMode>(
-              segments: [
-                ButtonSegment(
+            ConnectedButtonGroup.singleSelect<MangaScaleMode>(
+              size: ConnectedButtonSize.s,
+              selected: _mangaScaleMode,
+              options: [
+                ConnectedButtonOption<MangaScaleMode>(
                   value: MangaScaleMode.auto,
                   label: Text(t.realSr.mangaScaleAuto),
+                  enabled: !_busy,
                 ),
-                ButtonSegment(
+                ConnectedButtonOption<MangaScaleMode>(
                   value: MangaScaleMode.x2,
                   label: Text(t.realSr.mangaScale2x),
+                  enabled: !_busy,
                 ),
-                ButtonSegment(
+                ConnectedButtonOption<MangaScaleMode>(
                   value: MangaScaleMode.x4,
                   label: Text(t.realSr.mangaScale4x),
+                  enabled: !_busy,
                 ),
               ],
-              selected: {_mangaScaleMode},
-              onSelectionChanged: _busy
-                  ? null
-                  : (selection) {
-                      final next = selection.first;
-                      _run(() => RealSrSettings.saveMangaScaleMode(next));
-                    },
+              onChanged: (next) =>
+                  _run(() => RealSrSettings.saveMangaScaleMode(next)),
             ),
           ],
           if (_mangaOverlayMode == MangaOverlayMode.monochromeOnly) ...[
