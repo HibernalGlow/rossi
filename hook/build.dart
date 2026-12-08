@@ -23,7 +23,8 @@ void main(List<String> args) async {
     // `OS.ohos`，所以只能由构建脚本写标记。裸 `flutter build hap` 不会创建
     // 标记，会落回下面的 RustBuilder 并失败——OHOS 构建统一走
     // `script/build/build_ohos.dart`。
-    if (codeConfig.targetOS.name == 'ohos' || _isOhosBuild(input)) {
+    if (codeConfig.targetOS.name == 'ohos' ||
+        (codeConfig.targetOS == OS.linux && _isOhosBuild(input))) {
       return;
     }
 

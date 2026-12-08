@@ -133,6 +133,27 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        // Flutter Gradle Plugin 在 apply 阶段把 ndk.abiFilters 重置为全量 ABI；
+        // 按 --target-platform 重建，release 默认只打 arm64-v8a。（本文件在插件 apply 之后执行。）
+        val requestedAbis = (project.findProperty("target-platform") as String?)
+            ?.split(',')
+            ?.map { it.trim() }
+            ?.filter { it.isNotEmpty() }
+            ?.map { platform ->
+                when (platform) {
+                    "android-arm" -> "armeabi-v7a"
+                    "android-arm64" -> "arm64-v8a"
+                    "android-x64" -> "x86_64"
+                    else -> throw GradleException("未知的 Flutter target-platform：$platform")
+                }
+            }
+            .orEmpty()
+        if (requestedAbis.isNotEmpty()) {
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(requestedAbis)
+            }
+        }
 
         externalNativeBuild {
             cmake {
@@ -209,6 +230,9 @@ android {
         getByName("profile").signingConfig = sharedSigning
         getByName("release") {
             signingConfig = sharedSigning
+            // 体积优先：R8 + 资源回收；keep 规则由各 AAR 的 consumer-rules 与本文件提供。
+            isMinifyEnabled = true
+            isShrinkResources = true
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro",
