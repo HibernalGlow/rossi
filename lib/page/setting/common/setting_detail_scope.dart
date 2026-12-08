@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:zephyr/icons/icons.dart';
 
 /// 页内二级分组（或关键设置块）的元数据描述：
@@ -19,29 +20,29 @@ class SettingSectionSpec {
   final List<String> keywords;
   final Glyph? icon;
 
-  bool matchesQuery(String normalizedQuery) {
-    if (normalizedQuery.isEmpty) return true;
-    final q = normalizedQuery.trim().toLowerCase();
-    if (q.isEmpty) return true;
-    if (title.toLowerCase().contains(q)) return true;
-    if (subtitle.toLowerCase().contains(q)) return true;
-    for (final keyword in keywords) {
-      if (keyword.toLowerCase().contains(q)) return true;
-    }
-    return false;
-  }
+  VenireSettingSectionSpec toVenireSpec() => VenireSettingSectionSpec(
+    id: id,
+    title: title,
+    subtitle: subtitle,
+    keywords: keywords,
+    iconToken: icon,
+  );
+
+  static SettingSectionSpec fromVenireSpec(VenireSettingSectionSpec spec) =>
+      SettingSectionSpec(
+        id: spec.id,
+        title: spec.title,
+        subtitle: spec.subtitle,
+        keywords: spec.keywords,
+        icon: spec.iconToken is Glyph ? spec.iconToken as Glyph : null,
+      );
+
+  bool matchesQuery(String normalizedQuery) =>
+      toVenireSpec().matchesQuery(normalizedQuery);
 
   /// 返回命中的首个具体设置项关键词（若查询直接命中标题则返回 null，供搜索结果副标题提示）。
-  String? matchedKeyword(String normalizedQuery) {
-    final q = normalizedQuery.trim().toLowerCase();
-    if (q.isEmpty) return null;
-    if (title.toLowerCase().contains(q)) return null;
-    for (final keyword in keywords) {
-      if (keyword.toLowerCase().contains(q)) return keyword;
-    }
-    if (subtitle.toLowerCase().contains(q)) return subtitle;
-    return null;
-  }
+  String? matchedKeyword(String normalizedQuery) =>
+      toVenireSpec().matchedKeyword(normalizedQuery);
 
   @override
   bool operator ==(Object other) =>
@@ -64,18 +65,13 @@ class SettingSectionSpec {
 class SettingDetailBridge {
   SettingDetailBridge();
 
-  /// 每个页面（`pageId`）当前由 `scroll_spy` 选出的主分组 ID。
-  final Map<String, ValueNotifier<String?>> _activeSectionByPage = {};
+  final VenireSettingDetailBridge inner = VenireSettingDetailBridge();
 
-  /// 每个页面（`pageId`）当前已挂载的二级分组列表。
   final Map<String, ValueNotifier<List<SettingSectionSpec>>> _sectionsByPage =
       {};
 
   ValueNotifier<String?> activeSectionNotifier(String pageId) =>
-      _activeSectionByPage.putIfAbsent(
-        pageId,
-        () => ValueNotifier<String?>(null),
-      );
+      inner.activeSectionNotifier(pageId);
 
   ValueNotifier<List<SettingSectionSpec>> sectionsNotifier(String pageId) =>
       _sectionsByPage.putIfAbsent(
@@ -83,28 +79,25 @@ class SettingDetailBridge {
         () => ValueNotifier<List<SettingSectionSpec>>(const []),
       );
 
-  void updateActiveSection(String pageId, String? sectionId) {
-    final notifier = activeSectionNotifier(pageId);
-    if (notifier.value != sectionId) {
-      notifier.value = sectionId;
-    }
-  }
+  void updateActiveSection(String pageId, String? sectionId) =>
+      inner.updateActiveSection(pageId, sectionId);
 
   void updateSections(String pageId, List<SettingSectionSpec> sections) {
     final notifier = sectionsNotifier(pageId);
     if (!listEquals(notifier.value, sections)) {
       notifier.value = List<SettingSectionSpec>.unmodifiable(sections);
     }
+    inner.updateSections(
+      pageId,
+      sections.map((s) => s.toVenireSpec()).toList(growable: false),
+    );
   }
 
   void dispose() {
-    for (final notifier in _activeSectionByPage.values) {
-      notifier.dispose();
-    }
+    inner.dispose();
     for (final notifier in _sectionsByPage.values) {
       notifier.dispose();
     }
-    _activeSectionByPage.clear();
     _sectionsByPage.clear();
   }
 }
