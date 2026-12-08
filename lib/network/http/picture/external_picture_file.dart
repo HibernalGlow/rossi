@@ -62,6 +62,27 @@ final class ExternalPictureFile {
     return path;
   }
 
+  /// Chooses the on-disk extension for an external page.
+  ///
+  /// Virtual Ugoira URLs (`ptilo-ugoira://<id>`) carry no extension, so the
+  /// resolved file decides (normally the Rust-encoded GIF); otherwise the URL
+  /// decides, preserving images, animations and videos.
+  static String extensionFor(String url, String sourcePath) {
+    final lowerUrl = url.toLowerCase();
+    if (lowerUrl.startsWith('ptilo-ugoira://')) {
+      final sourceExt = sourcePath.toLowerCase().split('.').last;
+      return const ['gif', 'mp4', 'webp'].contains(sourceExt)
+          ? sourceExt
+          : 'gif';
+    }
+    if (lowerUrl.contains('.mp4')) return 'mp4';
+    if (lowerUrl.contains('.webm')) return 'webm';
+    if (lowerUrl.contains('.gif')) return 'gif';
+    if (lowerUrl.contains('.webp')) return 'webp';
+    if (lowerUrl.contains('.png')) return 'png';
+    return 'jpg';
+  }
+
   static Future<DownloadPictureResult> download({
     required DownloadAssetStore store,
     required String url,
@@ -86,19 +107,7 @@ final class ExternalPictureFile {
           location: DownloadAssetLocation.canonicalDownload,
         );
       }
-      // Preserve extension for images, Ugoira animations, and videos.
-      final lowerUrl = url.toLowerCase();
-      final extension = lowerUrl.contains('.mp4')
-          ? 'mp4'
-          : lowerUrl.contains('.webm')
-          ? 'webm'
-          : lowerUrl.contains('.gif')
-          ? 'gif'
-          : lowerUrl.contains('.webp')
-          ? 'webp'
-          : lowerUrl.contains('.png')
-          ? 'png'
-          : 'jpg';
+      final extension = extensionFor(url, source);
       final shared = store.sharedPixivPagePath(extension);
       final otherShared = (extension == 'png' || extension == 'jpg')
           ? store.sharedPixivPagePath(extension == 'png' ? 'jpg' : 'png')

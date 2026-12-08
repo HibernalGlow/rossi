@@ -12,6 +12,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_presentation_cubit.dart';
 import 'package:zephyr/page/comic_read/method/jump_chapter.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/app_bar.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/bottom.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_bottom_toolbar.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
@@ -42,12 +43,14 @@ Future<void> _pumpExternalReaderChrome(
 
   var bookmarked = false;
   var kept = false;
+  var watchLater = false;
   ExternalReaderMediaRegistry.instance.register(
     ExternalReaderMediaEntry(
       sourceId: sourceId,
       comicId: comicId,
       title: '原作ニヤニヤ教授とエプロン姿の生徒',
       artistName: '厨級',
+      tags: const ['tag1', 'tag2'],
       pageUrls: List.generate(
         totalSlots,
         (i) => 'https://example.invalid/p$i.jpg',
@@ -60,7 +63,13 @@ Future<void> _pumpExternalReaderChrome(
         kept = !kept;
         return kept;
       },
+      onToggleWatchLater: () async {
+        watchLater = !watchLater;
+        return watchLater;
+      },
+      onDownload: () async => true,
       onOpenAuthor: () {},
+      onOpenTag: (_) {},
     ),
   );
 
@@ -148,13 +157,32 @@ void main() {
         ),
         findsNothing,
       );
+      final externalActions = find.descendant(
+        of: bottomBar,
+        matching: find.byType(ReaderExternalSourceActions),
+      );
+      final rossiToolbar = find.descendant(
+        of: bottomBar,
+        matching: find.byType(ReaderBottomToolbar),
+      );
+      expect(externalActions, findsOneWidget);
+      expect(rossiToolbar, findsOneWidget);
+
+      // Ptilo 外部源动作岛与 Rossi 工具岛彻底分离，不再混在同一个底栏胶囊内。
       expect(
         find.descendant(
-          of: bottomBar,
+          of: rossiToolbar,
           matching: find.byType(ReaderExternalSourceActions),
         ),
-        findsOneWidget,
+        findsNothing,
       );
+
+      // 移动端 389px 宽下自动拆成两行：Ptilo 动作岛在上，Rossi 工具岛在下，且完全不越界截断。
+      final actionsRect = tester.getRect(externalActions);
+      final rossiRect = tester.getRect(rossiToolbar);
+      expect(actionsRect.bottom, lessThanOrEqualTo(rossiRect.top));
+      expect(actionsRect.right, lessThanOrEqualTo(389));
+      expect(rossiRect.right, lessThanOrEqualTo(389));
 
       // 底栏隐藏单话外部源无意义的上下章与选章按钮。
       expect(
@@ -171,6 +199,14 @@ void main() {
         findsNothing,
       );
 
+      // Rossi 工具岛自身保留设置、钉住与更多按钮，且「更多」按钮完整可见不截断。
+      final moreBtn = find.descendant(
+        of: rossiToolbar,
+        matching: find.byTooltip(t.common.more),
+      );
+      expect(moreBtn, findsOneWidget);
+      expect(tester.getRect(moreBtn).right, lessThanOrEqualTo(389));
+
       // 被收起的视图与窗口工具仍在顶栏「更多」菜单中可达。
       await tester.tap(
         find.descendant(
@@ -185,13 +221,32 @@ void main() {
       expect(find.text(t.reader.pinTopBar), findsOneWidget);
     });
 
-    testWidgets('极窄手机 320×640：顶栏与底栏零溢出', (tester) async {
+    testWidgets('极窄手机 320×640：顶栏与底栏拆行零溢出', (tester) async {
       await _pumpExternalReaderChrome(tester, width: 320, height: 640);
       expect(tester.takeException(), isNull);
       expect(
         find.byKey(const ValueKey('reader_external_bookmark_btn')),
         findsOneWidget,
       );
+      expect(
+        find.byKey(const ValueKey('reader_external_tags_btn')),
+        findsOneWidget,
+      );
+      final bottomBar = find.byType(BottomWidget);
+      final externalRect = tester.getRect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byType(ReaderExternalSourceActions),
+        ),
+      );
+      final rossiRect = tester.getRect(
+        find.descendant(
+          of: bottomBar,
+          matching: find.byType(ReaderBottomToolbar),
+        ),
+      );
+      expect(externalRect.bottom, lessThanOrEqualTo(rossiRect.top));
+      expect(rossiRect.right, lessThanOrEqualTo(320));
     });
 
     testWidgets('宽屏 1280×800：外部动作留在顶栏，底栏仍隐藏无效章节按钮', (

@@ -318,7 +318,10 @@ class _ReaderExternalSourceActionsState
       clipBehavior: Clip.antiAlias,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-        child: row,
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          child: row,
+        ),
       ),
     );
   }
