@@ -78,7 +78,8 @@ Future<void> showReaderSettingsSheet(
   final anchor = origin != null && renderObject is RenderBox
       ? renderObject.globalToLocal(origin)
       : Offset(size.width / 2, size.height - 48);
-  final setting = context.read<GlobalSettingCubit>().state;
+  final settingsCubit = context.read<GlobalSettingCubit>();
+  final setting = settingsCubit.state;
   final dismissController = _ReaderSettingsDismissController();
   return navigator.push<void>(
     CommonPopupRoute<void>(
@@ -105,16 +106,22 @@ Future<void> showReaderSettingsSheet(
             ),
           ),
         );
-        var hasGlobalSetting = false;
-        try {
-          popupContext.read<GlobalSettingCubit>();
-          hasGlobalSetting = true;
-        } catch (_) {
-          hasGlobalSetting = false;
+        // A settings route can be pushed onto a Navigator above the reader
+        // scope (or one already providing Rossi's global settings).
+        if (identical(
+          popupContext.read<GlobalSettingCubit?>(),
+          settingsCubit,
+        )) {
+          return sheet;
         }
-        return hasGlobalSetting
-            ? sheet
-            : (buildEmbeddedRossiReaderWidget(sheet) ?? sheet);
+        return buildEmbeddedRossiReaderWidget(
+              sheet,
+              readerSettings: settingsCubit,
+            ) ??
+            BlocProvider<GlobalSettingCubit>.value(
+              value: settingsCubit,
+              child: sheet,
+            );
       },
     ),
   );

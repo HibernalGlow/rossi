@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart'
     show normalizePluginId;
@@ -262,6 +263,7 @@ class ExternalReaderMediaRegistry {
     StringSelectCubit? stringSelectCubit,
     ExternalReaderChapterCollection? collection,
     Object? sessionKey,
+    EmbeddedReaderSettingsCubit? readerSettings,
   }) {
     register(entry);
     final launch = buildReadLaunch(entry);
@@ -283,6 +285,7 @@ class ExternalReaderMediaRegistry {
       comicInfo: collection ?? launch,
       title: collection?.title ?? entry.title,
       sessionKey: sessionKey,
+      readerSettings: readerSettings,
       stringSelectCubit: stringSelectCubit ?? StringSelectCubit(),
     );
   }

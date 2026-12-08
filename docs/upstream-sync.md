@@ -1,5 +1,12 @@
 # 上游同步记录
 
+## Venire 内嵌阅读器配置适配（2026-12-08）
+
+上游阅读设置与操作绑定仍是唯一实现。Venire 的 Ptilo 宿主额外通过 `EmbeddedReaderSettingsCubit`
+注入独立的本机存储，复用 `ReadSettingState`、`OperationBindingSettingState` 和原设置界面。
+同步上游时保留宿主对全屏、泳道和设置弹层的 Cubit 注入，以及仅复制这两类数据的手动导入/导出。
+此适配不改 Rossi 独立版的持久化路径或 Rust 绑定引擎。
+
 ## mImageViewer v5.11.0 同步（2026-12-02）
 
 | 来源 | 原 gitlink | 新 gitlink |

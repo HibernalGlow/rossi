@@ -28,8 +28,11 @@ class _ReaderSettingsReadTab extends StatelessWidget {
           ),
           const SizedBox(height: 18),
           const _ReaderReadExtras(),
-          const SizedBox(height: 18),
-          const _ThemeModeSection(),
+          if (context.read<GlobalSettingCubit>()
+              is! EmbeddedReaderSettingsCubit) ...[
+            const SizedBox(height: 18),
+            const _ThemeModeSection(),
+          ],
           const SizedBox(height: 18),
           const _ReadBackgroundSection(),
           const SizedBox(height: 18),

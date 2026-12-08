@@ -90,6 +90,7 @@ class Translations with BaseTranslations<AppLocale, Translations> {
 	late final Translations$bindingEditor$zh_CN bindingEditor = Translations$bindingEditor$zh_CN.internal(_root);
 	late final Translations$plat$zh_CN plat = Translations$plat$zh_CN.internal(_root);
 	late final Translations$appIdentityMigration$zh_CN appIdentityMigration = Translations$appIdentityMigration$zh_CN.internal(_root);
+	late final Translations$embeddedReader$zh_CN embeddedReader = Translations$embeddedReader$zh_CN.internal(_root);
 }
 
 // Path: database
@@ -12095,6 +12096,99 @@ class Translations$appIdentityMigration$zh_CN {
 	String freyaDivergentBody({required Object candidates}) => '系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\n\n${candidates}';
 }
 
+// Path: embeddedReader
+class Translations$embeddedReader$zh_CN {
+	Translations$embeddedReader$zh_CN.internal(this._root);
+
+	final Translations _root; // ignore: unused_field
+
+	// Translations
+
+	/// zh-CN: 'Rossi 图片与漫画阅读器'
+	String get title => 'Rossi 图片与漫画阅读器';
+
+	/// zh-CN: '阅读模式'
+	String get readMode => '阅读模式';
+
+	/// zh-CN: '条漫连续滚动'
+	String get webtoon => '条漫连续滚动';
+
+	/// zh-CN: '单页从左到右（LTR）'
+	String get leftToRight => '单页从左到右（LTR）';
+
+	/// zh-CN: '单页从右到左（RTL）'
+	String get rightToLeft => '单页从右到左（RTL）';
+
+	/// zh-CN: '阅读背景'
+	String get background => '阅读背景';
+
+	/// zh-CN: '跟随主题'
+	String get themeBackground => '跟随主题';
+
+	/// zh-CN: '纯黑'
+	String get black => '纯黑';
+
+	/// zh-CN: '纯白'
+	String get white => '纯白';
+
+	/// zh-CN: '深灰'
+	String get grey => '深灰';
+
+	/// zh-CN: '画面取色'
+	String get adaptive => '画面取色';
+
+	/// zh-CN: '双页并排阅读'
+	String get doublePage => '双页并排阅读';
+
+	/// zh-CN: '在横屏或宽屏下并排显示两页'
+	String get doublePageHint => '在横屏或宽屏下并排显示两页';
+
+	/// zh-CN: '自动裁切页面白边'
+	String get trim => '自动裁切页面白边';
+
+	/// zh-CN: '放大内容区，不修改原图'
+	String get trimHint => '放大内容区，不修改原图';
+
+	/// zh-CN: '音量键翻页'
+	String get volumeKeys => '音量键翻页';
+
+	/// zh-CN: '启用 Rossi 操作绑定'
+	String get enableBindings => '启用 Rossi 操作绑定';
+
+	/// zh-CN: '使用自定义快捷键、鼠标手势和轮盘绑定'
+	String get enableBindingsHint => '使用自定义快捷键、鼠标手势和轮盘绑定';
+
+	/// zh-CN: '打开完整阅读器设置'
+	String get fullSettings => '打开完整阅读器设置';
+
+	/// zh-CN: '编辑键位与轮盘操作绑定'
+	String get editBindings => '编辑键位与轮盘操作绑定';
+
+	/// zh-CN: 'Ptilo 独立保存阅读偏好和操作绑定。手动导入或导出只复制这两类设置，不复制单本设置或应用级服务配置。'
+	String get profileDescription => 'Ptilo 独立保存阅读偏好和操作绑定。手动导入或导出只复制这两类设置，不复制单本设置或应用级服务配置。';
+
+	/// zh-CN: '从 Rossi 导入'
+	String get importFromRossi => '从 Rossi 导入';
+
+	/// zh-CN: '导出到 Rossi'
+	String get exportToRossi => '导出到 Rossi';
+
+	/// zh-CN: '用 Rossi 的阅读偏好和操作绑定覆盖 Ptilo 当前配置？Rossi 不会改变。'
+	String get confirmImport => '用 Rossi 的阅读偏好和操作绑定覆盖 Ptilo 当前配置？Rossi 不会改变。';
+
+	/// zh-CN: '用 Ptilo 的阅读偏好和操作绑定覆盖 Rossi 当前配置？Ptilo 不会改变。'
+	String get confirmExport => '用 Ptilo 的阅读偏好和操作绑定覆盖 Rossi 当前配置？Ptilo 不会改变。';
+
+	/// zh-CN: '确认覆盖'
+	String get replace => '确认覆盖';
+
+	/// zh-CN: '阅读器设置已复制并保存'
+	String get transferSaved => '阅读器设置已复制并保存';
+
+	/// zh-CN: '未能保存阅读器设置，请重试'
+	String get transferFailed => '未能保存阅读器设置，请重试';
+}
+
 /// The flat map containing all translations for locale <zh-CN>.
 /// Only for edge cases! For simple maps, use the map function of this library.
 ///
@@ -15984,6 +16078,34 @@ extension on Translations {
 			'appIdentityMigration.freyaPermissionBody' => ({required Object path}) => '独立版 Rossi 与 Venire 共享同一份数据需要访问公共隐藏目录：\n${path}\n\n请授予「所有文件访问」权限；授权后会自动把当前数据迁移至 .freya 并保留原件。暂不授权将继续使用私有目录。',
 			'appIdentityMigration.freyaDivergentTitle' => '检测到多个不同的 Rossi 数据来源',
 			'appIdentityMigration.freyaDivergentBody' => ({required Object candidates}) => '系统发现多份内容不一致的旧版 Rossi 数据库，为避免互相覆盖已暂停自动迁移。请先对账后再手动切换：\n\n${candidates}',
+			'embeddedReader.title' => 'Rossi 图片与漫画阅读器',
+			'embeddedReader.readMode' => '阅读模式',
+			'embeddedReader.webtoon' => '条漫连续滚动',
+			'embeddedReader.leftToRight' => '单页从左到右（LTR）',
+			'embeddedReader.rightToLeft' => '单页从右到左（RTL）',
+			'embeddedReader.background' => '阅读背景',
+			'embeddedReader.themeBackground' => '跟随主题',
+			'embeddedReader.black' => '纯黑',
+			'embeddedReader.white' => '纯白',
+			'embeddedReader.grey' => '深灰',
+			'embeddedReader.adaptive' => '画面取色',
+			'embeddedReader.doublePage' => '双页并排阅读',
+			'embeddedReader.doublePageHint' => '在横屏或宽屏下并排显示两页',
+			'embeddedReader.trim' => '自动裁切页面白边',
+			'embeddedReader.trimHint' => '放大内容区，不修改原图',
+			'embeddedReader.volumeKeys' => '音量键翻页',
+			'embeddedReader.enableBindings' => '启用 Rossi 操作绑定',
+			'embeddedReader.enableBindingsHint' => '使用自定义快捷键、鼠标手势和轮盘绑定',
+			'embeddedReader.fullSettings' => '打开完整阅读器设置',
+			'embeddedReader.editBindings' => '编辑键位与轮盘操作绑定',
+			'embeddedReader.profileDescription' => 'Ptilo 独立保存阅读偏好和操作绑定。手动导入或导出只复制这两类设置，不复制单本设置或应用级服务配置。',
+			'embeddedReader.importFromRossi' => '从 Rossi 导入',
+			'embeddedReader.exportToRossi' => '导出到 Rossi',
+			'embeddedReader.confirmImport' => '用 Rossi 的阅读偏好和操作绑定覆盖 Ptilo 当前配置？Rossi 不会改变。',
+			'embeddedReader.confirmExport' => '用 Ptilo 的阅读偏好和操作绑定覆盖 Rossi 当前配置？Ptilo 不会改变。',
+			'embeddedReader.replace' => '确认覆盖',
+			'embeddedReader.transferSaved' => '阅读器设置已复制并保存',
+			'embeddedReader.transferFailed' => '未能保存阅读器设置，请重试',
 			_ => null,
 		};
 	}

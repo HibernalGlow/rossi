@@ -850,6 +850,10 @@ Future<Widget> bootstrapEmbeddedRossiWidget() {
   }();
 }
 
+/// After Rossi bootstrap, let the Venire module own the Ptilo reader profile.
+Future<EmbeddedReaderSettingsCubit> openEmbeddedPtiloReaderSettings() =>
+    EmbeddedReaderSettingsCubit.openForPtilo(_sharedGlobalSettingCubit!);
+
 /// 缓存外部调用方（如 Ptilo 或宿主外壳）传入的阅读器配色，后续打开阅读器自动复用，
 /// 无需每次打开都重新传入整套 `ColorScheme` 或重复构造 `ThemeData`。
 void cacheEmbeddedRossiReaderPalette({
@@ -878,8 +882,9 @@ Widget? buildEmbeddedRossiReaderWidget(
   flutter.ColorScheme? colorScheme,
   bool isolateNavigator = false,
   String? navigatorIdentityKey,
+  GlobalSettingCubit? readerSettings,
 }) {
-  final globalSetting = _sharedGlobalSettingCubit;
+  final globalSetting = readerSettings ?? _sharedGlobalSettingCubit;
   final pluginRegistry = _sharedPluginRegistryCubit;
   final comicFollow = _sharedComicFollowCubit;
   final comicReadPref = _sharedComicReadPreferenceCubit;

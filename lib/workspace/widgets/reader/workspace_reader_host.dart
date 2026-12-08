@@ -1,5 +1,6 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/comic_read/view/comic_read.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
@@ -92,7 +93,7 @@ class _WorkspaceReaderHostState extends State<WorkspaceReaderHost> {
       return const WorkspaceReaderEmptyCanvas();
     }
 
-    return ReaderViewport(
+    final viewport = ReaderViewport(
       child: Listener(
         behavior: HitTestBehavior.translucent,
         onPointerDown: (_) =>
@@ -106,6 +107,13 @@ class _WorkspaceReaderHostState extends State<WorkspaceReaderHost> {
         ),
       ),
     );
+    final readerSettings = current.readerSettings;
+    return readerSettings == null
+        ? viewport
+        : BlocProvider<GlobalSettingCubit>.value(
+            value: readerSettings,
+            child: viewport,
+          );
   }
 
   Widget _buildReader(BuildContext hostContext, WorkspaceReaderTarget current) {

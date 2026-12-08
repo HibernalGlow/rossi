@@ -1,5 +1,6 @@
 import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
@@ -26,6 +27,7 @@ class WorkspaceReaderTarget {
 
   final String? title;
   final Object? sessionKey;
+  final EmbeddedReaderSettingsCubit? readerSettings;
 
   /// 上游页面推入 `ComicReadRoute` 时自带的选中态 Cubit。
   /// 由工作区持有（跟随目标一起被替换），不额外新建。
@@ -45,6 +47,7 @@ class WorkspaceReaderTarget {
     this.comicInfo,
     this.title,
     this.sessionKey,
+    this.readerSettings,
     required this.stringSelectCubit,
   });
 
