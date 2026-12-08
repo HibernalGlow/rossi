@@ -305,7 +305,7 @@ class _BottomWidgetState extends State<BottomWidget> {
     final externalBottomButtonSize =
         showExternalInBottomBar && screenWidth < 400 ? 40.0 : 44.0;
 
-    return BlocSelector<GlobalSettingCubit, GlobalSettingState, bool>(
+    final rossiToolbar = BlocSelector<GlobalSettingCubit, GlobalSettingState, bool>(
       selector: (state) => state.readSetting.bottomBarPinned,
       builder: (context, bottomPinned) => ReaderBottomToolbar(
         previousChapter: jumpChapter.havePrev
@@ -327,15 +327,29 @@ class _BottomWidgetState extends State<BottomWidget> {
         pinned: bottomPinned,
         hideChapterControls: hideChapterControls,
         compact: isNarrowMobile,
-        buttonSize: showExternalInBottomBar ? externalBottomButtonSize : null,
-        leadingActions: showExternalInBottomBar
-            ? ReaderExternalSourceActions(
-                source: widget.from,
-                comicId: widget.comicId,
-                buttonSize: externalBottomButtonSize,
-              )
-            : null,
       ),
+    );
+
+    if (!showExternalInBottomBar) {
+      return rossiToolbar;
+    }
+
+    // 移动端把 Ptilo 外部源动作岛与 Rossi 阅读工具岛彻底拆成两颗独立悬浮胶囊，
+    // 宽度不足时自动折成两行（上行 Ptilo 作品操作，下行 Rossi 阅读控制），避免单行挤压截断。
+    return Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      alignment: WrapAlignment.center,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        ReaderExternalSourceActions(
+          source: widget.from,
+          comicId: widget.comicId,
+          floatingPill: true,
+          buttonSize: externalBottomButtonSize,
+        ),
+        rossiToolbar,
+      ],
     );
   }
 
