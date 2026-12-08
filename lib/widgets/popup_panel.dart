@@ -81,15 +81,20 @@ Future<T?> showPopupPanel<T>({
   required WidgetBuilder builder,
   PopupPresentation presentation = PopupPresentation.modal,
   PopupAnchorResolver? anchorOf,
+  bool? useRootNavigator,
 }) {
   final relative = resolvePopupRelative(
     presentation: presentation,
     width: MediaQuery.sizeOf(context).width,
   );
   final byTrigger = anchorOf != null;
-  final anchor = anchorOf ?? _pointerAnchor(context, rootNavigator: !relative);
+  final rootNavigator = useRootNavigator ?? !relative;
+  final anchor =
+      anchorOf ?? _pointerAnchor(context, rootNavigator: rootNavigator);
   // 居中与相对弹出只改变落点，进出场始终是同一份托盘弹簧。
-  return Navigator.of(context, rootNavigator: !relative).push(
+  final navigator = Navigator.of(context, rootNavigator: rootNavigator);
+  final themes = InheritedTheme.capture(from: context, to: navigator.context);
+  return navigator.push(
     CommonPopupRoute<T>(
       barrierLabel: MaterialLocalizations.of(context).modalBarrierDismissLabel,
       anchorOf: () => anchor(),
@@ -99,8 +104,7 @@ Future<T?> showPopupPanel<T>({
                 : PopupPlacement.belowPoint)
           : PopupPlacement.center,
       scrimColor: relative ? null : Colors.black54,
-      builder: (routeContext) =>
-          InheritedTheme.captureAll(context, builder(routeContext)),
+      builder: (routeContext) => themes.wrap(builder(routeContext)),
     ),
   );
 }

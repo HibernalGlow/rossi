@@ -4,6 +4,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
@@ -456,23 +458,22 @@ class _OperationBindingSettingPageState
                     Text(t.settings.operationBindingInvertWheel),
                   ],
                 ),
-                SegmentedButton<bool>(
-                  showSelectedIcon: false,
-                  segments: [
-                    ButtonSegment(
+                ConnectedButtonGroup.singleSelect<bool>(
+                  size: ConnectedButtonSize.m,
+                  selected: _radialTab,
+                  options: [
+                    ConnectedButtonOption<bool>(
                       value: false,
                       icon: const GlyphIcon(AppGlyphs.key, size: 18),
                       label: Text(t.settings.operationBindingTabKeyboard),
                     ),
-                    ButtonSegment(
+                    ConnectedButtonOption<bool>(
                       value: true,
                       icon: const GlyphIcon(AppGlyphs.donut, size: 18),
                       label: Text(t.settings.operationBindingTabRadial),
                     ),
                   ],
-                  selected: {_radialTab},
-                  onSelectionChanged: (selection) =>
-                      setState(() => _radialTab = selection.first),
+                  onChanged: (value) => setState(() => _radialTab = value),
                 ),
               ],
             ),

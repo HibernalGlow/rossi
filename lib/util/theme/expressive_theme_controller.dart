@@ -5,12 +5,17 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
 
-/// 应用级界面设计语言主题：默认使用 Rossi MD3 Expressive，也可随时切回上游原版 CalmUI。
+/// 应用级界面设计语言主题：默认使用 Rossi MD3 Expressive，可随时切换至多色 Venire EnergyUI 或上游原版 CalmUI。
 enum AppUiThemeStyle {
   expressive(
     label: 'MD3 Expressive',
     badge: '默认',
     description: 'Rossi 专属 Material 3 Expressive：动态色板、有机几何形状与高表现力层级',
+  ),
+  energy(
+    label: 'Venire EnergyUI',
+    badge: '多色',
+    description: 'Venire 固定官方配色（不接受动态取色）：纯中性灰度基底、高对比墨色常规控件、官方四色多色导航与 1+1=3 图标',
   ),
   calm(
     label: 'CalmUI 原版',
@@ -232,6 +237,7 @@ class ExpressiveThemeController extends ChangeNotifier {
 
   AppUiThemeStyle get uiThemeStyle => _uiThemeStyle;
   bool get isExpressiveTheme => _uiThemeStyle == AppUiThemeStyle.expressive;
+  bool get isEnergyTheme => _uiThemeStyle == AppUiThemeStyle.energy;
   bool get isCalmTheme => _uiThemeStyle == AppUiThemeStyle.calm;
   ExpressivePaletteStyle get paletteStyle => _paletteStyle;
   double get contrastLevel => _contrastLevel;

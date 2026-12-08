@@ -4,7 +4,8 @@ publish_to: none
 # venire 分支从 Venire 根 workspace 解析共享 UI 与播放器。
 resolution: workspace
 # Rossi 版本线独立于上游 Breeze（上游 3.1.2+2226 仅作同步基准）。
-version: 0.2.0+2
+# versionCode 必须大于已发布版本（2026-12-07 曾发布 2002），否则 Android 判降级。
+version: 0.2.0+2003
 
 environment:
   sdk: ^3.13.0
@@ -30,6 +31,7 @@ dependencies:
 
   # UI 组件与交互
   venire_design_system: any # UI: 统一动态色源及宿主色板桥
+  venire_diagnostics: any # 诊断: 跨模块共享性能图表、日志中心与一键截屏反馈
   loading_animation_widget: ^1.2.1 # UI: 加载动画合集
   photo_view: ^0.15.0 # UI: 图片缩放预览
   flutter_reorderable_grid_view: ^5.10.0 # UI: 可拖拽排序网格

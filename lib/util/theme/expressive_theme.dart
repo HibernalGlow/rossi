@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireEnergyTheme, toMaterialUiColorScheme;
 import 'package:zephyr/ui/theme/calm_theme.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
@@ -101,6 +103,7 @@ TextTheme applyExpressiveTypography(TextTheme base) {
 
 /// 按当前激活的界面设计语言构建应用级 [ThemeData]：
 /// - 默认 [AppUiThemeStyle.expressive]：Rossi MD3 Expressive 主题 + 同步桥接的 [CalmColors] 扩展；
+/// - 可选 [AppUiThemeStyle.energy]：直接复用 `venire_design_system` 的 [VenireEnergyTheme.buildThemeData] + 桥接 [CalmColors]；
 /// - 可选 [AppUiThemeStyle.calm]：上游原版 [CalmTheme.build]。
 ThemeData buildAppThemeData({
   required ColorScheme expressiveColorScheme,
@@ -114,6 +117,42 @@ ThemeData buildAppThemeData({
   final effectiveStyle =
       uiThemeStyle ?? ExpressiveThemeController.instance.uiThemeStyle;
   final brightness = expressiveColorScheme.brightness;
+  if (effectiveStyle == AppUiThemeStyle.energy) {
+    final energyFlutter = VenireEnergyTheme.buildThemeData(
+      brightness: brightness,
+      amoledBlack: isAMOLED,
+    );
+    final energyScheme = toMaterialUiColorScheme(energyFlutter.colorScheme);
+    final baseTheme = brightness == Brightness.dark
+        ? ThemeData.dark()
+        : ThemeData.light();
+    final built = buildExpressiveThemeData(
+      colorScheme: energyScheme,
+      textTheme: textThemeTransform(baseTheme.textTheme),
+      primaryTextTheme: textThemeTransform(baseTheme.primaryTextTheme),
+      eInkEnabled: eInkEnabled,
+      isAMOLED: isAMOLED,
+    );
+    final isDark = brightness == Brightness.dark;
+    return built.copyWith(
+      scaffoldBackgroundColor: energyScheme.surface,
+      cardColor: isDark ? const Color(0xFF0A0B0E) : Colors.white,
+      cardTheme: built.cardTheme.copyWith(
+        color: isDark ? const Color(0xFF0A0B0E) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: ExpressiveShapeTokens.radiusLg,
+          side: BorderSide(color: energyScheme.outlineVariant),
+        ),
+      ),
+      dialogTheme: built.dialogTheme.copyWith(
+        backgroundColor: isDark ? const Color(0xFF101216) : Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: ExpressiveShapeTokens.radiusHero,
+          side: BorderSide(color: energyScheme.outlineVariant),
+        ),
+      ),
+    );
+  }
   if (effectiveStyle == AppUiThemeStyle.calm) {
     return CalmTheme.build(
       brightness: brightness,

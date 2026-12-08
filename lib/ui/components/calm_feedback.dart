@@ -1035,6 +1035,7 @@ Future<T?> showCalmDialog<T>(
   double maxWidth = 420,
   bool barrierDismissible = true,
   bool preventPop = false,
+  bool? useRootNavigator,
 }) async {
   final isPhone = MediaQuery.sizeOf(context).width < 600;
 
@@ -1056,7 +1057,10 @@ Future<T?> showCalmDialog<T>(
 
   // 与 showCalmDialog 的旧实现保持同一 Navigator：
   // showDialog 默认 useRootNavigator: true，showModalBottomSheet 默认 false。
-  final navigator = Navigator.of(context, rootNavigator: !isPhone);
+  final navigator = Navigator.of(
+    context,
+    rootNavigator: useRootNavigator ?? !isPhone,
+  );
   // 跨 Navigator 边界也要把主题与 CalmColors 一起带进弹窗子树。
   final themes = InheritedTheme.capture(from: context, to: navigator.context);
   final localizations = MaterialLocalizations.of(context);

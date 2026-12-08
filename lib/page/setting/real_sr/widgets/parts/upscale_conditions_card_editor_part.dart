@@ -205,28 +205,30 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
             ),
 
             const SizedBox(height: 8),
-            // 判定方式 SegmentedButton
+            // 判定方式 ConnectedButtonGroup
             Row(
               children: [
                 Text(t.realSr.sizeMatchLogic, style: TextStyle(fontSize: 11)),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: SegmentedButton<String>(
-                    segments: [
-                      ButtonSegment(
+                  child: ConnectedButtonGroup.singleSelect<String>(
+                    equalWidth: true,
+                    size: ConnectedButtonSize.s,
+                    selected: match.dimensionMode,
+                    options: [
+                      ConnectedButtonOption<String>(
                         value: 'and',
                         label: Text(t.realSr.matchAllAnd),
                       ),
-                      ButtonSegment(
+                      ConnectedButtonOption<String>(
                         value: 'or',
                         label: Text(t.realSr.matchAnyOr),
                       ),
                     ],
-                    selected: {match.dimensionMode},
-                    onSelectionChanged: (set) {
+                    onChanged: (value) {
                       _updateCurrentCondition(
                         current.copyWith(
-                          match: match.copyWith(dimensionMode: set.first),
+                          match: match.copyWith(dimensionMode: value),
                         ),
                       );
                     },

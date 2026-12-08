@@ -1,6 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/energy.dart'
+    show VenireThemeStyleOption, VenireThemeStyleSwitcherCard;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -118,7 +120,7 @@ class _ExpressiveThemeStudioSectionState
                   ),
                 ],
               ),
-            ] else
+            ] else if (ctrl.isCalmTheme)
               SettingGroup(
                 title: 'CalmUI 自定义主题色',
                 icon: AppGlyphs.palette,
@@ -134,106 +136,46 @@ class _ExpressiveThemeStudioSectionState
     BuildContext context,
     ExpressiveThemeController ctrl,
   ) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final options = AppUiThemeStyle.values;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            ctrl.uiThemeStyle.description,
-            style: theme.textTheme.bodySmall?.copyWith(
-              color: scheme.onSurfaceVariant,
-            ),
+    final cubit = context.read<GlobalSettingCubit>();
+    return VenireThemeStyleSwitcherCard<AppUiThemeStyle>(
+      selected: ctrl.uiThemeStyle,
+      title: '',
+      subtitle: '',
+      wrapInCard: false,
+      playgroundButtonKey: const ValueKey('rossi_settings_open_energy_playground'),
+      onSelected: (style) {
+        HapticFeedback.selectionClick();
+        ctrl.setUiThemeStyle(style);
+      },
+      onToggleBrightnessInPlayground: () {
+        final isDark = Theme.of(context).brightness == Brightness.dark;
+        cubit.updateState(
+          (current) => current.copyWith(
+            themeMode: isDark ? ThemeMode.light : ThemeMode.dark,
           ),
-          const SizedBox(height: 12),
-          Row(
-            children: [
-              for (final (i, style) in options.indexed) ...[
-                if (i > 0) const SizedBox(width: 4),
-                Expanded(
-                  child: Builder(
-                    builder: (context) {
-                      final selected = ctrl.uiThemeStyle == style;
-                      final radius = selected
-                          ? BorderRadius.circular(999)
-                          : i == 0
-                          ? const BorderRadius.horizontal(
-                              left: Radius.circular(20),
-                              right: Radius.circular(6),
-                            )
-                          : const BorderRadius.horizontal(
-                              left: Radius.circular(6),
-                              right: Radius.circular(20),
-                            );
-                      return AnimatedContainer(
-                        duration: ExpressiveMotion.duration(
-                          context,
-                          ExpressiveMotion.spatialDuration,
-                        ),
-                        curve: ExpressiveMotion.spatialCurveOf(context),
-                        decoration: BoxDecoration(
-                          color: selected
-                              ? scheme.primaryContainer
-                              : scheme.surfaceContainerHighest,
-                          borderRadius: radius,
-                        ),
-                        child: Material(
-                          type: MaterialType.transparency,
-                          child: InkWell(
-                            borderRadius: radius,
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              ctrl.setUiThemeStyle(style);
-                            },
-                            child: Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 11,
-                              ),
-                              child: Row(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  if (selected) ...[
-                                    GlyphIcon(
-                                      AppGlyphs.check,
-                                      size: 15,
-                                      color: scheme.onPrimaryContainer,
-                                    ),
-                                    const SizedBox(width: 5),
-                                  ],
-                                  Flexible(
-                                    child: Text(
-                                      style.label,
-                                      overflow: TextOverflow.ellipsis,
-                                      style: theme.textTheme.labelLarge
-                                          ?.copyWith(
-                                            color: selected
-                                                ? scheme.onPrimaryContainer
-                                                : scheme.onSurfaceVariant,
-                                            fontWeight: selected
-                                                ? FontWeight.w700
-                                                : FontWeight.w500,
-                                          ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ),
-                        ),
-                      );
-                    },
-                  ),
-                ),
-              ],
-            ],
+        );
+      },
+      onToggleStyleInPlayground: () {
+        ctrl.setUiThemeStyle(
+          ctrl.isEnergyTheme
+              ? AppUiThemeStyle.expressive
+              : AppUiThemeStyle.energy,
+        );
+      },
+      options: [
+        for (final style in AppUiThemeStyle.values)
+          VenireThemeStyleOption<AppUiThemeStyle>(
+            value: style,
+            label: style.label,
+            description: style.description,
+            isEnergy: style == AppUiThemeStyle.energy,
+            icon: switch (style) {
+              AppUiThemeStyle.expressive => Icons.palette_outlined,
+              AppUiThemeStyle.energy => Icons.auto_awesome_rounded,
+              AppUiThemeStyle.calm => Icons.layers_outlined,
+            },
           ),
-        ],
-      ),
+      ],
     );
   }
 

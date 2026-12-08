@@ -2,6 +2,8 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
 import 'package:path/path.dart' as path;
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/font/font_profile.dart';
@@ -139,24 +141,25 @@ class _FontSettingPageState extends State<FontSettingPage> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-                    child: SegmentedButton<String>(
-                      segments: [
-                        ButtonSegment(
+                    child: ConnectedButtonGroup.singleSelect<String>(
+                      equalWidth: true,
+                      size: ConnectedButtonSize.m,
+                      selected: mode,
+                      options: [
+                        ConnectedButtonOption<String>(
                           value: FontProfileController.modeSystem,
                           label: Text(t.fontSetting.modeSystem),
                         ),
-                        ButtonSegment(
+                        ConnectedButtonOption<String>(
                           value: FontProfileController.modeFamily,
                           label: Text(t.fontSetting.modeFamily),
                         ),
-                        ButtonSegment(
+                        ConnectedButtonOption<String>(
                           value: FontProfileController.modeFile,
                           label: Text(t.fontSetting.modeFile),
                         ),
                       ],
-                      selected: {mode},
-                      onSelectionChanged: (selection) =>
-                          _pickMode(selection.first),
+                      onChanged: _pickMode,
                     ),
                   ),
                   Padding(
