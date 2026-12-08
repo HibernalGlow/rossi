@@ -276,6 +276,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
     return PagedSwimlaneViewport(
       laneIds: ids,
       activeIndex: activeIndex,
+      preloadLaneId: state.readerTarget == null ? null : LaneId.reader,
       onSwipe: (step) {
         if (ReaderRadialMenu.isOpen) return false;
         final current = cubit.state;

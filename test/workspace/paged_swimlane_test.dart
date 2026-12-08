@@ -11,6 +11,7 @@ import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/model/workspace_mode.dart';
 import 'package:zephyr/workspace/service/workspace_layout_store.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_column.dart';
+import 'package:zephyr/workspace/widgets/swimlane/paged_swimlane_viewport.dart';
 import 'package:zephyr/workspace/widgets/swimlane/two_finger_lane_swipe.dart';
 
 Finder _lane(String id) => find.byWidgetPredicate(
@@ -132,6 +133,55 @@ void main() {
       expect(synced, isNot(contains('workspaceDesktopHostsMobile')));
     },
   );
+
+  testWidgets('handoff lays out the offscreen reader without giving it focus', (
+    tester,
+  ) async {
+    var layouts = 0;
+    var lane = 0;
+    var hasTarget = false;
+    late StateSetter update;
+    final readerKey = GlobalKey();
+    await tester.pumpWidget(
+      MaterialApp(
+        home: StatefulBuilder(
+          builder: (context, setState) {
+            update = setState;
+            return PagedSwimlaneViewport(
+              laneIds: const [LaneId.right, LaneId.left, LaneId.reader],
+              activeIndex: lane,
+              preloadLaneId: hasTarget ? LaneId.reader : null,
+              onSwipe: (_) => false,
+              laneBuilder: (id) => id == LaneId.reader
+                  ? LayoutBuilder(
+                      key: readerKey,
+                      builder: (context, constraints) {
+                        layouts++;
+                        expect(constraints.hasBoundedWidth, isTrue);
+                        return const Text('Reader');
+                      },
+                    )
+                  : Text(id),
+            );
+          },
+        ),
+      ),
+    );
+    expect(layouts, 0);
+    update(() => hasTarget = true);
+    await tester.pumpAndSettle();
+    final readerContext = readerKey.currentContext;
+    expect(readerContext, isNotNull);
+    expect(layouts, greaterThan(0));
+    expect(find.text(LaneId.right).hitTestable(), findsOneWidget);
+    expect(find.text('Reader').hitTestable(), findsNothing);
+    expect(TickerMode.of(readerContext!), isFalse);
+
+    update(() => lane = 2);
+    await tester.pumpAndSettle();
+    expect(readerKey.currentContext, same(readerContext));
+    expect(find.text('Reader').hitTestable(), findsOneWidget);
+  });
 
   testWidgets('pinch reaches the reader-style viewer without paging', (
     tester,

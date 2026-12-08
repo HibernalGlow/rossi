@@ -43,6 +43,21 @@ class _LaneScrollPosition extends ScrollPositionWithSingleContext {
 
   bool get isPositioning => activity is _LanePositioningActivity;
 
+  @override
+  Future<void> ensureVisible(
+    RenderObject object, {
+    double alignment = 0.0,
+    Duration duration = Duration.zero,
+    Curve curve = Curves.ease,
+    ScrollPositionAlignmentPolicy alignmentPolicy =
+        ScrollPositionAlignmentPolicy.explicit,
+    RenderObject? targetRenderObject,
+  }) {
+    // 横向泳道条带只由几何定位（positionTo）与用户显式滚动驱动；
+    // 禁止泳道内子控件（如页面导航跟随进度）的 ensureVisible / showOnScreen 冒泡劫持条带。
+    return Future<void>.value();
+  }
+
   void positionTo(double requested, {bool force = false}) {
     final target = requested.clamp(minScrollExtent, maxScrollExtent).toDouble();
     final current = activity;

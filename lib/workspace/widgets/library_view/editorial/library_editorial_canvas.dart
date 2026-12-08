@@ -5,8 +5,11 @@ import 'dart:math' as math;
 import 'package:zephyr/widgets/library_image_geometry.dart';
 
 import 'package:flutter/services.dart';
-import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/rendering.dart'
+    show RenderAbstractViewport, ScrollDirection;
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireExpressiveCarousel;
 import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
 import 'package:zephyr/workspace/model/shelf_timeline.dart';
 import 'package:zephyr/workspace/service/library_presentation_store.dart';
@@ -678,15 +681,19 @@ class LibraryEditorialCanvasState extends State<LibraryEditorialCanvas> {
         _planSignature = signature;
       }
       final rows = _plan!;
-      LibraryEntry? hero;
-      for (final e in widget.entries) {
-        if (e.onRead != null &&
-            (hero == null ||
-                (e.timestamp?.millisecondsSinceEpoch ?? 0) >
-                    (hero.timestamp?.millisecondsSinceEpoch ?? 0))) {
-          hero = e;
-        }
-      }
+      final heroCandidates = widget.entries
+          .where((e) => e.onRead != null)
+          .toList(growable: false)
+        ..sort((a, b) {
+          final readingCmp =
+              (b.reading == true ? 1 : 0) - (a.reading == true ? 1 : 0);
+          if (readingCmp != 0) return readingCmp;
+          return (b.timestamp?.millisecondsSinceEpoch ?? 0).compareTo(
+            a.timestamp?.millisecondsSinceEpoch ?? 0,
+          );
+        });
+      final heroEntries = heroCandidates.take(5).toList(growable: false);
+      final LibraryEntry? hero = heroEntries.firstOrNull;
       final heroVisible = _presentation.hero && hero != null;
       final tileHeight = _presentation.cardHeight;
       final heroHeight = math.max(238.0, _presentation.cardHeight);
@@ -810,10 +817,14 @@ class LibraryEditorialCanvasState extends State<LibraryEditorialCanvas> {
               (widget.footerBuilder == null ? 0 : 1),
           itemBuilder: (context, index) {
             if (heroVisible && index == 0) {
+              final expandedHeroEntries = [
+                for (final item in heroEntries)
+                  if (_expanded.containsKey('hero:${item.key}') ||
+                      _detailCache.containsKey('hero:${item.key}'))
+                    item,
+              ];
               return LibraryDetailRetention(
-                keep:
-                    _expanded.containsKey('hero:${hero!.key}') ||
-                    _detailCache.containsKey('hero:${hero.key}'),
+                keep: expandedHeroEntries.isNotEmpty,
                 child: Padding(
                   padding: const EdgeInsets.only(bottom: 18),
                   child: Column(
@@ -828,9 +839,24 @@ class LibraryEditorialCanvasState extends State<LibraryEditorialCanvas> {
                       ),
                       SizedBox(
                         height: heroHeight,
-                        child: _tile(context, hero, wide: true, hero: true),
+                        child: heroEntries.length > 1
+                            ? VenireExpressiveCarousel.hero(
+                                borderRadius: BorderRadius.circular(24),
+                                padding: const EdgeInsets.only(right: 8),
+                                children: [
+                                  for (final item in heroEntries)
+                                    _tile(
+                                      context,
+                                      item,
+                                      wide: true,
+                                      hero: true,
+                                    ),
+                                ],
+                              )
+                            : _tile(context, hero, wide: true, hero: true),
                       ),
-                      _detail(context, hero, hero: true),
+                      for (final item in expandedHeroEntries)
+                        _detail(context, item, hero: true),
                     ],
                   ),
                 ),
