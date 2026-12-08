@@ -15,17 +15,34 @@ extension LibraryCanvasViewport on LibraryEditorialCanvasState {
     var remaining = 5;
     void position(Duration _) {
       if (!mounted || !_scroll.hasClients || remaining-- <= 0) return;
-      final anchor = _anchors['tile:$key']?.currentContext;
-      if (anchor != null) {
-        Scrollable.ensureVisible(
-          anchor,
-          alignment: .5,
-          duration: ExpressiveMotion.duration(
+      final renderObject = _anchors['tile:$key']?.currentContext
+          ?.findRenderObject();
+      if (renderObject != null && renderObject.attached) {
+        final viewport = RenderAbstractViewport.maybeOf(renderObject);
+        if (viewport != null) {
+          // 只滚当前展墙自己的纵向 ScrollController，严禁调用 Scrollable.ensureVisible：
+          // 后者会经 showOnScreen 向上冒泡到外层横向泳道条带，导致阅读器按方向键翻页时
+          // 整条工作台被劫持跳到页面导航面板。
+          final target = viewport
+              .getOffsetToReveal(renderObject, 0.5)
+              .offset
+              .clamp(0.0, _scroll.position.maxScrollExtent)
+              .toDouble();
+          final duration = ExpressiveMotion.duration(
             context,
             const Duration(milliseconds: 260),
-          ),
-        );
-        return;
+          );
+          if (duration == Duration.zero) {
+            _scroll.jumpTo(target);
+          } else {
+            _scroll.animateTo(
+              target,
+              duration: duration,
+              curve: Curves.easeOutCubic,
+            );
+          }
+          return;
+        }
       }
       final top = _entryOffsets[key];
       if (top == null) return;

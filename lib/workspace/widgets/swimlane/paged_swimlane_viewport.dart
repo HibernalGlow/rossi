@@ -10,10 +10,12 @@ class PagedSwimlaneViewport extends StatefulWidget {
     required this.activeIndex,
     required this.onSwipe,
     required this.laneBuilder,
+    this.preloadLaneId,
   });
 
   final List<String> laneIds;
   final int activeIndex;
+  final String? preloadLaneId;
   final bool Function(int step) onSwipe;
   final Widget Function(String laneId) laneBuilder;
 
@@ -55,30 +57,40 @@ class _PagedSwimlaneViewportState extends State<PagedSwimlaneViewport> {
   }
 
   @override
-  Widget build(BuildContext context) => TwoFingerLaneSwipe(
-    onSwipe: widget.onSwipe,
-    child: PageView.builder(
-      controller: _controller,
-      // One finger always belongs to the current lane.
-      physics: const NeverScrollableScrollPhysics(),
-      itemCount: widget.laneIds.length,
-      findChildIndexCallback: (key) {
-        final index = widget.laneIds.indexOf((key as ValueKey<String>).value);
-        return index < 0 ? null : index;
-      },
-      itemBuilder: (context, index) {
-        final id = widget.laneIds[index];
-        final active = widget.activeIndex == index;
-        return _RetainedLane(
-          key: ValueKey(id),
-          child: ExcludeFocus(
-            excluding: !active,
-            child: TickerMode(enabled: active, child: widget.laneBuilder(id)),
-          ),
-        );
-      },
-    ),
-  );
+  Widget build(BuildContext context) {
+    final preloadIndex = widget.laneIds.indexOf(widget.preloadLaneId ?? '');
+    final cachePages = preloadIndex < 0
+        ? 0.0
+        : (preloadIndex - widget.activeIndex).abs().toDouble();
+    return TwoFingerLaneSwipe(
+      onSwipe: widget.onSwipe,
+      child: PageView.builder(
+        controller: _controller,
+        // Lay out the reader before visiting it. ExcludeFocus still prevents
+        // the offscreen lane from taking focus or handling keyboard input.
+        allowImplicitScrolling: cachePages > 0,
+        scrollCacheExtent: ScrollCacheExtent.viewport(cachePages),
+        // One finger always belongs to the current lane.
+        physics: const NeverScrollableScrollPhysics(),
+        itemCount: widget.laneIds.length,
+        findChildIndexCallback: (key) {
+          final index = widget.laneIds.indexOf((key as ValueKey<String>).value);
+          return index < 0 ? null : index;
+        },
+        itemBuilder: (context, index) {
+          final id = widget.laneIds[index];
+          final active = widget.activeIndex == index;
+          return _RetainedLane(
+            key: ValueKey(id),
+            child: ExcludeFocus(
+              excluding: !active,
+              child: TickerMode(enabled: active, child: widget.laneBuilder(id)),
+            ),
+          );
+        },
+      ),
+    );
+  }
 }
 
 /// Preserve reader sessions, panel navigators and scroll positions between
