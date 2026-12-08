@@ -10,11 +10,21 @@ import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
+import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/widgets/toast.dart';
 
 class JumpChapter {
-  bool haveNext;
-  bool havePrev;
+  bool _haveNext;
+  bool _havePrev;
+  ExternalReaderChapterSession? get externalSession => switch (comicInfo) {
+    ExternalReaderChapterLaunch(:final session) => session,
+    _ => null,
+  };
+  bool get haveNext => externalSession?.haveNext ?? _haveNext;
+  set haveNext(bool value) => _haveNext = value;
+  bool get havePrev => externalSession?.havePrevious ?? _havePrev;
+  set havePrev(bool value) => _havePrev = value;
   int currentChapterIndex;
   String from;
   List<UnifiedComicChapterRef> chapters;
@@ -30,8 +40,8 @@ class JumpChapter {
   int totalChapterCount;
 
   JumpChapter._({
-    required this.haveNext,
-    required this.havePrev,
+    required bool haveNext,
+    required bool havePrev,
     required this.currentChapterIndex,
     required this.from,
     required this.chapters,
@@ -45,9 +55,18 @@ class JumpChapter {
     required this.comicId,
     required this.resolvedEntryType,
     required this.totalChapterCount,
-  });
+  }) : _haveNext = haveNext,
+       _havePrev = havePrev;
 
   Future<void> jumpToChapter(BuildContext context, bool isPrev) async {
+    final session = externalSession;
+    if (session != null) {
+      await _openExternalChapter(
+        context,
+        () => session.openAdjacent(previous: isPrev),
+      );
+      return;
+    }
     final router = AutoRouter.of(context);
     final stringSelectCubit = context.read<StringSelectCubit>();
     final index = chapters.indexWhere(
@@ -121,6 +140,28 @@ class JumpChapter {
         stringSelectCubit: stringSelectCubit,
       ),
     );
+  }
+
+  Future<void> selectExternalChapter(BuildContext context, String key) async {
+    final session = externalSession;
+    if (session == null) return;
+    await _openExternalChapter(context, () => session.openChapter(key));
+  }
+
+  Future<void> _openExternalChapter(
+    BuildContext context,
+    Future<void> Function() open,
+  ) async {
+    try {
+      await open();
+    } catch (_) {
+      if (context.mounted) {
+        showErrorToast(
+          externalSession!.collection.loadFailedLabel,
+          context: context,
+        );
+      }
+    }
   }
 
   factory JumpChapter.create(

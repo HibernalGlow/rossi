@@ -1,4 +1,4 @@
-import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/string_select.dart';
@@ -24,6 +24,9 @@ class WorkspaceReaderTarget {
   final ComicEntryType type;
   final dynamic comicInfo;
 
+  final String? title;
+  final Object? sessionKey;
+
   /// 上游页面推入 `ComicReadRoute` 时自带的选中态 Cubit。
   /// 由工作区持有（跟随目标一起被替换），不额外新建。
   final StringSelectCubit stringSelectCubit;
@@ -40,6 +43,8 @@ class WorkspaceReaderTarget {
     this.chapterExtern = const <String, dynamic>{},
     this.type = ComicEntryType.normal,
     this.comicInfo,
+    this.title,
+    this.sessionKey,
     required this.stringSelectCubit,
   });
 
@@ -64,11 +69,12 @@ class WorkspaceReaderTarget {
   /// 阅读器页面实例的身份。同一本书同一章 → 同一个 key（不重建）；
   /// 换书 / 换章 / 换跳转来源 → 换 key（阅读器状态整体重建）。
   String get identityKey =>
-      '$from\u0001$comicId\u0001$order\u0001$chapterId\u0001$requestId\u0001$logicalKey';
+      '$from\u0001$comicId\u0001$order\u0001$chapterId\u0001$requestId\u0001$logicalKey\u0001${sessionKey ?? ''}';
 
   /// 泳道标题栏显示的书名。真实书名由阅读器自己的 breadcrumb 负责，
   /// 这里只求「一眼能认出是哪一本」。
   String get displayTitle {
+    if (title case final title? when title.trim().isNotEmpty) return title;
     final info = comicInfo;
     if (info is Map) {
       for (final key in const ['title', 'name', 'comicName']) {

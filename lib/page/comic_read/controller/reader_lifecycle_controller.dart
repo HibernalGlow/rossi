@@ -62,14 +62,24 @@ class ReaderLifecycleController {
 
   /// 在 [State.dispose] 中调用，释放本控制器及协调相关资源。
   Future<void> dispose() async {
-    await _menuVisibleSubscription?.cancel();
+    // Capture the outgoing chapter and stop its timer before platform UI
+    // calls can suspend disposal or the next reader takes over.
+    final historySaved = historyController.stop();
+    final menuCancelled = _menuVisibleSubscription?.cancel();
     autoReadController.dispose();
     systemUiController.dispose();
+    await Future.wait<void>([
+      historySaved,
+      if (menuCancelled != null) menuCancelled,
+      _restorePlatformUi(),
+    ]);
+  }
+
+  Future<void> _restorePlatformUi() async {
     await systemUiController.restoreSystemBars();
     if (isDesktopPlatform() && !_switchingBook) {
       await _restoreDesktopFullscreen();
     }
-    await historyController.stop();
   }
 
   /// 标记页面已成功 bootstrap 初始阅读状态。

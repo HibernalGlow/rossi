@@ -60,6 +60,7 @@ import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 import 'package:zephyr/service/open_intent/open_intents.dart';
 import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/service/performance/performance_monitor_service.dart';
+import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/service/startup_database_snapshot_service.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
@@ -496,6 +497,10 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
   // 启动时读一次，书架与筛选弹窗直接共享 ValueNotifier。
   _startupStage = '初始化书架偏好';
   await BookshelfGridPreference.ensureLoaded();
+
+  // 章节跳转确认同样是本机偏好；默认关闭，启动时读一次即可。
+  _startupStage = '初始化阅读偏好';
+  await ReaderChapterJumpPreference.ensureLoaded();
 
   // 初始化 i18n：先设置默认中文，待 GlobalSettingCubit 加载后再根据用户设置或系统语言切换。
   _startupStage = '初始化国际化';

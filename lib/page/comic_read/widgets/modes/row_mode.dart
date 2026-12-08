@@ -15,6 +15,7 @@ import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_slot_builder.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_transition_style.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
+import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -162,6 +163,12 @@ class _RowModeWidgetState extends State<RowModeWidget> {
             return;
           }
           logger.d("👋 检测到在第一页尝试获取【上一话】 (Overscroll Start)");
+          if (!ReaderChapterJumpPreference.confirmBeforeJump.value) {
+            jumpChapter.jumpToChapter(context, true).whenComplete(() {
+              isJumping = false;
+            });
+            return;
+          }
           buttonDialog(
             context,
             t.reader.jumpToChapterTitle,
@@ -183,6 +190,12 @@ class _RowModeWidgetState extends State<RowModeWidget> {
             return;
           }
           logger.d("🛑 检测到在最后一页尝试获取【下一话】 (Overscroll End)");
+          if (!ReaderChapterJumpPreference.confirmBeforeJump.value) {
+            jumpChapter.jumpToChapter(context, false).whenComplete(() {
+              isJumping = false;
+            });
+            return;
+          }
           buttonDialog(
             context,
             t.reader.jumpToChapterTitle,

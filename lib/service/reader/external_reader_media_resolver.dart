@@ -86,7 +86,8 @@ final class ExternalReaderMediaResolver {
 
   /// 该来源是否已被登记为外部来源（决定是否绕开插件运行时）。
   static bool isExternal(String source, String comicId) {
-    return ExternalReaderMediaRegistry.instance.lookup(source, comicId) != null ||
+    return ExternalReaderMediaRegistry.instance.lookup(source, comicId) !=
+            null ||
         ExternalReaderMediaRegistry.instance.isExternalSource(source);
   }
 
@@ -100,11 +101,15 @@ final class ExternalReaderMediaResolver {
     required String url,
     required String source,
     required String comicId,
+    Map<String, String> fallbackHeaders = const {},
   }) async {
     final entry = ExternalReaderMediaRegistry.instance.lookup(source, comicId);
     final response = await fetch(
       url,
-      headers: {'User-Agent': 'Breeze/1.0', ...?entry?.headers},
+      headers: {
+        'User-Agent': 'Breeze/1.0',
+        ...(entry?.headers ?? fallbackHeaders),
+      },
     );
     return response.body;
   }

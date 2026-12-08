@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
@@ -76,11 +77,8 @@ class _ReaderExternalSourceActionsState
   bool _busyWatchLater = false;
   bool _busyDownload = false;
 
-  ExternalReaderMediaEntry? get _entry =>
-      ExternalReaderMediaRegistry.instance.lookup(
-        widget.source,
-        widget.comicId,
-      );
+  ExternalReaderMediaEntry? get _entry => ExternalReaderMediaRegistry.instance
+      .lookup(widget.source, widget.comicId);
 
   @override
   void initState() {
@@ -98,11 +96,12 @@ class _ReaderExternalSourceActionsState
   }
 
   void _syncFromEntry() {
-    final cached = ReaderExternalSourceActions
-        ._sessionCache[ReaderExternalSourceActions._cacheKey(
-      widget.source,
-      widget.comicId,
-    )];
+    final cached =
+        ReaderExternalSourceActions
+            ._sessionCache[ReaderExternalSourceActions._cacheKey(
+          widget.source,
+          widget.comicId,
+        )];
     if (cached != null) {
       _bookmarked = cached.bookmarked;
       _kept = cached.kept;
@@ -118,8 +117,11 @@ class _ReaderExternalSourceActionsState
   }
 
   void _saveCache() {
-    ReaderExternalSourceActions._sessionCache[ReaderExternalSourceActions
-        ._cacheKey(widget.source, widget.comicId)] = _ExternalActionSnapshot(
+    ReaderExternalSourceActions
+        ._sessionCache[ReaderExternalSourceActions._cacheKey(
+      widget.source,
+      widget.comicId,
+    )] = _ExternalActionSnapshot(
       bookmarked: _bookmarked,
       kept: _kept,
       watchLater: _watchLater,
@@ -181,10 +183,13 @@ class _ReaderExternalSourceActionsState
       if (mounted) {
         setState(() => _downloaded = ok);
         _saveCache();
-        if (ok) {
-          showInfoToast('已加入 Ptilo 原图下载队列', context: context);
-        }
+        showInfoToast(
+          ok ? t.download.statusWaiting : t.error.downloadFailed,
+          context: context,
+        );
       }
+    } catch (_) {
+      if (mounted) showInfoToast(t.error.downloadFailed, context: context);
     } finally {
       if (mounted) setState(() => _busyDownload = false);
     }
@@ -259,7 +264,9 @@ class _ReaderExternalSourceActionsState
       if (hasDownload)
         _ExpressiveSourceActionButton(
           key: const ValueKey('reader_external_download_btn'),
-          tooltip: _downloaded ? '已加入原图下载队列' : '下载原图（Ptilo）',
+          tooltip: _downloaded
+              ? t.download.statusWaiting
+              : t.comicInfo.download,
           icon: _downloaded
               ? Icons.download_done_rounded
               : Icons.download_rounded,

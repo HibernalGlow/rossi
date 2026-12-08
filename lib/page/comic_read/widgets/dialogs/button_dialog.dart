@@ -8,11 +8,13 @@ import 'package:zephyr/ui/ui.dart';
 Future<bool> buttonDialog(
   BuildContext context,
   String title,
-  String content,
-) async {
+  String content, {
+  bool? useRootNavigator,
+}) async {
   return await showCalmDialog<bool>(
         context,
         title: title,
+        useRootNavigator: useRootNavigator,
         icon: Icons.help_outline_rounded,
         barrierDismissible: false, // 不允许点击外部区域关闭对话框
         bodyBuilder: (ctx) => Text(

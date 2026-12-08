@@ -4261,6 +4261,12 @@ class Translations$reader$zh_CN {
 	/// zh-CN: '是否要跳转到$chapter？'
 	String jumpToChapterMessage({required Object chapter}) => '是否要跳转到${chapter}？';
 
+	/// zh-CN: '跳转章节前确认'
+	String get confirmChapterJump => '跳转章节前确认';
+
+	/// zh-CN: '默认关闭：点击上一章／下一章或过卷时直接跳转'
+	String get confirmChapterJumpSubtitle => '默认关闭：点击上一章／下一章或过卷时直接跳转';
+
 	/// zh-CN: '选择章节'
 	String get selectChapter => '选择章节';
 
@@ -13465,6 +13471,8 @@ extension on Translations {
 			'reader.backToHome' => '返回首页',
 			'reader.jumpToChapterTitle' => '跳转',
 			'reader.jumpToChapterMessage' => ({required Object chapter}) => '是否要跳转到${chapter}？',
+			'reader.confirmChapterJump' => '跳转章节前确认',
+			'reader.confirmChapterJumpSubtitle' => '默认关闭：点击上一章／下一章或过卷时直接跳转',
 			'reader.selectChapter' => '选择章节',
 			'reader.enterFullscreen' => '全屏（f11）',
 			'reader.exitFullscreen' => '退出全屏',
@@ -13635,10 +13643,10 @@ extension on Translations {
 			'reader.rotateLandscapeRight' => '横向页右旋',
 			'reader.formatLabel' => '格式',
 			'reader.webtoonStepScreens' => '条漫（上下滚动）每一拍推进多少屏：只作用于条漫，横翻按整页走',
-			'reader.webtoonTrimSidesOnly' => '条漫只裁左右，保留上下接缝。满版或检测不可靠的页面保留原样。',
-			'reader.weights' => '权重',
 			_ => null,
 		} ?? switch (path) {
+			'reader.webtoonTrimSidesOnly' => '条漫只裁左右，保留上下接缝。满版或检测不可靠的页面保留原样。',
+			'reader.weights' => '权重',
 			'reader.noManualOrderHere' => '本章没有手动顺序可清除',
 			'reader.bookImageProcessing' => '本书：图像处理',
 			'reader.bookEnableAiUpscale' => '本书：启用 AI 超分辨率',
@@ -14149,10 +14157,10 @@ extension on Translations {
 			'realSr.autoUpscaleSection' => '自动超分',
 			'realSr.autoUpscale' => '自动超分',
 			'realSr.autoUpscaleSubtitleUnavailable' => '模型未下载，开启后无法自动超分',
-			'realSr.autoUpscaleSubtitleAvailable' => '下载或加载图片时自动调用超分',
-			'realSr.conditionSection' => '超分条件',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.autoUpscaleSubtitleAvailable' => '下载或加载图片时自动调用超分',
+			'realSr.conditionSection' => '超分条件',
 			'realSr.resolutionThreshold' => '分辨率阈值',
 			'realSr.resolutionThresholdSubtitle' => '仅当图片宽度小于该值时才自动超分',
 			'realSr.performanceSection' => '性能',
@@ -14663,10 +14671,10 @@ extension on Translations {
 			'comicFollow.notRead' => '尚未阅读',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => '看到：${chapter}',
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => '最新：${count} 话 / ${chapter}',
-			'comicFollow.noUnread' => '暂无已更新未看内容',
-			'comicFollow.showAll' => '显示全部',
 			_ => null,
 		} ?? switch (path) {
+			'comicFollow.noUnread' => '暂无已更新未看内容',
+			'comicFollow.showAll' => '显示全部',
 			'comicFollow.latestChapterFailed' => '最新章节获取失败',
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话，共 ${total} 话',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '新增 ${diff} 话未阅读，共 ${total} 话',
@@ -15177,10 +15185,10 @@ extension on Translations {
 			'workspace.wallTabLayout' => '布局',
 			'workspace.wallTabComponents' => '组件',
 			'workspace.wallTabCover' => '封面',
-			'workspace.wallTabWeights' => '权重',
-			'workspace.idleState' => '空闲',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.wallTabWeights' => '权重',
+			'workspace.idleState' => '空闲',
 			'workspace.moveToTrashNoUndo' => '移到回收站（无法撤销）',
 			'workspace.moveToTrash' => '移到回收站',
 			'workspace.folderPath' => '目录路径',
@@ -15691,10 +15699,10 @@ extension on Translations {
 			'ocr.chipOnOverlay' => '译文页 · 叠层',
 			'ocr.building' => '生成中',
 			'ocr.failedShort' => '译文失败',
-			'ocr.busyToast' => '这一页正在生成译文，稍等',
-			'ocr.needWeights' => '权重还没下全，去设置里下载',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.busyToast' => '这一页正在生成译文，稍等',
+			'ocr.needWeights' => '权重还没下全，去设置里下载',
 			'ocr.engine' => '译文引擎',
 			'ocr.engineSubtitle' => '选「API 端点」按 token 计费/要网络；选「Apple 系统翻译」走端侧，免费离线',
 			'ocr.autoTranslatePage' => '翻到新的一页自动译',

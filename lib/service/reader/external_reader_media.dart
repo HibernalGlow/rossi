@@ -10,6 +10,8 @@ import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_read/model/comic_read_snapshot.dart';
 import 'package:zephyr/page/comic_read/model/plugin_read_launch.dart';
 import 'package:zephyr/reader/page_animation.dart';
+import 'package:zephyr/service/reader/external_reader_chapters.dart';
+import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 
 /// 解析外部源图片 URL 为本地缓存路径的异步回调。
@@ -117,7 +119,9 @@ class ExternalReaderMediaRegistry {
 
   String _key(String sourceId, String comicId) {
     final normalized = normalizePluginId(sourceId);
-    final effectiveSource = normalized.isNotEmpty ? normalized : sourceId.trim();
+    final effectiveSource = normalized.isNotEmpty
+        ? normalized
+        : sourceId.trim();
     return '$effectiveSource::${comicId.trim()}';
   }
 
@@ -153,22 +157,43 @@ class ExternalReaderMediaRegistry {
   }
 
   /// 构建免 QJS 回源的 [PluginReadLaunch]，供 `ComicReadPage` / `PageBloc` 直接消费。
-  PluginReadLaunch buildReadLaunch(ExternalReaderMediaEntry entry) {
-    final resolvedTitle =
-        entry.title.trim().isNotEmpty ? entry.title.trim() : entry.comicId;
+  PluginReadLaunch buildReadLaunch(
+    ExternalReaderMediaEntry entry, {
+    UnifiedComicChapterRef? chapter,
+    List<UnifiedComicChapterRef>? chapterRefs,
+  }) {
+    final resolvedTitle = entry.title.trim().isNotEmpty
+        ? entry.title.trim()
+        : entry.comicId;
     final rawUrls = entry.pageUrls.where((u) => u.trim().isNotEmpty).toList();
     final effectiveUrls = rawUrls.isNotEmpty
         ? rawUrls
         : <String>['${entry.sourceId}-placeholder://${entry.comicId}/0'];
-    final chapterId = '${entry.comicId}::pages';
+    chapter ??= UnifiedComicChapterRef(
+      id: '${entry.comicId}::pages',
+      name: resolvedTitle,
+      order: 1,
+      requestId: '${entry.comicId}::pages',
+      logicalKey: '${entry.comicId}::pages',
+      storageChapterId: entry.comicId,
+    );
+    chapterRefs ??= [chapter];
 
     final pages = <ComicReadSnapshotPage>[
       for (var i = 0; i < effectiveUrls.length; i++)
         () {
           final u = effectiveUrls[i];
-          final isAnimated = u.startsWith('ptilo-ugoira://') ||
-              animatedByExtensionName(Uri.tryParse(u)?.path ?? u);
-          final ext = isAnimated ? 'gif' : 'jpg';
+          final urlPath = Uri.tryParse(u)?.path ?? u;
+          final isVideo = isVideoName(urlPath);
+          final isAnimated =
+              !isVideo &&
+              (u.startsWith('ptilo-ugoira://') ||
+                  animatedByExtensionName(urlPath));
+          final ext = isVideo
+              ? (extensionLower(urlPath) ?? 'mp4')
+              : isAnimated
+              ? 'gif'
+              : 'jpg';
           return ComicReadSnapshotPage(
             id: '${entry.comicId}-p$i',
             name: '${resolvedTitle}_${i + 1}.$ext',
@@ -176,7 +201,10 @@ class ExternalReaderMediaRegistry {
             url: u,
             extern: {
               'isExternal': true,
+              if (isVideo) 'isVideo': true,
               if (isAnimated) 'isAnimated': true,
+              if (i == 0 && (entry.coverUrl ?? '').trim().isNotEmpty)
+                'thumbnailUrl': entry.coverUrl!.trim(),
             },
           );
         }(),
@@ -196,45 +224,35 @@ class ExternalReaderMediaRegistry {
         },
       ),
       chapter: ComicReadSnapshotChapter(
-        id: chapterId,
-        name: resolvedTitle,
-        order: 1,
+        id: chapter.id,
+        name: chapter.name,
+        order: chapter.order,
         pages: pages,
-        requestId: chapterId,
-        logicalKey: chapterId,
+        requestId: chapter.requestId,
+        logicalKey: chapter.logicalKey,
         storageChapterId: entry.comicId,
         extern: const {'isExternal': true},
       ),
       chapters: [
-        ComicReadSnapshotChapterRef(
-          id: chapterId,
-          name: resolvedTitle,
-          order: 1,
-          requestId: chapterId,
-          logicalKey: chapterId,
-          storageChapterId: entry.comicId,
-          extern: const {'isExternal': true},
-        ),
+        for (final ref in chapterRefs)
+          ComicReadSnapshotChapterRef(
+            id: ref.id,
+            name: ref.name,
+            order: ref.order,
+            requestId: ref.requestId,
+            logicalKey: ref.logicalKey,
+            storageChapterId: ref.storageChapterId,
+            extern: const {'isExternal': true},
+          ),
       ],
       extern: const {'isExternal': true},
     );
-
-    final chapterRefs = [
-      UnifiedComicChapterRef(
-        id: chapterId,
-        name: resolvedTitle,
-        order: 1,
-        requestId: chapterId,
-        storageChapterId: entry.comicId,
-        logicalKey: chapterId,
-      ),
-    ];
 
     return PluginReadLaunch(
       comicId: entry.comicId,
       chapterRefs: chapterRefs,
       snapshot: snapshot,
-      fetchedChapterKeys: {chapterId},
+      fetchedChapterKeys: {chapter.requestId},
     );
   }
 
@@ -242,6 +260,8 @@ class ExternalReaderMediaRegistry {
   WorkspaceReaderTarget buildReaderTarget(
     ExternalReaderMediaEntry entry, {
     StringSelectCubit? stringSelectCubit,
+    ExternalReaderChapterCollection? collection,
+    Object? sessionKey,
   }) {
     register(entry);
     final launch = buildReadLaunch(entry);
@@ -260,7 +280,9 @@ class ExternalReaderMediaRegistry {
       storageChapterId: chapterRef.storageChapterId,
       logicalKey: chapterRef.logicalKey,
       chapterExtern: chapterExtern,
-      comicInfo: launch,
+      comicInfo: collection ?? launch,
+      title: collection?.title ?? entry.title,
+      sessionKey: sessionKey,
       stringSelectCubit: stringSelectCubit ?? StringSelectCubit(),
     );
   }

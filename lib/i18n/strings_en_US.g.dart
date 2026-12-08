@@ -1529,6 +1529,8 @@ class _Translations$reader$en_US extends Translations$reader$zh_CN {
 	@override String get backToHome => 'Back to home';
 	@override String get jumpToChapterTitle => 'Jump';
 	@override String jumpToChapterMessage({required Object chapter}) => 'Jump to ${chapter}?';
+	@override String get confirmChapterJump => 'Confirm before jumping chapters';
+	@override String get confirmChapterJumpSubtitle => 'Off by default: jump immediately from chapter buttons or overscroll';
 	@override String get selectChapter => 'Select chapter';
 	@override String get enterFullscreen => 'Fullscreen (F11)';
 	@override String get exitFullscreen => 'Exit fullscreen';
@@ -5732,6 +5734,8 @@ extension on TranslationsEnUs {
 			'reader.backToHome' => 'Back to home',
 			'reader.jumpToChapterTitle' => 'Jump',
 			'reader.jumpToChapterMessage' => ({required Object chapter}) => 'Jump to ${chapter}?',
+			'reader.confirmChapterJump' => 'Confirm before jumping chapters',
+			'reader.confirmChapterJumpSubtitle' => 'Off by default: jump immediately from chapter buttons or overscroll',
 			'reader.selectChapter' => 'Select chapter',
 			'reader.enterFullscreen' => 'Fullscreen (F11)',
 			'reader.exitFullscreen' => 'Exit fullscreen',
@@ -5902,10 +5906,10 @@ extension on TranslationsEnUs {
 			'reader.rotateLandscapeRight' => 'Rotate landscape pages right',
 			'reader.formatLabel' => 'Format',
 			'reader.webtoonStepScreens' => 'How many screens a webtoon advances per tick: webtoons only; paginated books move a whole page',
-			'reader.webtoonTrimSidesOnly' => 'Webtoons trim only the sides, keeping the vertical seam. Full-bleed or unreliable detections stay as-is.',
-			'reader.weights' => 'Weights',
 			_ => null,
 		} ?? switch (path) {
+			'reader.webtoonTrimSidesOnly' => 'Webtoons trim only the sides, keeping the vertical seam. Full-bleed or unreliable detections stay as-is.',
+			'reader.weights' => 'Weights',
 			'reader.noManualOrderHere' => 'This chapter has no manual order to clear',
 			'reader.bookImageProcessing' => 'This book: image processing',
 			'reader.bookEnableAiUpscale' => 'This book: enable AI super-resolution',
@@ -6416,10 +6420,10 @@ extension on TranslationsEnUs {
 			'realSr.autoUpscaleSection' => 'Auto Upscale',
 			'realSr.autoUpscale' => 'Auto Upscale',
 			'realSr.autoUpscaleSubtitleUnavailable' => 'Model not downloaded; auto upscale will not work',
-			'realSr.autoUpscaleSubtitleAvailable' => 'Automatically upscale when downloading or loading images',
-			'realSr.conditionSection' => 'Condition',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.autoUpscaleSubtitleAvailable' => 'Automatically upscale when downloading or loading images',
+			'realSr.conditionSection' => 'Condition',
 			'realSr.resolutionThreshold' => 'Resolution Threshold',
 			'realSr.resolutionThresholdSubtitle' => 'Only auto-upscale when image width is below this value',
 			'realSr.performanceSection' => 'Performance',
@@ -6930,10 +6934,10 @@ extension on TranslationsEnUs {
 			'comicFollow.notRead' => 'Not read yet',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => 'Read to: ${chapter}',
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => 'Latest: ${count} / ${chapter}',
-			'comicFollow.noUnread' => 'No updated unread comics',
-			'comicFollow.showAll' => 'Show all',
 			_ => null,
 		} ?? switch (path) {
+			'comicFollow.noUnread' => 'No updated unread comics',
+			'comicFollow.showAll' => 'Show all',
 			'comicFollow.latestChapterFailed' => 'Failed to get latest chapter',
 			'comicFollow.newChapters' => ({required Object diff, required Object total}) => '${diff} new chapters, ${total} total',
 			'comicFollow.newUnreadChapters' => ({required Object diff, required Object total}) => '${diff} new unread chapters, ${total} total',
@@ -7444,10 +7448,10 @@ extension on TranslationsEnUs {
 			'workspace.wallTabLayout' => 'Layout',
 			'workspace.wallTabComponents' => 'Components',
 			'workspace.wallTabCover' => 'Cover',
-			'workspace.wallTabWeights' => 'Weights',
-			'workspace.idleState' => 'Idle',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.wallTabWeights' => 'Weights',
+			'workspace.idleState' => 'Idle',
 			'workspace.moveToTrashNoUndo' => 'Move to trash (can\'t be undone)',
 			'workspace.moveToTrash' => 'Move to trash',
 			'workspace.folderPath' => 'Folder path',
@@ -7958,10 +7962,10 @@ extension on TranslationsEnUs {
 			'ocr.chipOnOverlay' => 'Translated · overlay',
 			'ocr.building' => 'Working',
 			'ocr.failedShort' => 'Failed',
-			'ocr.busyToast' => 'This page is still being translated',
-			'ocr.needWeights' => 'Weights are incomplete; download them in Settings',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.busyToast' => 'This page is still being translated',
+			'ocr.needWeights' => 'Weights are incomplete; download them in Settings',
 			'ocr.engine' => 'Translation engine',
 			'ocr.engineSubtitle' => 'API endpoint bills per token and needs network; Apple system translation runs on-device, free and offline',
 			'ocr.autoTranslatePage' => 'Auto-translate each new page',

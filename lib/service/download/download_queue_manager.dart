@@ -71,6 +71,7 @@ class DownloadQueueManager {
   bool _pinnedOrderLoaded = false;
 
   StreamSubscription? _watchSubscription;
+  Future<void>? _startingWatch;
   Timer? _startupResumeTimer;
   bool _startupResumeWaiting = false;
   bool _failureDialogShowing = false;
@@ -259,13 +260,12 @@ class DownloadQueueManager {
               .where((task) => !_startupResumeTaskIds.contains(task.id))
               .toList();
 
-    final capacity = _maxParallelTasks() - _runningTaskKeys.length;
     // 置顶表只在挑任务之前读一次；它不参与状态判定，读失败也不会挡住本轮。
     await _ensurePinnedOrderLoaded();
     final toStart = selectDownloadTasksToStart(
       pendingTasks: pendingTasks,
       runningTaskKeys: _runningTaskKeys,
-      capacity: capacity,
+      capacity: _maxParallelTasks() - _runningTaskKeys.length,
       pinnedKeys: _pinnedTaskKeys,
     );
     logger.d(
@@ -619,8 +619,7 @@ class DownloadQueueManager {
   /// 添加一个单章节下载任务到队列。
   ///
   /// 同一章节已有未完成任务时直接返回；已有失败任务时自动重置为排队。
-  /// 任务会被持久化到数据库，随后 [watchTasks] 的表变更流会触发
-  /// [_processQueue] 开始执行。
+  /// 任务持久化后立即唤醒调度器，不依赖表变更流先完成订阅。
   Future<void> addTask(DownloadTaskJson task) async {
     final existing = await _taskRepository.findByChapterKey(
       from: task.from,
@@ -652,6 +651,7 @@ class DownloadQueueManager {
 
     final id = await database.downloadTasks.put(downloadTask);
     logger.d('addTask: 已添加任务 id=$id, taskKey=${task.taskKey}');
+    unawaited(_processQueue());
   }
 
   /// 批量添加单章节任务（多选下载）。逐个走 [addTask] 的判重逻辑。
@@ -891,6 +891,14 @@ class DownloadQueueManager {
         logger.w('清理取消残留任务临时文件失败: taskKey=$taskKey', error: e, stackTrace: s);
       }
     }
+  }
+
+  /// The embedded reader can enqueue without mounting Rossi navigation.
+  Future<void> ensureWatchingTasks() {
+    if (_watchSubscription != null) return Future.value();
+    return _startingWatch ??= watchTasks().whenComplete(
+      () => _startingWatch = null,
+    );
   }
 
   Future<void> watchTasks({Duration startupResumeDelay = Duration.zero}) async {

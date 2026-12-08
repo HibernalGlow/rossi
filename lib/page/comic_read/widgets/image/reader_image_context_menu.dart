@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/router/router.gr.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -46,9 +47,7 @@ Future<void> showReaderImageContextMenu(
             ListTile(
               leading: const Icon(Icons.compare_rounded),
               title: Text(hasCompare ? '原图 / 增强结果分屏对比' : '分屏细节对比查看器'),
-              subtitle: Text(
-                hasCompare ? '左右拖拽对比原图与当前超分/译文画面' : '打开交互式分屏细节检视',
-              ),
+              subtitle: Text(hasCompare ? '左右拖拽对比原图与当前超分/译文画面' : '打开交互式分屏细节检视'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
                 showReaderImageCompareDialog(
@@ -62,12 +61,20 @@ Future<void> showReaderImageContextMenu(
             if (externalEntry?.onDownload != null)
               ListTile(
                 leading: const Icon(Icons.download_rounded),
-                title: const Text('下载原图到源队列'),
+                title: Text(t.comicInfo.download),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
-                  final ok = await externalEntry!.onDownload!();
-                  if (context.mounted && ok) {
-                    showInfoToast('已加入原图下载队列', context: context);
+                  try {
+                    final ok = await externalEntry!.onDownload!();
+                    if (context.mounted) {
+                      showInfoToast(
+                        ok ? t.download.statusWaiting : t.error.downloadFailed,
+                        context: context,
+                      );
+                    }
+                  } catch (_) {
+                    if (context.mounted)
+                      showInfoToast(t.error.downloadFailed, context: context);
                   }
                 },
               ),
@@ -91,7 +98,10 @@ Future<void> showReaderImageContextMenu(
                   Navigator.of(sheetContext).pop();
                   final next = await externalEntry!.onToggleKeep!();
                   if (context.mounted) {
-                    showInfoToast(next ? '已加入 Keep' : '已移出 Keep', context: context);
+                    showInfoToast(
+                      next ? '已加入 Keep' : '已移出 Keep',
+                      context: context,
+                    );
                   }
                 },
               ),
@@ -129,7 +139,10 @@ Future<void> showReaderImageContextMenu(
                 externalEntry.onOpenTag != null) ...[
               const Divider(height: 16),
               Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 4,
+                ),
                 child: Align(
                   alignment: Alignment.centerLeft,
                   child: Wrap(
@@ -217,9 +230,8 @@ class _ReaderImageCompareBodyState extends State<_ReaderImageCompareBody> {
               Expanded(
                 child: Text(
                   '原图 / ${widget.enhancedLabel}分屏对比',
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleMedium
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               IconButton(
@@ -326,9 +338,8 @@ class _ReaderImageCompareBodyState extends State<_ReaderImageCompareBody> {
               const Spacer(),
               Text(
                 '左右拖拽分割线实时比对',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                ),
+                style: Theme.of(context).textTheme.labelSmall
+                    ?.copyWith(color: scheme.onSurfaceVariant),
               ),
             ],
           ),

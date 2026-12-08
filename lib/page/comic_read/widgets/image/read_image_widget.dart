@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:path/path.dart' as file_path;
+
 import 'package:zephyr/page/comic_read/widgets/image/enhanced_online_page.dart';
 import 'package:zephyr/page/comic_read/widgets/image/reader_image_context_menu.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
@@ -30,9 +32,12 @@ import 'package:zephyr/reader/animated_local_page.dart';
 import 'package:zephyr/reader/image_surface.dart';
 import 'package:zephyr/page/comic_read/model/current_page_image_info.dart';
 import 'package:zephyr/reader/neighbor_page_prefetch.dart';
+import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/video/service/video_progress_store.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scope.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
+import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
 import 'package:zephyr/video/view/video_page_surface.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
@@ -98,9 +103,56 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
 
   /// 这一页在磁盘上的路径；只有在线那一路有，本地页走字节。
   String? _magnifierFilePath;
+  String? _thumbnailLocalPath;
+  int _thumbnailResolveGen = 0;
 
   late final Future<VideoSettings> _videoSettingsLoadFuture =
       VideoSettingsStore.instance.load();
+
+  @override
+  void initState() {
+    super.initState();
+    _resolveThumbnailIfAvailable();
+  }
+
+  @override
+  void didUpdateWidget(covariant ReadImageWidget oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.pictureInfo.url != widget.pictureInfo.url ||
+        oldWidget.pictureInfo.cartoonId != widget.pictureInfo.cartoonId ||
+        oldWidget.index != widget.index) {
+      _thumbnailLocalPath = null;
+      _resolveThumbnailIfAvailable();
+    }
+  }
+
+  void _resolveThumbnailIfAvailable() {
+    if (widget.pictureInfo.extern['isLocalGpu'] == true) return;
+    final from = widget.pictureInfo.from;
+    final cartoonId = widget.pictureInfo.cartoonId;
+    var thumbUrl =
+        (widget.pictureInfo.extern['thumbnailUrl'] as String?)?.trim() ?? '';
+    if (thumbUrl.isEmpty && widget.index == 0) {
+      thumbUrl =
+          ExternalReaderMediaRegistry.instance
+              .lookup(from, cartoonId)
+              ?.coverUrl
+              ?.trim() ??
+          '';
+    }
+    if (thumbUrl.isEmpty || thumbUrl == widget.pictureInfo.url.trim()) return;
+    final gen = ++_thumbnailResolveGen;
+    unawaited(
+      ExternalReaderMediaResolver.tryResolveLocal(
+        url: thumbUrl,
+        source: from,
+        comicId: cartoonId,
+      ).then((path) {
+        if (!mounted || gen != _thumbnailResolveGen || path == null) return;
+        setState(() => _thumbnailLocalPath = path);
+      }),
+    );
+  }
 
   /// 落位之后把这一页交给放大镜。**不在 build 里直接报**：
   /// `reportPage` 会 notifyListeners，而子树里的放大镜层正听着这个通知。
@@ -465,17 +517,68 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         height: widget.paintSize?.height,
         child: BlocBuilder<PictureBloc, PictureLoadState>(
           builder: (context, state) {
+            final thumbPath = _thumbnailLocalPath;
+            final hasThumb = thumbPath != null && thumbPath.isNotEmpty;
+            Widget buildThumbUnderlay({required bool loading}) => Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: readSetting.readerAmbientEnabled
+                      ? Colors.transparent
+                      : backgroundColor,
+                  child: Image.file(
+                    File(thumbPath!),
+                    key: const ValueKey('rossi_reader_thumbnail_underlay'),
+                    fit: BoxFit.contain,
+                    alignment: widget.imageAlignment,
+                    gaplessPlayback: true,
+                  ),
+                ),
+                if (loading)
+                  Positioned(
+                    right: 16,
+                    bottom: 16,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        color: Colors.black.withValues(alpha: 0.55),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: const SizedBox(
+                        width: 14,
+                        height: 14,
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
             switch (state.status) {
               case PictureLoadStatus.initial:
+                if (hasThumb) return buildThumbUnderlay(loading: true);
                 return placeholder(
                   backgroundColor: backgroundColor,
                   foregroundColor: foregroundColor,
                 );
               case PictureLoadStatus.success:
-                return _buildResolvedPage(
+                final resolved = _buildResolvedPage(
                   context,
                   state.imagePath!,
                   backgroundColor: backgroundColor,
+                );
+                if (!hasThumb) return resolved;
+                return Stack(
+                  fit: StackFit.expand,
+                  children: [
+                    buildThumbUnderlay(loading: false),
+                    resolved,
+                  ],
                 );
               case PictureLoadStatus.failure:
                 if (state.result.toString().contains('404')) {
@@ -549,11 +652,85 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
   /// 预取与邻页同样会走到这里。让它们上报路径没有副作用（只是记一份路径），
   /// 却省掉「翻过去才发现没有输入」的那一次重下；而覆盖只按槽位查，
   /// 邻页没被认领过就拿回原图。
+  /// 在线/外部/共享下载视频页（含 Pixiv Ugoira MP4 与外站 MP4/WebM 视频）。
+  Widget _buildResolvedVideoPage(BuildContext context, String videoPath) {
+    final bool isActive =
+        widget.slotIsCurrent ??
+        context.select((ReaderCubit c) => c.state.currentSlot == widget.index);
+    final entryName = file_path.basename(videoPath);
+    final sizeBytes = () {
+      try {
+        return File(videoPath).lengthSync();
+      } catch (_) {
+        return 0;
+      }
+    }();
+    final Widget surface = FutureBuilder<VideoSettings>(
+      future: _videoSettingsLoadFuture,
+      builder: (context, snapshot) => ValueListenableBuilder<VideoSettings>(
+        valueListenable: VideoSettingsStore.current,
+        builder: (context, currentSettings, _) {
+          final settings = snapshot.connectionState == ConnectionState.done
+              ? currentSettings
+              : (snapshot.data ?? currentSettings);
+          return VideoPageSurface(
+            key: ValueKey('resolved-video-$videoPath-${widget.index}'),
+            target: VideoPageTarget(
+              sourcePath: videoPath,
+              entryName: entryName,
+              pageIndex: widget.index,
+              sizeBytes: sizeBytes,
+              progressKey: videoProgressKey(
+                comicId: widget.pictureInfo.cartoonId,
+                chapterId: widget.pictureInfo.chapterId,
+                pageIndex: widget.index,
+              ),
+              resolveDirectPath: () async => videoPath,
+              readBytes: () async {
+                final file = File(videoPath);
+                return await file.exists() ? await file.readAsBytes() : null;
+              },
+            ),
+            labels: videoLabels(),
+            active: isActive,
+            settings: VideoPageSettings(
+              autoplay: settings.autoPlay,
+              controlsPinned: settings.controlsPinned,
+              hardwareDecode: settings.hardwareDecode,
+              minRate: settings.minRate,
+              maxRate: settings.maxRate,
+              rateStep: settings.rateStep,
+              autoHideMilliseconds: settings.autoHideMilliseconds,
+              volumePercent: settings.volumePercent,
+              deinterlace: settings.deinterlace,
+              subtitleStyle: settings.subtitleStyle,
+              playerBackend: settings.playerBackend,
+            ),
+            onFullscreen: ReaderFullscreenScope.maybeOf(context)
+                ?.onToggleFullscreen,
+          );
+        },
+      ),
+    );
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.hasBoundedHeight) return surface;
+        final fallbackHeight = (MediaQuery.sizeOf(context).height * 0.72)
+            .clamp(240.0, 720.0);
+        return SizedBox(height: fallbackHeight, child: surface);
+      },
+    );
+  }
+
   Widget _buildResolvedPage(
     BuildContext context,
     String resolvedPath, {
     required Color backgroundColor,
   }) {
+    if (isVideoName(resolvedPath) ||
+        widget.pictureInfo.extern['isVideo'] == true) {
+      return _buildResolvedVideoPage(context, resolvedPath);
+    }
     final scope = onlineTranslatedPageScope(widget.pictureInfo);
     if (scope == null) {
       return _enhancePage(context, resolvedPath, backgroundColor);
@@ -635,6 +812,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
           // 这条路没有着色器，半页只能由 `ImageDisplay` 自己裁。
           // 成品页与原图同像素尺寸，所以这一刀对它同样成立。
           slice: widget.slice,
+          fadeIn: _thumbnailLocalPath != null,
           onTrimResolved: (_) => _scheduleMagnifierReport(),
         ),
       ),
