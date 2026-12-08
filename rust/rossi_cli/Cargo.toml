@@ -1,0 +1,21 @@
+[package]
+name = "rossi-cli"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+description = "Rossi standalone CLI binary (`rossi`) and composable `RossiCliModule` decoupled from `windcore` FRB glue."
+
+[lib]
+name = "rossi_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "rossi"
+path = "src/main.rs"
+
+[dependencies]
+async-trait = "0.1"
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+tokio = { version = "1.44", features = ["rt-multi-thread", "macros"] }
+venire-cli-core = { path = "../../../../core/venire_cli_core" }
