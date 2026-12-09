@@ -60,7 +60,11 @@ class SearchHistoryPopup {
     final anchorKey = sourceKey ?? fieldKey;
     final anchor = _anchor(navigator, anchorKey);
     if (anchor == null) return;
-    final media = MediaQuery.of(navigator.context);
+    // show() 在事件/帧回调中调用：用 getInheritedWidgetOfExactType 读取当前
+    // MediaQueryData，避免把根 Navigator 永久注册为 MediaQuery（含 viewInsets）依赖。
+    final media =
+        navigator.context.getInheritedWidgetOfExactType<MediaQuery>()?.data ??
+        MediaQueryData.fromView(View.of(navigator.context));
     final availableWidth = math.max(0.0, media.size.width - 32.0);
     final panelWidth = math.min(
       420.0,

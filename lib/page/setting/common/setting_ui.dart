@@ -176,8 +176,6 @@ class SettingPageShell extends StatelessWidget {
     }
 
     final pageBackground = theme.colorScheme.surfaceContainerLowest;
-    final barScaler = MediaQuery.of(context)
-        .copyWith(textScaler: TextScaler.noScaling);
     return SettingScrollSpyScope(
       pageId: pageId,
       declaredSections: sections,
@@ -188,13 +186,11 @@ class SettingPageShell extends StatelessWidget {
           headerSliverBuilder: (headerContext, innerBoxIsScrolled) => [
             M3EAppBar.sliver(
               leading: const BackButton(),
-              title: MediaQuery(
-                data: barScaler,
-                child: Text(
-                  title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
+              title: Text(
+                title,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                textScaler: TextScaler.noScaling,
               ),
               variant: M3EAppBarVariant.largeFlexible,
               pinned: true,

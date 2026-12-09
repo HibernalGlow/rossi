@@ -74,6 +74,7 @@ class _SearchQueryFieldState extends State<SearchQueryField>
   OverlayEntry? _overlayEntry;
   OverlayState? _overlayState;
   Timer? _autoExpandFallbackTimer;
+  Size? _lastPhysicalSize;
   bool _isExpanded = false;
   bool _hovered = false;
 
@@ -368,6 +369,13 @@ class _SearchQueryFieldState extends State<SearchQueryField>
 
   @override
   void didChangeMetrics() {
+    // 软键盘滑出/收起期间每帧都会触发 didChangeMetrics（仅 viewInsets 变化）。
+    // 物理窗口尺寸未变时跳过 overlay 重建，避免输入法动画期间每帧重排搜索浮层。
+    final size = View.maybeOf(context)?.physicalSize;
+    if (size != null && size == _lastPhysicalSize) {
+      return;
+    }
+    _lastPhysicalSize = size;
     _overlayEntry?.markNeedsBuild();
   }
 
