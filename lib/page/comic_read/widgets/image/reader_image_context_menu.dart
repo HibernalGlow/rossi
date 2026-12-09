@@ -134,6 +134,16 @@ Future<void> showReaderImageContextMenu(
                   Navigator.maybePop(context);
                 },
               ),
+            if (externalEntry?.onOpenInBubble != null)
+              ListTile(
+                leading: const Icon(Icons.bubble_chart_outlined),
+                title: const Text('在气泡中打开'),
+                onTap: () {
+                  Navigator.of(sheetContext).pop();
+                  externalEntry!.onOpenInBubble?.call();
+                  Navigator.maybePop(context);
+                },
+              ),
             if (externalEntry != null &&
                 externalEntry.tags.isNotEmpty &&
                 externalEntry.onOpenTag != null) ...[

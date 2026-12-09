@@ -42,6 +42,7 @@ final class ExternalReaderMediaEntry {
     this.onDownload,
     this.onOpenAuthor,
     this.onOpenTag,
+    this.onOpenInBubble,
   });
 
   final String sourceId;
@@ -67,6 +68,9 @@ final class ExternalReaderMediaEntry {
   final Future<bool> Function()? onDownload;
   final void Function()? onOpenAuthor;
   final void Function(String tag)? onOpenTag;
+
+  /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
+  final void Function()? onOpenInBubble;
 
   normal.ComicInfo toNormalComicInfo() {
     final safeArtist = (artistName ?? '').trim();
