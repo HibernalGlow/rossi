@@ -19,6 +19,7 @@ import 'package:zephyr/page/setting/global/widgets/app_icon_setting_section.dart
 import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart';
 import 'package:zephyr/page/setting/global/widgets/expressive_theme_studio_section.dart';
 import 'package:zephyr/page/theme_color/theme_color.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
@@ -65,7 +66,7 @@ class AppearanceSettingPage extends StatelessWidget {
                   (current) => current.copyWith(themeMode: value),
                 ),
               ),
-              if (!isOhos) _dynamicColor(state, cubit),
+              if (!isOhos) _dynamicColor(context, state, cubit),
               // 以前只在关掉动态取色时才给这一项（种子色在动态色下没意义）。
               // 现在这页还承载「导入 tweakcn 主题」，而导入的 token 是**覆盖**在
               // 动态色 / fromSeed 之上的，两者可以共存 —— 入口不该再被动态色挡掉。
@@ -346,14 +347,21 @@ class AppearanceSettingPage extends StatelessWidget {
     );
   }
 
-  Widget _dynamicColor(GlobalSettingState state, GlobalSettingCubit cubit) {
+  Widget _dynamicColor(
+    BuildContext context,
+    GlobalSettingState state,
+    GlobalSettingCubit cubit,
+  ) {
+    final bridge = VenireWorkspaceScope.maybeOf(context);
+    final effectiveValue = bridge?.useDynamicColor ?? state.dynamicColor;
     return SettingGroup.switchTile(
       leading: const GlyphIcon(AppGlyphs.palette),
       title: Text(t.settings.dynamicColor),
       subtitle: Text(t.settings.dynamicColorSubtitle),
-      value: state.dynamicColor,
+      value: effectiveValue,
       onChanged: (bool value) {
         cubit.updateState((current) => current.copyWith(dynamicColor: value));
+        bridge?.onSetUseDynamicColor?.call(value);
       },
     );
   }
