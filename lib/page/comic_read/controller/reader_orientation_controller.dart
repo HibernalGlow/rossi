@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:zephyr/util/device/responsive.dart';
@@ -17,7 +15,9 @@ class ReaderOrientationController {
   }
 
   bool get _isSupportedPhone {
-    if (kIsWeb || (!Platform.isAndroid && !Platform.isIOS)) {
+    if (kIsWeb ||
+        (defaultTargetPlatform != TargetPlatform.android &&
+            defaultTargetPlatform != TargetPlatform.iOS)) {
       return false;
     }
 
@@ -29,26 +29,28 @@ class ReaderOrientationController {
       return;
     }
 
+    // 空列表把方向控制权交还给系统，而不是强制转回竖屏。
     final orientations = enabled
         ? const [
             DeviceOrientation.landscapeLeft,
             DeviceOrientation.landscapeRight,
           ]
-        : const [DeviceOrientation.portraitUp, DeviceOrientation.portraitDown];
+        : const <DeviceOrientation>[];
     final previousRequest = _pendingRequest;
     final request = _applyAfter(previousRequest, orientations);
     _pendingRequest = request;
     await request;
   }
 
-  Future<void> restorePortrait() async {
+  Future<void> restoreSystemOrientation() async {
     if (!_isActive) {
       return;
     }
 
-    await setLandscape(false);
-    if (identical(_activeController, this)) {
-      _activeController = null;
+    try {
+      await setLandscape(false);
+    } finally {
+      if (_isActive) _activeController = null;
     }
   }
 

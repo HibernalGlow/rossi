@@ -353,7 +353,7 @@ class _ComicReadPageState extends State<_ComicReadPage>
     _pageController.dispose();
     scrollController.dispose();
     _transformationController.dispose();
-    unawaited(_orientationController.restorePortrait());
+    unawaited(_orientationController.restoreSystemOrientation());
     if (isLocalComicSource(widget.from, comicId)) {
       unawaited(LocalReadSession.instance.dispose(expectedPath: comicId));
     }
