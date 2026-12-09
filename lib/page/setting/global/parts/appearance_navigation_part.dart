@@ -19,9 +19,7 @@ List<Widget> navigationChromeTiles({
   required GlobalSettingCubit cubit,
 }) {
   final nav = state.navigationSetting;
-  // 「这台设备有没有侧栏这一支」= 本机有没有工作台入口（桌面三平台与平板）。
-  // 手机上摆一颗按了没反应的侧栏开关、以及只有侧栏才用得上的阈值，
-  // 比不摆更糟 —— 与 `workspace_layout_setting_page.dart` 里那条同一条口径。
+  // 与导航和工作台入口使用同一判据，手机转到足够宽的横屏时也能配置侧栏。
   final sidebarCapable = hasWorkspaceEntry(context);
 
   void patch(NavigationSettingState Function(NavigationSettingState) change) {
