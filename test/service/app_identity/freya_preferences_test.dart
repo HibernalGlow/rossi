@@ -143,4 +143,56 @@ void main() {
     );
     expect(await reader.getAll(), isEmpty);
   });
+
+  test('salvages a prefs.json left with a stale tail by a partial write', () async {
+    final temp = await Directory.systemTemp.createTemp('freya-prefs-corrupt-');
+    addTearDown(() => temp.delete(recursive: true));
+
+    final prefsFile = File(p.join(temp.path, 'prefs.json'));
+    // 完整对象后面挂着上一版残留尾巴：这正是启动时抛 FormatException 的形态。
+    await prefsFile.writeAsString(
+      '{"flutter.reader_text_indent":2,"flutter.keep":"kept"}'
+      '"flutter.reader_text_indent":2,"flutter.reader_letter_spacing":0.2}',
+    );
+
+    final store = FreyaFilePreferences(
+      prefsFile,
+      native: InMemorySharedPreferencesStore.empty(),
+    );
+
+    final all = await store.getAll();
+    expect(all['flutter.reader_text_indent'], 2);
+    expect(all['flutter.keep'], 'kept');
+
+    int backups() => temp
+        .listSync()
+        .whereType<File>()
+        .where((f) => p.basename(f.path).startsWith('prefs.json.corrupt-'))
+        .length;
+
+    // 同一版损坏文件只备份一次，重复读不会再堆副本。
+    await store.getAll();
+    expect(backups(), 1);
+
+    // 下一次写入把文件修回合法 JSON，且保留抢救回来的键。
+    await store.setValue('Int', 'flutter.added', 1);
+    final repaired = jsonDecode(await prefsFile.readAsString()) as Map;
+    expect(repaired['flutter.keep'], 'kept');
+    expect(repaired['flutter.added'], 1);
+    expect(backups(), 1);
+  });
+
+  test('treats a prefs.json with a non-object root as empty instead of crashing', () async {
+    final temp = await Directory.systemTemp.createTemp('freya-prefs-badroot-');
+    addTearDown(() => temp.delete(recursive: true));
+
+    final prefsFile = File(p.join(temp.path, 'prefs.json'));
+    await prefsFile.writeAsString('[1,2,3]');
+
+    final store = FreyaFilePreferences(
+      prefsFile,
+      native: InMemorySharedPreferencesStore.empty(),
+    );
+    expect(await store.getAll(), isEmpty);
+  });
 }

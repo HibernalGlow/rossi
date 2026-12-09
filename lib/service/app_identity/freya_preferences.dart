@@ -135,7 +135,16 @@ class FreyaChannelPreferences extends SharedPreferencesStorePlatform {
     final raw = await freyaStoreChannel
         .invokeMapMethod<String, dynamic>('prefs.getAll')
         .timeout(_freyaCallTimeout);
-    final decoded = jsonDecode(raw?['json'] as String? ?? '{}');
+    final text = raw?['json'] as String? ?? '{}';
+    Object? decoded;
+    try {
+      decoded = jsonDecode(text);
+    } on FormatException catch (error) {
+      // 通道对面是 Rossi APK 的 provider；旧版 provider 会把损坏的 prefs.json
+      // 原样返回。这里与文件后端一致：抢救合法前缀，救不回来按空表继续。
+      decoded = salvageFreyaPrefsJson(text, error);
+      debugPrint('Freya store 返回的 prefs JSON 损坏，已降级处理：$error');
+    }
     if (decoded is! Map<String, dynamic>) return const {};
     final out = <String, Object>{};
     for (final e in decoded.entries) {
@@ -271,6 +280,9 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
   Map<String, Object> _cache = {};
   DateTime? _stamp;
 
+  /// 已隔离过的那一版损坏文件的时间戳：同一版不再重复备份。
+  DateTime? _corruptStamp;
+
   File get _lockFile => File('${file.path}.lock');
 
   Future<void> seedFromNativeIfMissing() async {
@@ -317,8 +329,33 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
       return;
     }
     final stamp = await file.lastModified();
-    if (_stamp == stamp) return;
-    final decoded = jsonDecode(await file.readAsString()) as Map<String, dynamic>;
+    if (_stamp == stamp || _corruptStamp == stamp) return;
+    final raw = await file.readAsString();
+    Map<String, dynamic>? decoded;
+    Object? failure;
+    try {
+      final value = jsonDecode(raw);
+      if (value is Map<String, dynamic>) {
+        decoded = value;
+      } else {
+        failure = FormatException('prefs.json 根节点不是对象', raw);
+      }
+    } on FormatException catch (error) {
+      failure = error;
+    }
+    if (decoded == null) {
+      // 两份 APK 共写同一份文件，历史上出现过「完整对象后面还挂着上一版尾巴」的
+      // 半截写入。这个文件在启动早期（ensureSyncDeviceId）就会被读到，解析异常
+      // 一旦逃出去就是整机启动失败，所以这里一律降级：先备份现场，再尽量抢救
+      // 合法前缀，救不回来就按空表继续。
+      decoded = _salvagePrefsJson(raw, failure);
+      _corruptStamp = stamp;
+      await _quarantineCorruptFile(raw, stamp);
+      debugPrint(
+        'prefs.json 解析失败，已备份原文件；'
+        '${decoded.isEmpty ? '按空表继续' : '抢救回 ${decoded.length} 项'}：$failure',
+      );
+    }
     final parsed = <String, Object>{};
     for (final e in decoded.entries) {
       final raw = e.value;
@@ -334,6 +371,36 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
     }
     _cache = parsed;
     _stamp = stamp;
+  }
+
+  /// 损坏文件里还能救的部分：按解析失败位置截断，再按最后一个 `}` 截断各试一次。
+  Map<String, dynamic> _salvagePrefsJson(String raw, Object? failure) {
+    final ends = <int>[
+      if (failure is FormatException && failure.offset != null) failure.offset!,
+      raw.lastIndexOf('}'),
+    ];
+    for (final end in ends) {
+      if (end <= 1 || end > raw.length) continue;
+      try {
+        final value = jsonDecode(raw.substring(0, end));
+        if (value is Map<String, dynamic>) return value;
+      } on FormatException {
+        continue;
+      }
+    }
+    return <String, dynamic>{};
+  }
+
+  /// 备份名用文件自身的 mtime：同一版损坏文件在多次启动间重名，不会堆副本。
+  Future<void> _quarantineCorruptFile(String raw, DateTime stamp) async {
+    final backup = File(
+      '${file.path}.corrupt-${stamp.millisecondsSinceEpoch}',
+    );
+    try {
+      await backup.writeAsString(raw, flush: true);
+    } catch (error) {
+      debugPrint('备份损坏的 prefs.json 失败：$error');
+    }
   }
 
   Future<Map<String, Object>> _snapshot() =>
@@ -352,6 +419,7 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
         await tmp.writeAsString(jsonEncode(_cache), flush: true);
         await tmp.rename(file.path);
         _stamp = await file.lastModified();
+        _corruptStamp = null;
         return true;
       });
 
@@ -422,4 +490,23 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
     }
     return result;
   }
+}
+
+/// 损坏的 prefs JSON 里还能救的部分：按解析失败位置、再按最后一个 `}` 截断各试一次。
+Map<String, dynamic> salvageFreyaPrefsJson(String raw, Object? failure) {
+  final ends = <int>[
+    if (failure is FormatException && failure.offset != null) failure.offset!,
+    raw.lastIndexOf('}') + 1,
+    raw.lastIndexOf('}'),
+  ];
+  for (final end in ends) {
+    if (end <= 1 || end > raw.length) continue;
+    try {
+      final value = jsonDecode(raw.substring(0, end));
+      if (value is Map<String, dynamic>) return value;
+    } on FormatException {
+      continue;
+    }
+  }
+  return <String, dynamic>{};
 }

@@ -6,6 +6,7 @@ import android.content.pm.PackageManager
 import android.database.Cursor
 import android.net.Uri
 import android.os.Bundle
+import org.json.JSONException
 import org.json.JSONObject
 import java.io.File
 
@@ -24,7 +25,17 @@ class FreyaStoreProvider : ContentProvider() {
 
     private fun read(name: String): JSONObject {
         val f = file(name)
-        return if (f.isFile) JSONObject(f.readText()) else JSONObject()
+        if (!f.isFile) return JSONObject()
+        val text = f.readText()
+        return try {
+            JSONObject(text)
+        } catch (error: JSONException) {
+            // 共享偏好被半截写入写坏时，先留现场再按空表继续：两个入口都不该因此起不来。
+            runCatching {
+                f.copyTo(File("${f.path}.corrupt-${f.lastModified()}"), overwrite = true)
+            }
+            JSONObject()
+        }
     }
 
     private fun write(name: String, data: JSONObject) {
