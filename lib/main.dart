@@ -67,7 +67,6 @@ import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/api/system.dart' as rust_system;
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/error/uncaught_error_log.dart';
 import 'package:zephyr/util/layout/layout_overflow_guard.dart';
@@ -567,14 +566,6 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
     cache.maximumSizeBytes = 100 * 1024 * 1024;
   }
   cache.maximumSize = 200;
-
-  // 如果是手机的话就固定为只能使用横屏模式
-  if (!isTabletWithOutContext()) {
-    await SystemChrome.setPreferredOrientations([
-      DeviceOrientation.portraitUp,
-      DeviceOrientation.portraitDown,
-    ]);
-  }
 
   _startupStage = '定位数据库目录';
   final dbRoot = await getDbPath();

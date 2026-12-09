@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
 
 /// 「启动时直接打开工作台」的判据。
@@ -145,6 +146,44 @@ void main() {
       });
     });
   });
+
+  testWidgets('手机旋转时，主导航在底栏与桌面侧栏之间切换', (tester) async {
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetDevicePixelRatio);
+    addTearDown(tester.view.resetPhysicalSize);
+    tester.view.physicalSize = const Size(400, 890);
+    late NavigationLayout layout;
+
+    await tester.pumpWidget(
+      MediaQuery.fromView(
+        view: tester.view,
+        child: Builder(
+          builder: (context) {
+            layout = resolveNavigationLayout(
+              sidebarCapable: hasWorkspaceEntry(context),
+              width: MediaQuery.sizeOf(context).width,
+              autoSwitchOnNarrow: true,
+              narrowWidth: kDefaultNarrowNavigationWidth,
+            );
+            return const SizedBox.shrink();
+          },
+        ),
+      ),
+    );
+    expect(layout, NavigationLayout.mobile);
+
+    tester.view.physicalSize = const Size(890, 400);
+    await tester.pump();
+    expect(layout, NavigationLayout.sidebar);
+
+    tester.view.physicalSize = const Size(599, 400);
+    await tester.pump();
+    expect(layout, NavigationLayout.mobile);
+
+    tester.view.physicalSize = const Size(400, 890);
+    await tester.pump();
+    expect(layout, NavigationLayout.mobile);
+  }, variant: const TargetPlatformVariant({TargetPlatform.android, TargetPlatform.iOS}));
 
   group('workspaceAvailableOnDevice（能不能用 ≠ 侧栏上有没有那颗按钮）', () {
     /// 按给定判据探一次。三条判据共用同一个探针，差别只在传进去的函数。

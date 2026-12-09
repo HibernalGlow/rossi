@@ -1,6 +1,5 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
-import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 
@@ -50,10 +49,11 @@ bool isWorkspaceDesktopPlatform(TargetPlatform platform) =>
 /// 「设置里开着、导航栏上却没入口」这类各说各话。
 ///
 /// 这条只管**布局**。别把它当成「这台设备能不能用工作台」——那是
-/// [workspaceAvailableOnDevice]，见那里的说明（手机上没有这颗按钮，
-/// 但工作台照样能进）。
+/// [workspaceAvailableOnDevice]。对触屏设备，侧栏按当前视口宽度启用，
+/// 所以手机横屏变宽时也能使用桌面侧栏，窄屏仍可从设置进入工作台。
 bool hasWorkspaceEntry(BuildContext context) =>
-    isTablet(context) || isWorkspaceDesktopPlatform(defaultTargetPlatform);
+    isWorkspaceDesktopPlatform(defaultTargetPlatform) ||
+    MediaQuery.sizeOf(context).width >= kDefaultNarrowNavigationWidth;
 
 /// 工作台在这台设备上**给不给用**。
 ///

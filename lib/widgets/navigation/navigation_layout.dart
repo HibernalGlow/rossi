@@ -7,7 +7,7 @@
 
 /// 导航栏走哪一支。
 enum NavigationLayout {
-  /// 左侧栏（桌面 / 平板，也是本仓改造前在桌面上的样子）。
+  /// 左侧栏（桌面 / 平板 / 足够宽的横屏手机）。
   sidebar,
 
   /// 移动端：底部 Dock 栏 / 底栏。
@@ -33,13 +33,9 @@ double clampNarrowNavigationWidth(double width) =>
 
 /// 该走哪一支。
 ///
-/// [sidebarCapable] 是**平台能力**（当前实现里就是 `hasWorkspaceEntry`：
-/// 平板或桌面三平台）。它回答的是「这台设备有没有侧栏这种东西」，
-/// 而不是「现在这一屏有多宽」—— 后者由 [width] 与开关回答。
-///
-/// 判定顺序有讲究：平台本来就不适合侧栏时（手机）不读宽度，也就不会因为
-/// 「横屏变宽」突然长出一条侧栏；反过来，平台够格但窗口被拉窄（桌面小窗、
-/// 平板分屏）时，[autoSwitchOnNarrow] 打开就切移动端。
+/// [sidebarCapable] 表示当前环境是否可用侧栏（主导航使用
+/// `hasWorkspaceEntry`：桌面平台或达到基础宽度的移动视口）。在此基础上，
+/// [autoSwitchOnNarrow] 可按用户设置的更高宽度门槛切回移动布局。
 NavigationLayout resolveNavigationLayout({
   required bool sidebarCapable,
   required double width,

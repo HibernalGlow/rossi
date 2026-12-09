@@ -9,9 +9,8 @@ extension _NavigationBarLayout on _NavigationBarState {
         Platform.isAndroid && globalSettingState.backPressExitEnabled;
 
     final nav = globalSettingState.navigationSetting;
-    // 「这台设备有没有侧栏这种东西」= 本机有没有工作台入口，与
-    // `hasWorkspaceEntry` 同源（那颗按钮就挂在侧栏这一支的底部动作区里）。
-    // 它回答的是**平台能力**，不是「这一屏有多宽」—— 后者在下一行。
+    // 侧栏与工作台快捷入口使用同一个可用性判据。桌面小窗或横屏手机
+    // 还会按照用户设置的窄屏阈值决定最终使用哪套导航。
     final sidebarCapable = hasWorkspaceEntry(context);
     final layout = resolveNavigationLayout(
       sidebarCapable: sidebarCapable,
@@ -91,7 +90,7 @@ extension _NavigationBarLayout on _NavigationBarState {
               ),
             );
           }
-          if (sidebarCapable) {
+          if (useSidebar) {
             return _buildLegacyRailLayout(
               entries: entries,
               // 旧侧栏的底部动作区读的是**全部动作**，不是用户那段清单：

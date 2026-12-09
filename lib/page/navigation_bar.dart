@@ -82,6 +82,9 @@ class _NavigationBarState extends State<NavigationBar> {
   /// 只该建书架那一页 —— 于是没去过的页一律摆个空盒子。按**身份**记而不是
   /// 按下标：清单一改（用户在自定义里增删排序），下标会指到别的页上。
   final Set<NavigationEntryId> _visitedPages = <NavigationEntryId>{};
+
+  // 切换侧栏 / Dock 时在同一帧搬移内容栈，保留两边共有页面的滚动及交互状态。
+  final _pageSwitcherKey = GlobalKey();
   final debouncer = Debouncer(milliseconds: 100);
   DateTime? _lastLoginNavigateAt;
   String? _lastLoginPluginId;
@@ -310,6 +313,7 @@ class _NavigationBarState extends State<NavigationBar> {
       ..removeWhere((id) => !entries.contains(id))
       ..add(entries[selectedIndex]);
     return ListenableBuilder(
+      key: _pageSwitcherKey,
       listenable: WorkspacePresence.present,
       builder: (context, _) {
         final workspacePresent = WorkspacePresence.present.value;
@@ -363,39 +367,43 @@ class _NavigationBarState extends State<NavigationBar> {
   }) {
     return Scaffold(
       backgroundColor: context.backgroundColor,
-      body: Row(
-        children: [
-          NavigationSidebar(
-            destinations: [
-              for (final id in entries)
-                SidebarDestination(glyph: id.glyph, label: id.label),
-            ],
-            selectedIndex: selectedIndex,
-            expanded: expanded,
-            onSelected: (index) => _handleToEntry(entries[index]),
-            onToggle: _toggleSidebarExpanded,
-            // 本仓桌面端用的是**自制标题栏**（`desktop_shell_frame.dart`），
-            // 侧栏不会与 macOS 红绿灯重叠 —— 传 `Size.zero` 即可。留着这个
-            // 参数是为了不离上游太远（那里侧栏贴着系统标题栏）。
-            windowControls: Size.zero,
-            actions: [
-              for (final id in bottomEntries)
-                SidebarAction(
-                  glyph: id.glyph,
-                  label: id.label,
-                  onTap: () => _invokeAction(id),
-                ),
-            ],
-            onCustomize: null,
-            customizeLabel: null,
-          ),
-          Expanded(
-            child: _buildPageSwitcher(
-              entries: entries,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          children: [
+            NavigationSidebar(
+              destinations: [
+                for (final id in entries)
+                  SidebarDestination(glyph: id.glyph, label: id.label),
+              ],
               selectedIndex: selectedIndex,
+              expanded: expanded,
+              onSelected: (index) => _handleToEntry(entries[index]),
+              onToggle: _toggleSidebarExpanded,
+              // 本仓桌面端用的是**自制标题栏**（`desktop_shell_frame.dart`），
+              // 侧栏不会与 macOS 红绿灯重叠 —— 传 `Size.zero` 即可。留着这个
+              // 参数是为了不离上游太远（那里侧栏贴着系统标题栏）。
+              windowControls: Size.zero,
+              actions: [
+                for (final id in bottomEntries)
+                  SidebarAction(
+                    glyph: id.glyph,
+                    label: id.label,
+                    onTap: () => _invokeAction(id),
+                  ),
+              ],
+              onCustomize: null,
+              customizeLabel: null,
             ),
-          ),
-        ],
+            Expanded(
+              child: _buildPageSwitcher(
+                entries: entries,
+                selectedIndex: selectedIndex,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
@@ -466,59 +474,64 @@ class _NavigationBarState extends State<NavigationBar> {
     final selectedIndex = _indexInPages(pages);
     return Scaffold(
       backgroundColor: context.backgroundColor,
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Column(
-            children: [
-              Expanded(
-                child: NavigationRail(
-                  selectedIndex: selectedIndex,
-                  onDestinationSelected: (index) =>
-                      _handleToEntry(pages[index]),
-                  labelType: NavigationRailLabelType.all,
-                  backgroundColor: context.backgroundColor,
-                  destinations: [
-                    for (final id in pages)
-                      NavigationRailDestination(
-                        icon: GlyphIcon(id.legacyIcon),
-                        selectedIcon: GlyphIcon(id.legacySelectedIcon),
-                        label: Text(id.label),
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Column(
+              children: [
+                Expanded(
+                  child: NavigationRail(
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: (index) =>
+                        _handleToEntry(pages[index]),
+                    labelType: NavigationRailLabelType.all,
+                    scrollable: true,
+                    backgroundColor: context.backgroundColor,
+                    destinations: [
+                      for (final id in pages)
+                        NavigationRailDestination(
+                          icon: GlyphIcon(id.legacyIcon),
+                          selectedIcon: GlyphIcon(id.legacySelectedIcon),
+                          label: Text(id.label),
+                        ),
+                    ],
+                    trailing: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          for (final id in actions)
+                            IconButton(
+                              icon: GlyphIcon(id.legacyIcon),
+                              tooltip: id.tooltip,
+                              onPressed: () => _invokeAction(id),
+                            ),
+                        ],
                       ),
-                  ],
-                  trailing: Padding(
-                    padding: const EdgeInsets.only(top: 4),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: <Widget>[
-                        for (final id in actions)
-                          IconButton(
-                            icon: GlyphIcon(id.legacyIcon),
-                            tooltip: id.tooltip,
-                            onPressed: () => _invokeAction(id),
-                          ),
-                      ],
                     ),
                   ),
                 ),
-              ),
-              Padding(
-                padding: const EdgeInsets.only(bottom: 12),
-                child: IconButton(
-                  icon: const GlyphIcon(AppGlyphs.search),
-                  tooltip: t.common.search,
-                  onPressed: _openSearch,
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: IconButton(
+                    icon: const GlyphIcon(AppGlyphs.search),
+                    tooltip: t.common.search,
+                    onPressed: _openSearch,
+                  ),
                 ),
-              ),
-            ],
-          ),
-          Expanded(
-            child: _buildPageSwitcher(
-              entries: pages,
-              selectedIndex: selectedIndex,
+              ],
             ),
-          ),
-        ],
+            Expanded(
+              child: _buildPageSwitcher(
+                entries: pages,
+                selectedIndex: selectedIndex,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

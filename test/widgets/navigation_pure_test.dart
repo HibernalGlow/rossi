@@ -28,12 +28,11 @@ void main() {
     narrowWidth: narrowWidth,
   );
 
-  group('resolveNavigationLayout —— 平台能力先于宽度', () {
-    test('手机（不适合侧栏）不读宽度：横屏再宽也不长出侧栏', () {
+  group('resolveNavigationLayout —— 可用性先于自定义阈值', () {
+    test('调用方判定侧栏不可用时，不受阈值开关影响', () {
       expect(
         resolve(sidebarCapable: false, width: 4000),
         mobile,
-        reason: '4 千像素宽的手机横屏也仍然是移动端布局',
       );
       expect(
         resolve(sidebarCapable: false, width: 4000, autoSwitchOnNarrow: false),
