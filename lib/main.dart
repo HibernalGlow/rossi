@@ -928,9 +928,12 @@ Widget? buildEmbeddedRossiReaderWidget(
               ),
             ),
           );
-          if (themeData == null) return scopedChild;
+          // 结构必须稳定：themeData 首帧可能为 null、随后才命中缓存。若此处在
+          // 「裸 scopedChild」与「Theme 包裹」之间切换，整棵子树（含局部 Navigator
+          // 与多个 Inherited scope）会被拆掉重建，macOS 上触发
+          // `_dependents.isEmpty` 断言。null 时沿用外层主题，保持同一层级。
           return Theme(
-            data: themeData,
+            data: themeData ?? Theme.of(context),
             // 与 MyApp 对齐：确保嵌入式阅读器及局部弹层中的 legacy Material 控件
             // 与 material_ui 主题保持同一明暗色板与本地化上下文。
             // ignore: deprecated_member_use
