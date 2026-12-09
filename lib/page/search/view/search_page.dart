@@ -59,6 +59,7 @@ class _SearchPageState extends State<_SearchPageContent> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      resizeToAvoidBottomInset: false,
       backgroundColor: context.calm.bg,
       body: SafeArea(child: _renderer.build()),
     );
