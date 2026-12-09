@@ -3,9 +3,12 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/energy.dart'
     show VenireThemeStyleOption, VenireThemeStyleSwitcherCard;
+import 'package:venire_design_system/venire_design_system.dart'
+    show EnergyThemePack, ExpressiveThemePack;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/util/theme/expressive_theme.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
@@ -62,15 +65,32 @@ class _ExpressiveThemeStudioSectionState
       animation: ExpressiveThemeController.instance,
       builder: (context, _) {
         final ctrl = ExpressiveThemeController.instance;
+        final bridge = VenireWorkspaceScope.maybeOf(context);
+        final effectiveStyle =
+            bridge?.themePackId == EnergyThemePack.packId && !ctrl.isCalmTheme
+            ? AppUiThemeStyle.energy
+            : (bridge?.themePackId == ExpressiveThemePack.packId &&
+                      ctrl.isEnergyTheme
+                  ? AppUiThemeStyle.expressive
+                  : ctrl.uiThemeStyle);
+        final isExpressiveActive = effectiveStyle == AppUiThemeStyle.expressive;
+        final isCalmActive = effectiveStyle == AppUiThemeStyle.calm;
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             SettingGroup(
               title: '界面主题风格',
               icon: AppGlyphs.apps,
-              children: [_buildUiThemeStyleSelector(context, ctrl)],
+              children: [
+                _buildUiThemeStyleSelector(
+                  context,
+                  ctrl,
+                  bridge: bridge,
+                  effectiveStyle: effectiveStyle,
+                ),
+              ],
             ),
-            if (ctrl.isExpressiveTheme) ...[
+            if (isExpressiveActive) ...[
               SettingGroup(
                 title: '主题预设与色板风格',
                 icon: AppGlyphs.palette,
@@ -120,7 +140,7 @@ class _ExpressiveThemeStudioSectionState
                   ),
                 ],
               ),
-            ] else if (ctrl.isCalmTheme)
+            ] else if (isCalmActive)
               SettingGroup(
                 title: 'CalmUI 自定义主题色',
                 icon: AppGlyphs.palette,
@@ -134,20 +154,35 @@ class _ExpressiveThemeStudioSectionState
 
   Widget _buildUiThemeStyleSelector(
     BuildContext context,
-    ExpressiveThemeController ctrl,
-  ) {
+    ExpressiveThemeController ctrl, {
+    required VenireHostBridge? bridge,
+    required AppUiThemeStyle effectiveStyle,
+  }) {
     final cubit = context.read<GlobalSettingCubit>();
+    void applyStyle(AppUiThemeStyle style) {
+      ctrl.setUiThemeStyle(style);
+      bridge?.onSelectThemePack?.call(
+        style == AppUiThemeStyle.energy
+            ? EnergyThemePack.packId
+            : ExpressiveThemePack.packId,
+      );
+    }
+
     return VenireThemeStyleSwitcherCard<AppUiThemeStyle>(
-      selected: ctrl.uiThemeStyle,
+      selected: effectiveStyle,
       title: '',
       subtitle: '',
       wrapInCard: false,
       playgroundButtonKey: const ValueKey('rossi_settings_open_energy_playground'),
       onSelected: (style) {
         HapticFeedback.selectionClick();
-        ctrl.setUiThemeStyle(style);
+        applyStyle(style);
       },
       onToggleBrightnessInPlayground: () {
+        if (bridge != null) {
+          bridge.onToggleThemeMode();
+          return;
+        }
         final isDark = Theme.of(context).brightness == Brightness.dark;
         cubit.updateState(
           (current) => current.copyWith(
@@ -156,8 +191,8 @@ class _ExpressiveThemeStudioSectionState
         );
       },
       onToggleStyleInPlayground: () {
-        ctrl.setUiThemeStyle(
-          ctrl.isEnergyTheme
+        applyStyle(
+          effectiveStyle == AppUiThemeStyle.energy
               ? AppUiThemeStyle.expressive
               : AppUiThemeStyle.energy,
         );

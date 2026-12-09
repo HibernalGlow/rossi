@@ -230,6 +230,20 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
           final host = widget.embeddedInVenire
               ? VenireColorScope.maybeOf(context)
               : null;
+          final bridge = widget.embeddedInVenire
+              ? VenireWorkspaceScope.maybeOf(context)
+              : null;
+          final hostPackId = bridge?.themePackId;
+          final effectiveUiStyle =
+              widget.embeddedInVenire && hostPackId != null
+              ? (hostPackId == 'venire_energy' &&
+                        !ExpressiveThemeController.instance.isCalmTheme
+                    ? AppUiThemeStyle.energy
+                    : (hostPackId == 'material_3_expressive' &&
+                              ExpressiveThemeController.instance.isEnergyTheme
+                          ? AppUiThemeStyle.expressive
+                          : ExpressiveThemeController.instance.uiThemeStyle))
+              : ExpressiveThemeController.instance.uiThemeStyle;
           return VenireSystemColorsBuilder(
             enabled: host == null && !isOhos,
             builder: (systemColors) {
@@ -390,6 +404,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   calmSeedColor: lightSeed,
                   textThemeTransform: withConfiguredFonts,
                   eInkEnabled: globalSettingState.eInkSetting.enabled,
+                  uiThemeStyle: effectiveUiStyle,
                   useResolvedColorScheme: host != null,
                 ),
                 darkTheme: buildAppThemeData(
@@ -397,6 +412,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                   calmSeedColor: darkSeed,
                   textThemeTransform: withConfiguredFonts,
                   eInkEnabled: globalSettingState.eInkSetting.enabled,
+                  uiThemeStyle: effectiveUiStyle,
                   useResolvedColorScheme: host != null,
                   isAMOLED: host == null && globalSettingState.isAMOLED,
                 ),

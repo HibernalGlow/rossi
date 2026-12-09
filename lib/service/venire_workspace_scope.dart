@@ -40,6 +40,10 @@ final class VenireHostBridge {
     required this.onToggleThemeMode,
     required this.presets,
     required this.onSelectPreset,
+    this.themePackId,
+    this.onSelectThemePack,
+    this.useDynamicColor,
+    this.onSetUseDynamicColor,
     this.resolveExternalPanel,
   });
 
@@ -50,6 +54,10 @@ final class VenireHostBridge {
   final VoidCallback onToggleThemeMode;
   final List<VenireHostPreset> presets;
   final ValueChanged<String> onSelectPreset;
+  final String? themePackId;
+  final ValueChanged<String>? onSelectThemePack;
+  final bool? useDynamicColor;
+  final ValueChanged<bool>? onSetUseDynamicColor;
   final Widget? Function(BuildContext context, String panelId)?
   resolveExternalPanel;
 
