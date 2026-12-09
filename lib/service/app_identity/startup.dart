@@ -31,7 +31,12 @@ Future<void> prepareAppIdentity() async {
   // Freya was verified and published by freya_core. Do not copy Breeze into
   // it or import app-specific preferences over its data.
   if (await activeFreyaRossiRoot() != null) {
-    await ensureSyncDeviceId();
+    try {
+      await ensureSyncDeviceId();
+    } catch (error, stackTrace) {
+      // 设备 ID 只影响同步端的身份；偏好的读写异常也不该挡住启动。
+      debugPrint('生成同步设备 ID 失败，本次按占位值启动：$error\n$stackTrace');
+    }
     return;
   }
   final root = await applicationDataRoot();
