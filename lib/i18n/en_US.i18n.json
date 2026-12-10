@@ -1250,6 +1250,7 @@
     "chapterCount": "Chapters · $count",
     "pageClosedFavoriteCancelled": "The page closed; the favourite action was cancelled",
     "previewLoadFailed": "Preview failed to load",
+    "previewPageN": "Page ${n}",
     "showMoreChapters": "Show more chapters",
     "noChaptersYet": "No chapters yet",
     "reverseOrderLabel": "Reverse",

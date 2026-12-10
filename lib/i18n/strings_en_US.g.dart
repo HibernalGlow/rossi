@@ -1392,6 +1392,7 @@ class _Translations$comicInfo$en_US extends Translations$comicInfo$zh_CN {
 	@override String chapterCount({required Object count}) => 'Chapters · ${count}';
 	@override String get pageClosedFavoriteCancelled => 'The page closed; the favourite action was cancelled';
 	@override String get previewLoadFailed => 'Preview failed to load';
+	@override String previewPageN({required Object n}) => 'Page ${n}';
 	@override String get showMoreChapters => 'Show more chapters';
 	@override String get noChaptersYet => 'No chapters yet';
 	@override String get reverseOrderLabel => 'Reverse';
@@ -5643,6 +5644,7 @@ extension on TranslationsEnUs {
 			'comicInfo.chapterCount' => ({required Object count}) => 'Chapters · ${count}',
 			'comicInfo.pageClosedFavoriteCancelled' => 'The page closed; the favourite action was cancelled',
 			'comicInfo.previewLoadFailed' => 'Preview failed to load',
+			'comicInfo.previewPageN' => ({required Object n}) => 'Page ${n}',
 			'comicInfo.showMoreChapters' => 'Show more chapters',
 			'comicInfo.noChaptersYet' => 'No chapters yet',
 			'comicInfo.reverseOrderLabel' => 'Reverse',
@@ -5943,9 +5945,9 @@ extension on TranslationsEnUs {
 			'reader.rotateLandscapeLeft' => 'Rotate landscape pages left',
 			'reader.rotateLandscapeRight' => 'Rotate landscape pages right',
 			'reader.formatLabel' => 'Format',
-			'reader.webtoonStepScreens' => 'How many screens a webtoon advances per tick: webtoons only; paginated books move a whole page',
 			_ => null,
 		} ?? switch (path) {
+			'reader.webtoonStepScreens' => 'How many screens a webtoon advances per tick: webtoons only; paginated books move a whole page',
 			'reader.webtoonTrimSidesOnly' => 'Webtoons trim only the sides, keeping the vertical seam. Full-bleed or unreliable detections stay as-is.',
 			'reader.weights' => 'Weights',
 			'reader.noManualOrderHere' => 'This chapter has no manual order to clear',
@@ -6457,9 +6459,9 @@ extension on TranslationsEnUs {
 			'realSr.generalSection' => 'General',
 			'realSr.autoUpscaleSection' => 'Auto Upscale',
 			'realSr.autoUpscale' => 'Auto Upscale',
-			'realSr.autoUpscaleSubtitleUnavailable' => 'Model not downloaded; auto upscale will not work',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.autoUpscaleSubtitleUnavailable' => 'Model not downloaded; auto upscale will not work',
 			'realSr.autoUpscaleSubtitleAvailable' => 'Automatically upscale when downloading or loading images',
 			'realSr.conditionSection' => 'Condition',
 			'realSr.resolutionThreshold' => 'Resolution Threshold',
@@ -6971,9 +6973,9 @@ extension on TranslationsEnUs {
 			'comicFollow.checkTime' => ({required Object time}) => 'Check time: ${time}',
 			'comicFollow.notRead' => 'Not read yet',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => 'Read to: ${chapter}',
-			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => 'Latest: ${count} / ${chapter}',
 			_ => null,
 		} ?? switch (path) {
+			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => 'Latest: ${count} / ${chapter}',
 			'comicFollow.noUnread' => 'No updated unread comics',
 			'comicFollow.showAll' => 'Show all',
 			'comicFollow.latestChapterFailed' => 'Failed to get latest chapter',
@@ -7485,9 +7487,9 @@ extension on TranslationsEnUs {
 			'workspace.wallTabSize' => 'Size',
 			'workspace.wallTabLayout' => 'Layout',
 			'workspace.wallTabComponents' => 'Components',
-			'workspace.wallTabCover' => 'Cover',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.wallTabCover' => 'Cover',
 			'workspace.wallTabWeights' => 'Weights',
 			'workspace.idleState' => 'Idle',
 			'workspace.moveToTrashNoUndo' => 'Move to trash (can\'t be undone)',
@@ -7999,9 +8001,9 @@ extension on TranslationsEnUs {
 			'ocr.chipOn' => 'Translated',
 			'ocr.chipOnOverlay' => 'Translated · overlay',
 			'ocr.building' => 'Working',
-			'ocr.failedShort' => 'Failed',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.failedShort' => 'Failed',
 			'ocr.busyToast' => 'This page is still being translated',
 			'ocr.needWeights' => 'Weights are incomplete; download them in Settings',
 			'ocr.engine' => 'Translation engine',

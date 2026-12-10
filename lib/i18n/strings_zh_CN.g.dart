@@ -3866,6 +3866,9 @@ class Translations$comicInfo$zh_CN {
 	/// zh-CN: '预览加载失败'
 	String get previewLoadFailed => '预览加载失败';
 
+	/// zh-CN: '第 ${n} 页'
+	String previewPageN({required Object n}) => '第 ${n} 页';
+
 	/// zh-CN: '显示更多章节'
 	String get showMoreChapters => '显示更多章节';
 
@@ -13436,6 +13439,7 @@ extension on Translations {
 			'comicInfo.chapterCount' => ({required Object count}) => '章节 · ${count}',
 			'comicInfo.pageClosedFavoriteCancelled' => '页面已关闭，收藏操作已取消',
 			'comicInfo.previewLoadFailed' => '预览加载失败',
+			'comicInfo.previewPageN' => ({required Object n}) => '第 ${n} 页',
 			'comicInfo.showMoreChapters' => '显示更多章节',
 			'comicInfo.noChaptersYet' => '暂无章节',
 			'comicInfo.reverseOrderLabel' => '倒序',
@@ -13736,9 +13740,9 @@ extension on Translations {
 			'reader.rotateLandscapeLeft' => '横向页左旋',
 			'reader.rotateLandscapeRight' => '横向页右旋',
 			'reader.formatLabel' => '格式',
-			'reader.webtoonStepScreens' => '条漫（上下滚动）每一拍推进多少屏：只作用于条漫，横翻按整页走',
 			_ => null,
 		} ?? switch (path) {
+			'reader.webtoonStepScreens' => '条漫（上下滚动）每一拍推进多少屏：只作用于条漫，横翻按整页走',
 			'reader.webtoonTrimSidesOnly' => '条漫只裁左右，保留上下接缝。满版或检测不可靠的页面保留原样。',
 			'reader.weights' => '权重',
 			'reader.noManualOrderHere' => '本章没有手动顺序可清除',
@@ -14250,9 +14254,9 @@ extension on Translations {
 			'realSr.generalSection' => '通用',
 			'realSr.autoUpscaleSection' => '自动超分',
 			'realSr.autoUpscale' => '自动超分',
-			'realSr.autoUpscaleSubtitleUnavailable' => '模型未下载，开启后无法自动超分',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.autoUpscaleSubtitleUnavailable' => '模型未下载，开启后无法自动超分',
 			'realSr.autoUpscaleSubtitleAvailable' => '下载或加载图片时自动调用超分',
 			'realSr.conditionSection' => '超分条件',
 			'realSr.resolutionThreshold' => '分辨率阈值',
@@ -14764,9 +14768,9 @@ extension on Translations {
 			'comicFollow.checkTime' => ({required Object time}) => '检测时间：${time}',
 			'comicFollow.notRead' => '尚未阅读',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => '看到：${chapter}',
-			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => '最新：${count} 话 / ${chapter}',
 			_ => null,
 		} ?? switch (path) {
+			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => '最新：${count} 话 / ${chapter}',
 			'comicFollow.noUnread' => '暂无已更新未看内容',
 			'comicFollow.showAll' => '显示全部',
 			'comicFollow.latestChapterFailed' => '最新章节获取失败',
@@ -15278,9 +15282,9 @@ extension on Translations {
 			'workspace.wallTabSize' => '尺寸',
 			'workspace.wallTabLayout' => '布局',
 			'workspace.wallTabComponents' => '组件',
-			'workspace.wallTabCover' => '封面',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.wallTabCover' => '封面',
 			'workspace.wallTabWeights' => '权重',
 			'workspace.idleState' => '空闲',
 			'workspace.moveToTrashNoUndo' => '移到回收站（无法撤销）',
@@ -15792,9 +15796,9 @@ extension on Translations {
 			'ocr.chipOn' => '译文页',
 			'ocr.chipOnOverlay' => '译文页 · 叠层',
 			'ocr.building' => '生成中',
-			'ocr.failedShort' => '译文失败',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.failedShort' => '译文失败',
 			'ocr.busyToast' => '这一页正在生成译文，稍等',
 			'ocr.needWeights' => '权重还没下全，去设置里下载',
 			'ocr.engine' => '译文引擎',
