@@ -34,66 +34,44 @@ class ComicPreviewSliver extends StatelessWidget {
             BlocProvider.of<GetComicInfoBloc>(context).state.allInfo,
           )
         : '';
+    // 完整详情与侧栏原位详情共用同一多图组件（VenireDetailMediaView）。
     return BlocBuilder<ComicPreviewBloc, ComicPreviewState>(
       builder: (context, state) {
-        if (state.status == ComicPreviewStatus.failure && state.items.isEmpty) {
-          return SliverMainAxisGroup(
-            slivers: [
-              _header(context),
-              SliverToBoxAdapter(child: _initialFailure(context)),
-            ],
-          );
-        }
-
-        if (state.status == ComicPreviewStatus.success &&
-            state.items.isEmpty &&
+        final bloc = context.read<ComicPreviewBloc>();
+        final busy =
+            state.status == ComicPreviewStatus.initial ||
+            state.status == ComicPreviewStatus.loadingMore;
+        if (state.items.isEmpty &&
+            state.status == ComicPreviewStatus.success &&
             state.hasReachedMax) {
           return const SliverToBoxAdapter(child: SizedBox.shrink());
         }
-
-        return SliverMainAxisGroup(
-          slivers: [
-            _header(context),
-            if (state.status == ComicPreviewStatus.initial &&
-                state.items.isEmpty)
-              const SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(vertical: 14),
-                  child: Center(child: CalmLoading()),
-                ),
-              )
-            else ...[
-              SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: 10),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: 180,
-                    mainAxisSpacing: 10,
-                    crossAxisSpacing: 10,
-                    childAspectRatio: 0.72,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) => _ComicPreviewTile(
-                      key: ValueKey(_itemKey(state.items[index], index)),
-                      item: state.items[index],
-                      comicId: context.read<ComicPreviewBloc>().comicId,
-                      from: context.read<ComicPreviewBloc>().from,
-                      magnet: index == 0 ? magnet : '',
-                    ),
-                    childCount: state.items.length,
-                  ),
-                ),
+        final failure =
+            state.status == ComicPreviewStatus.failure ||
+            state.status == ComicPreviewStatus.getMoreFailure;
+        return SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
+            child: ComicInlinePreviewGallery(
+              key: const ValueKey('rossi_full_preview_gallery'),
+              count: state.items.length,
+              loading: busy,
+              error: failure ? t.comicInfo.previewLoadFailed : null,
+              onRetry: () => bloc.add(
+                LoadComicPreview(loadMore: state.items.isNotEmpty),
               ),
-              if (state.status == ComicPreviewStatus.loadingMore)
-                const SliverToBoxAdapter(
-                  child: Padding(
-                    padding: EdgeInsets.symmetric(vertical: 14),
-                    child: Center(child: CalmLoading()),
-                  ),
-                ),
-              _footer(context, state),
-            ],
-          ],
+              onMore: !busy && !state.hasReachedMax && !failure
+                  ? () => bloc.add(const LoadComicPreview(loadMore: true))
+                  : null,
+              itemBuilder: (_, index) => _ComicPreviewTile(
+                key: ValueKey(_itemKey(state.items[index], index)),
+                item: state.items[index],
+                comicId: bloc.comicId,
+                from: bloc.from,
+                magnet: index == 0 ? magnet : '',
+              ),
+            ),
+          ),
         );
       },
     );

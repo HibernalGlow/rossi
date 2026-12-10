@@ -1250,6 +1250,7 @@
     "chapterCount": "章节 · $count",
     "pageClosedFavoriteCancelled": "页面已关闭，收藏操作已取消",
     "previewLoadFailed": "预览加载失败",
+    "previewPageN": "第 ${n} 页",
     "showMoreChapters": "显示更多章节",
     "noChaptersYet": "暂无章节",
     "reverseOrderLabel": "倒序",

@@ -31,6 +31,7 @@ dependencies:
 
   # UI 组件与交互
   venire_design_system: any # UI: 统一动态色源及宿主色板桥
+  venire_side_detail: any # UI: Rossi/泳道/Ptilo 共用侧栏详情多图（内嵌标签页/缩略条）
   venire_settings_kit: any # UI: 统一设置搜索、Scroll Spy 与吸顶顶部导航条
   venire_diagnostics: any # 诊断: 跨模块共享性能图表、日志中心与一键截屏反馈
   loading_animation_widget: ^1.2.1 # UI: 加载动画合集
