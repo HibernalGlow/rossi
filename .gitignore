@@ -38,6 +38,8 @@ migrate_working_dir/
 .pub/
 /pubspec.lock
 /build/
+# 本机构建缓存软链（指向持久卷，非目录，/build/ 规则匹配不到）
+/build
 
 # Symbolication related
 app.*.symbols
