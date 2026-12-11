@@ -16,6 +16,7 @@ import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/icons.dart';
 class SettingsWidget extends StatelessWidget {
   const SettingsWidget({super.key});
 
@@ -316,11 +317,7 @@ class _ChevronTile extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           ?badge,
-          Icon(
-            Icons.chevron_right_rounded,
-            size: context.calmMetrics.isMobile ? 20 : 18,
-            color: context.calm.text3,
-          ),
+          GlyphIcon(AppGlyphs.chevronForward, size: context.calmMetrics.isMobile ? 20 : 18, color: context.calm.text3),
         ],
       ),
     );

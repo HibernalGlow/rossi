@@ -7,6 +7,7 @@ import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 裁边与降噪共用的 MD3E 分组：强调标题、撞色几何贴片容器、胶囊状态与渐进高级设置。
 class ProcessingSettingsCard extends StatelessWidget {
   const ProcessingSettingsCard({
@@ -57,12 +58,9 @@ class ProcessingSettingsCard extends StatelessWidget {
                     ),
                   ),
                   child: Center(
-                    child: Icon(
-                      icon,
-                      color: isActive
+                    child: VenireAutoGlyphIcon.fromIconData(icon, color: isActive
                           ? colors.onPrimary
-                          : colors.onPrimaryContainer,
-                    ),
+                          : colors.onPrimaryContainer),
                   ),
                 ),
               ),
@@ -107,13 +105,9 @@ class ProcessingSettingsCard extends StatelessWidget {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(
-                    isActive ? Icons.check_circle_rounded : Icons.tune_rounded,
-                    size: 16,
-                    color: isActive
+                  VenireAutoGlyphIcon.fromIconData(isActive ? Icons.check_circle_rounded : Icons.tune_rounded, size: 16, color: isActive
                         ? colors.onPrimaryContainer
-                        : colors.onSecondaryContainer,
-                  ),
+                        : colors.onSecondaryContainer),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(
@@ -182,13 +176,9 @@ class _ProcessingAdvancedDisclosureState
                   ),
                 ),
                 child: Center(
-                  child: Icon(
-                    Icons.tune_rounded,
-                    size: 18,
-                    color: _expanded
+                  child: GlyphIcon(AppGlyphs.sliders, size: 18, color: _expanded
                         ? colors.onTertiaryContainer
-                        : colors.onSurfaceVariant,
-                  ),
+                        : colors.onSurfaceVariant),
                 ),
               ),
             ),
@@ -204,7 +194,7 @@ class _ProcessingAdvancedDisclosureState
                 ExpressiveMotion.spatialDuration,
               ),
               curve: ExpressiveMotion.spatialCurve,
-              child: const Icon(Icons.expand_more),
+              child: const GlyphIcon(AppGlyphs.chevronDown),
             ),
             onTap: () {
               HapticFeedback.lightImpact();

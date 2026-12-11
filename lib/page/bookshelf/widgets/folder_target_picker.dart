@@ -6,6 +6,7 @@ import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 文件夹目标选择器（书架移动/复制 + 详情页本地收藏共用，CalmUI 版）。
 ///
 /// 路径以 `/a/b` 形式表示；根目录用 [kComicFolderRootPath]（空串）表示。
@@ -281,11 +282,7 @@ class _RootTargetTile extends StatelessWidget {
       ),
       child: CalmListTile(
         title: t.common.root,
-        leading: Icon(
-          Icons.home_outlined,
-          size: context.calmMetrics.iconButtonIconSize,
-          color: c.text2,
-        ),
+        leading: GlyphIcon(AppGlyphs.home, size: context.calmMetrics.iconButtonIconSize, color: c.text2),
         onTap: enabled ? onTap : null,
         trailing: multiSelect
             ? CalmCheckbox(
@@ -430,11 +427,7 @@ Widget buildFolderTreeTile({
                 )
               : SizedBox(
                   width: m.isMobile ? 30 : 24,
-                  child: Icon(
-                    Icons.folder_outlined,
-                    size: m.isMobile ? 18 : 15,
-                    color: c.text3,
-                  ),
+                  child: GlyphIcon(AppGlyphs.folder, size: m.isMobile ? 18 : 15, color: c.text3),
                 ),
           onTap: isForbidden ? null : () => onSelect(path),
           trailing: Opacity(

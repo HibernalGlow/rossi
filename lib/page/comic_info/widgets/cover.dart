@@ -10,6 +10,7 @@ import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 
+import 'package:venire_design_system/icons.dart';
 class Cover extends StatefulWidget {
   final PictureInfo pictureInfo;
   final double height;
@@ -95,11 +96,7 @@ class _CoverState extends State<Cover> {
                           color: c.surface2,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          Icons.auto_stories_outlined,
-                          size: 26,
-                          color: c.text3.withValues(alpha: 0.55),
-                        ),
+                        child: GlyphIcon(AppGlyphs.openBook, size: 26, color: c.text3.withValues(alpha: 0.55)),
                       )
                     : CalmSkeletonBox(
                         width: width,
@@ -161,11 +158,7 @@ class _CoverState extends State<Cover> {
                           boxShadow: c.shadowSm,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          Icons.refresh_rounded,
-                          size: m.isMobile ? 20 : 17,
-                          color: c.text2,
-                        ),
+                        child: GlyphIcon(AppGlyphs.refresh, size: m.isMobile ? 20 : 17, color: c.text2),
                       ),
                     ),
                   ),

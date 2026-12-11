@@ -5,6 +5,7 @@ import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 阅读器外部源（如 Ptilo）专属动作岛（ADR-0015 / MD3E）：
 ///
 /// 为什么把外部源动作做成独立语义色胶囊，而不是混在 Rossi 的版式/窗口按钮里：
@@ -386,7 +387,7 @@ class _ExpressiveSourceActionButton extends StatelessWidget {
                         color: fg,
                       ),
                     )
-                  : Icon(icon, size: 20, color: fg),
+                  : VenireAutoGlyphIcon.fromIconData(icon, size: 20, color: fg),
             ),
           ),
         ),
@@ -418,11 +419,7 @@ class _ReaderExternalTagsButton extends StatelessWidget {
             child: InkWell(
               key: const ValueKey('reader_external_tags_btn'),
               onTap: open,
-              child: Icon(
-                Icons.tag_rounded,
-                size: 20,
-                color: scheme.onSurfaceVariant,
-              ),
+              child: GlyphIcon(AppGlyphs.sell, size: 20, color: scheme.onSurfaceVariant),
             ),
           ),
         ),

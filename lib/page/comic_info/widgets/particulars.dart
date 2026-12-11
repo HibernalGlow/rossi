@@ -34,6 +34,7 @@ import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 class ComicParticularsWidget extends StatelessWidget {
   final ComicInfo comicInfo;
   final String from;
@@ -526,7 +527,7 @@ class _InfoPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(icon, size: m.isMobile ? 16 : 12, color: c.text3),
+          VenireAutoGlyphIcon.fromIconData(icon, size: m.isMobile ? 16 : 12, color: c.text3),
           const SizedBox(width: 5),
           Text(
             label,

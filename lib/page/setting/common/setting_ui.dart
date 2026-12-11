@@ -8,16 +8,17 @@ import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 
+import 'package:venire_design_system/icons.dart';
 // 设置页普遍复用 CalmUI 组件，统一从这里连带导出，避免每个子页重复 import。
 export 'package:zephyr/ui/ui.dart';
 
 const EdgeInsets kSettingPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
 /// 保留旧常量名以免影响调用方；CalmUI 的 [CalmSwitch] 不再使用系统 thumb 图标。
-const WidgetStateProperty<Icon> kSettingSwitchThumbIcon =
-    WidgetStateProperty<Icon>.fromMap(<WidgetStatesConstraint, Icon>{
-      WidgetState.selected: Icon(Icons.check),
-      WidgetState.any: Icon(Icons.close),
+const WidgetStateProperty<Widget> kSettingSwitchThumbIcon =
+    WidgetStateProperty<Widget>.fromMap(<WidgetStatesConstraint, Widget>{
+      WidgetState.selected: GlyphIcon(AppGlyphs.check),
+      WidgetState.any: GlyphIcon(AppGlyphs.close),
     });
 
 /// 兼容渲染 Rossi [Glyph] 与上游 [IconData] 两类图标。
@@ -26,7 +27,7 @@ Widget _renderCompatIcon(Object icon, {required double size, Color? color}) {
     return GlyphIcon(icon, size: size, color: color);
   }
   if (icon is IconData) {
-    return Icon(icon, size: size, color: color);
+    return VenireAutoGlyphIcon.fromIconData(icon, size: size, color: color);
   }
   return SizedBox(width: size, height: size);
 }
@@ -328,11 +329,7 @@ Widget settingCategoryTile({
           leading: settingTileIcon(icon),
           trailing:
               trailing ??
-              Icon(
-                Icons.chevron_right_rounded,
-                size: m.isMobile ? 20 : 18,
-                color: c.text3,
-              ),
+              GlyphIcon(AppGlyphs.chevronForward, size: m.isMobile ? 20 : 18, color: c.text3),
         );
       }
       return ListTile(
@@ -468,11 +465,7 @@ Widget settingActionTile({
             trailing ??
             (onTap == null
                 ? null
-                : Icon(
-                    Icons.chevron_right_rounded,
-                    size: m.isMobile ? 20 : 18,
-                    color: c.text3,
-                  )),
+                : GlyphIcon(AppGlyphs.chevronForward, size: m.isMobile ? 20 : 18, color: c.text3)),
       );
     },
   );

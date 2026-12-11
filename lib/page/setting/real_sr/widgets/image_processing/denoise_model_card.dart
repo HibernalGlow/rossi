@@ -6,6 +6,7 @@ import 'package:zephyr/page/setting/real_sr/service/denoise_model_download.dart'
 import 'package:zephyr/page/setting/real_sr/widgets/image_processing/processing_settings_card.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/icons.dart';
 class DenoiseModelCard extends StatelessWidget {
   const DenoiseModelCard({super.key, required this.download});
   final DenoiseModelDownload download;
@@ -87,11 +88,9 @@ class DenoiseModelCard extends StatelessWidget {
                             HapticFeedback.lightImpact();
                             unawaited(download.download());
                           },
-                    icon: Icon(
-                      phase == DenoiseDownloadPhase.failed
+                    icon: VenireAutoGlyphIcon.fromIconData(phase == DenoiseDownloadPhase.failed
                           ? Icons.refresh
-                          : Icons.download,
-                    ),
+                          : Icons.download),
                     label: Text(
                       phase == DenoiseDownloadPhase.failed
                           ? t.realSr.retryDownload
@@ -109,7 +108,7 @@ class DenoiseModelCard extends StatelessWidget {
                               HapticFeedback.lightImpact();
                               unawaited(download.delete());
                             },
-                      icon: const Icon(Icons.delete_outline),
+                      icon: const GlyphIcon(AppGlyphs.delete),
                       label: Text(t.realSr.removeModel),
                     ),
                 ],

@@ -11,6 +11,7 @@ import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 控制面板与设置卡共用的 **MD3 Expressive 语义容器与多态徽章套件**。
 ///
 /// 遵循 Material 3 Expressive（参考 Ptilo / Rhythm）核心纪律：
@@ -449,7 +450,7 @@ class ExpressiveToggleTile extends StatelessWidget {
           M3ESwitch(
             semanticLabel: title,
             value: value,
-            selectedIcon: const Icon(Icons.check, size: 16),
+            selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
             onChanged: disabled
                 ? null
                 : (next) {

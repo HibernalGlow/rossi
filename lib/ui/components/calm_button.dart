@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
+import 'package:venire_design_system/icons.dart';
 enum CalmButtonVariant { primary, tonal, secondary, ghost, danger }
 
 enum CalmButtonSize { xs, sm, md }
@@ -130,7 +131,7 @@ class _CalmButtonState extends State<CalmButton> {
                 ),
                 const SizedBox(width: 6),
               ] else if (widget.icon != null) ...[
-                Icon(widget.icon, size: iconSize, color: fg),
+                VenireAutoGlyphIcon.fromIconData(widget.icon, size: iconSize, color: fg),
                 const SizedBox(width: 5),
               ],
               Text(
@@ -147,7 +148,7 @@ class _CalmButtonState extends State<CalmButton> {
               ),
               if (widget.trailingIcon != null) ...[
                 const SizedBox(width: 4),
-                Icon(widget.trailingIcon, size: iconSize, color: fg),
+                VenireAutoGlyphIcon.fromIconData(widget.trailingIcon, size: iconSize, color: fg),
               ],
             ],
           ),
@@ -247,7 +248,7 @@ class _CalmIconButtonState extends State<CalmIconButton> {
               ),
             ),
             alignment: Alignment.center,
-            child: Icon(widget.icon, size: effectiveIconSize, color: fg),
+            child: VenireAutoGlyphIcon.fromIconData(widget.icon, size: effectiveIconSize, color: fg),
           ),
         ),
       ),

@@ -18,6 +18,7 @@ import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 插件通用 TabView 骨架（CalmUI 版）：
 /// - 宽屏（>= 600px）：顶栏左侧插件切换胶囊 + 可横滑分类标签 + 工具按钮；
 /// - 窄屏（< 600px）：顶栏释放给标题/分类标签，底部右下角（左手模式左下角）浮空轻胶囊
@@ -647,11 +648,7 @@ class _PluginMiniAvatar extends StatelessWidget {
                         leadingDistribution: TextLeadingDistribution.even,
                       ),
                     )
-                  : Icon(
-                      Icons.extension_rounded,
-                      size: size * 0.56,
-                      color: c.accent,
-                    ),
+                  : GlyphIcon(AppGlyphs.puzzle, fill: 1.0, size: size * 0.56, color: c.accent),
             ),
           ),
         ),
@@ -731,11 +728,7 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(
-              Icons.expand_more_rounded,
-              size: m.isMobile ? 18 : 15,
-              color: c.text3,
-            ),
+            GlyphIcon(AppGlyphs.chevronDown, size: m.isMobile ? 18 : 15, color: c.text3),
           ],
         ),
       ),
@@ -892,11 +885,7 @@ class _FloatingPluginSwitcherPillState
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(
-                Icons.unfold_more_rounded,
-                size: m.isPhone ? 18 : 15,
-                color: c.text3,
-              ),
+              GlyphIcon(AppGlyphs.unfold, size: m.isPhone ? 18 : 15, color: c.text3),
             ],
           ),
         ),

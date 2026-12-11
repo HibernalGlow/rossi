@@ -19,6 +19,7 @@ import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 const double _kWideBreakpoint = 900;
 const double _kCompactMaxWidth = 840;
 const double _kWideMaxWidth = 1180;
@@ -407,7 +408,7 @@ class _CoverPreview extends StatelessWidget {
     final placeholder = Container(
       color: c.surface2,
       alignment: Alignment.center,
-      child: Icon(Icons.image_outlined, size: 32, color: c.text3),
+      child: GlyphIcon(AppGlyphs.photos, size: 32, color: c.text3),
     );
     return Container(
       width: width,
@@ -725,11 +726,7 @@ class _ChapterTile extends StatelessWidget {
                       horizontal: 4,
                       vertical: 6,
                     ),
-                    child: Icon(
-                      Icons.drag_handle_rounded,
-                      size: m.isMobile ? 22 : 18,
-                      color: c.text3,
-                    ),
+                    child: GlyphIcon(AppGlyphs.dragHandle, size: m.isMobile ? 22 : 18, color: c.text3),
                   ),
                 ),
               ],
@@ -1271,7 +1268,7 @@ class _ImageTile extends StatelessWidget {
                 borderRadius: BorderRadius.circular(12),
               ),
               child: localPath.isEmpty
-                  ? Icon(Icons.broken_image_outlined, color: c.text3)
+                  ? GlyphIcon(AppGlyphs.brokenImage, color: c.text3)
                   : Image.file(
                       File(localPath),
                       fit: BoxFit.cover,
@@ -1324,11 +1321,7 @@ class _ImageTile extends StatelessWidget {
                           shape: BoxShape.circle,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          Icons.check_rounded,
-                          size: m.isMobile ? 16 : 13,
-                          color: c.accentFg,
-                        ),
+                        child: GlyphIcon(AppGlyphs.check, size: m.isMobile ? 16 : 13, color: c.accentFg),
                       ),
                     ),
                   ),
@@ -1419,7 +1412,7 @@ class _ChapterPickerTile extends StatelessWidget {
         ),
       ),
       trailing: selected
-          ? Icon(Icons.check, size: m.isMobile ? 20 : 16, color: c.accent)
+          ? GlyphIcon(AppGlyphs.check, size: m.isMobile ? 20 : 16, color: c.accent)
           : null,
       onTap: onTap,
     );
@@ -1639,10 +1632,7 @@ class _CoverImagePickerBodyState extends State<_CoverImagePickerBody> {
                                 borderRadius: BorderRadius.circular(12),
                               ),
                               child: local.isEmpty
-                                  ? Icon(
-                                      Icons.broken_image_outlined,
-                                      color: c.text3,
-                                    )
+                                  ? GlyphIcon(AppGlyphs.brokenImage, color: c.text3)
                                   : Image.file(
                                       File(local),
                                       fit: BoxFit.cover,
@@ -1687,21 +1677,13 @@ Future<void> _importChapters(BuildContext context, ComicEditCubit cubit) async {
         children: [
           if (!Platform.isIOS && !isOhos)
             CalmListTile(
-              leading: Icon(
-                Icons.folder_open_outlined,
-                size: m.isMobile ? 22 : 18,
-                color: c.text2,
-              ),
+              leading: GlyphIcon(AppGlyphs.folder, size: m.isMobile ? 22 : 18, color: c.text2),
               title: t.bookshelf.importExternalFolder,
               subtitle: t.bookshelf.importExternalFolderHint,
               onTap: () => Navigator.of(ctx).pop('folder'),
             ),
           CalmListTile(
-            leading: Icon(
-              Icons.archive_outlined,
-              size: m.isMobile ? 22 : 18,
-              color: c.text2,
-            ),
+            leading: GlyphIcon(AppGlyphs.archive, size: m.isMobile ? 22 : 18, color: c.text2),
             title: t.bookshelf.importExternalArchive,
             subtitle: t.bookshelf.importExternalArchiveHint,
             onTap: () => Navigator.of(ctx).pop('archive'),

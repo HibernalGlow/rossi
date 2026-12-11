@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/components/calm_button.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
+import 'package:venire_design_system/icons.dart';
 enum CalmTone { info, success, warning, danger }
 
 /// 页面内语义横幅（低干扰柔和底色 + 左侧图标 + 可选右侧操作）。
@@ -53,13 +54,9 @@ class CalmStatusBanner extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          Icon(
-            icon,
-            size: m.isPhone
+          VenireAutoGlyphIcon.fromIconData(icon, size: m.isPhone
                 ? 19
-                : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16),
-            color: fg,
-          ),
+                : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16), color: fg),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
@@ -158,11 +155,7 @@ class CalmToastCard extends StatelessWidget {
                           borderRadius: BorderRadius.circular(10),
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          icon,
-                          size: iconBoxSize * 0.53,
-                          color: accent,
-                        ),
+                        child: VenireAutoGlyphIcon.fromIconData(icon, size: iconBoxSize * 0.53, color: accent),
                       ),
                       const SizedBox(width: 11),
                       Expanded(
@@ -219,11 +212,7 @@ class CalmToastCard extends StatelessWidget {
                                 shape: BoxShape.circle,
                               ),
                               alignment: Alignment.center,
-                              child: Icon(
-                                Icons.close_rounded,
-                                size: m.isPhone ? 17 : 15,
-                                color: c.text3,
-                              ),
+                              child: GlyphIcon(AppGlyphs.close, size: m.isPhone ? 17 : 15, color: c.text3),
                             ),
                           ),
                         ),
@@ -904,7 +893,7 @@ class CalmDialogSurface extends StatelessWidget {
                       borderRadius: BorderRadius.circular(11),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(icon, size: m.isPhone ? 20 : 18, color: iconFg),
+                    child: VenireAutoGlyphIcon.fromIconData(icon, size: m.isPhone ? 20 : 18, color: iconFg),
                   ),
                   const SizedBox(width: 11),
                 ],
@@ -1248,7 +1237,7 @@ class CalmEmptyState extends StatelessWidget {
               boxShadow: c.shadowSm,
             ),
             alignment: Alignment.center,
-            child: Icon(icon, size: iconCircle * 0.48, color: c.text3),
+            child: VenireAutoGlyphIcon.fromIconData(icon, size: iconCircle * 0.48, color: c.text3),
           ),
           const SizedBox(height: 10),
           Text(
@@ -1327,11 +1316,7 @@ class CalmErrorState extends StatelessWidget {
                   shape: BoxShape.circle,
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.wifi_off_rounded,
-                  size: m.isPhone ? 17 : 15,
-                  color: c.warning,
-                ),
+                child: GlyphIcon(AppGlyphs.wifiOff, size: m.isPhone ? 17 : 15, color: c.warning),
               ),
               const SizedBox(width: 9),
               Expanded(
@@ -1385,11 +1370,7 @@ class CalmErrorState extends StatelessWidget {
                       Clipboard.setData(ClipboardData(text: errorDetail));
                       onCopied?.call();
                     },
-                    child: Icon(
-                      Icons.copy_rounded,
-                      size: m.isPhone ? 16 : 13.5,
-                      color: c.text3,
-                    ),
+                    child: GlyphIcon(AppGlyphs.copy, size: m.isPhone ? 16 : 13.5, color: c.text3),
                   ),
                 ),
               ],
@@ -1548,11 +1529,7 @@ class CalmBottomLoader extends StatelessWidget {
           CalmBottomLoaderStatus.error => Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Icon(
-                Icons.error_outline_rounded,
-                size: m.isPhone ? 17 : 15,
-                color: c.danger,
-              ),
+              GlyphIcon(AppGlyphs.error, size: m.isPhone ? 17 : 15, color: c.danger),
               const SizedBox(width: 6),
               Text(
                 errorText,

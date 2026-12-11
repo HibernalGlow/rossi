@@ -13,6 +13,7 @@ import 'package:zephyr/reader/auto_trim_settings.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/icons.dart';
 enum ProcessingExampleKind { autoTrim, denoise }
 
 extension on ProcessingExampleKind {
@@ -218,7 +219,7 @@ class _ProcessingExampleState extends State<ProcessingExample> {
                     ExpressiveMotion.spatialDuration,
                   ),
                   curve: ExpressiveMotion.spatialCurve,
-                  child: const Icon(Icons.expand_more),
+                  child: const GlyphIcon(AppGlyphs.chevronDown),
                 ),
                 onTap: _toggle,
               ),
@@ -626,7 +627,7 @@ class _StaticExampleState extends State<_StaticExample> {
                       ),
                       tooltip: t.realSr.closeExample,
                       onPressed: () => Navigator.of(context).pop(),
-                      icon: const Icon(Icons.close),
+                      icon: const GlyphIcon(AppGlyphs.close),
                     ),
                   ],
                 ),

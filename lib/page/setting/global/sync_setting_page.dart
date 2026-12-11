@@ -18,6 +18,7 @@ import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 自定义同步密钥的最小长度；空串仍表示使用默认密钥。
 const int _syncKeyMinLength = 8;
 
@@ -367,11 +368,7 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
             tone: CalmBadgeTone.tonal,
           ),
           const SizedBox(width: 6),
-          Icon(
-            Icons.chevron_right_rounded,
-            size: context.calmMetrics.isMobile ? 20 : 18,
-            color: context.calm.text3,
-          ),
+          GlyphIcon(AppGlyphs.chevronForward, size: context.calmMetrics.isMobile ? 20 : 18, color: context.calm.text3),
         ],
       ),
       onTap: () => _editSyncInterval(syncSetting, cubit),
@@ -480,7 +477,7 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
 
   Widget _syncNotify(GlobalSettingState state, GlobalSettingCubit cubit) {
     return SettingGroup.switchTile(
-      leading: const Icon(Icons.notifications_active_outlined),
+      leading: const GlyphIcon(AppGlyphs.bell),
       title: Text(t.settings.syncNotify),
       subtitle: Text(t.settings.syncNotifySubtitle),
       value: state.syncSetting.syncNotify,

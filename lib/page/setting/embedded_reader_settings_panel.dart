@@ -7,6 +7,7 @@ import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.da
 import 'package:zephyr/page/setting/operation_binding/operation_binding_setting_page.dart';
 import 'package:zephyr/page/setting/ptilo_reader_settings_transfer.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 供 Venire 宿主壳（如 Ptilo「阅读器与操作」设置页）原地嵌入的 Rossi 阅读器设置卡片（ADR-0015 阶段 4）。
 ///
 /// Reuses the same settings and widgets for either the Rossi or Ptilo profile.
@@ -31,7 +32,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
           children: [
             Row(
               children: [
-                Icon(Icons.menu_book_rounded, size: 20, color: scheme.primary),
+                GlyphIcon(AppGlyphs.openBook, fill: 1.0, size: 20, color: scheme.primary),
                 const SizedBox(width: 8),
                 Expanded(
                   child: Text(
@@ -141,7 +142,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
                     'rossi_embedded_open_full_reader_settings',
                   ),
                   onPressed: () => showReaderSettingsSheet(context),
-                  icon: const Icon(Icons.tune_rounded, size: 18),
+                  icon: const GlyphIcon(AppGlyphs.sliders, size: 18),
                   label: Text(labels.fullSettings),
                 ),
                 FilledButton.icon(
@@ -161,10 +162,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
                       ),
                     );
                   },
-                  icon: const Icon(
-                    Icons.keyboard_command_key_rounded,
-                    size: 18,
-                  ),
+                  icon: const GlyphIcon(AppGlyphs.keyboard, size: 18),
                   label: Text(labels.editBindings),
                 ),
               ],

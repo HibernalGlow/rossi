@@ -14,6 +14,7 @@ import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/event/webview_observe_bus.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 
+import 'package:venire_design_system/icons.dart';
 @RoutePage()
 class WebViewPage extends StatefulWidget {
   final List<String> info;
@@ -352,11 +353,7 @@ class _WebViewPageState extends State<WebViewPage> {
                 borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
               ),
               alignment: Alignment.center,
-              child: Icon(
-                closed ? Icons.check_rounded : Icons.open_in_new_rounded,
-                size: m.isMobile ? 30 : 26,
-                color: closed ? c.success : c.accent,
-              ),
+              child: VenireAutoGlyphIcon.fromIconData(closed ? Icons.check_rounded : Icons.open_in_new_rounded, size: m.isMobile ? 30 : 26, color: closed ? c.success : c.accent),
             ),
             const SizedBox(height: 14),
             Text(
@@ -551,11 +548,7 @@ class _WebViewPageState extends State<WebViewPage> {
                   borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.public_off_rounded,
-                  size: m.isMobile ? 30 : 26,
-                  color: c.text3,
-                ),
+                child: GlyphIcon(AppGlyphs.wifiOff, size: m.isMobile ? 30 : 26, color: c.text3),
               ),
               const SizedBox(height: 14),
               Text(

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/setting/global/widgets/app_icon_setting_section.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 可从 Rossi 设置/更多页切换的 Venire 宿主工作区目标描述符（纯模型，零外部包依赖）。
 final class VenireHostTarget {
   const VenireHostTarget({
@@ -138,14 +139,11 @@ class VenireWorkspaceSwitcherPanel extends StatelessWidget {
                 shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(18),
                 ),
-                leading: Icon(
-                  target.id == 'rossi'
+                leading: VenireAutoGlyphIcon.fromIconData(target.id == 'rossi'
                       ? Icons.menu_book_rounded
-                      : Icons.grid_view_rounded,
-                  color: target.active
+                      : Icons.grid_view_rounded, color: target.active
                       ? scheme.onPrimaryContainer
-                      : scheme.primary,
-                ),
+                      : scheme.primary),
                 title: Text(
                   target.title,
                   style: TextStyle(

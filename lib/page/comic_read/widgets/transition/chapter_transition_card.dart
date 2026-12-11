@@ -3,6 +3,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/model/seamless_transition_state.dart';
 import 'package:zephyr/ui/ui.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 章节衔接卡片：上一话 → 加载状态 → 下一话。
 ///
 /// 底色/字色全部取自 [context.calm]，并以 [backgroundColor]（阅读器当前底色）
@@ -158,11 +159,7 @@ class ChapterTransitionCard extends StatelessWidget {
         return _TransitionStatusMeta(
           message: t.reader.transitionSwipeToLoad,
           canTap: true,
-          leading: Icon(
-            Icons.arrow_forward_rounded,
-            size: iconSize,
-            color: c.accent,
-          ),
+          leading: GlyphIcon(AppGlyphs.arrowForward, size: iconSize, color: c.accent),
         );
       case SeamlessTransitionStatus.loading:
         return _TransitionStatusMeta(
@@ -181,21 +178,13 @@ class ChapterTransitionCard extends StatelessWidget {
         return _TransitionStatusMeta(
           message: t.reader.transitionLoaded,
           canTap: false,
-          leading: Icon(
-            Icons.check_circle_outline_rounded,
-            size: iconSize,
-            color: c.success,
-          ),
+          leading: GlyphIcon(AppGlyphs.checkCircle, size: iconSize, color: c.success),
         );
       case SeamlessTransitionStatus.error:
         return _TransitionStatusMeta(
           message: t.reader.transitionLoadFailedRetry,
           canTap: true,
-          leading: Icon(
-            Icons.refresh_rounded,
-            size: iconSize,
-            color: c.warning,
-          ),
+          leading: GlyphIcon(AppGlyphs.refresh, size: iconSize, color: c.warning),
         );
     }
   }

@@ -37,6 +37,7 @@ import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scope.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:venire_design_system/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/service/reader/external_reader_chapters.dart';

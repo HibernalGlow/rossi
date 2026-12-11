@@ -6,6 +6,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/ui/ui.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 轻量独立入口：跳过 Rust / 数据库 / 后台服务，秒启秒热重载，专用于打磨基础组件视觉。
 /// 启动命令：flutter run -t lib/main_ui_demo.dart
 void main() {
@@ -925,11 +926,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      Icons.notifications_none_rounded,
-                      size: 16,
-                      color: c.accent,
-                    ),
+                    child: GlyphIcon(AppGlyphs.bell, size: 16, color: c.accent),
                   ),
                   title: '定时检查书架更新',
                   subtitle: '每 12 小时静默检查一次 · 仅在 Wi-Fi 下执行',
@@ -941,11 +938,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                         style: TextStyle(fontSize: 11.5, color: c.text3),
                       ),
                       const SizedBox(width: 2),
-                      Icon(
-                        Icons.chevron_right_rounded,
-                        size: 16,
-                        color: c.text3,
-                      ),
+                      GlyphIcon(AppGlyphs.chevronForward, size: 16, color: c.text3),
                     ],
                   ),
                   onTap: () => _toast('打开更新周期设置'),
@@ -1995,7 +1988,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               ),
               child: Row(
                 children: [
-                  Icon(Icons.mouse_rounded, size: 16, color: c.accent),
+                  GlyphIcon(AppGlyphs.mouse, size: 16, color: c.accent),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(

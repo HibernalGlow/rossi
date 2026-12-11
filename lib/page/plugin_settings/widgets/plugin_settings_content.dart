@@ -12,6 +12,7 @@ import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 插件设置内容区（CalmUI 版）。
 ///
 /// 结构：插件自身设置优先（账号 / 配置项 / 操作），宿主管理项沉底；
@@ -579,11 +580,7 @@ class PluginSettingsContent extends StatelessWidget {
                   title: option.label,
                   onTap: () => Navigator.of(dialogContext).pop(option),
                   trailing: selected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: dialogContext.calmMetrics.iconButtonIconSize,
-                          color: c.accent,
-                        )
+                      ? GlyphIcon(AppGlyphs.check, size: dialogContext.calmMetrics.iconButtonIconSize, color: c.accent)
                       : null,
                 ),
               );

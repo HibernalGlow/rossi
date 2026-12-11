@@ -3,6 +3,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart' show logger;
 
+import 'package:venire_design_system/icons.dart';
 /// User-initiated, directional copies. Merely opening or editing either
 /// profile never overwrites the other.
 class PtiloReaderSettingsTransfer extends StatefulWidget {
@@ -83,12 +84,12 @@ class _PtiloReaderSettingsTransferState
             children: [
               FilledButton.tonalIcon(
                 label: Text(labels.importFromRossi),
-                icon: const Icon(Icons.download_outlined),
+                icon: const GlyphIcon(AppGlyphs.download),
                 onPressed: _busy ? null : () => _transfer(importing: true),
               ),
               FilledButton.tonalIcon(
                 label: Text(labels.exportToRossi),
-                icon: const Icon(Icons.upload_outlined),
+                icon: const GlyphIcon(AppGlyphs.upload),
                 onPressed: _busy ? null : () => _transfer(importing: false),
               ),
             ],

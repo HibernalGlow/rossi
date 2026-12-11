@@ -409,13 +409,9 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.center,
                   children: [
-                    Icon(
-                      expanded
+                    VenireAutoGlyphIcon.fromIconData(expanded
                           ? Icons.expand_less_rounded
-                          : Icons.expand_more_rounded,
-                      size: 20,
-                      color: context.textColor.withValues(alpha: 0.6),
-                    ),
+                          : Icons.expand_more_rounded, size: 20, color: context.textColor.withValues(alpha: 0.6)),
                     const SizedBox(width: 4),
                     Expanded(
                       child: Text.rich(
@@ -447,7 +443,7 @@ class _ChapterGroupHeaderBar extends StatelessWidget {
                         visualDensity: VisualDensity.compact,
                         tooltip: t.comicInfo.downloadGroup,
                         onPressed: onDownloadGroup,
-                        icon: const Icon(Icons.download_outlined, size: 20),
+                        icon: const GlyphIcon(AppGlyphs.download, size: 20),
                       ),
                     ],
                   ],

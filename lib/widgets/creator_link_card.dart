@@ -13,6 +13,7 @@ import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 作者（创作者）信息卡片：头像 + 昵称 + 附加信息行 + 可点击进入详情。
 ///
 /// 公开构造参数与旧版完全一致，仅外观迁移到 CalmUI 令牌。
@@ -128,11 +129,7 @@ class _CreatorLinkCardState extends State<CreatorLinkCard> {
                         shape: BoxShape.circle,
                       ),
                       alignment: Alignment.center,
-                      child: Icon(
-                        Icons.chevron_right_rounded,
-                        size: m.isMobile ? 18 : 15,
-                        color: _hovered ? c.accent : c.text3,
-                      ),
+                      child: GlyphIcon(AppGlyphs.chevronForward, size: m.isMobile ? 18 : 15, color: _hovered ? c.accent : c.text3),
                     ),
                   ],
                 ],
@@ -234,11 +231,7 @@ class _CreatorAvatarImage extends StatelessWidget {
                             shape: BoxShape.circle,
                           ),
                           alignment: Alignment.center,
-                          child: Icon(
-                            Icons.refresh_rounded,
-                            size: m.isMobile ? 20 : 18,
-                            color: c.danger,
-                          ),
+                          child: GlyphIcon(AppGlyphs.refresh, size: m.isMobile ? 20 : 18, color: c.danger),
                         ),
                       ),
                     );

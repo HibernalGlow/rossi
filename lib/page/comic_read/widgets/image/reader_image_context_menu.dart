@@ -7,6 +7,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 阅读器图片长按上下文菜单（对齐 Ptilo `3e97ed4b7` + `842721bb2` + `d1aa749e9`）：
 /// - 保留全屏原图查看（`FullRouteImageRoute`）；
 /// - 当存在超分 / 译文增强图时支持一键拉起交互式分屏对比查看器；
@@ -37,7 +38,7 @@ Future<void> showReaderImageContextMenu(
           mainAxisSize: MainAxisSize.min,
           children: [
             ListTile(
-              leading: const Icon(Icons.fullscreen_rounded),
+              leading: const GlyphIcon(AppGlyphs.fullscreen),
               title: const Text('全屏查看当前页'),
               onTap: () {
                 Navigator.of(sheetContext).pop();
@@ -45,7 +46,7 @@ Future<void> showReaderImageContextMenu(
               },
             ),
             ListTile(
-              leading: const Icon(Icons.compare_rounded),
+              leading: const GlyphIcon(AppGlyphs.flip),
               title: Text(hasCompare ? '原图 / 增强结果分屏对比' : '分屏细节对比查看器'),
               subtitle: Text(hasCompare ? '左右拖拽对比原图与当前超分/译文画面' : '打开交互式分屏细节检视'),
               onTap: () {
@@ -60,7 +61,7 @@ Future<void> showReaderImageContextMenu(
             ),
             if (externalEntry?.onDownload != null)
               ListTile(
-                leading: const Icon(Icons.download_rounded),
+                leading: const GlyphIcon(AppGlyphs.download),
                 title: Text(t.comicInfo.download),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
@@ -80,7 +81,7 @@ Future<void> showReaderImageContextMenu(
               ),
             if (externalEntry?.onToggleBookmark != null)
               ListTile(
-                leading: const Icon(Icons.favorite_outline_rounded),
+                leading: const VenireAutoGlyphIcon.fromIconData(Icons.favorite_outline_rounded),
                 title: const Text('切换收藏状态'),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
@@ -92,7 +93,7 @@ Future<void> showReaderImageContextMenu(
               ),
             if (externalEntry?.onToggleKeep != null)
               ListTile(
-                leading: const Icon(Icons.bookmark_add_outlined),
+                leading: const GlyphIcon(AppGlyphs.bookmark),
                 title: const Text('切换留存 (Keep)'),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
@@ -107,7 +108,7 @@ Future<void> showReaderImageContextMenu(
               ),
             if (externalEntry?.onToggleWatchLater != null)
               ListTile(
-                leading: const Icon(Icons.watch_later_outlined),
+                leading: const GlyphIcon(AppGlyphs.clock),
                 title: const Text('切换稍后再看'),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
@@ -122,7 +123,7 @@ Future<void> showReaderImageContextMenu(
               ),
             if (externalEntry?.onOpenAuthor != null)
               ListTile(
-                leading: const Icon(Icons.person_outline_rounded),
+                leading: const GlyphIcon(AppGlyphs.account),
                 title: Text(
                   (externalEntry!.artistName ?? '').trim().isNotEmpty
                       ? '打开画师：${externalEntry.artistName}'
@@ -136,7 +137,7 @@ Future<void> showReaderImageContextMenu(
               ),
             if (externalEntry?.onOpenInBubble != null)
               ListTile(
-                leading: const Icon(Icons.bubble_chart_outlined),
+                leading: const GlyphIcon(AppGlyphs.apps),
                 title: const Text('在气泡中打开'),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
@@ -235,7 +236,7 @@ class _ReaderImageCompareBodyState extends State<_ReaderImageCompareBody> {
         children: [
           Row(
             children: [
-              Icon(Icons.compare_rounded, color: scheme.primary),
+              GlyphIcon(AppGlyphs.flip, color: scheme.primary),
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
@@ -246,7 +247,7 @@ class _ReaderImageCompareBodyState extends State<_ReaderImageCompareBody> {
               ),
               IconButton(
                 onPressed: widget.onClose,
-                icon: const Icon(Icons.close_rounded),
+                icon: const GlyphIcon(AppGlyphs.close),
               ),
             ],
           ),
@@ -307,11 +308,7 @@ class _ReaderImageCompareBodyState extends State<_ReaderImageCompareBody> {
                                   width: 2,
                                 ),
                               ),
-                              child: Icon(
-                                Icons.compare_arrows_rounded,
-                                size: 18,
-                                color: scheme.onPrimaryContainer,
-                              ),
+                              child: GlyphIcon(AppGlyphs.resize, size: 18, color: scheme.onPrimaryContainer),
                             ),
                           ),
                           Positioned(

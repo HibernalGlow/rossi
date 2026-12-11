@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/components/calm_chips.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 五端统一导航项模型（手机底栏 / 平板 Rail / 桌面侧栏共用）。
 class CalmNavItem {
   const CalmNavItem({
@@ -112,11 +113,7 @@ class _BottomNavCell extends StatelessWidget {
                     borderRadius: BorderRadius.circular(999),
                   ),
                   alignment: Alignment.center,
-                  child: Icon(
-                    active ? (item.activeIcon ?? item.icon) : item.icon,
-                    size: iconSize,
-                    color: active ? c.accent : c.text3,
-                  ),
+                  child: VenireAutoGlyphIcon.fromIconData(active ? (item.activeIcon ?? item.icon) : item.icon, size: iconSize, color: active ? c.accent : c.text3),
                 ),
                 if (badge != null && badge > 0)
                   Positioned(
@@ -313,15 +310,11 @@ class _CalmSidebarItemState extends State<CalmSidebarItem> {
           child: Row(
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
-              Icon(
-                widget.active
+              VenireAutoGlyphIcon.fromIconData(widget.active
                     ? (widget.item.activeIcon ?? widget.item.icon)
-                    : widget.item.icon,
-                size: m.isPhone
+                    : widget.item.icon, size: m.isPhone
                     ? 19
-                    : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16.5),
-                color: widget.active ? c.accent : c.text2,
-              ),
+                    : (m.mode == CalmLayoutMode.tablet ? 17.5 : 16.5), color: widget.active ? c.accent : c.text2),
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
@@ -572,11 +565,7 @@ class CalmBreadcrumb extends StatelessWidget {
       children: [
         for (var i = 0; i < segments.length; i++) ...[
           if (i > 0)
-            Icon(
-              Icons.chevron_right_rounded,
-              size: m.bodyCompact + 2,
-              color: c.text3,
-            ),
+            GlyphIcon(AppGlyphs.chevronForward, size: m.bodyCompact + 2, color: c.text3),
           MouseRegion(
             cursor: i < segments.length - 1 && onTapSegment != null
                 ? SystemMouseCursors.click

@@ -5,6 +5,7 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/util/theme/tweakcn_color.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 预设色块：
 /// - 默认 Expressive 主题：圆形样本 + 主色描边与自适应对比度勾选；
 /// - 可选 CalmUI 原版主题：柔和圆角色卡 + 选中描边与角标。
@@ -64,11 +65,7 @@ class ColorThemeItem extends StatelessWidget {
                               border: Border.all(color: c.surface, width: 1.6),
                             ),
                             alignment: Alignment.center,
-                            child: Icon(
-                              Icons.check_rounded,
-                              size: 10,
-                              color: c.accentFg,
-                            ),
+                            child: GlyphIcon(AppGlyphs.check, size: 10, color: c.accentFg),
                           ),
                         )
                       : null,

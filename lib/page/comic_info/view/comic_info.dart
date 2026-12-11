@@ -42,6 +42,7 @@ import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:venire_design_system/icons.dart';
 import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 import 'package:zephyr/config/router/router.gr.dart' show ComicEditRoute;
 import 'package:zephyr/page/comic_edit/method/comic_edit_service.dart';

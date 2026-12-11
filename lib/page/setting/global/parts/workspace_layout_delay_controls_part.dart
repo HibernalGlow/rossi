@@ -46,7 +46,7 @@ class _DelayTile extends StatelessWidget {
         children: [
           if (onSwitchChanged != null)
             M3ESwitch(
-              selectedIcon: const Icon(Icons.check, size: 16),
+              selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
               value: switchValue ?? false,
               onChanged: onSwitchChanged,
             ),

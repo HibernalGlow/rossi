@@ -14,6 +14,7 @@ import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 
+import 'package:venire_design_system/icons.dart';
 class CoverWidget extends StatefulWidget {
   final String fileServer;
   final String path;
@@ -135,11 +136,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                     borderRadius: BorderRadius.circular(radius),
                   ),
                   child: Center(
-                    child: Icon(
-                      Icons.auto_stories_outlined,
-                      color: c.text3.withValues(alpha: 0.55),
-                      size: m.isMobile ? 28 : 24,
-                    ),
+                    child: GlyphIcon(AppGlyphs.openBook, color: c.text3.withValues(alpha: 0.55), size: m.isMobile ? 28 : 24),
                   ),
                 );
               case PictureLoadStatus.success:
@@ -214,11 +211,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                           boxShadow: c.shadowSm,
                         ),
                         alignment: Alignment.center,
-                        child: Icon(
-                          Icons.refresh_rounded,
-                          size: m.isMobile ? 18 : 16,
-                          color: c.text2,
-                        ),
+                        child: GlyphIcon(AppGlyphs.refresh, size: m.isMobile ? 18 : 16, color: c.text2),
                       ),
                     ),
                   ),

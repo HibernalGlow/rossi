@@ -17,6 +17,7 @@ import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/icons.dart';
 class ImageDenoiseSection extends StatefulWidget {
   const ImageDenoiseSection({
     super.key,
@@ -194,7 +195,7 @@ class _ImageDenoiseSectionState extends State<ImageDenoiseSection> {
                 alignment: Alignment.centerLeft,
                 child: OutlinedButton.icon(
                   style: processingActionStyle(),
-                  icon: const Icon(Icons.restart_alt),
+                  icon: const GlyphIcon(AppGlyphs.reset),
                   label: Text(t.reader.restoreDefaultParams),
                   onPressed: () {
                     HapticFeedback.lightImpact();

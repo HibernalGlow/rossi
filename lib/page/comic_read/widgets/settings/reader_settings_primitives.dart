@@ -350,7 +350,7 @@ class SettingsSwitchTile extends StatelessWidget {
         trailing: M3ESwitch(
           semanticLabel: title,
           value: value,
-          selectedIcon: const Icon(Icons.check, size: 16),
+          selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
           onChanged: disabled ? null : onChanged,
         ),
         onTap: () {
@@ -395,7 +395,7 @@ class SettingsSwitchTile extends StatelessWidget {
           : null,
       trailing: M3ESwitch(
         semanticLabel: title,
-        selectedIcon: const Icon(Icons.check, size: 16),
+        selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
         value: value,
         onChanged: disabled ? null : onChanged,
       ),

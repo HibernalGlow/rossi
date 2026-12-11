@@ -16,6 +16,7 @@ import 'package:zephyr/page/setting/operation_binding/radial_icon_picker.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 点空格时新建条目默认绑的动作（neoview `DEFAULT_NEW_ITEM_ACTION`）。
 const String kRadialDefaultNewItemAction = BindingAction.nextPage;
 
@@ -336,7 +337,7 @@ class _RadialBindingEditorState extends State<RadialBindingEditor> {
           mainAxisSize: MainAxisSize.min,
           children: [
             M3ESwitch(
-              selectedIcon: const Icon(Icons.check, size: 16),
+              selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
               value: _doc.enabled,
               onChanged: _toggleEnabled,
             ),
@@ -615,7 +616,7 @@ class _RadialBindingEditorState extends State<RadialBindingEditor> {
           ListTile(
             title: Text(t.settings.operationBindingRadialItemEnabled),
             trailing: M3ESwitch(
-              selectedIcon: const Icon(Icons.check, size: 16),
+              selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
               value: !item.disabled,
               onChanged: (value) =>
                   _patchItem((entry) => entry.copyWith(disabled: !value)),

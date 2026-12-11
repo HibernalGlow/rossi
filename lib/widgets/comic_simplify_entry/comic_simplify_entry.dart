@@ -20,6 +20,7 @@ import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
 import 'package:zephyr/widgets/comic_simplify_entry/comic_cover_surface.dart';
 
+import 'package:venire_design_system/icons.dart';
 export 'package:zephyr/widgets/comic_simplify_entry/favorite_artist_badge.dart';
 export 'package:zephyr/widgets/comic_simplify_entry/comic_cover_surface.dart'
     show kComicCardBorderRadius;
@@ -417,15 +418,11 @@ class ComicSimplifyEntry extends StatelessWidget {
                       ),
                     ],
                   ),
-                  child: Icon(
-                    isSelected || isHighlighted
+                  child: VenireAutoGlyphIcon.fromIconData(isSelected || isHighlighted
                         ? Icons.check
-                        : Icons.radio_button_unchecked,
-                    color: isSelected || isHighlighted
+                        : Icons.radio_button_unchecked, color: isSelected || isHighlighted
                         ? Colors.white
-                        : Colors.black54,
-                    size: 20,
-                  ),
+                        : Colors.black54, size: 20),
                 ),
               ),
           ],

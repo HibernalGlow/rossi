@@ -13,6 +13,7 @@ import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/icons.dart';
 class AutoTrimSection extends StatefulWidget {
   const AutoTrimSection({super.key});
   @override
@@ -152,7 +153,7 @@ class _AutoTrimSectionState extends State<AutoTrimSection> {
                       HapticFeedback.lightImpact();
                       unawaited(AutoTrimSettings.save(const AutoTrimOptions()));
                     },
-                    icon: const Icon(Icons.restart_alt),
+                    icon: const GlyphIcon(AppGlyphs.reset),
                     label: Text(t.reader.restoreConservativeDefaults),
                   ),
                 ),

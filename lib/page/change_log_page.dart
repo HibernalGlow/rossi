@@ -12,6 +12,7 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/system/external_link.dart';
 
+import 'package:venire_design_system/icons.dart';
 const _proxyReleasesApiUrl =
     '$breezeGithubApi/repos/breeze-project-org/Breeze/releases';
 const _githubReleasesApiUrl =
@@ -480,11 +481,7 @@ class _AttachmentChipState extends State<_AttachmentChip> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  Icon(
-                    Icons.download_rounded,
-                    size: m.isMobile ? 18 : 13.5,
-                    color: c.accent,
-                  ),
+                  GlyphIcon(AppGlyphs.download, size: m.isMobile ? 18 : 13.5, color: c.accent),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

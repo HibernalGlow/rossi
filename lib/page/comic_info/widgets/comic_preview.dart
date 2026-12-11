@@ -18,6 +18,7 @@ import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 class ComicPreviewSliver extends StatelessWidget {
   const ComicPreviewSliver({super.key});
 
@@ -187,11 +188,7 @@ class _ComicPreviewTile extends StatelessWidget {
               // 静态占位：预览图数量多，持续动画在墨水屏上会拖出残影。
               return _tileBackground(
                 context,
-                Icon(
-                  Icons.image_outlined,
-                  size: m.isMobile ? 22 : 18,
-                  color: context.calm.text3.withValues(alpha: 0.7),
-                ),
+                GlyphIcon(AppGlyphs.photos, size: m.isMobile ? 22 : 18, color: context.calm.text3.withValues(alpha: 0.7)),
               );
             case PictureLoadStatus.success:
               return MouseRegion(
@@ -221,11 +218,7 @@ class _ComicPreviewTile extends StatelessWidget {
                       context.read<PictureBloc>().add(GetPicture(pictureInfo)),
                   child: _tileBackground(
                     context,
-                    Icon(
-                      Icons.refresh_rounded,
-                      size: m.isMobile ? 22 : 18,
-                      color: context.calm.text2,
-                    ),
+                    GlyphIcon(AppGlyphs.refresh, size: m.isMobile ? 22 : 18, color: context.calm.text2),
                   ),
                 ),
               );

@@ -50,6 +50,7 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_book_det
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_focus.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 
+import 'package:venire_design_system/icons.dart';
 part 'parts/folder_shelf_content_part.dart';
 part 'parts/folder_shelf_editorial_part.dart';
 part 'parts/folder_shelf_navigation_part.dart';
@@ -1417,21 +1418,13 @@ Future<void> _importExternalComic(BuildContext context) async {
       children: [
         if (!Platform.isIOS && !isOhos)
           CalmListTile(
-            leading: Icon(
-              Icons.folder_open_outlined,
-              size: dialogContext.calmMetrics.iconButtonIconSize,
-              color: dialogContext.calm.accent,
-            ),
+            leading: GlyphIcon(AppGlyphs.folder, size: dialogContext.calmMetrics.iconButtonIconSize, color: dialogContext.calm.accent),
             title: t.bookshelf.importExternalFolder,
             subtitle: t.bookshelf.importExternalFolderHint,
             onTap: () => Navigator.of(dialogContext).pop('folder'),
           ),
         CalmListTile(
-          leading: Icon(
-            Icons.archive_outlined,
-            size: dialogContext.calmMetrics.iconButtonIconSize,
-            color: dialogContext.calm.accent,
-          ),
+          leading: GlyphIcon(AppGlyphs.archive, size: dialogContext.calmMetrics.iconButtonIconSize, color: dialogContext.calm.accent),
           title: t.bookshelf.importExternalArchive,
           subtitle: t.bookshelf.importExternalArchiveHint,
           onTap: () => Navigator.of(dialogContext).pop('archive'),

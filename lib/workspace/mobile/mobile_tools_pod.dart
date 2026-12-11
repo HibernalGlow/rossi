@@ -19,6 +19,7 @@ import 'package:zephyr/workspace/mobile/mobile_workspace_motion.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 模块 D：轻量级「阅读工具舱」（Quick Pod + 居中悬浮配置卡）。
 ///
 /// 替代旧版把 3 张完整设置卡套娃塞进首页底部的大卡片：
@@ -251,7 +252,7 @@ class _QuickToolTile extends StatelessWidget {
                     M3ESwitch(
                       semanticLabel: title,
                       value: value,
-                      selectedIcon: const Icon(Icons.check, size: 15),
+                      selectedIcon: const GlyphIcon(AppGlyphs.check, size: 15),
                       onChanged: (next) {
                         HapticFeedback.selectionClick();
                         onChanged(next);

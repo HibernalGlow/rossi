@@ -3,6 +3,7 @@ import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/icons.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show VenireMotion;
 import 'package:zephyr/ui/components/calm_button.dart';
@@ -553,11 +554,7 @@ class _MenuActionRowState extends State<_MenuActionRow> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (widget.icon != null) ...[
-                Icon(
-                  widget.icon,
-                  size: iconSize,
-                  color: widget.danger ? c.danger : c.text2,
-                ),
+                VenireAutoGlyphIcon.fromIconData(widget.icon, size: iconSize, color: widget.danger ? c.danger : c.text2),
                 const SizedBox(width: 9),
               ],
               Expanded(

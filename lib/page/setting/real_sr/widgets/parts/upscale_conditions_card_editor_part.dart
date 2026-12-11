@@ -80,7 +80,7 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
                     M3ESwitch(
                       semanticLabel: t.realSr.enableThisCondition,
                       value: current.enabled,
-                      selectedIcon: const Icon(Icons.check, size: 16),
+                      selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
                       onChanged: (val) {
                         _updateCurrentCondition(current.copyWith(enabled: val));
                       },

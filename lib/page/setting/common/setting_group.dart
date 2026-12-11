@@ -9,6 +9,7 @@ import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 相邻设置共享外轮廓，内部只留短圆角与间隙，不给每行另套一张卡片。
 ///
 /// 同时自动接入 [SettingScrollSpyScope]（基于 `scroll_spy` 包）：
@@ -61,7 +62,7 @@ class SettingGroup extends StatelessWidget {
       trailing: M3ESwitch(
         semanticLabel: label,
         value: value,
-        selectedIcon: const Icon(Icons.check, size: 16),
+        selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
         onChanged: onChanged,
       ),
     );

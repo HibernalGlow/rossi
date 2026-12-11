@@ -9,6 +9,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 自定义插件顺序：拖拽排序后保存，逻辑与原实现保持一致。
 Future<void> showPluginOrderDialog(BuildContext context) async {
   await showPopupPanel<void>(
@@ -118,13 +119,9 @@ class _PluginOrderRow extends StatelessWidget {
             child: CalmListTile(
               title: name,
               subtitle: plugin.isActive ? null : t.discover.disabled,
-              leading: Icon(
-                plugin.isActive
+              leading: VenireAutoGlyphIcon.fromIconData(plugin.isActive
                     ? Icons.extension_rounded
-                    : Icons.extension_off_outlined,
-                size: context.calmMetrics.iconButtonIconSize,
-                color: plugin.isActive ? c.accent : c.text3,
-              ),
+                    : Icons.extension_off_outlined, size: context.calmMetrics.iconButtonIconSize, color: plugin.isActive ? c.accent : c.text3),
             ),
           ),
           ReorderableDragStartListener(
@@ -136,11 +133,7 @@ class _PluginOrderRow extends StatelessWidget {
                   horizontal: 10,
                   vertical: 10,
                 ),
-                child: Icon(
-                  Icons.drag_indicator_rounded,
-                  size: context.calmMetrics.iconButtonIconSize,
-                  color: c.text3,
-                ),
+                child: GlyphIcon(AppGlyphs.dragHandle, size: context.calmMetrics.iconButtonIconSize, color: c.text3),
               ),
             ),
           ),

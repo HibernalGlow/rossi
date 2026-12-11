@@ -122,7 +122,7 @@ class _UpscaleConditionsCardState extends State<UpscaleConditionsCard> {
                 ),
               ),
               M3ESwitch(
-                selectedIcon: const Icon(Icons.check, size: 16),
+                selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
                 value: _conditionalEnabled,
                 onChanged: (val) async {
                   setState(() => _conditionalEnabled = val);

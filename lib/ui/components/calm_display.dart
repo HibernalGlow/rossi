@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 胶囊线性进度条（支持定长与不定长动画态、标签与等宽进度文本）。
 class CalmProgressBar extends StatelessWidget {
   const CalmProgressBar({
@@ -146,11 +147,7 @@ class CalmAvatar extends StatelessWidget {
                     leadingDistribution: TextLeadingDistribution.even,
                   ),
                 )
-              : Icon(
-                  icon ?? Icons.person_rounded,
-                  size: size * 0.48,
-                  color: fg,
-                ),
+              : VenireAutoGlyphIcon.fromIconData(icon ?? Icons.person_rounded, size: size * 0.48, color: fg),
         ),
         if (badge != null && badge!.isNotEmpty)
           Positioned(

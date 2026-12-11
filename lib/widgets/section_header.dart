@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/ui.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 轻盈分组头：左侧主色圆条 + 标题 + 可选右侧提示/箭头。
 ///
 /// 保持旧签名不变（`title` / `subtitle` / `onTap` / `margin`），
@@ -39,11 +40,7 @@ class SectionHeader extends StatelessWidget {
             title: title,
             countText: trimmedSubtitle.isEmpty ? null : trimmedSubtitle,
             trailing: canNavigate
-                ? Icon(
-                    Icons.chevron_right_rounded,
-                    size: m.isMobile ? 20 : 16,
-                    color: c.text3,
-                  )
+                ? GlyphIcon(AppGlyphs.chevronForward, size: m.isMobile ? 20 : 16, color: c.text3)
                 : null,
           ),
         ),

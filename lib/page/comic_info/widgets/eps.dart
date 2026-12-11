@@ -25,6 +25,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 class EpButtonWidget extends StatelessWidget {
   static const double fixedHeight = 56;
 
@@ -371,11 +372,7 @@ class _EpisodeTrailing extends StatelessWidget {
       // 不允许下载时显示静态按钮，无需订阅，点击后由 onAction 弹出禁用原因。
       return _slot(
         context,
-        Icon(
-          Icons.download_outlined,
-          size: iconSize,
-          color: c.text3.withValues(alpha: 0.75),
-        ),
+        GlyphIcon(AppGlyphs.download, size: iconSize, color: c.text3.withValues(alpha: 0.75)),
       );
     }
     // 只订阅自己这一章的 (status, progress)：别的章节进度变化时不重建。
@@ -392,20 +389,12 @@ class _EpisodeTrailing extends StatelessWidget {
           case ChapterDownloadStatus.notDownloaded:
             return _slot(
               context,
-              Icon(
-                Icons.download_outlined,
-                size: iconSize,
-                color: c.text3.withValues(alpha: 0.75),
-              ),
+              GlyphIcon(AppGlyphs.download, size: iconSize, color: c.text3.withValues(alpha: 0.75)),
             );
           case ChapterDownloadStatus.queued:
             return _slot(
               context,
-              Icon(
-                Icons.hourglass_empty_rounded,
-                size: iconSize,
-                color: c.text3.withValues(alpha: 0.75),
-              ),
+              GlyphIcon(AppGlyphs.hourglass, size: iconSize, color: c.text3.withValues(alpha: 0.75)),
             );
           case ChapterDownloadStatus.downloading:
             return _slot(
@@ -423,21 +412,13 @@ class _EpisodeTrailing extends StatelessWidget {
           case ChapterDownloadStatus.failed:
             return _slot(
               context,
-              Icon(
-                Icons.error_outline_rounded,
-                size: iconSize,
-                color: c.danger,
-              ),
+              GlyphIcon(AppGlyphs.error, size: iconSize, color: c.danger),
             );
           case ChapterDownloadStatus.downloaded:
             // 已下载：柔和成功色微标记，不用大面积色块抢标题。
             return _slot(
               context,
-              Icon(
-                Icons.check_circle_rounded,
-                size: iconSize,
-                color: c.success,
-              ),
+              GlyphIcon(AppGlyphs.checkCircle, fill: 1.0, size: iconSize, color: c.success),
             );
         }
       },

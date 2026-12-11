@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// Stock switch fitted to Calm's density and palette.
 class CalmSwitch extends StatelessWidget {
   const CalmSwitch({super.key, required this.value, required this.onChanged});
@@ -118,7 +119,7 @@ class CalmTriCheckbox extends StatelessWidget {
                 ),
                 alignment: Alignment.center,
                 child: icon != null
-                    ? Icon(icon, size: boxSize * 0.72, color: iconColor)
+                    ? VenireAutoGlyphIcon.fromIconData(icon, size: boxSize * 0.72, color: iconColor)
                     : null,
               ),
               const SizedBox(width: 9),
@@ -329,7 +330,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
             crossAxisAlignment: CrossAxisAlignment.center,
             children: [
               if (widget.prefixIcon != null) ...[
-                Icon(widget.prefixIcon, size: iconSize, color: c.text3),
+                VenireAutoGlyphIcon.fromIconData(widget.prefixIcon, size: iconSize, color: c.text3),
                 const SizedBox(width: 8),
               ],
               Expanded(
@@ -359,13 +360,9 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   onTap: () => setState(() => _obscured = !_obscured),
                   child: Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Icon(
-                      _obscured
+                    child: VenireAutoGlyphIcon.fromIconData(_obscured
                           ? Icons.visibility_off_rounded
-                          : Icons.visibility_rounded,
-                      size: iconSize,
-                      color: c.text3,
-                    ),
+                          : Icons.visibility_rounded, size: iconSize, color: c.text3),
                   ),
                 )
               else if (widget.clearable && hasText)
@@ -376,11 +373,7 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   },
                   child: Padding(
                     padding: const EdgeInsets.only(left: 6),
-                    child: Icon(
-                      Icons.close_rounded,
-                      size: iconSize,
-                      color: c.text3,
-                    ),
+                    child: GlyphIcon(AppGlyphs.close, size: iconSize, color: c.text3),
                   ),
                 )
               else if (widget.shortcutHint != null)
@@ -765,11 +758,7 @@ class _CalmDropdownState<T> extends State<CalmDropdown<T>> {
                 AnimatedRotation(
                   turns: _open ? 0.5 : 0,
                   duration: const Duration(milliseconds: 160),
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: m.isMobile ? 20 : 16,
-                    color: c.text3,
-                  ),
+                  child: GlyphIcon(AppGlyphs.chevronDown, size: m.isMobile ? 20 : 16, color: c.text3),
                 ),
               ],
             ),

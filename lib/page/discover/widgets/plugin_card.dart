@@ -14,6 +14,7 @@ import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/icons.dart';
 class PluginCard extends StatelessWidget {
   const PluginCard({
     super.key,
@@ -180,7 +181,7 @@ class PluginCard extends StatelessWidget {
                   leadingDistribution: TextLeadingDistribution.even,
                 ),
               )
-            : Icon(Icons.extension_outlined, size: 19, color: c.text3),
+            : GlyphIcon(AppGlyphs.puzzle, size: 19, color: c.text3),
       ),
     );
   }
@@ -297,7 +298,7 @@ class PluginCard extends StatelessWidget {
                         ),
                       )
                     : M3ESwitch(
-                        selectedIcon: const Icon(Icons.check, size: 16),
+                        selectedIcon: const GlyphIcon(AppGlyphs.check, size: 16),
                         value: isEnabled,
                         onChanged: (value) {
                           HapticFeedback.lightImpact();

@@ -14,6 +14,7 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 
+import 'package:venire_design_system/icons.dart';
 class PageCountWidget extends StatefulWidget {
   final String epPages;
   final int Function()? getCurrentChapterStartSlot;
@@ -428,14 +429,14 @@ class _PageInfoPanel extends StatelessWidget {
       items.add(Text(pageText, style: textStyle));
     }
     if (showNetwork) {
-      items.add(Icon(networkIcon, color: mutedInk, size: iconSize));
+      items.add(VenireAutoGlyphIcon.fromIconData(networkIcon, color: mutedInk, size: iconSize));
     }
     if (showBattery) {
       items.add(
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(batteryIcon, color: mutedInk, size: iconSize),
+            VenireAutoGlyphIcon.fromIconData(batteryIcon, color: mutedInk, size: iconSize),
             const SizedBox(width: 3),
             Text('$batteryLevel%', style: textStyle),
           ],

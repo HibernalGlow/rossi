@@ -29,6 +29,7 @@ import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
+import 'package:venire_design_system/icons.dart';
 @RoutePage()
 class SearchResultPage extends StatelessWidget implements AutoRouteWrapper {
   final SearchEvent searchEvent;
@@ -225,7 +226,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                 spaceBetweenChildren: 8,
                 children: [
                   SpeedDialChild(
-                    child: const Icon(Icons.vertical_align_top_rounded),
+                    child: const GlyphIcon(AppGlyphs.vAlignTop),
                     label: t.searchResult.returnToTop,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -243,7 +244,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                     },
                   ),
                   SpeedDialChild(
-                    child: const Icon(Icons.shortcut_rounded),
+                    child: const GlyphIcon(AppGlyphs.openExternal),
                     label: t.searchResult.jumpToPage,
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(14),
@@ -272,7 +273,7 @@ class _SearchResultPageState extends State<_SearchResultPage>
                   // 无需插件声明，全插件可用。
                   if (showSearchBookmark)
                     SpeedDialChild(
-                      child: const Icon(Icons.bookmark_add_outlined),
+                      child: const GlyphIcon(AppGlyphs.bookmark),
                       label: t.searchResult.bookmarkAdd,
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14),

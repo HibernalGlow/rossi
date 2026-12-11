@@ -8,6 +8,7 @@ import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 拼图滑块题目（插件 createFnPath 返回）。
 class SliderChallenge {
   const SliderChallenge({
@@ -513,11 +514,7 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(
-              Icons.broken_image_outlined,
-              size: m.isMobile ? 26 : 22,
-              color: c.danger,
-            ),
+            GlyphIcon(AppGlyphs.brokenImage, size: m.isMobile ? 26 : 22, color: c.danger),
             const SizedBox(height: 6),
             Text(
               t.login.sliderLoadFailed,

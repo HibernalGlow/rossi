@@ -93,12 +93,9 @@ extension _ComicReadAutoReadPart on _ComicReadPageState {
                       transitionBuilder: (child, animation) {
                         return ScaleTransition(scale: animation, child: child);
                       },
-                      child: Icon(
-                        _autoReadController.isPaused
+                      child: VenireAutoGlyphIcon.fromIconData(_autoReadController.isPaused
                             ? Icons.play_arrow_rounded
-                            : Icons.pause_rounded,
-                        key: ValueKey(_autoReadController.isPaused),
-                      ),
+                            : Icons.pause_rounded, key: ValueKey(_autoReadController.isPaused)),
                     ),
                   ),
                 );
