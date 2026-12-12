@@ -35,6 +35,7 @@ class OcrSettings {
   static const _keyEp = 'ocr_ep';
   static const _keyEngine = 'ocr_translate_engine';
   static const _keyAutoTranslatePage = 'ocr_auto_translate_page';
+  static const _keyCleanBaseTranslationSr = 'ocr_clean_base_translation_sr';
   static const _keyCompactLocalTranslation = 'ocr_compact_local_translation';
 
   static const defaultTargetLanguage = 'zh-Hans';
@@ -237,6 +238,17 @@ class OcrSettings {
       await loadCompactLocalTranslation()
       ? compactLocalTranslationMaxSide
       : null;
+
+  static Future<bool> loadCleanBaseTranslationSr() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyCleanBaseTranslationSr) ?? false;
+  }
+
+  static Future<void> saveCleanBaseTranslationSr(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyCleanBaseTranslationSr, enabled);
+    _changes.notify();
+  }
 
   /// OCR 识别器档位持久化（ADR-0025 Phase 1）。
   static const _keyRecognizerProfile = 'ocr_recognizer_profile';

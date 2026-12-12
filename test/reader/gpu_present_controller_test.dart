@@ -26,7 +26,12 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 
+import 'package:zephyr/reader/translated_hd_page.dart';
+import 'package:zephyr/service/ocr/translated_page_layer.dart';
+import 'package:zephyr/util/coreml/coreml_model_config.dart';
+
 part 'gpu_present_translated_sr_cases.dart';
+part 'gpu_present_clean_coreml_cases.dart';
 
 class _Source extends PageSource {
   /// 换书用：路径变了才算是另一份来源（呈现器按路径判断要不要重新 open）。
@@ -162,6 +167,7 @@ Future<void> _until(bool Function() condition) async {
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   _translatedSrCases();
+  _cleanCoremlCases();
 
   group('GPU enhancement replacement', () {
     late Directory cache;

@@ -143,10 +143,68 @@ class TranslatedPageRenderer {
     }
   }
 
+  static Future<Uint8List> renderLayerPng({
+    required Uint8List cleanBase,
+    required TranslatedPageLayer layer,
+    int? maxSide,
+  }) async {
+    final image = await bakeLayerImage(
+      cleanBase: cleanBase,
+      layer: layer,
+      maxSide: maxSide,
+    );
+    try {
+      final data = (await image.toByteData(format: ui.ImageByteFormat.png))!;
+      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    } finally {
+      image.dispose();
+    }
+  }
+
+  /// One physical raster for the native presenter. Layout is measured in the
+  /// original coordinate space even when the decoded base is a compact SR result.
+  static Future<ui.Image> bakeLayerImage({
+    required Uint8List cleanBase,
+    required TranslatedPageLayer layer,
+    int? maxSide,
+    int maxPixels = 32 * 1024 * 1024,
+  }) async {
+    await ensureFontLoaded();
+    final (base, _, _) = await _decodeBase(
+      cleanBase,
+      maxSide,
+      maxPixels: maxPixels,
+    );
+    try {
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImage(base, ui.Offset.zero, ui.Paint());
+      canvas.scale(
+        base.width / layer.pageWidth,
+        base.height / layer.pageHeight,
+      );
+      paintLayer(canvas, layer);
+      final picture = recorder.endRecording();
+      try {
+        return await picture.toImage(base.width, base.height);
+      } finally {
+        picture.dispose();
+      }
+    } finally {
+      base.dispose();
+    }
+  }
+
+  static Future<ui.Image> resizeCleanBase(
+    Uint8List encoded,
+    int maxSide,
+  ) async => (await _decodeBase(encoded, maxSide)).$1;
+
   static Future<(ui.Image, int, int)> _decodeBase(
     Uint8List encoded,
-    int? maxSide,
-  ) async {
+    int? maxSide, {
+    int? maxPixels,
+  }) async {
     final buffer = await ui.ImmutableBuffer.fromUint8List(encoded);
     try {
       final descriptor = await ui.ImageDescriptor.encoded(buffer);
@@ -156,9 +214,14 @@ class TranslatedPageRenderer {
         final longest = math.max(width, height);
         final limit = maxSide == null ? longest : math.min(longest, maxSide);
         final scale = limit / longest;
+        final targetWidth = math.max(1, (width * scale).round());
+        final targetHeight = math.max(1, (height * scale).round());
+        if (maxPixels != null && targetWidth * targetHeight > maxPixels) {
+          throw StateError('Relettering raster exceeds the pixel budget');
+        }
         final codec = await descriptor.instantiateCodec(
-          targetWidth: math.max(1, (width * scale).round()),
-          targetHeight: math.max(1, (height * scale).round()),
+          targetWidth: targetWidth,
+          targetHeight: targetHeight,
         );
         try {
           return ((await codec.getNextFrame()).image, width, height);

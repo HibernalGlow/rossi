@@ -3,29 +3,42 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show
-        ConnectedButtonGroup, ConnectedButtonItem, ConnectedButtonSize, ConnectedButtonStyle, M3ELoadingIndicator;
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_feature_button.dart';
+        ConnectedButtonGroup,
+        ConnectedButtonItem,
+        ConnectedButtonSize,
+        ConnectedButtonStyle,
+        M3ELoadingIndicator;
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
+import 'package:zephyr/page/comic_read/model/current_page_image_info.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_upscale_detail_popover.dart';
+import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
+import 'package:zephyr/page/setting/real_sr/service/online_image_processing.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
-import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
+import 'package:zephyr/reader/enhancement_telemetry.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
+import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/i18n/strings.g.dart';
 
-/// 当前页超分状态与本书启停。主体切换原图对比，电源独立启停；
-/// 分辨率和阶段保留在详情及悬停提示中，在线来源回退到本书开关。
+/// 当前页超分状态指示与本书启停（Material 3 Expressive 紧凑连接胶囊）。
+///
+/// - 左侧状态段清晰区分「已超分 / 未超分 / 超分中 / 原图 / 失败」，带倍率微徽标；
+///   点击展开详情浮层（分辨率、模型、超分倍数、降噪分辨率与倍数及快捷开关），
+///   长按实时对比原图；
+/// - 右侧电源段一键启停本书超分。
 class ReaderUpscaleStatusChip extends StatefulWidget {
   const ReaderUpscaleStatusChip({
     super.key,
     this.availableWidth = double.infinity,
   });
 
-  /// 顶栏的可用宽度（逻辑像素）。决定要不要写分辨率文字。
+  /// 顶栏的可用宽度（逻辑像素）。控制徽标与文字紧凑度。
   final double availableWidth;
 
   @override
@@ -36,6 +49,23 @@ class ReaderUpscaleStatusChip extends StatefulWidget {
 class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
   GpuPresentController? _heldPresenter;
   bool? _previewBeforeHold;
+  EnhancementModelDescriptor _descriptor = EnhancementModelDescriptor.fallback;
+
+  @override
+  void initState() {
+    super.initState();
+    unawaited(_loadDescriptor());
+    RealSrSettings.modelChanges.addListener(_onModelChanged);
+  }
+
+  void _onModelChanged() {
+    if (mounted) unawaited(_loadDescriptor());
+  }
+
+  Future<void> _loadDescriptor() async {
+    final loaded = await loadActiveEnhancementDescriptor();
+    if (mounted) setState(() => _descriptor = loaded);
+  }
 
   void _startHold(GpuPresentController presenter) {
     if (_heldPresenter != null ||
@@ -59,6 +89,7 @@ class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
 
   @override
   void dispose() {
+    RealSrSettings.modelChanges.removeListener(_onModelChanged);
     _endHold();
     super.dispose();
   }
@@ -67,9 +98,6 @@ class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
   Widget build(BuildContext context) {
     final GpuPresentController? presenter = LocalReadSession.instance.presenter;
     if (presenter == null) {
-      // 在线图源没有呈现器 —— 超分在取图/解码层发生，没有「当前页」可言。
-      // 但按用户的口径「超分的显示与开关留在第一行」，这里仍然给一颗绑到
-      // 本书覆盖的简版按钮，而不是整块不画。
       return ReaderOnlineUpscaleChip(availableWidth: widget.availableWidth);
     }
     return ListenableBuilder(
@@ -78,104 +106,61 @@ class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
         if (!presenter.canPresent) {
           return const SizedBox.shrink();
         }
-        return _buildChip(context, presenter);
+        final status = presenter.currentPageUpscaleStatus;
+        final enabled = presenter.isUpscaleEnabled;
+        final denoiseEnabled = presenter.isDenoiseEnabled;
+        final hasResult = superResolutionPhaseHasEnhancedResult(status.phase);
+        final telemetry = ReaderEnhancementTelemetry(
+          phase: status.phase,
+          upscaleEnabled: enabled,
+          denoiseEnabled: denoiseEnabled,
+          originalPreview: presenter.isOriginalPreview,
+          upscaleApplied: hasResult && enabled,
+          denoiseApplied: hasResult && denoiseEnabled,
+          sourceSize: status.sourceSize,
+          denoisedSize: denoiseEnabled ? status.sourceSize : null,
+          enhancedSize: status.enhancedSize,
+          upscaleModelLabel: _descriptor.upscaleModelLabel,
+          configuredUpscaleScale: _descriptor.upscaleScale,
+          denoiseModelLabel: _descriptor.denoiseModelLabel,
+          denoiseScale: _descriptor.denoiseScale,
+          thresholdLabel: _descriptor.thresholdLabel,
+        );
+        return _ExpressiveUpscaleToolbarChip(
+          telemetry: telemetry,
+          availableWidth: widget.availableWidth,
+          onLongPressStart: () => _startHold(presenter),
+          onLongPressEnd: _endHold,
+          onToggleUpscale: () =>
+              enabled ? _disable(presenter) : _enable(context, presenter),
+          onToggleDenoise: supportsMImageOnnx
+              ? () => _toggleDenoise(presenter, !denoiseEnabled)
+              : null,
+          onToggleOriginalPreview: () => _toggleOriginalPreview(presenter),
+        );
       },
     );
   }
 
-  Widget _buildChip(BuildContext context, GpuPresentController presenter) {
-    final status = presenter.currentPageUpscaleStatus;
-    final enabled = presenter.isUpscaleEnabled;
-    final processing = enabled || presenter.isDenoiseEnabled;
-    final sizeText = superResolutionSizeText(status, widget.availableWidth);
-    final isBusy = superResolutionPhaseIsBusy(status.phase);
-    final isFailed = status.phase == SuperResolutionPagePhase.failed;
-    final detailText =
-        sizeText ??
-        (widget.availableWidth >= 880
-            ? imageEnhancementPhaseLabel(status)
-            : null);
-    final statusGlyph = switch (status.phase) {
-      SuperResolutionPagePhase.originalPreview => AppGlyphs.photos,
-      SuperResolutionPagePhase.failed => AppGlyphs.error,
-      SuperResolutionPagePhase.unsupported => AppGlyphs.block,
-      _ => AppGlyphs.sparkle,
-    };
-    final labelText = detailText == null
-        ? status.processName
-        : '${status.processName} · $detailText';
-
-    // 使用 Venire ConnectedButtonGroup 将「超分/原图对比」与「电源开关」合为连接胶囊，
-    // 彻底消除旧版拉伸四叶草变形问题。
-    return GestureDetector(
-      onLongPressStart: (_) => _startHold(presenter),
-      onLongPressEnd: (_) => _endHold(),
-      onLongPressCancel: _endHold,
-      child: ConnectedButtonGroup(
-        height: 44,
-        size: ConnectedButtonSize.m,
-        style: ConnectedButtonStyle.tonal,
-        spacing: 2,
-        items: [
-          ConnectedButtonItem(
-            icon: isBusy && !MediaQuery.disableAnimationsOf(context)
-                ? const SizedBox.square(
-                    dimension: 16,
-                    child: M3ELoadingIndicator(size: 20),
-                  )
-                : GlyphIcon(
-                    statusGlyph,
-                    size: 18,
-                    color: isFailed
-                        ? Theme.of(context).colorScheme.error
-                        : null,
-                  ),
-            label: Text(labelText),
-            tooltip: t.reader.upscaleChipTail(
-              tooltip: superResolutionTooltip(status),
-            ),
-            selected: processing && !presenter.isOriginalPreview,
-            onPressed: () => _onBodyTap(context, presenter, status, processing),
-          ),
-          ConnectedButtonItem(
-            icon: const GlyphIcon(AppGlyphs.power, size: 18),
-            tooltip: enabled
-                ? t.reader.disableBookUpscale
-                : t.reader.enableBookUpscale,
-            selected: enabled,
-            onPressed: () =>
-                enabled ? _disable(presenter) : _enable(context, presenter),
-          ),
-        ],
-      ),
-    );
-  }
-
-  /// 点主体：开着就切「对比原图」，关着就当按下开关。
-  Future<void> _onBodyTap(
-    BuildContext context,
-    GpuPresentController presenter,
-    SuperResolutionPageStatus status,
-    bool processing,
-  ) async {
-    if (!processing) {
-      await _enable(context, presenter);
-      return;
-    }
-    final bool willBeOriginal =
-        status.phase != SuperResolutionPagePhase.originalPreview;
-    await presenter.setOriginalPreview(willBeOriginal);
+  Future<void> _toggleOriginalPreview(GpuPresentController presenter) async {
+    final next = !presenter.isOriginalPreview;
+    await presenter.setOriginalPreview(next);
     showInfoToast(
-      willBeOriginal
+      next
           ? t.reader.switchedToOriginalCompare
           : t.reader.switchedBackToProcessed,
     );
   }
 
-  /// 打开超分。**模型没下载时不偷偷失败** —— 先问一句再下。
-  ///
-  /// 这颗开关是**本书**的：写的是这本书自己的覆盖（`RealSrBookScope`），
-  /// 全局那条（设置页「自动超分」）不受影响 —— 别的书照旧按全局走。
+  Future<void> _toggleDenoise(
+    GpuPresentController presenter,
+    bool value,
+  ) async {
+    await ImageDenoiseSettings.saveFor(RealSrBookScope.activeLocalBook, value);
+    await presenter.setDenoiseEnabled(value);
+  }
+
+  /// 打开超分。模型没下载时不偷偷失败 —— 先问一句再下。
   Future<void> _enable(
     BuildContext context,
     GpuPresentController presenter,
@@ -193,13 +178,166 @@ class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
   }
 }
 
-/// 让超分模型就绪：已下载直接返回 true；没下载则**先问一句再下**。
-///
-/// 抽出来是因为顶栏那两条路（本地呈现器的开关 / 在线图源的总闸开关）都得
-/// 先过这一关 —— 同一件事不该有两种交互。
+/// 顶栏紧凑型 Material 3 Expressive 超分状态连接胶囊（本地 GPU 与在线图源共用）。
+class _ExpressiveUpscaleToolbarChip extends StatelessWidget {
+  const _ExpressiveUpscaleToolbarChip({
+    required this.telemetry,
+    required this.availableWidth,
+    required this.onToggleUpscale,
+    this.onToggleDenoise,
+    this.onToggleOriginalPreview,
+    this.onLongPressStart,
+    this.onLongPressEnd,
+  });
+
+  final ReaderEnhancementTelemetry telemetry;
+  final double availableWidth;
+  final VoidCallback onToggleUpscale;
+  final VoidCallback? onToggleDenoise;
+  final VoidCallback? onToggleOriginalPreview;
+  final VoidCallback? onLongPressStart;
+  final VoidCallback? onLongPressEnd;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final showText = availableWidth >= 560;
+    final showScaleBadge =
+        availableWidth >= 680 && telemetry.compactScaleBadge != null;
+    final showDualWand =
+        showScaleBadge &&
+        telemetry.isUpscaledActive &&
+        telemetry.isDenoisedActive;
+
+    final statusGlyph = switch (telemetry.phase) {
+      SuperResolutionPagePhase.originalPreview => AppGlyphs.photos,
+      SuperResolutionPagePhase.failed => AppGlyphs.error,
+      SuperResolutionPagePhase.unsupported => AppGlyphs.block,
+      _ when telemetry.originalPreview => AppGlyphs.photos,
+      _ when telemetry.isDenoisedActive && !telemetry.isUpscaledActive =>
+        AppGlyphs.wand,
+      _ => AppGlyphs.sparkle,
+    };
+
+    final Widget statusIcon =
+        telemetry.isBusy && !MediaQuery.disableAnimationsOf(context)
+        ? const SizedBox.square(
+            dimension: 16,
+            child: M3ELoadingIndicator(size: 18),
+          )
+        : GlyphIcon(
+            statusGlyph,
+            size: 17,
+            color: telemetry.isFailed ? scheme.error : null,
+          );
+
+    final badgeFg = telemetry.isEnhancedActive
+        ? scheme.onPrimaryContainer
+        : scheme.onSurfaceVariant;
+    final badgeBg = telemetry.isEnhancedActive
+        ? scheme.primaryContainer.withValues(alpha: 0.75)
+        : scheme.surfaceContainerHighest;
+
+    Widget? statusLabel;
+    if (showText) {
+      statusLabel = Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            telemetry.compactStatusLabel,
+            style: const TextStyle(fontWeight: FontWeight.w600),
+          ),
+          if (showScaleBadge) ...[
+            const SizedBox(width: 5),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+              decoration: BoxDecoration(
+                color: badgeBg,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (showDualWand) ...[
+                    GlyphIcon(AppGlyphs.wand, size: 10, color: badgeFg),
+                    const SizedBox(width: 2),
+                  ],
+                  Text(
+                    telemetry.compactScaleBadge!,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: badgeFg,
+                      height: 1.15,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(width: 3),
+          const Opacity(
+            opacity: 0.72,
+            child: GlyphIcon(AppGlyphs.chevronDown, size: 12),
+          ),
+        ],
+      );
+    } else if (telemetry.compactScaleBadge != null) {
+      statusLabel = Text(
+        telemetry.compactScaleBadge!,
+        style: theme.textTheme.labelSmall?.copyWith(
+          fontWeight: FontWeight.w700,
+          fontFeatures: const [FontFeature.tabularFigures()],
+        ),
+      );
+    }
+
+    return GestureDetector(
+      onLongPressStart: onLongPressStart == null
+          ? null
+          : (_) => onLongPressStart!(),
+      onLongPressEnd: onLongPressEnd == null ? null : (_) => onLongPressEnd!(),
+      onLongPressCancel: onLongPressEnd,
+      child: CommonPopupBox<void>(
+        targetBuilder: (open) => ConnectedButtonGroup(
+          height: 44,
+          size: ConnectedButtonSize.m,
+          style: ConnectedButtonStyle.tonal,
+          spacing: 2,
+          items: [
+            ConnectedButtonItem(
+              icon: statusIcon,
+              label: statusLabel,
+              tooltip: telemetry.buildTooltip(),
+              selected: telemetry.isEnhancedActive,
+              onPressed: () => open(),
+            ),
+            ConnectedButtonItem(
+              icon: const GlyphIcon(AppGlyphs.power, size: 17),
+              tooltip: telemetry.upscaleEnabled
+                  ? t.reader.disableBookUpscale
+                  : t.reader.enableBookUpscale,
+              selected: telemetry.upscaleEnabled,
+              onPressed: onToggleUpscale,
+            ),
+          ],
+        ),
+        popupBuilder: (_) => ReaderUpscaleDetailPopover(
+          telemetry: telemetry,
+          onToggleUpscale: onToggleUpscale,
+          onToggleDenoise: onToggleDenoise,
+          onToggleOriginalPreview: onToggleOriginalPreview,
+        ),
+      ),
+    );
+  }
+}
+
+/// 让超分模型就绪：已下载直接返回 true；没下载则先问一句再下。
 Future<bool> ensureSuperResolutionModel(BuildContext context) async {
   if (await RealSrSuperResolution.isAvailable) return true;
-  // 上面那一次 await 之后再用 context：窗口可能已经拆了。
   if (!context.mounted) return false;
   final bool? confirm = await showPopupPanel<bool>(
     context: context,
@@ -230,12 +368,8 @@ Future<bool> ensureSuperResolutionModel(BuildContext context) async {
   }
 }
 
-/// 在线图源的超分入口：本书启停与选中状态，没有逐页状态。
-///
-/// 与本地入口使用同一套 48dp 按钮，开着 = `secondaryContainer`，
-/// 关着 = `surfaceContainerHigh`；文字仍然按 [superResolutionShowsLabel] 让位。
-/// 状态之所以只有「开/关」：在线那条路的超分发生在取图/解码层，
-/// 呈现器不在场，问不出「这一页跑到哪一步」。
+/// 在线图源的超分状态指示与本书启停：实时订阅当前页处理快照（[OnlineImageProcessing]）
+/// 与 [CurrentPageImageInfo]，统一使用 Expressive 紧凑胶囊 + 详情浮层。
 class ReaderOnlineUpscaleChip extends StatefulWidget {
   const ReaderOnlineUpscaleChip({
     super.key,
@@ -252,26 +386,25 @@ class ReaderOnlineUpscaleChip extends StatefulWidget {
 class _ReaderOnlineUpscaleChipState extends State<ReaderOnlineUpscaleChip> {
   /// null = 还在读设置（这一帧不画，免得开关先弹一下再翻）。
   bool? _bookEnabled;
-
-  /// 全局总闸：只进 tooltip（这颗开关拨的是**本书**，不是它）。
-  bool _globalEnabled = false;
-
-  /// 悬停要说清的另外两件事：模型、生效阈值。它们只能从设置里读 ——
-  /// 在线这一路没有呈现器，问不出「这一页跑到哪一步」。
-  bool _modelReady = false;
-  String _thresholdLabel = '';
+  bool _denoiseEnabled = false;
+  EnhancementModelDescriptor _descriptor = EnhancementModelDescriptor.fallback;
+  bool? _previewBeforeHold;
 
   @override
   void initState() {
     super.initState();
     _load();
-    // 面板里拨了同一条（或全局变了）都要跟着刷新，否则两颗控件会各说各话。
     RealSrBookScope.changes.addListener(_onScopeChanged);
+    ImageDenoiseSettings.changes.addListener(_onScopeChanged);
+    RealSrSettings.modelChanges.addListener(_onScopeChanged);
   }
 
   @override
   void dispose() {
     RealSrBookScope.changes.removeListener(_onScopeChanged);
+    ImageDenoiseSettings.changes.removeListener(_onScopeChanged);
+    RealSrSettings.modelChanges.removeListener(_onScopeChanged);
+    _endHold();
     super.dispose();
   }
 
@@ -279,63 +412,51 @@ class _ReaderOnlineUpscaleChipState extends State<ReaderOnlineUpscaleChip> {
     if (mounted) unawaited(_load());
   }
 
-  /// 这本书的身份：在线书 = `插件id:漫画id`。拿不到就是 null（按全局走）。
   String? get _bookKey => RealSrBookScope.keyFor(
     from: ReaderSessionCoordinator.instance.from,
     comicId: ReaderSessionCoordinator.instance.comicId,
   );
 
   Future<void> _load() async {
-    // **先只读 SharedPreferences**：这颗芯片不该等 Rust 那一趟可用性检查才肯出现
-    // —— 那条调用在测试里根本不返回，等于「超分显示又没了」；在真机上它也要跨一次 FFI。
     var book = false;
-    var global = false;
+    var denoise = false;
     try {
       book = await RealSrBookScope.enabledFor(_bookKey);
-      global = await RealSrSettings.loadAutoUpscale();
-    } catch (_) {
-      // 读不到就按「关着」画：芯片不该把顶栏炸掉。
-    }
+      denoise =
+          supportsMImageOnnx &&
+          await ImageDenoiseSettings.enabledFor(_bookKey);
+    } catch (_) {}
     if (mounted) {
       setState(() {
         _bookEnabled = book;
-        _globalEnabled = global;
+        _denoiseEnabled = denoise;
       });
     }
-
-    // 悬停信息随后补。读不到就少写那两行，不影响芯片本身。
     try {
-      final ready = await RealSrSuperResolution.isAvailable;
-      final threshold = RealSrSettings.effectiveThreshold(
-        await RealSrSettings.loadResolutionThreshold(),
-      ).label;
+      final descriptor = await loadActiveEnhancementDescriptor();
       if (mounted) {
-        setState(() {
-          _modelReady = ready;
-          _thresholdLabel = threshold;
-        });
+        setState(() => _descriptor = descriptor);
       }
     } catch (_) {}
   }
 
-  String get _tooltip => [
-    t.reader.onlineUpscaleAtFetchLayer,
-    t.reader.thisBookState(
-      state: _bookEnabled == true ? t.reader.stateOn : t.reader.stateOff,
-    ),
-    t.reader.globalDefaultState(
-      state: _globalEnabled ? t.reader.stateOn : t.reader.stateOff,
-    ),
-    t.reader.modelState(
-      state: _modelReady
-          ? t.reader.stateDownloaded
-          : t.reader.stateNotDownloadedAsk,
-    ),
-    if (_thresholdLabel.isNotEmpty)
-      t.reader.activeThreshold(value: _thresholdLabel),
-  ].join('\n');
+  void _startHold() {
+    if (!(_bookEnabled == true || _denoiseEnabled)) return;
+    _previewBeforeHold = OnlineImageProcessing.previewsOriginal(_bookKey);
+    if (_previewBeforeHold == false) {
+      OnlineImageProcessing.setOriginalPreview(_bookKey, true);
+    }
+  }
 
-  Future<void> _toggle(bool value) async {
+  void _endHold() {
+    final restore = _previewBeforeHold;
+    _previewBeforeHold = null;
+    if (restore == false) {
+      OnlineImageProcessing.setOriginalPreview(_bookKey, false);
+    }
+  }
+
+  Future<void> _toggleUpscale(bool value) async {
     if (value && !await ensureSuperResolutionModel(context)) return;
     await RealSrBookScope.save(_bookKey, value);
     if (!mounted) return;
@@ -345,16 +466,87 @@ class _ReaderOnlineUpscaleChipState extends State<ReaderOnlineUpscaleChip> {
     );
   }
 
+  Future<void> _toggleDenoise(bool value) async {
+    await ImageDenoiseSettings.saveFor(_bookKey, value);
+    if (!mounted) return;
+    setState(() => _denoiseEnabled = value);
+  }
+
+  void _toggleOriginalPreview() {
+    final next = !OnlineImageProcessing.previewsOriginal(_bookKey);
+    OnlineImageProcessing.setOriginalPreview(_bookKey, next);
+    showInfoToast(
+      next
+          ? t.reader.switchedToOriginalCompare
+          : t.reader.switchedBackToProcessed,
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = _bookEnabled;
     if (value == null) return const SizedBox.shrink();
-    return ReaderToolbarFeatureButton(
-      icon: AppGlyphs.sparkle,
-      label: '超分',
-      tooltip: _tooltip,
-      selected: value,
-      onPressed: () => _toggle(!value),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        CurrentPageImageInfo.instance,
+        OnlineImageProcessing.statusChanges,
+        OnlineImageProcessing.originalPreview,
+      ]),
+      builder: (context, _) {
+        final currentRef = CurrentPageImageInfo.instance.current;
+        final sourcePath = currentRef?.originalPath ?? currentRef?.filePath;
+        final bookKey = currentRef?.bookKey ?? _bookKey;
+        final snapshot = OnlineImageProcessing.statusFor(
+          sourcePath,
+          bookKey: bookKey,
+        );
+        final originalPreview = OnlineImageProcessing.previewsOriginal(bookKey);
+        final anyEnabled = value || _denoiseEnabled;
+        final SuperResolutionPagePhase phase;
+        if (!anyEnabled) {
+          phase = SuperResolutionPagePhase.disabled;
+        } else if (originalPreview) {
+          phase = SuperResolutionPagePhase.originalPreview;
+        } else {
+          phase = snapshot?.phase ?? SuperResolutionPagePhase.idle;
+        }
+
+        final telemetry = ReaderEnhancementTelemetry(
+          phase: phase,
+          upscaleEnabled: value,
+          denoiseEnabled: _denoiseEnabled,
+          originalPreview: originalPreview,
+          upscaleApplied: snapshot?.upscaleApplied ?? false,
+          denoiseApplied: snapshot?.denoiseApplied ?? false,
+          sourceSize: snapshot?.sourceSize,
+          denoisedSize: snapshot?.denoisedSize,
+          enhancedSize: snapshot?.enhancedSize,
+          upscaleModelLabel:
+              snapshot?.upscaleModelLabel ?? _descriptor.upscaleModelLabel,
+          configuredUpscaleScale:
+              snapshot?.configuredUpscaleScale ?? _descriptor.upscaleScale,
+          denoiseModelLabel:
+              snapshot?.denoiseModelLabel ?? _descriptor.denoiseModelLabel,
+          denoiseScale: snapshot?.denoiseScale ?? _descriptor.denoiseScale,
+          thresholdLabel:
+              snapshot?.thresholdLabel ?? _descriptor.thresholdLabel,
+          skipReason: snapshot?.skipReason,
+          errorMessage: snapshot?.errorMessage,
+          isOnline: true,
+        );
+
+        return _ExpressiveUpscaleToolbarChip(
+          telemetry: telemetry,
+          availableWidth: widget.availableWidth,
+          onLongPressStart: _startHold,
+          onLongPressEnd: _endHold,
+          onToggleUpscale: () => _toggleUpscale(!value),
+          onToggleDenoise: supportsMImageOnnx
+              ? () => _toggleDenoise(!_denoiseEnabled)
+              : null,
+          onToggleOriginalPreview: _toggleOriginalPreview,
+        );
+      },
     );
   }
 }

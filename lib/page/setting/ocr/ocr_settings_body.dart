@@ -52,6 +52,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   OcrStageEpPlan? _epPlan;
   OcrRecognizerProfile _recognizerProfile =
       OcrSettings.defaultRecognizerProfile;
+  bool _cleanBaseTranslationSr = false;
   bool _compactLocalTranslation = false;
   bool _vlmRefineEnabled = OcrSettings.defaultVlmRefineEnabled;
   List<String> _missing = const [];
@@ -93,6 +94,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
       TranslatedPageDisplayMode.load(),
       OcrSettings.loadVlmRefineEnabled(),
       OcrSettings.loadCompactLocalTranslation(),
+      OcrSettings.loadCleanBaseTranslationSr(),
     ]);
     // 语言包状态要**现问系统**：它在系统设置里会被装/卸，缓存到成员里就会撒谎。
     final appleStatus = await AppleTranslateBackend.status(
@@ -109,6 +111,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
       _recognizerProfile = recognizerProfile;
       _vlmRefineEnabled = results[5] as bool;
       _compactLocalTranslation = results[6] as bool;
+      _cleanBaseTranslationSr = results[7] as bool;
       _readyCount = status.$1.length;
       _missing = status.$2;
       _cacheCount = results[3] as int;
@@ -503,6 +506,14 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               ),
               value: _compactLocalTranslation,
               onChanged: OcrSettings.saveCompactLocalTranslation,
+            ),
+          if (GpuPresentBridge.isPlatformSupported)
+            SettingGroup.switchTile(
+              leading: const GlyphIcon(AppGlyphs.layers),
+              title: Text(t.ocr.cleanBaseTranslationSr),
+              subtitle: Text(t.ocr.cleanBaseTranslationSrSubtitle),
+              value: _cleanBaseTranslationSr,
+              onChanged: OcrSettings.saveCleanBaseTranslationSr,
             ),
           ListTile(
             leading: const GlyphIcon(AppGlyphs.layers),

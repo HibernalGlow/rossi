@@ -6,6 +6,7 @@ import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_overlay.dart';
+import 'package:zephyr/reader/translated_hd_page.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
@@ -272,6 +273,9 @@ class TranslatedPageController extends ChangeNotifier {
         final TranslationScopeBearing bearing => bearing.translationCacheScope,
         _ => null,
       };
+      final cleanBaseForBaked =
+          source is LocalPageSource &&
+          await OcrSettings.loadCleanBaseTranslationSr();
       final scopedConfig = config.copyWith(cacheScope: cacheScope);
 
       while (_prefetchPending.isNotEmpty) {
@@ -293,6 +297,7 @@ class TranslatedPageController extends ChangeNotifier {
             force: false,
             retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
             renderMaxSide: renderMaxSide,
+            cleanBaseForBaked: cleanBaseForBaked,
           );
           OcrLog.add('${OcrLog.page(target)} 预翻译完成（已写入缓存）');
         } on TranslatedPageCancelled {
@@ -346,6 +351,9 @@ class TranslatedPageController extends ChangeNotifier {
       final renderMaxSide = presenter is _GpuPresenter
           ? await OcrSettings.loadLocalTranslationMaxSide()
           : null;
+      final cleanBaseForBaked =
+          presenter is _GpuPresenter &&
+          await OcrSettings.loadCleanBaseTranslationSr();
       final out = await _builder.build(
         imagePath: input,
         pageIndex: index,
@@ -362,6 +370,7 @@ class TranslatedPageController extends ChangeNotifier {
         force: false,
         retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
         renderMaxSide: renderMaxSide,
+        cleanBaseForBaked: cleanBaseForBaked,
       );
       if (_stale(generation)) return false; // 书都换了，这份产物没有归属可言
       if (!out.hasText) return _fail(index, '这一页没识别到文字');
@@ -407,13 +416,40 @@ class TranslatedPageController extends ChangeNotifier {
         );
         return true;
       }
+      TranslatedHdPage? hdPage;
+      if (cleanBaseForBaked) {
+        final base = await TranslatedPageCache.baseFile(
+          label: out.label,
+          pageIndex: index,
+        );
+        final layerFile = await TranslatedPageCache.layerFile(
+          label: out.label,
+          pageIndex: index,
+        );
+        try {
+          final layer = TranslatedPageLayer.tryDecode(
+            await layerFile.readAsString(),
+          );
+          if (await base.exists() && layer != null && layer.boxes.isNotEmpty) {
+            hdPage = TranslatedHdPage(
+              cleanBasePath: base.path,
+              layer: layer,
+              maxSide: renderMaxSide,
+            );
+          }
+        } on FileSystemException catch (error) {
+          OcrLog.add('Cannot read clean translation sidecars', error: error);
+        }
+        if (_stale(generation)) return false;
+      }
       return await _inject(
         index,
         out.path,
         presenter,
         showingOnSuccess: true,
         source: source,
-        baked: true,
+        baked: !cleanBaseForBaked || hdPage != null,
+        hdPage: hdPage,
       );
     } on TranslatedPageCancelled {
       // 自己取消的那次构建不是一条错误，也不该有归属：干净收手。
@@ -481,6 +517,7 @@ class TranslatedPageController extends ChangeNotifier {
     required bool showingOnSuccess,
     required PageSource source,
     bool baked = false,
+    TranslatedHdPage? hdPage,
   }) async {
     final generation = _generation;
     final exists = await File(path).exists();
@@ -506,6 +543,7 @@ class TranslatedPageController extends ChangeNotifier {
             path: path,
             translated: showingOnSuccess,
             baked: baked,
+            hdPage: hdPage,
             isCurrent: () => !_stale(generation),
           )
         : await presenter.setEnhancedImage(index, path);

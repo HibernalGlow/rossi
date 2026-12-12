@@ -243,6 +243,28 @@ void main() {
     });
   }, skip: !Platform.isMacOS && !Platform.isWindows);
 
+  testWidgets(
+    'HD relettering is opt-in and persists through the real setting',
+    (tester) async {
+      await pump(tester);
+      final title = find.text(t.ocr.cleanBaseTranslationSr);
+      expect(title, findsOneWidget);
+      expect(await OcrSettings.loadCleanBaseTranslationSr(), isFalse);
+      await tester.runAsync(() async {
+        await tester.ensureVisible(title);
+        await tester.tap(title);
+        await pumpUntil(
+          tester,
+          find.byWidgetPredicate(
+            (widget) => widget is M3ESwitch && widget.value,
+          ),
+        );
+        expect(await OcrSettings.loadCleanBaseTranslationSr(), isTrue);
+      });
+    },
+    skip: !Platform.isMacOS && !Platform.isWindows,
+  );
+
   testWidgets('显示方式：默认烘焙，且叠层那句说明不画', (tester) async {
     await pump(tester);
     expect(find.text(t.ocr.displaySection), findsOneWidget);

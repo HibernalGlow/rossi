@@ -20,6 +20,7 @@ import 'package:zephyr/service/ocr/translated_page_layer.dart';
 class TranslatedPageCache {
   TranslatedPageCache._();
 
+  static int _copyRevision = 0;
   static const _minPngBytes = 1024;
   static const _pngSignature = <int>[
     0x89,
@@ -72,6 +73,7 @@ class TranslatedPageCache {
     required OcrTranslationConfig config,
     String? modelTag,
     int? renderMaxSide,
+    bool cleanBaseForBaked = false,
   }) async {
     final tag =
         modelTag ??
@@ -105,6 +107,7 @@ class TranslatedPageCache {
       'font': fontVersion,
       'layout': '$layoutVersion',
       if (renderMaxSide != null) 'bakedMaxSide': '$renderMaxSide',
+      if (cleanBaseForBaked) 'cleanBaseForBaked': '1',
       if (scope != null && scope.isNotEmpty) 'scope': scope,
     };
     final fingerprint = entries.entries
@@ -161,10 +164,14 @@ class TranslatedPageCache {
   }) async {
     final dir = await directory(label);
     await dir.create(recursive: true);
-    await _writeAtomically(
-      await baseFile(label: label, pageIndex: pageIndex),
-      await erasedFile.readAsBytes(),
-    );
+    final target = await baseFile(label: label, pageIndex: pageIndex);
+    final tmp = File('${target.path}.copy_${pid}_${_copyRevision++}');
+    try {
+      await erasedFile.copy(tmp.path);
+      await tmp.rename(target.path);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
   }
 
   /// 这一页的叠层两件产物齐不齐（图层 JSON + 擦字底图）。

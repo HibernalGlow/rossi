@@ -20,6 +20,7 @@ extension GpcTranslationPart on GpuPresentController {
     required String path,
     required bool translated,
     required bool baked,
+    TranslatedHdPage? hdPage,
     required bool Function() isCurrent,
   }) async {
     bool forCurrentBook() =>
@@ -40,6 +41,11 @@ extension GpcTranslationPart on GpuPresentController {
         }
         if (!acceptsWrite()) return false;
         _translatedOutputs.remove(index);
+        final previousHd = _hdTranslations.remove(index);
+        if (previousHd != null) _retireHdPage(previousHd);
+        if (translated && baked && hdPage != null) {
+          _hdTranslations[index] = hdPage;
+        }
         if (translated) {
           translationOwnedPages[index] = path;
           _injectedTranslationPaths[index] = path;
@@ -72,6 +78,10 @@ extension GpcTranslationPart on GpuPresentController {
     _enhancementQueue.clear();
     translationOwnedPages.clear();
     _bakedTranslations.clear();
+    for (final page in _hdTranslations.values) {
+      _retireHdPage(page);
+    }
+    _hdTranslations.clear();
     _unadoptedBaked.clear();
     _translatedOutputs.clear();
     _translationWrites.clear();

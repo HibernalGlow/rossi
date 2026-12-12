@@ -11,6 +11,8 @@ extension GpcInferencePart on GpuPresentController {
     final translatedPath = translationOwnedPages[index];
     final baked = _bakedTranslations[index];
     final revision = _translationRevisions[index] ?? 0;
+    final hd = _hdTranslations[index];
+    if (hd != null && _pushedIndex != index) return;
     if (_translationWrites.containsKey(index) ||
         _unadoptedBaked.contains(index)) {
       return;
@@ -24,7 +26,9 @@ extension GpcInferencePart on GpuPresentController {
         _enhancementTargets.contains(index) &&
         identical(_lastPushedSource, source) &&
         (_translationRevisions[index] ?? 0) == revision &&
-        translationOwnedPages[index] == translatedPath &&
+        (hd == null
+            ? translationOwnedPages[index] == translatedPath
+            : identical(_hdTranslations[index], hd) && _pushedIndex == index) &&
         !_translationWrites.containsKey(index);
     if (!acceptsWork() ||
         !GpuPresentBridge.isPlatformSupported ||
@@ -37,6 +41,7 @@ extension GpcInferencePart on GpuPresentController {
     File? tempFile;
     File? tempDenoised;
     File? pendingOutput;
+    Directory? compactScratch;
     try {
       if (_pushedIndex == index &&
           (baked == null
@@ -71,7 +76,7 @@ extension GpcInferencePart on GpuPresentController {
       if (!acceptsWork()) return;
       final srCacheDir = await _srCacheDir();
       if (!acceptsWork()) return;
-      final digest = baked == null
+      final digest = baked == null || hd != null
           ? null
           : await sha256.bind(File(baked).openRead()).first;
       if (!acceptsWork()) return;
@@ -79,7 +84,7 @@ extension GpcInferencePart on GpuPresentController {
           ? 'sr_${source.path.hashCode}_${index}_$cacheKey.png'
           : 'translated_sr_${digest}_$cacheKey.png';
       final outPath = p.join(srCacheDir.path, cacheName);
-      if (await File(outPath).exists()) {
+      if (hd == null && await File(outPath).exists()) {
         if (!acceptsWork()) return;
         await _recordEnhancedSize(index, outPath, acceptsWork);
         if (!acceptsWork()) return;
@@ -119,7 +124,8 @@ extension GpcInferencePart on GpuPresentController {
           supportsMImageOnnx &&
           (!_isUpscaleEnabled ||
               engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
-      String? inputPath = baked ?? await source.getPageFilePath(index);
+      String? inputPath =
+          hd?.cleanBasePath ?? baked ?? await source.getPageFilePath(index);
       if (!acceptsWork()) return;
       final bool skipTempExtraction =
           canUseLocalOnnxDirect && _pageSourceSizes[index] != null;
@@ -145,7 +151,9 @@ extension GpcInferencePart on GpuPresentController {
       // 不编一个出来。
       final inputSize =
           (baked == null ? _pageSourceSizes[index] : null) ??
-          (inputPath != null
+          (hd != null
+              ? await RealSrSuperResolution.imageSizeOf(baked!)
+              : inputPath != null
               ? await RealSrSuperResolution.imageSizeOf(inputPath)
               : null);
       if (!acceptsWork()) return;
@@ -209,13 +217,65 @@ extension GpcInferencePart on GpuPresentController {
           ? (conditionTileSize ?? 0)
           : await RealSrSettings.loadTileSize();
       if (!acceptsWork()) return;
+      String? cleanOutput;
+      if (hd != null) {
+        final size = inputSize;
+        final scale = shouldUpscaleNow ? (engineProfile?.scale ?? 4) : 1;
+        if (size == null ||
+            size.width * size.height * scale * scale > translatedHdMaxPixels) {
+          _markPhase(index, SuperResolutionPagePhase.skipped);
+          return;
+        }
+        final cleanDigest = await sha256
+            .bind(File(hd.cleanBasePath).openRead())
+            .first;
+        final recipe = sha256.convert(
+          Uint8List.fromList(
+            '$cacheKey|$tileSize|${size.width}x${size.height}|$cleanDigest'
+                .codeUnits,
+          ),
+        );
+        cleanOutput = p.join(
+          srCacheDir.path,
+          'translated_clean_v1_$recipe.png',
+        );
+        if (!acceptsWork()) return;
+        if (await File(cleanOutput).exists()) {
+          try {
+            await _publishLetteredHd(
+              index,
+              hd,
+              cleanOutput,
+              epoch,
+              acceptsWork,
+            );
+            return;
+          } catch (error) {
+            if (!acceptsWork()) return;
+            SuperResolutionLog.add(
+              'Failed to reuse enhanced clean background',
+              error: error,
+            );
+            // Do not run the model again for a compositor or presenter error.
+            rethrow;
+          }
+        }
+        if (hd.maxSide != null) {
+          compactScratch = await Directory.systemTemp.createTemp(
+            'rossi_sr_clean_',
+          );
+          inputPath =
+              (await hd.prepareInput(compactScratch))?.path ?? inputPath;
+        }
+        if (!acceptsWork()) return;
+      }
       // 旧任务不能覆盖切换模型后产生的缓存，先写独立文件再发布。
       pendingOutput = File(
         p.join(srCacheDir.path, 'pending_${const Uuid().v4()}.png'),
       );
       logger.i('[Rossi AI] 第 $index 页开始超分，模型=$cacheKey');
       SuperResolutionLog.add(
-        '第 ${index + 1} 页：开始推理；模型=$cacheKey\n输入=$policyInputPath',
+        '第 ${index + 1} 页：开始推理；模型=$cacheKey\n输入=$inputPath',
       );
       _upscaleAttempts[index] = attempts + 1;
       // 真开始推理了才说「超分中」—— `upscale` 之前还有好几道早退。
@@ -284,6 +344,12 @@ extension GpcInferencePart on GpuPresentController {
         logger.w('[Rossi AI] 第 $index 页未生成超分图，保留当前底图');
         return;
       }
+      if (hd != null) {
+        await pendingOutput.rename(cleanOutput!);
+        if (!acceptsWork()) return;
+        await _publishLetteredHd(index, hd, cleanOutput, epoch, acceptsWork);
+        return;
+      }
       await pendingOutput.rename(outPath);
       if (!acceptsWork()) return;
       await _recordEnhancedSize(index, outPath, acceptsWork);
@@ -315,6 +381,11 @@ extension GpcInferencePart on GpuPresentController {
       logger.w('[Rossi AI] 第 $index 页超分执行异常', error: e, stackTrace: s);
     } finally {
       _upscaleInProgress.remove(job);
+      try {
+        await compactScratch?.delete(recursive: true);
+      } on FileSystemException {
+        // Non-fatal scratch cleanup.
+      }
       for (final file in [tempFile, tempDenoised, pendingOutput]) {
         if (file != null) {
           try {

@@ -37,6 +37,27 @@ class TranslatedPageLayer {
   /// 一框一框的译文盒，顺序与 OCR 交回来的块序一致。
   final List<TranslatedBox> boxes;
 
+  TranslatedPageLayer withEditedText(int index, String text) {
+    final old = boxes[index];
+    return TranslatedPageLayer(
+      pageWidth: pageWidth,
+      pageHeight: pageHeight,
+      boxes: List.unmodifiable([
+        for (final (i, box) in boxes.indexed)
+          if (i == index)
+            TranslatedBox(
+              quad: old.quad,
+              source: old.source,
+              text: text,
+              fill: old.fill,
+              truncated: old.truncated,
+            )
+          else
+            box,
+      ]),
+    );
+  }
+
   /// 四角点的**外接矩形**（底图物理像素）。
   ///
   /// AABB 只在这里定义一次：烘焙那条路（`TranslatedPageRenderer._aabb`）与叠层

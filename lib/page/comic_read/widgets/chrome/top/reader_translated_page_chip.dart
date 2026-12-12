@@ -5,6 +5,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_feature_button.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_translation_editor.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_status.dart';
@@ -86,11 +87,22 @@ class ReaderTranslatedPageChip extends StatelessWidget {
     final onLabel = display == TranslatedPageDisplay.overlay
         ? t.ocr.chipOnOverlay
         : t.ocr.chipOn;
+    final canEdit =
+        state == TranslatedPageChipState.showing &&
+        presenter.editableTranslationLayer(index) != null;
     return ReaderToolbarFeatureButton(
+      onLongPressStart: canEdit
+          ? () => showReaderTranslationEditor(
+              context: context,
+              presenter: presenter,
+              index: index,
+            )
+          : null,
       shape: ExpressiveButtonShape.slanted,
       tooltip: switch (state) {
         TranslatedPageChipState.failed => controller.lastError,
-        TranslatedPageChipState.showing => onLabel,
+        TranslatedPageChipState.showing =>
+          canEdit ? t.ocr.editCurrentTranslationHint : onLabel,
         TranslatedPageChipState.building =>
           controller.notice.isNotEmpty ? controller.notice : t.ocr.building,
         // 这一态的短语是中文原文：`ocr` 那段 i18n 里还没有对应键，而同一条链路上

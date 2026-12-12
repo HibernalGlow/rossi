@@ -22,10 +22,13 @@ import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/super_resolution_input.dart';
 import 'package:zephyr/reader/super_resolution_queue.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
+import 'package:zephyr/reader/translated_hd_page.dart';
+import 'package:zephyr/service/ocr/translated_page_layer.dart';
 part 'parts/gpu_present_enhance_part.dart';
 part 'parts/gpu_present_frame_part.dart';
 part 'parts/gpu_present_inference_part.dart';
 part 'parts/gpu_present_translation_part.dart';
+part 'parts/gpu_present_hd_translation_part.dart';
 
 /// GPU 呈现器的就绪状态与呈现目标 —— 从界面里搬出来的一份小状态机。
 ///
@@ -477,6 +480,7 @@ class GpuPresentController extends ChangeNotifier {
       // `if (!_acceptsEnhancement(epoch)) return;` —— 开着「关掉超分」的人永远走不到
       // [_reassertTranslatedPage]。呈现器按保留集淘汰增强图轨与超分开没开毫无关系，
       // 所以症状是：翻到远处再翻回来，这一页停在原图，而芯片还写着「译文页」。
+      _pruneLetteredHd(index);
       final translatedPath = translationOwnedPages[index];
       if (translatedPath != null) {
         unawaited(_reassertTranslatedPage(index, translatedPath));
@@ -806,6 +810,7 @@ class GpuPresentController extends ChangeNotifier {
   /// 中显式登记的完整译文可以成为超分输入。
   final Map<int, String> translationOwnedPages = <int, String>{};
   final _bakedTranslations = <int, String>{};
+  final _hdTranslations = <int, TranslatedHdPage>{};
   final _unadoptedBaked = <int>{};
   final _translatedOutputs = <int, (int, String)>{};
   final _injectedTranslationPaths = <int, String>{};
@@ -920,6 +925,7 @@ class GpuPresentController extends ChangeNotifier {
     // 离开阅读器：背景层不该继续挂着一份属于这本书的颜色。
     ReaderAmbientStore.instance.clear();
     _disposed = true;
+    clearTranslationOwnership();
     _statsTimer?.cancel();
     _statsTimer = null;
     super.dispose();

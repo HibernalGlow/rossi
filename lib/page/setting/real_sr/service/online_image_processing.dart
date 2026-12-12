@@ -1,4 +1,5 @@
 import 'dart:io';
+import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
@@ -9,11 +10,88 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_policy_service.dart';
+import 'package:zephyr/reader/enhancement_telemetry.dart';
+import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
+class _OnlineStatusNotifier extends ChangeNotifier {
+  void notify() => notifyListeners();
+}
+
+/// 在线单页的超分/降噪实时状态快照（供顶栏超分状态芯片读取）。
+@immutable
+class OnlineImageEnhancementSnapshot {
+  const OnlineImageEnhancementSnapshot({
+    required this.phase,
+    required this.upscaleEnabled,
+    required this.denoiseEnabled,
+    this.upscaleApplied = false,
+    this.denoiseApplied = false,
+    this.sourceSize,
+    this.denoisedSize,
+    this.enhancedSize,
+    this.upscaleModelLabel,
+    this.configuredUpscaleScale,
+    this.denoiseModelLabel = 'RealPLKSR',
+    this.denoiseScale = 1,
+    this.thresholdLabel,
+    this.skipReason,
+    this.errorMessage,
+  });
+
+  final SuperResolutionPagePhase phase;
+  final bool upscaleEnabled;
+  final bool denoiseEnabled;
+  final bool upscaleApplied;
+  final bool denoiseApplied;
+  final Size? sourceSize;
+  final Size? denoisedSize;
+  final Size? enhancedSize;
+  final String? upscaleModelLabel;
+  final int? configuredUpscaleScale;
+  final String denoiseModelLabel;
+  final int denoiseScale;
+  final String? thresholdLabel;
+  final String? skipReason;
+  final String? errorMessage;
+}
+
 abstract final class OnlineImageProcessing {
   static final _cache = ImageEnhancementFileCache();
+  static final _statusNotifier = _OnlineStatusNotifier();
+  static ChangeNotifier get statusChanges => _statusNotifier;
+
+  static const int _maxSnapshots = 128;
+  static final Map<String, OnlineImageEnhancementSnapshot> _snapshots =
+      <String, OnlineImageEnhancementSnapshot>{};
+
+  static String _snapshotKey(String sourcePath, String? bookKey) =>
+      '${bookKey ?? ''}|$sourcePath';
+
+  static OnlineImageEnhancementSnapshot? statusFor(
+    String? sourcePath, {
+    String? bookKey,
+  }) {
+    if (sourcePath == null || sourcePath.isEmpty) return null;
+    return _snapshots[_snapshotKey(sourcePath, bookKey)] ??
+        _snapshots['|$sourcePath'];
+  }
+
+  static void _recordSnapshot(
+    String sourcePath,
+    String? bookKey,
+    OnlineImageEnhancementSnapshot snapshot,
+  ) {
+    final key = _snapshotKey(sourcePath, bookKey);
+    _snapshots.remove(key);
+    _snapshots[key] = snapshot;
+    while (_snapshots.length > _maxSnapshots) {
+      _snapshots.remove(_snapshots.keys.first);
+    }
+    _statusNotifier.notify();
+  }
+
   // 原图预览只影响显示，不能改变后台处理设置或覆盖保存的书级偏好。
   static final originalPreview = ValueNotifier<(String?, bool)>((null, false));
   static bool previewsOriginal(String? bookKey) =>
@@ -25,28 +103,101 @@ abstract final class OnlineImageProcessing {
   static Future<String?> process(String sourcePath, {String? bookKey}) async {
     final denoise =
         supportsMImageOnnx && await ImageDenoiseSettings.enabledFor(bookKey);
-    var upscale = await RealSrBookScope.enabledFor(bookKey);
-    if (!denoise && !upscale) return null;
+    final bookUpscaleEnabled = await RealSrBookScope.enabledFor(bookKey);
+    var upscale = bookUpscaleEnabled;
+    final descriptor = await loadActiveEnhancementDescriptor();
+    final sourceSize = await RealSrSuperResolution.imageSizeOf(sourcePath);
+
+    if (!denoise && !upscale) {
+      _recordSnapshot(
+        sourcePath,
+        bookKey,
+        OnlineImageEnhancementSnapshot(
+          phase: SuperResolutionPagePhase.disabled,
+          upscaleEnabled: false,
+          denoiseEnabled: false,
+          sourceSize: sourceSize,
+          upscaleModelLabel: descriptor.upscaleModelLabel,
+          configuredUpscaleScale: descriptor.upscaleScale,
+          denoiseModelLabel: descriptor.denoiseModelLabel,
+          denoiseScale: descriptor.denoiseScale,
+          thresholdLabel: descriptor.thresholdLabel,
+        ),
+      );
+      return null;
+    }
+
     final profile = hasSuperResolutionEngineChoice
         ? await RealSrSettings.loadProfile()
         : null;
     var tileSize = await RealSrSettings.loadTileSize();
+    String? skipReason;
     if (upscale && !denoise) {
       final conditional = await RealSrSettings.loadConditionalEnabled();
       if (conditional) {
         final decision = await RealSrSuperResolution.decidePolicy(
           inputPath: sourcePath,
+          knownSize: sourceSize,
           bookPath: bookKey ?? '',
           trigger: SuperResolutionPolicyTrigger.auto,
           autoUpscaleEnabled: true,
         );
         upscale = decision.shouldRun;
         tileSize = decision.tileSize ?? 0;
+        if (!upscale) {
+          skipReason = decision.conditionName != null
+              ? '命中条件「${decision.conditionName}」'
+              : decision.reason;
+        }
       } else {
-        upscale = await RealSrSuperResolution.shouldUpscale(sourcePath);
+        upscale = await RealSrSuperResolution.shouldUpscale(
+          sourcePath,
+          knownSize: sourceSize,
+        );
+        if (!upscale) {
+          skipReason = descriptor.thresholdLabel.isNotEmpty
+              ? '原图已达阈值 ${descriptor.thresholdLabel}'
+              : '原图已达分辨率阈值';
+        }
       }
     }
-    if (!denoise && !upscale) return null;
+    if (!denoise && !upscale) {
+      _recordSnapshot(
+        sourcePath,
+        bookKey,
+        OnlineImageEnhancementSnapshot(
+          phase: SuperResolutionPagePhase.skipped,
+          upscaleEnabled: bookUpscaleEnabled,
+          denoiseEnabled: false,
+          sourceSize: sourceSize,
+          upscaleModelLabel: descriptor.upscaleModelLabel,
+          configuredUpscaleScale: descriptor.upscaleScale,
+          denoiseModelLabel: descriptor.denoiseModelLabel,
+          denoiseScale: descriptor.denoiseScale,
+          thresholdLabel: descriptor.thresholdLabel,
+          skipReason: skipReason,
+        ),
+      );
+      return null;
+    }
+
+    _recordSnapshot(
+      sourcePath,
+      bookKey,
+      OnlineImageEnhancementSnapshot(
+        phase: SuperResolutionPagePhase.running,
+        upscaleEnabled: bookUpscaleEnabled,
+        denoiseEnabled: denoise,
+        sourceSize: sourceSize,
+        denoisedSize: denoise ? sourceSize : null,
+        upscaleModelLabel: descriptor.upscaleModelLabel,
+        configuredUpscaleScale: descriptor.upscaleScale,
+        denoiseModelLabel: descriptor.denoiseModelLabel,
+        denoiseScale: descriptor.denoiseScale,
+        thresholdLabel: descriptor.thresholdLabel,
+      ),
+    );
+
     final denoiseOptions = await ImageDenoiseSettings.loadOptions();
     final pipelineKey = await ImageDenoiseSettings.cacheKey(
       denoise: denoise,
@@ -91,13 +242,73 @@ abstract final class OnlineImageProcessing {
           );
         },
     ];
-    return _cache.process(
-      sourcePath: sourcePath,
-      cacheDirectory: Directory(
-        p.join(await getCachePath(), 'reader_image_processing'),
-      ),
-      pipelineKey: '${pipelineKey}_policyTile$tileSize',
-      stages: stages,
-    );
+    try {
+      final resultPath = await _cache.process(
+        sourcePath: sourcePath,
+        cacheDirectory: Directory(
+          p.join(await getCachePath(), 'reader_image_processing'),
+        ),
+        pipelineKey: '${pipelineKey}_policyTile$tileSize',
+        stages: stages,
+      );
+      if (resultPath == null) {
+        _recordSnapshot(
+          sourcePath,
+          bookKey,
+          OnlineImageEnhancementSnapshot(
+            phase: SuperResolutionPagePhase.failed,
+            upscaleEnabled: bookUpscaleEnabled,
+            denoiseEnabled: denoise,
+            sourceSize: sourceSize,
+            upscaleModelLabel: descriptor.upscaleModelLabel,
+            configuredUpscaleScale: descriptor.upscaleScale,
+            denoiseModelLabel: descriptor.denoiseModelLabel,
+            denoiseScale: descriptor.denoiseScale,
+            thresholdLabel: descriptor.thresholdLabel,
+            errorMessage: '未产出处理结果',
+          ),
+        );
+        return null;
+      }
+      final enhancedSize = await RealSrSuperResolution.imageSizeOf(resultPath);
+      _recordSnapshot(
+        sourcePath,
+        bookKey,
+        OnlineImageEnhancementSnapshot(
+          phase: SuperResolutionPagePhase.applied,
+          upscaleEnabled: bookUpscaleEnabled,
+          denoiseEnabled: denoise,
+          upscaleApplied: upscale,
+          denoiseApplied: denoise,
+          sourceSize: sourceSize,
+          denoisedSize: denoise ? sourceSize : null,
+          enhancedSize: enhancedSize ?? sourceSize,
+          upscaleModelLabel: descriptor.upscaleModelLabel,
+          configuredUpscaleScale: descriptor.upscaleScale,
+          denoiseModelLabel: descriptor.denoiseModelLabel,
+          denoiseScale: descriptor.denoiseScale,
+          thresholdLabel: descriptor.thresholdLabel,
+        ),
+      );
+      return resultPath;
+    } catch (e) {
+      _recordSnapshot(
+        sourcePath,
+        bookKey,
+        OnlineImageEnhancementSnapshot(
+          phase: SuperResolutionPagePhase.failed,
+          upscaleEnabled: bookUpscaleEnabled,
+          denoiseEnabled: denoise,
+          sourceSize: sourceSize,
+          upscaleModelLabel: descriptor.upscaleModelLabel,
+          configuredUpscaleScale: descriptor.upscaleScale,
+          denoiseModelLabel: descriptor.denoiseModelLabel,
+          denoiseScale: descriptor.denoiseScale,
+          thresholdLabel: descriptor.thresholdLabel,
+          errorMessage: '$e',
+        ),
+      );
+      rethrow;
+    }
   }
 }
