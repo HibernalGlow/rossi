@@ -2,6 +2,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireAdaptiveSheet;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
@@ -139,12 +140,10 @@ class _AllChipWidgetState extends State<AllChipWidget> {
     required bool isFavoriteTag,
   }) {
     final rawName = item.name.trim();
-    showModalBottomSheet(
+    VenireAdaptiveSheet.show<void>(
       context: context,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-      ),
-      builder: (sheetContext) => SafeArea(
+      fitsContent: true,
+      builder: (sheetContext, _) => SafeArea(
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [

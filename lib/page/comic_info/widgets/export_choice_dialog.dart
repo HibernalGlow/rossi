@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireCheckbox;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
@@ -56,13 +57,18 @@ class _ExportChoiceDialogState extends State<_ExportChoiceDialog> {
         children: [
           Text(widget.subtitle),
           const SizedBox(height: 8),
-          CheckboxListTile(
-            value: _deleteAfterExport,
+          ListTile(
+            contentPadding: EdgeInsets.zero,
             title: Text(t.comicInfo.exportDeleteAfter),
             subtitle: Text(t.comicInfo.exportDeleteAfterSubtitle),
-            contentPadding: EdgeInsets.zero,
-            onChanged: (value) {
-              setState(() => _deleteAfterExport = value ?? false);
+            trailing: VenireCheckbox(
+              value: _deleteAfterExport,
+              onChanged: (value) {
+                setState(() => _deleteAfterExport = value ?? false);
+              },
+            ),
+            onTap: () {
+              setState(() => _deleteAfterExport = !_deleteAfterExport);
             },
           ),
         ],

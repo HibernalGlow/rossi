@@ -26,6 +26,8 @@ import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 class EpButtonWidget extends StatelessWidget {
   static const double fixedHeight = 56;
 
@@ -401,12 +403,7 @@ class _EpisodeTrailing extends StatelessWidget {
               context,
               SizedBox.square(
                 dimension: m.isMobile ? 20 : 18,
-                child: CircularProgressIndicator(
-                  strokeWidth: 2,
-                  value: selected.$2,
-                  color: c.accent,
-                  backgroundColor: c.accentSoft,
-                ),
+                child: M3EProgressIndicator.circular(strokeWidth: 2, value: selected.$2, color: c.accent, trackColor: c.accentSoft),
               ),
             );
           case ChapterDownloadStatus.failed:

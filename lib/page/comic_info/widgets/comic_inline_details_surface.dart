@@ -3,6 +3,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 原位详情的内容布局。封面和书名属于上方被选中的卡片，不在这里重复。
 /// 业务宿主提供真实操作、元数据和章节；这里仅负责空间与层级。
 class ComicInlineDetailsSurface extends StatelessWidget {
@@ -147,11 +149,25 @@ class ComicInlineDetailsSurface extends StatelessWidget {
 /// Rossi 侧栏详情多图：宽于此值用内嵌标签页，否则缩略条（复用内联详情双栏断点 760）。
 const double rossiSideDetailTabsMinWidth = 760;
 
+/// Rossi 共享多图切换外观（与 Ptilo 共用同一套 `VenireSideDetailConfig` / `VenireThumbnailBarSettings` 能力）。
+final ValueNotifier<VenireSideDetailAppearance> rossiSideDetailAppearance =
+    ValueNotifier<VenireSideDetailAppearance>(
+      const VenireSideDetailAppearance(
+        config: VenireSideDetailConfig(
+          tabsMinWidth: rossiSideDetailTabsMinWidth,
+        ),
+        thumbnailSettings: VenireThumbnailBarSettings(),
+      ),
+    );
+
 class ComicInlinePreviewGallery extends StatefulWidget {
   const ComicInlinePreviewGallery({
     super.key,
     required this.count,
     required this.itemBuilder,
+    this.mediaKey,
+    this.thumbnailBuilder,
+    this.onOpenPage,
     this.onMore,
     this.loading = false,
     this.error,
@@ -159,6 +175,9 @@ class ComicInlinePreviewGallery extends StatefulWidget {
   });
   final int count;
   final IndexedWidgetBuilder itemBuilder;
+  final Object? mediaKey;
+  final IndexedWidgetBuilder? thumbnailBuilder;
+  final ValueChanged<int>? onOpenPage;
   final VoidCallback? onMore;
   final bool loading;
   final String? error;
@@ -172,6 +191,14 @@ class ComicInlinePreviewGallery extends StatefulWidget {
 class _ComicInlinePreviewGalleryState extends State<ComicInlinePreviewGallery> {
   int _requestedAt = -1;
 
+  @override
+  void didUpdateWidget(covariant ComicInlinePreviewGallery oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.mediaKey != widget.mediaKey) {
+      _requestedAt = -1;
+    }
+  }
+
   /// 翻到最后一张已加载的预览时自动请求下一页（替代原横向轨道的滚动到底加载）。
   void _onPageChanged(int index) {
     if (widget.onMore == null || widget.loading) return;
@@ -179,6 +206,16 @@ class _ComicInlinePreviewGalleryState extends State<ComicInlinePreviewGallery> {
       _requestedAt = widget.count;
       widget.onMore!();
     }
+  }
+
+  void _openCustomizeSheet(BuildContext context) {
+    final current = rossiSideDetailAppearance.value;
+    showVenireSideDetailCustomizeSheet(
+      context,
+      initialConfig: current.config,
+      initialThumbnailSettings: current.thumbnailSettings,
+      onChanged: (next) => rossiSideDetailAppearance.value = next,
+    );
   }
 
   @override
@@ -203,26 +240,33 @@ class _ComicInlinePreviewGalleryState extends State<ComicInlinePreviewGallery> {
         ),
         const SizedBox(height: 8),
         if (widget.count > 0)
-          SizedBox(
-            key: const ValueKey('rossi_inline_preview_media'),
-            height: 320,
-            child: VenireDetailMediaView(
-              config: const VenireSideDetailConfig(
-                tabsMinWidth: rossiSideDetailTabsMinWidth,
-              ),
-              pageCount: widget.count,
-              pageLabel: (i) => t.comicInfo.previewPageN(n: i + 1),
-              onPageChanged: _onPageChanged,
-              pageBuilder: (context, index, _) => ClipRRect(
-                borderRadius: BorderRadius.circular(12),
-                child: widget.itemBuilder(context, index),
+          ValueListenableBuilder<VenireSideDetailAppearance>(
+            valueListenable: rossiSideDetailAppearance,
+            builder: (context, appearance, _) => SizedBox(
+              key: const ValueKey('rossi_inline_preview_media'),
+              height: 320,
+              child: VenireDetailMediaView(
+                mediaKey: widget.mediaKey,
+                config: appearance.config,
+                thumbnailSettings: appearance.thumbnailSettings,
+                pageCount: widget.count,
+                pageLabel: (i) => t.comicInfo.previewPageN(n: i + 1),
+                indicatorSemanticsLabel: (active, total) => '$active/$total',
+                onPageChanged: _onPageChanged,
+                onOpenPage: widget.onOpenPage,
+                onOpenCustomization: () => _openCustomizeSheet(context),
+                thumbnailBuilder: widget.thumbnailBuilder,
+                pageBuilder: (context, index, _) => ClipRRect(
+                  borderRadius: BorderRadius.circular(12),
+                  child: widget.itemBuilder(context, index),
+                ),
               ),
             ),
           ),
         if (widget.loading)
           const Padding(
             padding: EdgeInsets.all(16),
-            child: LinearProgressIndicator(),
+            child: M3EProgressIndicator.linear(),
           ),
         if (widget.error != null)
           Wrap(
@@ -239,22 +283,6 @@ class _ComicInlinePreviewGalleryState extends State<ComicInlinePreviewGallery> {
       ],
     );
   }
-}
-
-class _ArrowButton extends StatelessWidget {
-  const _ArrowButton({required this.glyph, this.onPressed});
-
-  final Glyph glyph;
-  final VoidCallback? onPressed;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    onPressed: onPressed,
-    icon: GlyphIcon(glyph, size: 18),
-    visualDensity: VisualDensity.compact,
-    constraints: const BoxConstraints.tightFor(width: 32, height: 32),
-    padding: EdgeInsets.zero,
-  );
 }
 
 /// 按需增加章节，避免展开一部千章作品就构建整个目录。

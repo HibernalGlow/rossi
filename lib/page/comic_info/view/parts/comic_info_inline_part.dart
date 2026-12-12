@@ -22,7 +22,7 @@ extension _ComicInfoInlinePart on _ComicInfoState {
                 )
               : const Padding(
                   padding: EdgeInsets.symmetric(vertical: 24),
-                  child: LinearProgressIndicator(),
+                  child: M3EProgressIndicator.linear(),
                 ),
         );
       }

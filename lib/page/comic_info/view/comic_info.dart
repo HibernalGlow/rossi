@@ -37,7 +37,7 @@ import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireMoreMenuButton, VenireMoreMenuItem;
+    show M3ELoadingIndicator, M3EProgressIndicator, VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -325,7 +325,7 @@ class _ComicInfoState extends State<_ComicInfo>
                 switch (state.status) {
                   case GetComicInfoStatus.initial:
                     _cloudFavoriteStateOverridden = false;
-                    return Center(child: CircularProgressIndicator());
+                    return Center(child: M3ELoadingIndicator());
                   case GetComicInfoStatus.failure:
                     if (state.result.contains("under review") &&
                         state.result.contains("1014")) {

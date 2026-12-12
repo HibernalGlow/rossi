@@ -55,6 +55,7 @@ class ComicPreviewSliver extends StatelessWidget {
             padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 12),
             child: ComicInlinePreviewGallery(
               key: const ValueKey('rossi_full_preview_gallery'),
+              mediaKey: '${bloc.from}:${bloc.comicId}',
               count: state.items.length,
               loading: busy,
               error: failure ? t.comicInfo.previewLoadFailed : null,
@@ -75,73 +76,6 @@ class ComicPreviewSliver extends StatelessWidget {
           ),
         );
       },
-    );
-  }
-
-  SliverToBoxAdapter _header(BuildContext context) {
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 12, bottom: 12),
-        child: CalmSectionHeader(title: t.comicInfo.preview),
-      ),
-    );
-  }
-
-  Widget _initialFailure(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 14),
-      child: Center(
-        child: CalmButton(
-          label: t.searchResult.retry,
-          icon: Icons.refresh_rounded,
-          variant: CalmButtonVariant.tonal,
-          onPressed: () =>
-              context.read<ComicPreviewBloc>().add(const LoadComicPreview()),
-        ),
-      ),
-    );
-  }
-
-  Widget _footer(BuildContext context, ComicPreviewState state) {
-    if (state.hasReachedMax) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-    if (state.status == ComicPreviewStatus.getMoreFailure) {
-      return SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          child: Center(
-            child: CalmButton(
-              label: t.oldHome.loadMoreFailed,
-              icon: Icons.refresh_rounded,
-              variant: CalmButtonVariant.tonal,
-              size: CalmButtonSize.xs,
-              onPressed: () => context.read<ComicPreviewBloc>().add(
-                const LoadComicPreview(loadMore: true),
-              ),
-            ),
-          ),
-        ),
-      );
-    }
-    if (state.status == ComicPreviewStatus.loadingMore) {
-      return const SliverToBoxAdapter(child: SizedBox.shrink());
-    }
-    return SliverToBoxAdapter(
-      child: Padding(
-        padding: const EdgeInsets.only(top: 6, bottom: 14),
-        child: Center(
-          child: CalmButton(
-            label: t.oldHome.loadMore,
-            trailingIcon: Icons.keyboard_arrow_down_rounded,
-            variant: CalmButtonVariant.ghost,
-            size: CalmButtonSize.xs,
-            onPressed: () => context.read<ComicPreviewBloc>().add(
-              const LoadComicPreview(loadMore: true),
-            ),
-          ),
-        ),
-      ),
     );
   }
 
@@ -191,7 +125,7 @@ class _ComicPreviewTile extends StatelessWidget {
                 GlyphIcon(AppGlyphs.photos, size: m.isMobile ? 22 : 18, color: context.calm.text3.withValues(alpha: 0.7)),
               );
             case PictureLoadStatus.success:
-              return MouseRegion(
+              final imageTile = MouseRegion(
                 cursor: SystemMouseCursors.click,
                 child: GestureDetector(
                   onTap: () => context.pushRoute(
@@ -209,6 +143,57 @@ class _ComicPreviewTile extends StatelessWidget {
                     ),
                   ),
                 ),
+              );
+              if (magnet.isEmpty) return imageTile;
+              final scheme = Theme.of(context).colorScheme;
+              return Stack(
+                fit: StackFit.expand,
+                children: [
+                  imageTile,
+                  Positioned(
+                    right: 8,
+                    bottom: 8,
+                    child: Tooltip(
+                      message: t.comicInfo.copyMagnetLink,
+                      child: Material(
+                        key: const ValueKey('rossi_preview_copy_magnet_btn'),
+                        color: scheme.secondaryContainer.withValues(
+                          alpha: 0.92,
+                        ),
+                        shape: const StadiumBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: _copyMagnet,
+                          child: Padding(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                GlyphIcon(
+                                  AppGlyphs.copy,
+                                  size: 14,
+                                  color: scheme.onSecondaryContainer,
+                                ),
+                                const SizedBox(width: 4),
+                                Text(
+                                  t.comicInfo.copyMagnetLink,
+                                  style: Theme.of(context).textTheme.labelSmall
+                                      ?.copyWith(
+                                        color: scheme.onSecondaryContainer,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               );
             case PictureLoadStatus.failure:
               return MouseRegion(
@@ -264,6 +249,7 @@ class ComicInlinePreview extends StatelessWidget {
               state.status == ComicPreviewStatus.failure ||
               state.status == ComicPreviewStatus.getMoreFailure;
           return ComicInlinePreviewGallery(
+            mediaKey: 'inline:${bloc.from}:${bloc.comicId}',
             count: state.items.length,
             loading: busy,
             error: failure ? t.comicInfo.previewLoadFailed : null,
