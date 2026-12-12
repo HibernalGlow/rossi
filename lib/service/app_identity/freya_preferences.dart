@@ -279,11 +279,28 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
 
   Map<String, Object> _cache = {};
   DateTime? _stamp;
+  int? _fileSize;
 
   /// 已隔离过的那一版损坏文件的时间戳：同一版不再重复备份。
   DateTime? _corruptStamp;
 
+  /// 进程内串行互斥链：防止同一进程内并发 _mutate 抢占同一个锁/临时文件或重复编解码。
+  Future<void> _inProcessQueue = Future<void>.value();
+  int _tmpSeq = 0;
+
   File get _lockFile => File('${file.path}.lock');
+
+  Future<T> _serialized<T>(Future<T> Function() action) {
+    final completer = Completer<T>();
+    _inProcessQueue = _inProcessQueue.then((_) async {
+      try {
+        completer.complete(await action());
+      } catch (error, stackTrace) {
+        completer.completeError(error, stackTrace);
+      }
+    });
+    return completer.future;
+  }
 
   Future<void> seedFromNativeIfMissing() async {
     if (await file.exists()) return;
@@ -306,30 +323,36 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
     }
   }
 
-  Future<T> _withLock<T>(FileLock mode, Future<T> Function() body) async {
-    await file.parent.create(recursive: true);
-    RandomAccessFile? raf;
-    try {
-      raf = await _lockFile.open(mode: FileMode.append);
-      try {
-        await raf.lock(mode);
-      } on FileSystemException {
-        // 部分 Android FUSE 内核不支持 flock，退回无锁原子重命名写盘。
-      }
-      return await body();
-    } finally {
-      await raf?.close();
-    }
-  }
+  Future<T> _withLock<T>(FileLock mode, Future<T> Function() body) =>
+      _serialized(() async {
+        await file.parent.create(recursive: true);
+        RandomAccessFile? raf;
+        try {
+          raf = await _lockFile.open(mode: FileMode.append);
+          try {
+            await raf.lock(mode);
+          } on FileSystemException {
+            // 部分 Android FUSE 内核不支持 flock，退回无锁原子重命名写盘。
+          }
+          return await body();
+        } finally {
+          await raf?.close();
+        }
+      });
 
   Future<void> _reloadIfChanged() async {
-    if (!await file.exists()) {
+    final stat = await file.stat();
+    if (stat.type == FileSystemEntityType.notFound) {
       _cache = {};
       _stamp = null;
+      _fileSize = null;
       return;
     }
-    final stamp = await file.lastModified();
-    if (_stamp == stamp || _corruptStamp == stamp) return;
+    final stamp = stat.modified;
+    final size = stat.size;
+    if ((_stamp == stamp && _fileSize == size) || _corruptStamp == stamp) {
+      return;
+    }
     final raw = await file.readAsString();
     Map<String, dynamic>? decoded;
     Object? failure;
@@ -371,6 +394,7 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
     }
     _cache = parsed;
     _stamp = stamp;
+    _fileSize = size;
   }
 
   /// 损坏文件里还能救的部分：按解析失败位置截断，再按最后一个 `}` 截断各试一次。
@@ -411,14 +435,23 @@ class FreyaFilePreferences extends SharedPreferencesStorePlatform {
 
   Future<bool> _mutate(void Function(Map<String, Object> data) change) =>
       _withLock(FileLock.blockingExclusive, () async {
-        _stamp = null; // 写前强制读盘，避免覆盖另一入口的修改。
+        // 仅在磁盘文件 mtime 或字节数变化时重读，避免同进程连续写入反复全量读盘解码。
         await _reloadIfChanged();
         change(_cache);
         await file.parent.create(recursive: true);
-        final tmp = File('${file.path}.tmp.$pid');
-        await tmp.writeAsString(jsonEncode(_cache), flush: true);
-        await tmp.rename(file.path);
-        _stamp = await file.lastModified();
+        final tmp = File('${file.path}.tmp.$pid.${++_tmpSeq}');
+        try {
+          await tmp.writeAsString(jsonEncode(_cache), flush: true);
+          await tmp.rename(file.path);
+        } catch (_) {
+          try {
+            if (await tmp.exists()) await tmp.delete();
+          } catch (_) {}
+          rethrow;
+        }
+        final stat = await file.stat();
+        _stamp = stat.modified;
+        _fileSize = stat.size;
         _corruptStamp = null;
         return true;
       });

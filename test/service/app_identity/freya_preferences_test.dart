@@ -195,4 +195,35 @@ void main() {
     );
     expect(await store.getAll(), isEmpty);
   });
+
+  test('serializes concurrent writes without tmp-file rename collisions', () async {
+    final temp = await Directory.systemTemp.createTemp('freya-prefs-concurrent-');
+    addTearDown(() => temp.delete(recursive: true));
+
+    final prefsFile = File(p.join(temp.path, 'prefs.json'));
+    final store = FreyaFilePreferences(
+      prefsFile,
+      native: InMemorySharedPreferencesStore.empty(),
+    );
+
+    await Future.wait([
+      for (var i = 0; i < 20; i++)
+        store.setValue('Int', 'flutter.concurrent_$i', i),
+    ]);
+
+    final reader = FreyaFilePreferences(
+      prefsFile,
+      native: InMemorySharedPreferencesStore.empty(),
+    );
+    final all = await reader.getAll();
+    for (var i = 0; i < 20; i++) {
+      expect(all['flutter.concurrent_$i'], i);
+    }
+    final leftovers = temp
+        .listSync()
+        .whereType<File>()
+        .where((f) => p.basename(f.path).contains('.tmp.'))
+        .toList();
+    expect(leftovers, isEmpty);
+  });
 }

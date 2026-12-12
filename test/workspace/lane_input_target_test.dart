@@ -314,4 +314,73 @@ void main() {
     expect(ReaderInputBridge.instance.acceptsReaderKeyboard, isFalse);
     expect(router.targetLaneId, LaneId.right);
   });
+
+  testWidgets('泳道局部 Navigator 弹层保持键盘隔离且内部 ListView 可正常滚轮滚动', (
+    tester,
+  ) async {
+    final sheetScroll = ScrollController();
+    addTearDown(sheetScroll.dispose);
+    final laneNavKey = GlobalKey<NavigatorState>();
+    final bridge = ReaderInputBridge.instance;
+    var readerKeys = 0;
+    KeyEventResult handler(KeyEvent event) {
+      readerKeys++;
+      return KeyEventResult.handled;
+    }
+
+    bridge.attach(handler);
+    addTearDown(() => bridge.detach(handler));
+
+    await _mount(
+      tester,
+      content: (id) => id == LaneId.right
+          ? Navigator(
+              key: laneNavKey,
+              onGenerateRoute: (_) => MaterialPageRoute<void>(
+                builder: (_) => const SizedBox.expand(
+                  key: ValueKey('embedded-lane-root'),
+                ),
+              ),
+            )
+          : _box(id),
+    );
+
+    final laneContext = laneNavKey.currentContext!;
+    final dialog = showDialog<void>(
+      context: laneContext,
+      useRootNavigator: false,
+      builder: (_) => Dialog(
+        child: SizedBox(
+          width: 300,
+          height: 240,
+          child: ListView(
+            key: const ValueKey('embedded-modal-list'),
+            controller: sheetScroll,
+            children: const [SizedBox(height: 1600)],
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(bridge.activeContexts, {ReaderInputContext.modal});
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    expect(readerKeys, 0, reason: '泳道内弹层仍应隔离阅读器按键');
+
+    await tester.sendEventToBinding(
+      PointerScrollEvent(
+        position: tester.getCenter(
+          find.byKey(const ValueKey('embedded-modal-list')),
+        ),
+        scrollDelta: const Offset(0, 120),
+      ),
+    );
+    await tester.pump();
+    expect(sheetScroll.offset, 120, reason: '泳道内局部弹层的内部滚动不应被滚轮路由拦截');
+
+    laneNavKey.currentState!.pop();
+    await dialog;
+    await tester.pumpAndSettle();
+    await tester.pumpWidget(const SizedBox());
+  });
 }

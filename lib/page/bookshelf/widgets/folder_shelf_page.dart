@@ -162,11 +162,53 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   /// 帧后恢复回调是否已排：同一帧只排一次。
   bool _restoreScheduled = false;
   int _restoreAttachRetries = 0;
+  StreamSubscription<Set<String>>? _dbChangesSub;
+  Timer? _dbRefreshTimer;
+
+  static Set<String> _watchedTablesFor(ShelfPageMode mode) {
+    return switch (mode) {
+      ShelfPageMode.download => const <String>{
+        'UnifiedComicDownload',
+        'ComicLink',
+        'ComicFolder',
+      },
+      ShelfPageMode.favorite => const <String>{
+        'UnifiedComicFavorite',
+        'ComicLink',
+        'ComicFolder',
+      },
+      ShelfPageMode.history => const <String>{'UnifiedComicHistory'},
+    };
+  }
+
+  void _scheduleDbRefresh() {
+    _dbRefreshTimer?.cancel();
+    _dbRefreshTimer = Timer(const Duration(milliseconds: 180), () {
+      if (!mounted) return;
+      final bloc = context.read<FolderShelfBloc>();
+      final search = context.read<BookshelfSearchCubit>().state.stateOf(
+        bloc.state.mode,
+      );
+      bloc.add(
+        FolderShelfLoadRequested(
+          search: search,
+          hideFolders: widget.hideFolders,
+        ),
+      );
+    });
+  }
 
   @override
   void initState() {
     super.initState();
-    _lastPath = context.read<FolderShelfBloc>().state.currentPath;
+    final bloc = context.read<FolderShelfBloc>();
+    _lastPath = bloc.state.currentPath;
+    final watchedTables = _watchedTablesFor(bloc.state.mode);
+    _dbChangesSub = databaseOrNull?.changes.listen((tables) {
+      if (tables.any(watchedTables.contains)) {
+        _scheduleDbRefresh();
+      }
+    });
     if (_isDesktop) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     }
@@ -174,6 +216,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
 
   @override
   void dispose() {
+    _dbRefreshTimer?.cancel();
+    unawaited(_dbChangesSub?.cancel());
     if (_isDesktop) {
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     }

@@ -88,8 +88,13 @@ class WorkspaceLaneInputRouter extends ChangeNotifier
 
   /// 每次 wheel burst 固定首个命中泳道。跨泳道的剩余信号由采集层消费，
   /// 原泳道内的信号仍交原有绑定/Scrollable 仲裁，不复制或重发信号。
+  ///
+  /// 泳道局部 Navigator 推入的弹层（如内嵌 Ptilo 的 `VenireAdaptiveSheet` / 对话框）
+  /// 会使 `ReaderInputGuard.isModal` 为真，但仍位于泳道 `WorkspaceLaneInputRegion` 之内；
+  /// 这里仅在窗口失焦或工作台级弹层接管（[interactionOwned]）时拒收滚轮，
+  /// 泳道内局部弹层与文本编辑仅阻断键盘/焦点切换，不拦其内部原生滚动。
   bool acceptWheel(String laneId) {
-    if (!_windowFocused || ReaderInputGuard.isModal || interactionOwned()) {
+    if (!_windowFocused || interactionOwned()) {
       return false;
     }
     final first = _wheelLane == null;
@@ -101,8 +106,8 @@ class WorkspaceLaneInputRouter extends ChangeNotifier
       if (!_disposed) refreshOwnership();
     });
     if (first) {
-      // 文本编辑只拥有键盘；命中本泳道的原生滚动仍可使用。
-      if (!ReaderInputGuard.isEditing) _select(laneId);
+      // 文本编辑与局部弹层只拥有键盘；命中本泳道的原生滚动仍可使用。
+      if (!ReaderInputGuard.blocksKeyboard) _select(laneId);
       notifyListeners();
     }
     return _wheelLane == laneId;

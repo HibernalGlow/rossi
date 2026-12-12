@@ -1,3 +1,6 @@
+import 'dart:async';
+
+import 'package:zephyr/main.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_canvas.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation_button.dart';
@@ -92,6 +95,8 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   // 回车提交走 onSubmitted 立即生效，不经过这里。
   final _keywordDebouncer = Debouncer(milliseconds: 500);
   List<String> _lastAvailableSources = const <String>[];
+  List<String> _externalSources = const <String>[];
+  StreamSubscription<Set<String>>? _dbSourcesSub;
   bool _isSearchExpanded = false;
   bool _isFilterOpen = false;
 
@@ -100,13 +105,41 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, _labels.length - 1);
     _syncSourcesFromRegistry(context.read<PluginRegistryCubit>().state.plugins);
+    unawaited(_refreshExternalSources());
+    _dbSourcesSub = databaseOrNull?.changes.listen((tables) {
+      if (tables.contains('UnifiedComicDownload')) {
+        unawaited(_refreshExternalSources());
+      }
+    });
   }
 
   @override
   void dispose() {
+    unawaited(_dbSourcesSub?.cancel());
     _searchFocusNode.dispose();
     _keywordDebouncer.cancel();
     super.dispose();
+  }
+
+  Future<void> _refreshExternalSources() async {
+    final db = databaseOrNull;
+    if (db == null) return;
+    try {
+      final active = await db.downloads.listActiveSources();
+      if (!mounted) return;
+      final plugins = context.read<PluginRegistryCubit>().state.plugins;
+      final external = active
+          .where((s) => s != 'local' && !plugins.containsKey(s))
+          .toSet()
+          .toList()
+        ..sort();
+      if (listEquals(_externalSources, external)) return;
+      _externalSources = external;
+      _syncSourcesFromRegistry(plugins);
+      setState(() {});
+    } catch (_) {
+      // 外部来源扫描失败不阻断书架正常加载。
+    }
   }
 
   @override
@@ -496,6 +529,11 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     list.add(
       FilterSourceOption(pluginId: 'local', title: _sourceTitle('local')),
     );
+    for (final src in _externalSources) {
+      if (!list.any((item) => item.pluginId == src)) {
+        list.add(FilterSourceOption(pluginId: src, title: _sourceTitle(src)));
+      }
+    }
     return list;
   }
 
@@ -505,7 +543,13 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     }
     final info = PluginRegistryService.I.getCachedPluginInfo(pluginId);
     final name = info?['name']?.toString().trim() ?? '';
-    return name.isNotEmpty ? name : pluginId;
+    if (name.isNotEmpty) return name;
+    final normalized = pluginId.trim();
+    if (normalized.isEmpty) return pluginId;
+    final pretty = normalized.toLowerCase() == 'pixiv'
+        ? 'Pixiv'
+        : '${normalized[0].toUpperCase()}${normalized.substring(1)}';
+    return 'Ptilo · $pretty';
   }
 
   void _syncSourcesFromRegistry(Map<String, PluginRuntimeState> pluginStates) {
@@ -515,6 +559,11 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
         .toList();
     if (!available.contains('local')) {
       available.add('local');
+    }
+    for (final src in _externalSources) {
+      if (!available.contains(src)) {
+        available.add(src);
+      }
     }
     available.sort();
 
