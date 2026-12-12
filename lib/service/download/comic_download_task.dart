@@ -473,6 +473,38 @@ Future<void> unifiedDownloadTask(
       onlineCatalog: onlineCatalog,
       skippedPaths: skippedPaths,
     );
+    if (external != null) {
+      try {
+        final comicInfo = normalInfo.comicInfo;
+        final rawTags = <String>[
+          for (final group in comicInfo.metadata)
+            if (group.type == 'tags')
+              for (final item in group.value)
+                if (item.name.trim().isNotEmpty &&
+                    item.name.trim() != '来自 Ptilo' &&
+                    !item.name.trim().startsWith('Ptilo:'))
+                  item.name.trim(),
+        ];
+        final pageUrls = response.chapter.docs
+            .map((d) => d.url.trim())
+            .where((u) => u.isNotEmpty)
+            .toList();
+        await DownloadAssetStore.saveSharedDownloadMetadata(
+          source: from,
+          workId: comicId,
+          title: comicInfo.title,
+          authorName: comicInfo.creator.name,
+          tags: rawTags,
+          pageCount: response.chapter.docs.length,
+          previewUrl: comicInfo.cover.url,
+          pageUrls: pageUrls,
+          downloadedBy: 'rossi',
+          originTags: const ['Rossi 下载'],
+        );
+      } catch (e) {
+        logger.w('写入 Freya 共享下载元数据失败: from=$from comicId=$comicId, error=$e');
+      }
+    }
 
     await updateCheckpoint(
       (payload) => payload.copyWith(

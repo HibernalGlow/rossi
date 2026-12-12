@@ -654,6 +654,18 @@ class UnifiedComicDownloadRepository {
     decode: uniqueKeysFromRows,
   );
 
+  /// 列出所有仍有未删除下载记录的来源标识（包含 Ptilo 等外部来源）。
+  Future<List<String>> listActiveSources() => runDbRead(
+    db,
+    sql:
+        'SELECT DISTINCT "source" FROM "UnifiedComicDownload" '
+        'WHERE "deleted" = 0 AND "source" != \'\'',
+    decode: (rows) => rows
+        .map((r) => (r['source'] as String? ?? '').trim())
+        .where((s) => s.isNotEmpty)
+        .toList(),
+  );
+
   Future<List<UnifiedComicDownload>> listActive() => runDbRead(
     db,
     sql:
