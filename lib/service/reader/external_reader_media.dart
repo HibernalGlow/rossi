@@ -72,8 +72,30 @@ final class ExternalReaderMediaEntry {
   /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
   final void Function()? onOpenInBubble;
 
+  static String formatSourceLabel(String sourceId) {
+    final trimmed = sourceId.trim();
+    if (trimmed.isEmpty) return 'External';
+    if (trimmed.toLowerCase() == 'pixiv') return 'Pixiv';
+    return '${trimmed[0].toUpperCase()}${trimmed.substring(1)}';
+  }
+
+  /// Rossi 侧用于标记来自 Ptilo 跨端打开/下载的特殊标签。
+  static List<String> buildOriginTags(String sourceId) {
+    return <String>['来自 Ptilo', 'Ptilo:${formatSourceLabel(sourceId)}'];
+  }
+
   normal.ComicInfo toNormalComicInfo() {
     final safeArtist = (artistName ?? '').trim();
+    final mergedTags = <String>[
+      ...buildOriginTags(sourceId),
+      for (final tag in tags)
+        if (tag.trim().isNotEmpty) tag.trim(),
+    ];
+    final seen = <String>{};
+    final dedupedTags = <String>[
+      for (final tag in mergedTags)
+        if (seen.add(tag)) tag,
+    ];
     return normal.ComicInfo(
       id: comicId,
       title: title.trim().isNotEmpty ? title.trim() : comicId,
@@ -92,14 +114,13 @@ final class ExternalReaderMediaEntry {
         extern: {'from': sourceId},
       ),
       metadata: [
-        if (tags.isNotEmpty)
-          normal.ComicInfoMetadata(
-            type: 'tags',
-            name: '标签',
-            value: [
-              for (final tag in tags) normal.ComicInfoActionItem(name: tag),
-            ],
-          ),
+        normal.ComicInfoMetadata(
+          type: 'tags',
+          name: '标签',
+          value: [
+            for (final tag in dedupedTags) normal.ComicInfoActionItem(name: tag),
+          ],
+        ),
       ],
     );
   }

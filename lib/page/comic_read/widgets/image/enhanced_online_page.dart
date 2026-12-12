@@ -14,10 +14,12 @@ class EnhancedOnlinePage extends StatefulWidget {
     super.key,
     required this.sourcePath,
     this.bookKey,
+    this.isAnimated = false,
     required this.builder,
   });
   final String sourcePath;
   final String? bookKey;
+  final bool isAnimated;
   final Widget Function(BuildContext, String) builder;
   @override
   State<EnhancedOnlinePage> createState() => _EnhancedOnlinePageState();
@@ -45,7 +47,7 @@ class _EnhancedOnlinePageState extends State<EnhancedOnlinePage> {
   Future<void> _process() async {
     final generation = ++_generation;
     final source = widget.sourcePath;
-    if (animatedByExtensionName(source)) return;
+    if (widget.isAnimated || animatedByExtensionName(source)) return;
     final book = widget.bookKey;
     try {
       final path = await OnlineImageProcessing.process(source, bookKey: book);

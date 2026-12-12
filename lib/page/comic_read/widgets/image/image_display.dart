@@ -59,6 +59,9 @@ class ImageDisplay extends StatefulWidget {
   /// 外部页由缩略图切换至原图时开启平滑交叉淡入，消除闪烁。
   final bool fadeIn;
 
+  /// 显式动图标记（如 Pixiv Ugoira 或无后缀缓存的 GIF），避免被 ResizeImage 拍平为静帧。
+  final bool isAnimated;
+
   const ImageDisplay({
     super.key,
     required this.imagePath,
@@ -70,6 +73,7 @@ class ImageDisplay extends StatefulWidget {
     this.slice = PageSlice.full,
     this.onTrimResolved,
     this.fadeIn = false,
+    this.isAnimated = false,
   });
 
   @override
@@ -93,7 +97,8 @@ class _ImageDisplayState extends State<ImageDisplay> {
   bool _wasRowActive = false;
 
   bool get isColumn => widget.isColumn;
-  bool get _isAnimatedImage => animatedByExtensionName(widget.imagePath);
+  bool get _isAnimatedImage =>
+      widget.isAnimated || animatedByExtensionName(widget.imagePath);
 
   @override
   void initState() {

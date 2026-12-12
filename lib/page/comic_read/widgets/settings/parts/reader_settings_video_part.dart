@@ -47,10 +47,13 @@ class _VideoSectionState extends State<_VideoSection> {
               title: t.video.playerBackend,
               subtitle: t.video.playerBackendDesc,
               value: _settings.playerBackend,
-              values: MediaPlayerBackendKind.values,
+              values: const [
+                MediaPlayerBackendKind.rossi,
+                MediaPlayerBackendKind.fushi,
+              ],
               labelOf: (kind) => switch (kind) {
-                MediaPlayerBackendKind.rossi => t.video.playerBackendRossi,
                 MediaPlayerBackendKind.fushi => t.video.playerBackendFushi,
+                _ => t.video.playerBackendRossi,
               },
               onChanged: (value) => _write(_copy(playerBackend: value)),
             ),

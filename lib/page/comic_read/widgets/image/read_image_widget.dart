@@ -30,6 +30,7 @@ import 'package:zephyr/reader/ambient_image_sampler.dart';
 import 'package:zephyr/reader/online_translated_page_track.dart';
 import 'package:zephyr/reader/animated_local_page.dart';
 import 'package:zephyr/reader/image_surface.dart';
+import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/page/comic_read/model/current_page_image_info.dart';
 import 'package:zephyr/reader/neighbor_page_prefetch.dart';
 import 'package:zephyr/video/model/video_media_kind.dart';
@@ -592,12 +593,17 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                   foregroundColor: foregroundColor,
                 );
               case PictureLoadStatus.success:
+                final resolvedPath = state.imagePath!;
+                final isAnimatedOrVideo =
+                    isVideoName(resolvedPath) ||
+                    widget.pictureInfo.extern['isVideo'] == true ||
+                    _isAnimatedPicture(resolvedPath);
                 final resolved = _buildResolvedPage(
                   context,
-                  state.imagePath!,
+                  resolvedPath,
                   backgroundColor: backgroundColor,
                 );
-                if (!hasThumb) return resolved;
+                if (!hasThumb || isAnimatedOrVideo) return resolved;
                 return Stack(
                   fit: StackFit.expand,
                   children: [buildThumbUnderlay(loading: false), resolved],
@@ -792,32 +798,47 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     );
   }
 
+  bool _isAnimatedPicture(String resolvedPath) {
+    if (widget.pictureInfo.extern['isAnimated'] == true) return true;
+    if (widget.pictureInfo.url.toLowerCase().startsWith('ptilo-ugoira://')) {
+      return true;
+    }
+    return animatedByExtensionName(resolvedPath) ||
+        animatedByExtensionName(widget.pictureInfo.path);
+  }
+
   Widget _enhancePage(
     BuildContext context,
     String path,
     Color backgroundColor,
-  ) => EnhancedOnlinePage(
-    sourcePath: path,
-    bookKey: RealSrBookScope.keyFor(
-      from: widget.pictureInfo.from,
-      comicId: widget.pictureInfo.cartoonId,
-    ),
-    builder: (context, displayed) {
-      _reportImageInfoForPath(displayed, originalPath: path);
-      return _paintPage(
-        context,
-        displayed,
-        backgroundColor,
-        originalPath: path,
-      );
-    },
-  );
+  ) {
+    final animated = _isAnimatedPicture(path);
+    return EnhancedOnlinePage(
+      sourcePath: path,
+      isAnimated: animated,
+      bookKey: RealSrBookScope.keyFor(
+        from: widget.pictureInfo.from,
+        comicId: widget.pictureInfo.cartoonId,
+      ),
+      builder: (context, displayed) {
+        _reportImageInfoForPath(displayed, originalPath: path);
+        return _paintPage(
+          context,
+          displayed,
+          backgroundColor,
+          originalPath: path,
+          isAnimated: animated,
+        );
+      },
+    );
+  }
 
   Widget _paintPage(
     BuildContext context,
     String imagePath,
     Color backgroundColor, {
     String? originalPath,
+    bool isAnimated = false,
   }) {
     if (context.readEffectiveReadSetting().readerAmbientEnabled) {
       unawaited(ReaderAmbientImageSampler.sampleFile(imagePath));
@@ -852,7 +873,8 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
           // 这条路没有着色器，半页只能由 `ImageDisplay` 自己裁。
           // 成品页与原图同像素尺寸，所以这一刀对它同样成立。
           slice: widget.slice,
-          fadeIn: _thumbnailLocalPath != null,
+          isAnimated: isAnimated,
+          fadeIn: _thumbnailLocalPath != null && !isAnimated,
           onTrimResolved: (_) => _scheduleMagnifierReport(),
         ),
       ),
