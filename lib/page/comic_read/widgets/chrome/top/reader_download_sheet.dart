@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator, VenireAdaptiveSheet;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:zephyr/util/theme/status_accent.dart';
@@ -32,11 +33,11 @@ Future<void> showReaderDownloadSheet(
   dynamic comicInfo,
   List<UnifiedComicChapterRef>? chapterRefs,
 }) {
-  return showModalBottomSheet<void>(
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
+    fitsContent: false,
+    detents: const [0.75, 0.92],
+    builder: (sheetContext, _) {
       return _ReaderDownloadSheet(
         from: from,
         comicId: comicId,
@@ -376,12 +377,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
             const SizedBox(height: 14),
             ClipRRect(
               borderRadius: BorderRadius.circular(999),
-              child: LinearProgressIndicator(
-                value: fraction,
-                minHeight: 8,
-                backgroundColor: colorScheme.surfaceContainerHighest,
-                color: colorScheme.primary,
-              ),
+              child: M3EProgressIndicator.linear(value: fraction, strokeWidth: 8, trackColor: colorScheme.surfaceContainerHighest, color: colorScheme.primary),
             ),
           ],
           if (progressMsg.isNotEmpty) ...[

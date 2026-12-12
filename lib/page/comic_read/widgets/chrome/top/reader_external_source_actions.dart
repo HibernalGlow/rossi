@@ -1,18 +1,17 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup, ConnectedButtonItem, ConnectedButtonSize, ConnectedButtonStyle, M3ELoadingIndicator, VenireMoreMenuItem;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
-import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/toast.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 阅读器外部源（如 Ptilo）专属动作岛（ADR-0015 / MD3E）：
 ///
-/// 为什么把外部源动作做成独立语义色胶囊，而不是混在 Rossi 的版式/窗口按钮里：
-/// 1. 认知分区清晰：Rossi 负责「阅读体验（缩放、旋转、双页、超分、翻译）」，
-///    Ptilo 负责「作品关系（收藏、Keep、稍后再看、原图下载、画师工作区、标签搜图）」；
-/// 2. 窄屏下与顶栏返回/标题分离后，作为独立悬浮胶囊挂在次级行，避免挤压标题或溢出隐藏；
-/// 3. 激活态按 MD3E 规范做圆钮(24)→圆角矩形(14) 形状变形与语义容器色切换，反馈明确且零过冲。
+/// 采用 Venire 公共 [ConnectedButtonGroup] 连接按钮组呈现作品级操作
+/// （收藏、Keep、稍后再看、原图下载、画师工作区、标签搜图），
+/// 消除旧版多颗孤立圆钮并排造成的碎片感。
 class ReaderExternalSourceActions extends StatefulWidget {
   const ReaderExternalSourceActions({
     super.key,
@@ -25,11 +24,11 @@ class ReaderExternalSourceActions extends StatefulWidget {
   final String source;
   final String comicId;
 
-  /// 为 true 时自带 MD3E 悬浮胶囊底壳（供窄屏次级行或独立岛使用）；
-  /// 为 false 时作为行内紧凑组嵌在顶栏或底栏工具岛内。
+  /// 为 true 时自带 MD3E 悬浮胶囊底壳（供窄屏次级行或底栏独立岛使用）；
+  /// 为 false 时作为行内紧凑连接按钮组嵌在顶栏工具岛内。
   final bool floatingPill;
 
-  /// 单个动作按钮的见方尺寸（默认 44dp，适配顶栏与移动端底栏触摸热区）。
+  /// 单个动作按钮高度（默认 44dp，适配顶栏与移动端底栏触摸热区）。
   final double buttonSize;
 
   static final Map<String, _ExternalActionSnapshot> _sessionCache = {};
@@ -196,6 +195,16 @@ class _ReaderExternalSourceActionsState
     }
   }
 
+  Widget _iconOrSpinner(IconData icon, bool busy) {
+    if (busy) {
+      return const SizedBox.square(
+        dimension: 16,
+        child: M3ELoadingIndicator(size: 20),
+      );
+    }
+    return VenireAutoGlyphIcon.fromIconData(icon, size: 19);
+  }
+
   @override
   Widget build(BuildContext context) {
     final entry = _entry;
@@ -206,7 +215,8 @@ class _ReaderExternalSourceActionsState
     final hasWatchLater = entry.onToggleWatchLater != null;
     final hasDownload = entry.onDownload != null;
     final hasAuthor = entry.onOpenAuthor != null;
-    final hasTags = entry.tags.isNotEmpty && entry.onOpenTag != null;
+    final tags = entry.tags.where((tag) => tag.trim().isNotEmpty).take(16).toList();
+    final hasTags = tags.isNotEmpty && entry.onOpenTag != null;
 
     if (!hasBookmark &&
         !hasKeep &&
@@ -218,98 +228,110 @@ class _ReaderExternalSourceActionsState
     }
 
     final scheme = Theme.of(context).colorScheme;
-    final size = widget.buttonSize;
-    final buttons = <Widget>[
+    final items = <ConnectedButtonItem>[
       if (hasBookmark)
-        _ExpressiveSourceActionButton(
+        ConnectedButtonItem(
           key: const ValueKey('reader_external_bookmark_btn'),
           tooltip: _bookmarked ? '取消收藏' : '收藏到 Ptilo',
-          icon: _bookmarked
-              ? Icons.favorite_rounded
-              : Icons.favorite_border_rounded,
-          active: _bookmarked,
-          busy: _busyBookmark,
-          activeBg: scheme.primaryContainer,
-          activeFg: scheme.onPrimaryContainer,
-          size: size,
+          icon: _iconOrSpinner(
+            _bookmarked
+                ? Icons.favorite_rounded
+                : Icons.favorite_border_rounded,
+            _busyBookmark,
+          ),
+          selected: _bookmarked,
+          enabled: !_busyBookmark,
           onPressed: _handleBookmark,
         ),
       if (hasKeep)
-        _ExpressiveSourceActionButton(
+        ConnectedButtonItem(
           key: const ValueKey('reader_external_keep_btn'),
           tooltip: _kept ? '已留存 Keep' : '留存 Keep',
-          icon: _kept
-              ? Icons.bookmark_added_rounded
-              : Icons.bookmark_add_outlined,
-          active: _kept,
-          busy: _busyKeep,
-          activeBg: scheme.tertiaryContainer,
-          activeFg: scheme.onTertiaryContainer,
-          size: size,
+          icon: _iconOrSpinner(
+            _kept
+                ? Icons.bookmark_added_rounded
+                : Icons.bookmark_add_outlined,
+            _busyKeep,
+          ),
+          selected: _kept,
+          enabled: !_busyKeep,
           onPressed: _handleKeep,
         ),
       if (hasWatchLater)
-        _ExpressiveSourceActionButton(
+        ConnectedButtonItem(
           key: const ValueKey('reader_external_watch_later_btn'),
           tooltip: _watchLater ? '移出稍后再看' : '加入稍后再看',
-          icon: _watchLater
-              ? Icons.watch_later_rounded
-              : Icons.watch_later_outlined,
-          active: _watchLater,
-          busy: _busyWatchLater,
-          activeBg: scheme.secondaryContainer,
-          activeFg: scheme.onSecondaryContainer,
-          size: size,
+          icon: _iconOrSpinner(
+            _watchLater
+                ? Icons.watch_later_rounded
+                : Icons.watch_later_outlined,
+            _busyWatchLater,
+          ),
+          selected: _watchLater,
+          enabled: !_busyWatchLater,
           onPressed: _handleWatchLater,
         ),
       if (hasDownload)
-        _ExpressiveSourceActionButton(
+        ConnectedButtonItem(
           key: const ValueKey('reader_external_download_btn'),
           tooltip: _downloaded
               ? t.download.statusWaiting
               : t.comicInfo.download,
-          icon: _downloaded
-              ? Icons.download_done_rounded
-              : Icons.download_rounded,
-          active: _downloaded,
-          busy: _busyDownload,
-          activeBg: scheme.secondaryContainer,
-          activeFg: scheme.onSecondaryContainer,
-          size: size,
+          icon: _iconOrSpinner(
+            _downloaded
+                ? Icons.download_done_rounded
+                : Icons.download_rounded,
+            _busyDownload,
+          ),
+          selected: _downloaded,
+          enabled: !_busyDownload,
           onPressed: _handleDownload,
         ),
       if (hasAuthor)
-        _ExpressiveSourceActionButton(
+        ConnectedButtonItem(
           key: const ValueKey('reader_external_author_btn'),
           tooltip: (entry.artistName ?? '').trim().isNotEmpty
               ? '打开画师：${entry.artistName}'
               : '打开画师工作区',
-          icon: Icons.person_outline_rounded,
-          active: false,
-          busy: false,
-          activeBg: scheme.secondaryContainer,
-          activeFg: scheme.onSecondaryContainer,
-          size: size,
+          icon: VenireAutoGlyphIcon.fromIconData(
+            Icons.person_outline_rounded,
+            size: 19,
+          ),
           onPressed: () {
             entry.onOpenAuthor?.call();
             Navigator.maybePop(context);
           },
         ),
-      if (hasTags) _ReaderExternalTagsButton(entry: entry, size: size),
+      if (hasTags)
+        ConnectedButtonItem(
+          key: const ValueKey('reader_external_tags_btn'),
+          tooltip: '作品标签（点击检索）',
+          icon: const GlyphIcon(AppGlyphs.sell, size: 19),
+          menuItemsBuilder: (_) => [
+            for (final tag in tags)
+              VenireMoreMenuItem(
+                label: '#$tag',
+                onPressed: () {
+                  entry.onOpenTag?.call(tag);
+                  Navigator.maybePop(context);
+                },
+              ),
+          ],
+        ),
     ];
 
-    final row = Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (var i = 0; i < buttons.length; i++) ...[
-          if (i > 0) const SizedBox(width: 4),
-          buttons[i],
-        ],
-      ],
+    final group = ConnectedButtonGroup(
+      height: widget.buttonSize,
+      size: widget.buttonSize <= 40
+          ? ConnectedButtonSize.m
+          : ConnectedButtonSize.l,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      items: items,
     );
 
     if (!widget.floatingPill) {
-      return row;
+      return group;
     }
 
     return Material(
@@ -318,124 +340,11 @@ class _ReaderExternalSourceActionsState
       borderRadius: BorderRadius.circular(28),
       clipBehavior: Clip.antiAlias,
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        padding: const EdgeInsets.all(4),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
-          child: row,
+          child: group,
         ),
-      ),
-    );
-  }
-}
-
-class _ExpressiveSourceActionButton extends StatelessWidget {
-  const _ExpressiveSourceActionButton({
-    super.key,
-    required this.tooltip,
-    required this.icon,
-    required this.active,
-    required this.busy,
-    required this.activeBg,
-    required this.activeFg,
-    required this.size,
-    required this.onPressed,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final bool active;
-  final bool busy;
-  final Color activeBg;
-  final Color activeFg;
-  final double size;
-  final VoidCallback onPressed;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final duration = ExpressiveMotion.duration(
-      context,
-      ExpressiveMotion.effectDuration,
-    );
-    // MD3E 形状变形：常态圆钮 (24) → 激活态柔和方圆 (14)，使用临界阻尼 easeOut 防止圆角过冲。
-    final radius = BorderRadius.circular(active ? 14 : 24);
-    final bg = active ? activeBg : scheme.surfaceContainerHigh;
-    final fg = active ? activeFg : scheme.onSurfaceVariant;
-
-    return Tooltip(
-      message: tooltip,
-      child: AnimatedContainer(
-        duration: duration,
-        curve: Curves.easeOut,
-        width: size,
-        height: size,
-        decoration: BoxDecoration(color: bg, borderRadius: radius),
-        child: Material(
-          color: Colors.transparent,
-          borderRadius: radius,
-          clipBehavior: Clip.antiAlias,
-          child: InkWell(
-            onTap: busy ? null : onPressed,
-            borderRadius: radius,
-            child: Center(
-              child: busy
-                  ? SizedBox(
-                      width: 16,
-                      height: 16,
-                      child: CircularProgressIndicator(
-                        strokeWidth: 2,
-                        color: fg,
-                      ),
-                    )
-                  : VenireAutoGlyphIcon.fromIconData(icon, size: 20, color: fg),
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-class _ReaderExternalTagsButton extends StatelessWidget {
-  const _ReaderExternalTagsButton({required this.entry, required this.size});
-
-  final ExternalReaderMediaEntry entry;
-  final double size;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tags = entry.tags.where((t) => t.trim().isNotEmpty).take(16).toList();
-    return CommonPopupBox<void>(
-      targetBuilder: (open) => Tooltip(
-        message: '作品标签（点击检索）',
-        child: SizedBox(
-          width: size,
-          height: size,
-          child: Material(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: BorderRadius.circular(24),
-            clipBehavior: Clip.antiAlias,
-            child: InkWell(
-              key: const ValueKey('reader_external_tags_btn'),
-              onTap: open,
-              child: GlyphIcon(AppGlyphs.sell, size: 20, color: scheme.onSurfaceVariant),
-            ),
-          ),
-        ),
-      ),
-      popupBuilder: (popupContext) => CommonPopupMenu(
-        maxWidth: 280,
-        items: [
-          for (final tag in tags)
-            CommonPopupMenuItem(
-              label: '#$tag',
-              onPressed: () {
-                entry.onOpenTag?.call(tag);
-                Navigator.maybePop(context);
-              },
-            ),
-        ],
       ),
     );
   }

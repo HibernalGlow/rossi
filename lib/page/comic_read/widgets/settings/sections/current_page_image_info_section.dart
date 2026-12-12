@@ -11,6 +11,8 @@ import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 ({String? format, int? width, int? height}) inspectImageBytes(Uint8List bytes) {
   final decoder = image.findDecoderForData(bytes);
   if (decoder == null) return (format: null, width: null, height: null);
@@ -177,7 +179,7 @@ class _CurrentPageImageInfoSectionState
       title: t.reader.currentImage,
       icon: AppGlyphs.info,
       children: [
-        if (_loading) const LinearProgressIndicator(),
+        if (_loading) const M3EProgressIndicator.linear(),
         if (rows.isNotEmpty) SettingsCardGroup(children: rows),
         if (!_loading && rows.isEmpty) Text(t.reader.noImageInfoAvailable),
       ],

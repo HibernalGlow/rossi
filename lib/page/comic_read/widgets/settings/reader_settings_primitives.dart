@@ -2,7 +2,8 @@ import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
+    show
+        ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize, VenireDivider, VenireSlider;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_disclosure.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
@@ -170,7 +171,7 @@ class SettingsCardGroup extends StatelessWidget {
             if (i < children.length - 1 &&
                 children[i] is! SettingsAnimatedCollapse &&
                 children[i + 1] is! SettingsAnimatedCollapse)
-              Divider(
+              VenireDivider(
                 height: 1,
                 thickness: 1,
                 indent: 16,
@@ -251,7 +252,7 @@ class SettingsAnimatedCollapse extends StatelessWidget {
               mainAxisSize: MainAxisSize.min,
               children: [
                 if (showDivider)
-                  Divider(
+                  VenireDivider(
                     height: 1,
                     thickness: 1,
                     indent: 16,
@@ -603,7 +604,7 @@ class SettingsSliderCard extends StatelessWidget {
               thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
               overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
             ),
-            child: Slider(
+            child: VenireSlider(
               min: min.toDouble(),
               max: max.toDouble(),
               divisions: divisions,

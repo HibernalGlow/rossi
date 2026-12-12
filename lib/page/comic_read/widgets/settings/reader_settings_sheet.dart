@@ -16,10 +16,17 @@ import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
-import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup,
+        ConnectedButtonItem,
+        ConnectedButtonOption,
+        ConnectedButtonSize,
+        ConnectedButtonStyle;
+import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_tuning_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/current_page_image_info_section.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/sections/reader_toolbar_customization_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/super_resolution_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_denoise_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/translate_section.dart';
@@ -43,7 +50,6 @@ import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/reader/reader_top_bar_style.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 
@@ -70,6 +76,7 @@ Future<void> showReaderSettingsSheet(
   ValueChanged<bool>? onDoublePageModeChanged,
   String source = '',
   String comicId = '',
+  int initialTabIndex = 0,
 }) {
   final navigator = Navigator.of(context);
   final renderObject = navigator.context.findRenderObject();
@@ -102,6 +109,7 @@ Future<void> showReaderSettingsSheet(
                 onDoublePageModeChanged: onDoublePageModeChanged,
                 source: source,
                 comicId: comicId,
+                initialTabIndex: initialTabIndex,
               ),
             ),
           ),
@@ -232,6 +240,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
   final ValueChanged<bool>? onDoublePageModeChanged;
   final String source;
   final String comicId;
+  final int initialTabIndex;
 
   const _ReaderSettingsSheet({
     required this.changePageIndex,
@@ -239,6 +248,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
     this.onDoublePageModeChanged,
     this.source = '',
     this.comicId = '',
+    this.initialTabIndex = 0,
   });
 
   @override
@@ -253,6 +263,7 @@ class _ReaderSettingsSheet extends StatelessWidget {
       onDoublePageModeChanged: onDoublePageModeChanged,
       source: source,
       comicId: comicId,
+      initialTabIndex: initialTabIndex,
     );
 
     return _ReaderSettingsOutsideTapScope(
@@ -276,6 +287,12 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
   final _panelsKey = GlobalKey(debugLabel: 'reader-settings-retained-panels');
 
   @override
+  void initState() {
+    super.initState();
+    _selectedIndex = widget.args.initialTabIndex;
+  }
+
+  @override
   void dispose() {
     _extent.dispose();
     super.dispose();
@@ -292,6 +309,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
       translateAvailable: ocrSupportedHere,
       perComicAvailable: widget.args.perComicAvailable,
     );
+    final selectedIndex = _selectedIndex.clamp(0, tabs.length - 1);
     final setting = context.watch<GlobalSettingCubit>().state;
     final animate =
         !setting.readSetting.noAnimation &&
@@ -370,7 +388,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                                               label: tab.label,
                                             ),
                                         ],
-                                        selectedIndex: _selectedIndex,
+                                        selectedIndex: selectedIndex,
                                         expanded: _sidebarExpanded,
                                         onSelected: (index) => setState(
                                           () => _selectedIndex = index,
@@ -395,7 +413,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                                                     label: tab.label,
                                                   ),
                                               ],
-                                              selectedIndex: _selectedIndex,
+                                              selectedIndex: selectedIndex,
                                               onSelected: (index) => setState(
                                                 () => _selectedIndex = index,
                                               ),
@@ -404,7 +422,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                                             child: RetainedPanelSwitcher(
                                               key: _panelsKey,
                                               selectedId:
-                                                  tabs[_selectedIndex].name,
+                                                  tabs[selectedIndex].name,
                                               children: {
                                                 for (final tab in tabs)
                                                   tab.name: tab.body(

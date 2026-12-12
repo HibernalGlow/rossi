@@ -6,7 +6,9 @@ import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_page_overview_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
@@ -55,7 +57,26 @@ class _SliderWidgetState extends State<SliderWidget> {
   String _previewMessage = '';
   int? _previewSlot;
   bool _previewVisible = false;
+  double? _previewGlobalX;
   int? _lastHapticStep;
+  int? _pendingJumpSlot;
+
+  void _commitJump(ReaderCubit cubit, int targetGlobalSlot) {
+    _jumpTimer?.cancel();
+    _pendingJumpSlot = null;
+    final commit = widget.onJumpToSlot;
+    if (commit != null) {
+      commit(targetGlobalSlot);
+    } else {
+      unawaited(ReaderSessionCoordinator.instance.jumpTo(targetGlobalSlot));
+    }
+    _comicRollingTimer?.cancel();
+    _comicRollingTimer = Timer(const Duration(milliseconds: 300), () {
+      cubit.updateSliderRolling(false);
+      cubit.updateIsComicRolling(false);
+      _hidePreview();
+    });
+  }
 
   @override
   void dispose() {
@@ -123,9 +144,14 @@ class _SliderWidgetState extends State<SliderWidget> {
     );
   }
 
-  void _showOverlayToast(String message, {int? slotIndex}) {
+  void _showOverlayToast(
+    String message, {
+    int? slotIndex,
+    double? globalX,
+  }) {
     _previewMessage = message;
     _previewSlot = slotIndex;
+    if (globalX != null) _previewGlobalX = globalX;
     _previewVisible = true;
     if (_overlayEntry != null) {
       // 悬停/拖动只更新内容，保留正在进行的托盘入场和物理速度。
@@ -157,14 +183,23 @@ class _SliderWidgetState extends State<SliderWidget> {
     final overlayBox =
         Overlay.of(context).context.findRenderObject()! as RenderBox;
     final sourceBox = context.findRenderObject()! as RenderBox;
-    final source = overlayBox.globalToLocal(
+    final sourceCenter = overlayBox.globalToLocal(
       sourceBox.localToGlobal(sourceBox.size.center(Offset.zero)),
     );
-    final bottom = 84.0 + overlayContext.bottomSafeHeight;
+    final desiredCenterX = _previewGlobalX != null
+        ? overlayBox.globalToLocal(Offset(_previewGlobalX!, 0)).dx
+        : sourceCenter.dx;
+    final maxLeft = (overlayBox.size.width - size.width - 12).clamp(
+      12.0,
+      double.infinity,
+    );
+    final left = (desiredCenterX - size.width / 2).clamp(12.0, maxLeft);
+    final bottom = 88.0 + overlayContext.bottomSafeHeight;
     final previewOrigin = Offset(
-      (overlayBox.size.width - size.width) / 2,
+      left,
       overlayBox.size.height - bottom - size.height,
     );
+    final source = Offset(desiredCenterX, sourceCenter.dy);
     final setting = context.read<GlobalSettingCubit>().state;
     final reduced =
         setting.readSetting.noAnimation ||
@@ -176,11 +211,9 @@ class _SliderWidgetState extends State<SliderWidget> {
     final doc = thumbnail && slot < ordered.length ? ordered[slot] : null;
     return Positioned(
       bottom: bottom,
-      left: 0,
-      right: 0,
+      left: left,
       child: IgnorePointer(
-        child: Center(
-          child: MediaQuery(
+        child: MediaQuery(
             data: MediaQuery.of(overlayContext)
                 .copyWith(disableAnimations: reduced),
             child: CommonPopupOverlayMotion(
@@ -263,7 +296,6 @@ class _SliderWidgetState extends State<SliderWidget> {
               ),
             ),
           ),
-        ),
       ),
     );
   }
@@ -282,7 +314,6 @@ class _SliderContents extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final c = context.calm;
     final cubit = context.read<ReaderCubit>();
     final totalSlots = context.select(
       (ReaderCubit cubit) => cubit.state.totalSlots,
@@ -338,33 +369,60 @@ class _SliderContents extends StatelessWidget {
       });
     }
 
+    final scheme = context.theme.colorScheme;
+    final isCalm = ExpressiveThemeController.instance.isCalmTheme;
+    final totalDivisions = localMaxValue > 0 ? localMaxValue.toInt() : 0;
+    // 页数很多时自动抽稀可见刻度点（约 32 个），避免点挤成实线；divisions 仍保持逐页精确。
+    final dotStride = totalDivisions <= 36
+        ? 1
+        : (totalDivisions / 32).ceil();
+
     // 从右到左阅读时反转滑杆：起始页落在右侧，拖动方向与翻页方向一致。
     final track = SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: compact ? 12 : 16,
+        trackHeight: compact ? 10 : 12,
         thumbShape: const HandleThumbShape(),
         thumbSize: WidgetStatePropertyAll(
-          compact ? const Size(4, 28) : const Size(4, 36),
+          compact ? const Size(4, 24) : const Size(4, 30),
         ),
         trackShape: const GappedSliderTrackShape(),
-        trackGap: 6,
+        trackGap: 4,
+        tickMarkShape: _ReaderSteppedTickMarkShape(
+          radius: compact ? 1.8 : 2.1,
+          stride: dotStride,
+        ),
+        activeTickMarkColor: isCalm
+            ? Colors.white.withValues(alpha: 0.72)
+            : scheme.onPrimary.withValues(alpha: 0.72),
+        inactiveTickMarkColor: isCalm
+            ? context.calm.text.withValues(alpha: 0.45)
+            : scheme.onSecondaryContainer.withValues(alpha: 0.5),
         overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-        activeTrackColor: ExpressiveThemeController.instance.isCalmTheme
-            ? context.calm.accent
-            : context.theme.colorScheme.primary,
-        inactiveTrackColor: ExpressiveThemeController.instance.isCalmTheme
+        activeTrackColor: isCalm ? context.calm.accent : scheme.primary,
+        inactiveTrackColor: isCalm
             ? context.calm.surface2
-            : context.theme.colorScheme.secondaryContainer,
-        thumbColor: ExpressiveThemeController.instance.isCalmTheme
-            ? context.calm.accent
-            : context.theme.colorScheme.primary,
-        overlayColor: ExpressiveThemeController.instance.isCalmTheme
+            : scheme.secondaryContainer,
+        thumbColor: isCalm ? context.calm.accent : scheme.primary,
+        overlayColor: isCalm
             ? context.calm.accentSoft
-            : context.theme.colorScheme.primary.withValues(alpha: 0.16),
+            : scheme.primary.withValues(alpha: 0.16),
         showValueIndicator: ShowValueIndicator.never,
       ),
       child: LayoutBuilder(
         builder: (context, constraints) {
+          double? globalXForStep(int step) {
+            if (localMaxValue <= 0 || constraints.maxWidth <= 0) return null;
+            final box = context.findRenderObject();
+            if (box is! RenderBox) return null;
+            final ratio = (step / localMaxValue).clamp(0.0, 1.0);
+            final visualRatio = isRtl ? 1.0 - ratio : ratio;
+            const horizontalInset = 14.0;
+            final usableWidth = (constraints.maxWidth - horizontalInset * 2)
+                .clamp(1.0, double.infinity);
+            final localX = horizontalInset + visualRatio * usableWidth;
+            return box.localToGlobal(Offset(localX, 0)).dx;
+          }
+
           return MouseRegion(
             onHover: (event) {
               if (localMaxValue <= 0 || constraints.maxWidth <= 0) return;
@@ -389,6 +447,7 @@ class _SliderContents extends StatelessWidget {
               owner._showOverlayToast(
                 toastMessage,
                 slotIndex: targetGlobalSlot,
+                globalX: event.position.dx,
               );
               owner._overlayHideTimer?.cancel();
               owner._overlayHideTimer = Timer(
@@ -422,8 +481,15 @@ class _SliderContents extends StatelessWidget {
                       configuration.mapLocalToGlobalSlot?.call(currentStep) ??
                       currentStep;
                   final targetGlobalValue = targetGlobalSlot.toDouble();
+                  final isTransition =
+                      configuration.isTransitionSlot?.call(targetGlobalSlot) ??
+                      false;
                   if (owner._lastHapticStep != currentStep) {
-                    HapticFeedback.selectionClick();
+                    if (isTransition) {
+                      HapticFeedback.mediumImpact();
+                    } else {
+                      HapticFeedback.selectionClick();
+                    }
                     owner._lastHapticStep = currentStep;
                   }
 
@@ -442,44 +508,27 @@ class _SliderContents extends StatelessWidget {
                     enableDoublePage: doublePageMode,
                     insertLeadingBlank: insertLeadingBlank,
                   );
-                  final toastMessage =
-                      configuration.isTransitionSlot?.call(targetGlobalSlot) ??
-                          false
+                  final toastMessage = isTransition
                       ? effectiveTransitionLabel
                       : displayPage.toString();
                   owner._showOverlayToast(
                     toastMessage,
                     slotIndex: targetGlobalSlot,
+                    globalX: globalXForStep(currentStep),
                   );
 
+                  owner._pendingJumpSlot = targetGlobalSlot;
                   owner._jumpTimer = Timer(
-                    const Duration(milliseconds: 300),
-                    () {
-                      final commit = configuration.onJumpToSlot;
-                      if (commit != null) {
-                        commit(targetGlobalSlot);
-                      } else {
-                        // 没接线也不能只动滑块：协调器上登记的就是同一个跳页回调。
-                        unawaited(
-                          ReaderSessionCoordinator.instance.jumpTo(
-                            targetGlobalSlot,
-                          ),
-                        );
-                      }
-                      owner._comicRollingTimer?.cancel();
-                      owner._comicRollingTimer = Timer(
-                        const Duration(milliseconds: 350),
-                        () {
-                          cubit.updateSliderRolling(false);
-                          cubit.updateIsComicRolling(false);
-                          owner._hidePreview();
-                        },
-                      );
-                    },
+                    const Duration(milliseconds: 260),
+                    () => owner._commitJump(cubit, targetGlobalSlot),
                   );
                 },
                 onChangeEnd: (_) {
                   owner._lastHapticStep = null;
+                  final pending = owner._pendingJumpSlot;
+                  if (pending != null) {
+                    owner._commitJump(cubit, pending);
+                  }
                 },
               ),
             ),
@@ -491,27 +540,104 @@ class _SliderContents extends StatelessWidget {
       children: [
         Expanded(child: track),
         const SizedBox(width: 8),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 100),
-          child: Container(
+        Tooltip(
+          message: '全部页面 · 点击快速跳转',
+          child: Material(
             key: const ValueKey('reader-progress-count'),
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(
-              color: context.theme.colorScheme.secondaryContainer,
-              borderRadius: BorderRadius.circular(20),
+            color: scheme.secondaryContainer,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(18),
             ),
-            child: Text(
-              '$sliderLabelText / $currentChapterSlotCount',
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: context.theme.textTheme.labelMedium?.copyWith(
-                color: context.theme.colorScheme.onSecondaryContainer,
-                fontFeatures: const [FontFeature.tabularFigures()],
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                showReaderPageOverviewSheet(
+                  context,
+                  onJumpToSlot: configuration.onJumpToSlot,
+                );
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 118, minHeight: 34),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.gridPlus,
+                        size: 14,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          '$sliderLabelText / $currentChapterSlotCount',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               ),
             ),
           ),
         ),
       ],
     );
+  }
+}
+
+/// 离散分段圆点刻度绘制器：逐页显示清晰圆点，页数很多时按步长抽稀并始终保留首尾点。
+class _ReaderSteppedTickMarkShape extends SliderTickMarkShape {
+  const _ReaderSteppedTickMarkShape({required this.radius, this.stride = 1});
+
+  final double radius;
+  final int stride;
+
+  @override
+  Size getPreferredSize({
+    required SliderThemeData sliderTheme,
+    required bool isEnabled,
+  }) => Size.fromRadius(radius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    required bool isEnabled,
+  }) {
+    // 避免圆点与手柄直接重叠产生视觉噪点。
+    if ((center.dx - thumbCenter.dx).abs() < 8.0) return;
+    if (stride > 1) {
+      final trackWidth = (parentBox.size.width - 28.0).clamp(1.0, double.infinity);
+      final approxSlot = ((center.dx - 14.0) / trackWidth * 1000).round();
+      final stepBucket = (1000 / 32).round();
+      final nearEdge = center.dx < 20.0 || center.dx > parentBox.size.width - 20.0;
+      if (!nearEdge && (approxSlot % stepBucket).abs() > 14) return;
+    }
+    final isActive = switch (textDirection) {
+      TextDirection.ltr => center.dx < thumbCenter.dx,
+      TextDirection.rtl => center.dx > thumbCenter.dx,
+    };
+    final color = isActive
+        ? sliderTheme.activeTickMarkColor
+        : sliderTheme.inactiveTickMarkColor;
+    if (color == null) return;
+    context.canvas.drawCircle(center, radius, Paint()..color = color);
   }
 }

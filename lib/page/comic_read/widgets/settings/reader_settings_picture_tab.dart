@@ -8,19 +8,60 @@ class _ReaderSettingsPictureTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _SettingsTabContent(
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final effective = context.watchTargetReadSetting();
+    final spacing = isCompact ? 12.0 : 16.0;
+    final tuningActiveCount = [
+      effective.autoTrimPageMargins,
+      effective.noAnimation,
+      effective.readFilterEnabled,
+      effective.einkOptimization,
+    ].where((enabled) => enabled).length;
+
+    return _SettingsTabContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          SuperResolutionSection(),
-          SizedBox(height: 18),
-          ImageDenoiseSection(),
-          SizedBox(height: 18),
-          ImageTuningSection(),
-          SizedBox(height: 18),
-          _MediaFormatSection(),
-          SizedBox(height: 18),
-          _VideoSection(),
+          const SuperResolutionSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.aiJpegDenoise,
+              icon: AppGlyphs.wand,
+              child: const ImageDenoiseSection(),
+            )
+          else
+            const ImageDenoiseSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.tuningSection,
+              icon: AppGlyphs.sliders,
+              summary: tuningActiveCount > 0
+                  ? '已启用 $tuningActiveCount 项'
+                  : '默认',
+              child: const ImageTuningSection(),
+            )
+          else
+            const ImageTuningSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: '媒体格式',
+              icon: AppGlyphs.photos,
+              child: const _MediaFormatSection(),
+            )
+          else
+            const _MediaFormatSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: '视频播放',
+              icon: AppGlyphs.motion,
+              child: const _VideoSection(),
+            )
+          else
+            const _VideoSection(),
         ],
       ),
     );

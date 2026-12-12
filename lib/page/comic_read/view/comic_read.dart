@@ -50,6 +50,8 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 import 'package:zephyr/workspace/router/workspace_navigation_bridge.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 // 自动阅读相关：计时器、暂停/继续、悬浮按钮。
 part 'parts/comic_read_auto_read_part.dart';
 // 幻灯片放映：整页驻留计时、结束策略、暂停/继续与屏上回读。
@@ -408,7 +410,7 @@ class _ComicReadPageState extends State<_ComicReadPage>
           builder: (context, state) {
             switch (state.status) {
               case PageStatus.initial:
-                return const Center(child: CircularProgressIndicator());
+                return const Center(child: M3ELoadingIndicator());
               case PageStatus.failure:
                 return ComicErrorWidget(
                   state: state,

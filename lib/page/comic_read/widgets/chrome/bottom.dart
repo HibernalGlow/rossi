@@ -25,7 +25,9 @@ import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
+import 'package:flutter/services.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/bottom_thumbnail_strip.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_page_overview_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/reader/page_source.dart';
@@ -33,9 +35,12 @@ import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/video/view/reader_video_controls_scope.dart';
+
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
 
 part 'bottom_controls_layout_part.dart';
 
@@ -300,7 +305,10 @@ class _BottomWidgetState extends State<BottomWidget> {
         jumpChapter.havePrev || jumpChapter.haveNext || chapterRefs.length > 1;
     final hideChapterControls = isExternalSource && !hasMultiChapterNav;
     final isNarrowMobile = screenWidth < 600;
-    final showExternalInBottomBar = hasExternalActions && isNarrowMobile;
+    final showExternalConfig =
+        ReaderToolbarCustomizationStore.instance.value.showExternalSourceActions;
+    final showExternalInBottomBar =
+        hasExternalActions && showExternalConfig && isNarrowMobile;
     // 375..399dp 手机屏承接外部源 6 钮 + 钉住 + 更多时微缩到 40dp，整排免横滚直达。
     final externalBottomButtonSize =
         showExternalInBottomBar && screenWidth < 400 ? 40.0 : 44.0;
@@ -327,6 +335,7 @@ class _BottomWidgetState extends State<BottomWidget> {
         pinned: bottomPinned,
         hideChapterControls: hideChapterControls,
         compact: isNarrowMobile,
+        onOpenToolbarCustomizer: () => _openSettingsPanel(initialTabIndex: 2),
       ),
     );
 
@@ -353,7 +362,7 @@ class _BottomWidgetState extends State<BottomWidget> {
     );
   }
 
-  void _openSettingsPanel() {
+  void _openSettingsPanel({int initialTabIndex = 0}) {
     final readerCubit = context.read<ReaderCubit>();
     showReaderSettingsSheet(
       context,
@@ -365,41 +374,10 @@ class _BottomWidgetState extends State<BottomWidget> {
       onDoublePageModeChanged: widget.onDoublePageModeChanged,
       source: widget.from,
       comicId: widget.comicId,
+      initialTabIndex: initialTabIndex,
     );
   }
 
-  Future<bool> _bottomButtonDialog(
-    BuildContext context,
-    String title,
-    String content,
-  ) async {
-    return await showPopupPanel<bool>(
-          context: context,
-          // 新入口没有 barrierDismissible：原来禁止点外部关闭，现在点外部也会关掉。
-          presentation: PopupPresentation.modal,
-          builder: (BuildContext context) {
-            return PopupPanel(
-              title: Text(title),
-              content: Text(content),
-              actions: [
-                TextButton(
-                  child: Text(t.common.cancel),
-                  onPressed: () {
-                    Navigator.of(context).pop(false); // 返回 false
-                  },
-                ),
-                TextButton(
-                  child: Text(t.common.ok),
-                  onPressed: () {
-                    Navigator.of(context).pop(true); // 返回 true
-                  },
-                ),
-              ],
-            );
-          },
-        ) ??
-        false; // 处理返回值为空的情况
-  }
 
   Future<void> _jumpToChapter(bool isPrev) async {
     if (ReaderChapterJumpPreference.confirmBeforeJump.value) {
@@ -506,8 +484,9 @@ class _ChapterPickerDialogState extends State<_ChapterPickerDialog> {
   @override
   void didUpdateWidget(_ChapterPickerDialog oldWidget) {
     super.didUpdateWidget(oldWidget);
-    if (!identical(widget.refs, oldWidget.refs))
+    if (!identical(widget.refs, oldWidget.refs)) {
       _rows = _buildRows(widget.refs);
+    }
   }
 
   Future<void> _loadMore() async {

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireSlider;
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -210,18 +211,6 @@ class _ZoomPercentageControlState extends State<_ZoomPercentageControl> {
                   horizontal: 6,
                   vertical: 7,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    ReaderToolbarMetrics.fullRadius,
-                  ),
-                  borderSide: BorderSide(color: colorScheme.primary),
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    ReaderToolbarMetrics.fullRadius,
-                  ),
-                  borderSide: BorderSide(color: colorScheme.primary, width: 2),
-                ),
               ),
             ),
           ),
@@ -297,7 +286,7 @@ class _ManualZoomControlState extends State<_ManualZoomControl> {
               thumbColor: colorScheme.primary,
               showValueIndicator: ShowValueIndicator.never,
             ),
-            child: Slider(
+            child: VenireSlider(
               value: _percent.clamp(10, 1000),
               min: 10,
               max: 1000,

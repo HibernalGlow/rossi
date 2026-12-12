@@ -4,6 +4,8 @@ import 'package:zephyr/page/comic_read/model/seamless_transition_state.dart';
 import 'package:zephyr/ui/ui.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 章节衔接卡片：上一话 → 加载状态 → 下一话。
 ///
 /// 底色/字色全部取自 [context.calm]，并以 [backgroundColor]（阅读器当前底色）
@@ -168,10 +170,7 @@ class ChapterTransitionCard extends StatelessWidget {
           leading: SizedBox(
             width: m.isMobile ? 18 : 16,
             height: m.isMobile ? 18 : 16,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              valueColor: AlwaysStoppedAnimation<Color>(c.accent),
-            ),
+            child: M3EProgressIndicator.circular(strokeWidth: 2, color: c.accent),
           ),
         );
       case SeamlessTransitionStatus.ready:

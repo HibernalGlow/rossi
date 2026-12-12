@@ -1,5 +1,6 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
@@ -257,6 +258,9 @@ class ReaderToolbarIconButton extends StatelessWidget {
   /// 需要自己指定图标颜色时才传，且**只传角色色**。
   final Color? tint;
   final ExpressiveButtonShape? expressiveShape;
+  final bool useRandomShape;
+  final VenireShapeSurface shapeSurface;
+  final int shapeSalt;
 
   const ReaderToolbarIconButton({
     super.key,
@@ -268,28 +272,38 @@ class ReaderToolbarIconButton extends StatelessWidget {
     this.onLongPress,
     this.tint,
     this.expressiveShape,
+    this.useRandomShape = false,
+    this.shapeSurface = VenireShapeSurface.mediaAccent,
+    this.shapeSalt = 0,
   });
 
   @override
   Widget build(BuildContext context) {
-    if (expressiveShape != null) {
+    final colorScheme = Theme.of(context).colorScheme;
+    if (useRandomShape || expressiveShape != null) {
+      final bg = selected
+          ? colorScheme.primary
+          : colorScheme.primaryContainer;
+      final fg =
+          tint ??
+          (selected ? colorScheme.onPrimary : colorScheme.onPrimaryContainer);
       return ActionBubbleTarget(
         enabled: enabled && onPressed != null,
         child: GestureDetector(
           onLongPress: enabled ? onLongPress : null,
-          child: ExpressiveIconButton(
-            glyph: icon,
+          child: VenireShapedButton(
+            icon: AnimatedGlyph(glyph: icon, filled: selected),
             tooltip: tooltip,
             onPressed: enabled ? onPressed : null,
-            active: selected,
-            activeTurns: 0,
             size: ReaderToolbarMetrics.buttonSize,
-            shape: expressiveShape!,
+            surface: shapeSurface,
+            salt: shapeSalt,
+            backgroundColor: bg,
+            foregroundColor: fg,
           ),
         ),
       );
     }
-    final colorScheme = Theme.of(context).colorScheme;
     final fg =
         tint ??
         (selected

@@ -1,4 +1,10 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup,
+        ConnectedButtonOption,
+        ConnectedButtonSize,
+        ConnectedButtonStyle;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
@@ -26,29 +32,32 @@ class ReadingModeCapsule extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ReaderToolbarPill(
-      children: [
-        ReaderToolbarIconButton(
-          icon: AppGlyphs.rowsTwo,
+    final isColumn = currentMode == kReadModeColumn;
+    return ConnectedButtonGroup.singleSelect<bool>(
+      height: 44,
+      size: ConnectedButtonSize.m,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      selected: isColumn,
+      options: [
+        ConnectedButtonOption<bool>(
+          value: true,
+          icon: const GlyphIcon(AppGlyphs.rowsTwo, size: 18),
           tooltip: t.reader.webtoon,
-          selected: currentMode == kReadModeColumn,
-          onPressed: () {
-            if (currentMode != kReadModeColumn) {
-              onModeChanged(kReadModeColumn);
-            }
-          },
         ),
-        ReaderToolbarIconButton(
-          icon: AppGlyphs.book,
+        ConnectedButtonOption<bool>(
+          value: false,
+          icon: const GlyphIcon(AppGlyphs.book, size: 18),
           tooltip: t.reader.singlePageRow,
-          selected: currentMode != kReadModeColumn,
-          onPressed: () {
-            if (currentMode == kReadModeColumn) {
-              onModeChanged(kReadModeRowLtr);
-            }
-          },
         ),
       ],
+      onChanged: (column) {
+        if (column && !isColumn) {
+          onModeChanged(kReadModeColumn);
+        } else if (!column && isColumn) {
+          onModeChanged(kReadModeRowLtr);
+        }
+      },
     );
   }
 }

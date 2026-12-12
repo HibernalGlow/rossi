@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireSwitchListTile;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitives.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/super_resolution_section.dart';
@@ -92,7 +94,7 @@ class _ImageDenoiseSectionState extends State<ImageDenoiseSection> {
       ),
       if (supportsMImageOnnx) ...[
         if (!widget.globalOnly)
-          SwitchListTile(
+          VenireSwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: ExpressiveShapeBadge(
               icon: AppGlyphs.book,
@@ -119,7 +121,7 @@ class _ImageDenoiseSectionState extends State<ImageDenoiseSection> {
                     unawaited(ImageDenoiseSettings.saveFor(_bookKey, v));
                   },
           ),
-        SwitchListTile(
+        VenireSwitchListTile(
           contentPadding: EdgeInsets.zero,
           secondary: ExpressiveShapeBadge(
             icon: AppGlyphs.wand,
@@ -164,7 +166,7 @@ class _ImageDenoiseSectionState extends State<ImageDenoiseSection> {
                   );
                 },
               ),
-              SwitchListTile(
+              VenireSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 secondary: ExpressiveShapeBadge(
                   icon: AppGlyphs.photos,

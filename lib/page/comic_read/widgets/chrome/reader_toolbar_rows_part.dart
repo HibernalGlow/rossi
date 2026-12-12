@@ -5,49 +5,64 @@ typedef _TopBarIslandBuilder = Widget Function(Widget child, {bool circular});
 /// 主行与常驻二级工具栏共用原入口、状态与回调。
 ///
 /// 按 Material 3 Expressive（MD3E）悬浮岛规范重构顶栏：
-/// - 返回导航独立成圆形/胶囊导航岛，与标题胶囊之间保留 8dp 呼吸间隙（返回和标题彻底分离）；
-/// - 标题独立成柔和胶囊岛，长标题优雅省略、副标题自然展示书名或 Ptilo 画师名；
-/// - 外部源（如 Ptilo）专属操作独立成语义操作岛，不与 Rossi 缩放/版式/窗口按钮混杂；
-/// - 工具栏本身保持等高 56dp 视觉基线与 48dp 触摸目标。
+/// - 多个按钮统一收束为 Venire [ConnectedButtonGroup] 连接按钮组；
+/// - 突出图标按钮（返回、设置）接入 Venire 随机几何形状系统（[VenireShapedButton]）；
+/// - 全部顶栏项显隐与收纳遵循 [ReaderToolbarCustomizationStore]。
 extension _ReaderToolbarRows on _ComicReadAppBarState {
   Widget _buildBackNavIsland(_TopBarIslandBuilder buildIsland) {
     final hasBookSwitch = widget.onSwitchBook != null;
+    final scheme = Theme.of(context).colorScheme;
+    if (!hasBookSwitch) {
+      return buildIsland(
+        Padding(
+          padding: const EdgeInsets.all(4),
+          child: VenireShapedButton(
+            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 20),
+            tooltip: t.common.back,
+            onPressed: () => Navigator.maybePop(context),
+            size: ReaderToolbarMetrics.buttonSize,
+            surface: VenireShapeSurface.hero,
+            salt: 1,
+            backgroundColor: scheme.surfaceContainerHigh,
+            foregroundColor: scheme.onSurface,
+          ),
+        ),
+        circular: true,
+      );
+    }
     return buildIsland(
       Padding(
         padding: const EdgeInsets.all(4),
-        child: SizedBox(
+        child: ConnectedButtonGroup(
           height: ReaderToolbarMetrics.buttonSize,
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              ReaderToolbarIconButton(
-                icon: AppGlyphs.arrowBack,
-                tooltip: t.common.back,
-                onPressed: () => Navigator.maybePop(context),
-              ),
-              if (hasBookSwitch) ...[
-                const SizedBox(width: ReaderToolbarMetrics.gapWithinGroup),
-                ReaderToolbarIconButton(
-                  icon: AppGlyphs.skipPrevious,
-                  tooltip: t.workspace.back,
-                  onPressed: widget.canSwitchToPreviousBook
-                      ? () => widget.onSwitchBook!(false)
-                      : null,
-                ),
-                const SizedBox(width: ReaderToolbarMetrics.gapWithinGroup),
-                ReaderToolbarIconButton(
-                  icon: AppGlyphs.skipNext,
-                  tooltip: t.workspace.forward,
-                  onPressed: widget.canSwitchToNextBook
-                      ? () => widget.onSwitchBook!(true)
-                      : null,
-                ),
-              ],
-            ],
-          ),
+          size: ConnectedButtonSize.l,
+          style: ConnectedButtonStyle.tonal,
+          spacing: 2,
+          items: [
+            ConnectedButtonItem(
+              icon: const GlyphIcon(AppGlyphs.arrowBack, size: 20),
+              tooltip: t.common.back,
+              onPressed: () => Navigator.maybePop(context),
+            ),
+            ConnectedButtonItem(
+              icon: const GlyphIcon(AppGlyphs.skipPrevious, size: 20),
+              tooltip: t.workspace.back,
+              enabled: widget.canSwitchToPreviousBook,
+              onPressed: widget.canSwitchToPreviousBook
+                  ? () => widget.onSwitchBook!(false)
+                  : null,
+            ),
+            ConnectedButtonItem(
+              icon: const GlyphIcon(AppGlyphs.skipNext, size: 20),
+              tooltip: t.workspace.forward,
+              enabled: widget.canSwitchToNextBook,
+              onPressed: widget.canSwitchToNextBook
+                  ? () => widget.onSwitchBook!(true)
+                  : null,
+            ),
+          ],
         ),
       ),
-      circular: !hasBookSwitch,
     );
   }
 
@@ -69,6 +84,101 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
     );
   }
 
+  Widget? _buildViewConnectedGroup({
+    required ReaderToolbarCustomization customization,
+    required ReaderFitMode fitMode,
+    required bool showDownloadEntry,
+  }) {
+    final items = <ConnectedButtonItem>[];
+    for (final panel in kReaderPrimaryToolbarPanels) {
+      final actionId = switch (panel) {
+        ReaderToolbarPanel.zoom => ReaderTopBarActionIds.zoom,
+        ReaderToolbarPanel.rotate => ReaderTopBarActionIds.rotate,
+        ReaderToolbarPanel.layout => ReaderTopBarActionIds.layout,
+        _ => '',
+      };
+      if (actionId.isNotEmpty &&
+          customization.topPlacementOf(actionId) !=
+              ReaderToolbarItemPlacement.visible) {
+        continue;
+      }
+      items.add(
+        ConnectedButtonItem(
+          icon: GlyphIcon(_readerPanelIcon(panel, fitMode), size: 19),
+          tooltip: t.reader.tapToExpandPanel(
+            label: _readerPanelLabel(panel, fitMode),
+          ),
+          selected: _expandedPanel == panel,
+          onPressed: () => _togglePanel(panel),
+        ),
+      );
+    }
+    if (showDownloadEntry &&
+        customization.topPlacementOf(ReaderTopBarActionIds.download) ==
+            ReaderToolbarItemPlacement.visible) {
+      items.add(
+        ConnectedButtonItem(
+          icon: const GlyphIcon(AppGlyphs.download, size: 19),
+          tooltip: t.comicInfo.download,
+          onPressed: () => unawaited(_downloadComic()),
+        ),
+      );
+    }
+    if (items.isEmpty) return null;
+    return ConnectedButtonGroup(
+      height: 44,
+      size: ConnectedButtonSize.m,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      items: items,
+    );
+  }
+
+  Widget? _buildWindowConnectedGroup({
+    required ReaderToolbarCustomization customization,
+    required ReadSettingState readSetting,
+    required GlobalSettingCubit cubit,
+  }) {
+    final items = <ConnectedButtonItem>[
+      if (widget.onToggleFullscreen != null &&
+          customization.topPlacementOf(ReaderTopBarActionIds.fullscreen) ==
+              ReaderToolbarItemPlacement.visible)
+        ConnectedButtonItem(
+          icon: GlyphIcon(
+            widget.isDesktopFullscreen
+                ? AppGlyphs.fullscreenExit
+                : AppGlyphs.fullscreen,
+            size: 19,
+          ),
+          tooltip: widget.isDesktopFullscreen
+              ? t.reader.exitFullscreen
+              : t.reader.enterFullscreen,
+          selected: widget.isDesktopFullscreen,
+          onPressed: widget.onToggleFullscreen,
+        ),
+      if (customization.topPlacementOf(ReaderTopBarActionIds.pinTopBar) ==
+          ReaderToolbarItemPlacement.visible)
+        ConnectedButtonItem(
+          icon: const GlyphIcon(AppGlyphs.pin, size: 19),
+          tooltip: readSetting.topBarPinned
+              ? t.reader.unpinTopBar
+              : t.reader.pinTopBar,
+          selected: readSetting.topBarPinned,
+          onPressed: () => cubit.updateReadSetting(
+            (s) => s.copyWith(topBarPinned: !s.topBarPinned),
+          ),
+        ),
+    ];
+    if (items.isEmpty) return null;
+    return ConnectedButtonGroup(
+      height: 44,
+      size: ConnectedButtonSize.m,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      items: items,
+    );
+  }
+
   Widget _buildPrimaryToolbar({
     required BuildContext context,
     required ReadSettingState readSetting,
@@ -82,32 +192,33 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
     required double maxHeight,
     required _TopBarIslandBuilder buildIsland,
   }) {
-    // 让位分两级：中档以下「视图三项 + 下载」让出主行，宽档以下再搭上
-    // 「钉住 + 全屏」。让出去的那一组住第二行（窗高够）或「更多」菜单，
-    // 两个落点互斥。neo 占位的那五颗**永远**在菜单里，主行不为它们让宽度。
+    final customization = ReaderToolbarCustomizationStore.instance.value;
+    final showReadingMode =
+        customization.topPlacementOf(ReaderTopBarActionIds.readingMode) ==
+        ReaderToolbarItemPlacement.visible;
+    final showUpscale =
+        customization.topPlacementOf(ReaderTopBarActionIds.upscale) ==
+        ReaderToolbarItemPlacement.visible;
+    final showTranslate =
+        customization.topPlacementOf(ReaderTopBarActionIds.translate) ==
+        ReaderToolbarItemPlacement.visible;
+
     final inlineView = tier.keepsViewControlsInline;
     final inlineWindow = tier.keepsWindowControlsInline;
-    // 超分芯片的让位判断按「没有下载那颗时的可用宽度」算：两者互斥，
-    // 一起记账会把芯片压成永远不写文字的哑巴。
     final chipWidth = availableWidth - (showDownloadEntry ? 44 : 0);
     final hasExternalActions = ReaderExternalSourceActions.hasActionsFor(
       widget.from,
       widget.comicId,
     );
-    // 顶栏外层有 left: 8 / right: 8，还原回与底栏同口径的面板宽度，确保 600dp 交界零死区。
     final paneWidth = availableWidth + 16;
-    // 移动端窄屏（< 600dp）把外部源（Ptilo）高频动作下沉到底栏拇指区，
-    // 顶栏仅保留返回/标题/更多设置 + 单行增强胶囊，彻底消除多层浮岛堆叠。
-    final showExternalInTopBar = hasExternalActions && paneWidth >= 600;
+    final showExternalInTopBar =
+        hasExternalActions &&
+        customization.showExternalSourceActions &&
+        paneWidth >= 600;
     final usesSpaciousSplitRow =
         (showExternalInTopBar && paneWidth < 1560) ||
         (!showExternalInTopBar && paneWidth >= 880 && paneWidth < 1320);
 
-    // 拆成「主标题行 + 居中工具行」的三种宽度区间：
-    // 1. 窄屏（< 520dp）：第一行给标题留足呼吸感，增强芯片落到第二行；
-    // 2. 常规阅读器中宽屏（880..1319dp，含 1060..1280dp）：全部工具集中在第二行居中浮岛，
-    //    标题行保持舒展且零第三行；>= 1320dp 宽裕桌面再合为单行；
-    // 3. 带外部源操作岛且宽度 600..1559dp：外部源岛与工具岛并排落在第二行，>= 1560dp 合为单行。
     if (availableWidth < 520 || usesSpaciousSplitRow) {
       final isCompactMobile = availableWidth < 520;
       final canHostDemotedOnSplitRow =
@@ -116,138 +227,91 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
       final effectiveInlineView = inlineView || canHostDemotedOnSplitRow;
       final effectiveInlineWindow = inlineWindow || canHostDemotedOnSplitRow;
 
+      final viewGroup = effectiveInlineView
+          ? _buildViewConnectedGroup(
+              customization: customization,
+              fitMode: fitMode,
+              showDownloadEntry: showDownloadEntry,
+            )
+          : null;
+      final windowGroup = effectiveInlineWindow
+          ? _buildWindowConnectedGroup(
+              customization: customization,
+              readSetting: readSetting,
+              cubit: cubit,
+            )
+          : null;
+
       final enhancementControls = <Widget>[
-        if (effectiveInlineView)
-          ReaderToolbarGroup(
-            children: [
-              for (final panel in kReaderPrimaryToolbarPanels)
-                ReaderToolbarIconButton(
-                  icon: _readerPanelIcon(panel, fitMode),
-                  tooltip: t.reader.tapToExpandPanel(
-                    label: _readerPanelLabel(panel, fitMode),
-                  ),
-                  selected: _expandedPanel == panel,
-                  onPressed: () => _togglePanel(panel),
-                ),
-              if (showDownloadEntry)
-                ReaderDownloadButton(onDownload: _downloadComic),
-            ],
+        if (viewGroup != null) viewGroup,
+        if (showReadingMode)
+          _buildLayoutGroup(
+            context,
+            readSetting: readSetting,
+            cubit: cubit,
+            tier: tier,
           ),
-        _buildLayoutGroup(
-          context,
-          readSetting: readSetting,
-          cubit: cubit,
-          tier: tier,
-        ),
-        ReaderUpscaleStatusChip(availableWidth: chipWidth),
-        ReaderTranslatedPageChip(availableWidth: chipWidth),
-        ReaderOnlineTranslatedPageChip(availableWidth: chipWidth),
-        if (effectiveInlineWindow && widget.onToggleFullscreen != null)
-          ReaderToolbarIconButton(
-            icon: widget.isDesktopFullscreen
-                ? AppGlyphs.fullscreenExit
-                : AppGlyphs.fullscreen,
-            tooltip: widget.isDesktopFullscreen
-                ? t.reader.exitFullscreen
-                : t.reader.enterFullscreen,
-            onPressed: widget.onToggleFullscreen,
-          ),
-        if (effectiveInlineWindow)
-          ReaderToolbarIconButton(
-            icon: AppGlyphs.pin,
-            tooltip: readSetting.topBarPinned
-                ? t.reader.unpinTopBar
-                : t.reader.pinTopBar,
-            selected: readSetting.topBarPinned,
-            onPressed: () => cubit.updateReadSetting(
-              (s) => s.copyWith(topBarPinned: !s.topBarPinned),
-            ),
-          ),
+        if (showUpscale) ReaderUpscaleStatusChip(availableWidth: chipWidth),
+        if (showTranslate) ...[
+          ReaderTranslatedPageChip(availableWidth: chipWidth),
+          ReaderOnlineTranslatedPageChip(availableWidth: chipWidth),
+        ],
+        if (windowGroup != null) windowGroup,
       ];
 
-      final enhancementIsland = buildIsland(
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-          child: isCompactMobile
-              ? SingleChildScrollView(
-                  scrollDirection: Axis.horizontal,
-                  child: ReaderToolbarGroup(
-                    children: [
-                      if (effectiveInlineView)
-                        ReaderToolbarGroup(
+      final hasAnyEnhancement = enhancementControls.isNotEmpty;
+      final enhancementIsland = hasAnyEnhancement
+          ? buildIsland(
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+                child: isCompactMobile
+                    ? SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: ReaderToolbarGroup(
                           children: [
-                            for (final panel in kReaderPrimaryToolbarPanels)
-                              ReaderToolbarIconButton(
-                                icon: _readerPanelIcon(panel, fitMode),
-                                tooltip: t.reader.tapToExpandPanel(
-                                  label: _readerPanelLabel(panel, fitMode),
-                                ),
-                                selected: _expandedPanel == panel,
-                                onPressed: () => _togglePanel(panel),
+                            if (viewGroup != null) viewGroup,
+                            if (showReadingMode)
+                              _buildLayoutGroup(
+                                context,
+                                readSetting: readSetting,
+                                cubit: cubit,
+                                tier: tier,
                               ),
-                            if (showDownloadEntry)
-                              ReaderDownloadButton(onDownload: _downloadComic),
+                            if (showUpscale)
+                              ReaderToolbarOptionalSlot(
+                                gap: ReaderToolbarMetrics.gapWithinGroup,
+                                child: ReaderUpscaleStatusChip(
+                                  availableWidth: chipWidth,
+                                ),
+                              ),
+                            if (showTranslate) ...[
+                              ReaderToolbarOptionalSlot(
+                                gap: ReaderToolbarMetrics.gapWithinGroup,
+                                child: ReaderTranslatedPageChip(
+                                  availableWidth: chipWidth,
+                                ),
+                              ),
+                              ReaderToolbarOptionalSlot(
+                                gap: ReaderToolbarMetrics.gapWithinGroup,
+                                child: ReaderOnlineTranslatedPageChip(
+                                  availableWidth: chipWidth,
+                                ),
+                              ),
+                            ],
+                            if (windowGroup != null) windowGroup,
                           ],
                         ),
-                      _buildLayoutGroup(
-                        context,
-                        readSetting: readSetting,
-                        cubit: cubit,
-                        tier: tier,
+                      )
+                    : Wrap(
+                        spacing: ReaderToolbarMetrics.gapWithinGroup,
+                        runSpacing: 4,
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        alignment: WrapAlignment.center,
+                        children: enhancementControls,
                       ),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderUpscaleStatusChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderTranslatedPageChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderOnlineTranslatedPageChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      if (effectiveInlineWindow &&
-                          widget.onToggleFullscreen != null)
-                        ReaderToolbarIconButton(
-                          icon: widget.isDesktopFullscreen
-                              ? AppGlyphs.fullscreenExit
-                              : AppGlyphs.fullscreen,
-                          tooltip: widget.isDesktopFullscreen
-                              ? t.reader.exitFullscreen
-                              : t.reader.enterFullscreen,
-                          onPressed: widget.onToggleFullscreen,
-                        ),
-                      if (effectiveInlineWindow)
-                        ReaderToolbarIconButton(
-                          icon: AppGlyphs.pin,
-                          tooltip: readSetting.topBarPinned
-                              ? t.reader.unpinTopBar
-                              : t.reader.pinTopBar,
-                          selected: readSetting.topBarPinned,
-                          onPressed: () => cubit.updateReadSetting(
-                            (s) => s.copyWith(topBarPinned: !s.topBarPinned),
-                          ),
-                        ),
-                    ],
-                  ),
-                )
-              : Wrap(
-                  // 与组内同一个数：整行统一成一条等宽带。
-                  spacing: ReaderToolbarMetrics.gapWithinGroup,
-                  runSpacing: 4,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  alignment: WrapAlignment.center,
-                  children: enhancementControls,
-                ),
-        ),
-      );
+              ),
+            )
+          : null;
 
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -288,7 +352,9 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                         ),
                         ReaderToolbarIconButton(
                           icon: AppGlyphs.sliders,
-                          expressiveShape: ExpressiveButtonShape.cookie4Sided,
+                          useRandomShape: true,
+                          shapeSurface: VenireShapeSurface.mediaAccent,
+                          shapeSalt: 3,
                           tooltip: t.reader.settings,
                           onPressed: () => showReaderSettingsSheet(
                             context,
@@ -305,31 +371,49 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
               ),
             ],
           ),
-          SizedBox(height: isCompactMobile ? 6 : 8),
-          if (!showExternalInTopBar)
-            Center(child: enhancementIsland)
-          else
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.center,
-              children: [
-                ReaderExternalSourceActions(
-                  source: widget.from,
-                  comicId: widget.comicId,
-                  floatingPill: true,
-                  buttonSize: ReaderToolbarMetrics.buttonSize,
-                ),
-                enhancementIsland,
-              ],
-            ),
+          if (enhancementIsland != null || showExternalInTopBar) ...[
+            SizedBox(height: isCompactMobile ? 6 : 8),
+            if (!showExternalInTopBar && enhancementIsland != null)
+              Center(child: enhancementIsland)
+            else
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                alignment: WrapAlignment.center,
+                children: [
+                  if (showExternalInTopBar)
+                    ReaderExternalSourceActions(
+                      source: widget.from,
+                      comicId: widget.comicId,
+                      floatingPill: true,
+                      buttonSize: ReaderToolbarMetrics.buttonSize,
+                    ),
+                  if (enhancementIsland != null) enhancementIsland,
+                ],
+              ),
+          ],
         ],
       );
     }
 
-    // 宽屏（>= 1100）：一行横向展开为 4 座独立悬浮岛：
+    // 宽屏：一行横向展开为 4 座独立悬浮岛：
     // [返回岛]  [标题胶囊]  [外部源专属岛(如有)]  [阅读器工具岛]
+    final wideViewGroup = inlineView
+        ? _buildViewConnectedGroup(
+            customization: customization,
+            fitMode: fitMode,
+            showDownloadEntry: showDownloadEntry,
+          )
+        : null;
+    final wideWindowGroup = inlineWindow
+        ? _buildWindowConnectedGroup(
+            customization: customization,
+            readSetting: readSetting,
+            cubit: cubit,
+          )
+        : null;
+
     return Row(
       children: [
         _buildBackNavIsland(buildIsland),
@@ -363,77 +447,43 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  // 视图组：三块二级面板的入口。
-                  if (inlineView) ...[
-                    ReaderToolbarGroup(
-                      children: [
-                        for (final panel in kReaderPrimaryToolbarPanels)
-                          ReaderToolbarIconButton(
-                            icon: _readerPanelIcon(panel, fitMode),
-                            tooltip: t.reader.tapToExpandPanel(
-                              label: _readerPanelLabel(panel, fitMode),
-                            ),
-                            selected: _expandedPanel == panel,
-                            onPressed: () => _togglePanel(panel),
-                          ),
-                      ],
+                  if (wideViewGroup != null) ...[
+                    wideViewGroup,
+                    const SizedBox(width: ReaderToolbarMetrics.gapBetweenGroups),
+                  ],
+                  if (showReadingMode) ...[
+                    _buildLayoutGroup(
+                      context,
+                      readSetting: readSetting,
+                      cubit: cubit,
+                      tier: tier,
                     ),
                     const SizedBox(width: ReaderToolbarMetrics.gapBetweenGroups),
                   ],
-
-                  // 版式组。
-                  _buildLayoutGroup(
-                    context,
-                    readSetting: readSetting,
-                    cubit: cubit,
-                    tier: tier,
-                  ),
-                  const SizedBox(width: ReaderToolbarMetrics.gapBetweenGroups),
-
-                  // 末尾增强 + 窗口 + 更多 + 设置。
                   ReaderToolbarGroup(
                     children: [
-                      if (showDownloadEntry && inlineView)
-                        ReaderDownloadButton(onDownload: _downloadComic),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderUpscaleStatusChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderTranslatedPageChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      ReaderToolbarOptionalSlot(
-                        gap: ReaderToolbarMetrics.gapWithinGroup,
-                        child: ReaderOnlineTranslatedPageChip(
-                          availableWidth: chipWidth,
-                        ),
-                      ),
-                      if (inlineWindow && widget.onToggleFullscreen != null)
-                        ReaderToolbarIconButton(
-                          icon: widget.isDesktopFullscreen
-                              ? AppGlyphs.fullscreenExit
-                              : AppGlyphs.fullscreen,
-                          tooltip: widget.isDesktopFullscreen
-                              ? t.reader.exitFullscreen
-                              : t.reader.enterFullscreen,
-                          onPressed: widget.onToggleFullscreen,
-                        ),
-                      if (inlineWindow)
-                        ReaderToolbarIconButton(
-                          icon: AppGlyphs.pin,
-                          tooltip: readSetting.topBarPinned
-                              ? t.reader.unpinTopBar
-                              : t.reader.pinTopBar,
-                          selected: readSetting.topBarPinned,
-                          onPressed: () => cubit.updateReadSetting(
-                            (s) => s.copyWith(topBarPinned: !s.topBarPinned),
+                      if (showUpscale)
+                        ReaderToolbarOptionalSlot(
+                          gap: ReaderToolbarMetrics.gapWithinGroup,
+                          child: ReaderUpscaleStatusChip(
+                            availableWidth: chipWidth,
                           ),
                         ),
+                      if (showTranslate) ...[
+                        ReaderToolbarOptionalSlot(
+                          gap: ReaderToolbarMetrics.gapWithinGroup,
+                          child: ReaderTranslatedPageChip(
+                            availableWidth: chipWidth,
+                          ),
+                        ),
+                        ReaderToolbarOptionalSlot(
+                          gap: ReaderToolbarMetrics.gapWithinGroup,
+                          child: ReaderOnlineTranslatedPageChip(
+                            availableWidth: chipWidth,
+                          ),
+                        ),
+                      ],
+                      if (wideWindowGroup != null) wideWindowGroup,
                       _ReaderToolbarOverflowButton(
                         items: _buildOverflowItems(
                           context,
@@ -451,7 +501,9 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                       ),
                       ReaderToolbarIconButton(
                         icon: AppGlyphs.sliders,
-                        expressiveShape: ExpressiveButtonShape.cookie4Sided,
+                        useRandomShape: true,
+                        shapeSurface: VenireShapeSurface.mediaAccent,
+                        shapeSalt: 3,
                         tooltip: t.reader.settings,
                         onPressed: () => showReaderSettingsSheet(
                           context,
@@ -472,7 +524,7 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
     );
   }
 
-  /// 第二行：这一档从主行让出去的那几组，原样搬来常驻。
+  /// 第二行：这一档从主行让出去的那几组，以 ConnectedButtonGroup 紧凑停靠。
   Widget _buildSecondaryToolbar({
     required BuildContext context,
     required ReadSettingState readSetting,
@@ -482,40 +534,24 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
     required String? bookTitle,
     required bool showDownloadEntry,
   }) {
+    final customization = ReaderToolbarCustomizationStore.instance.value;
+    final viewGroup = !tier.keepsViewControlsInline
+        ? _buildViewConnectedGroup(
+            customization: customization,
+            fitMode: fitMode,
+            showDownloadEntry: showDownloadEntry,
+          )
+        : null;
+    final windowGroup = !tier.keepsWindowControlsInline
+        ? _buildWindowConnectedGroup(
+            customization: customization,
+            readSetting: readSetting,
+            cubit: cubit,
+          )
+        : null;
     final children = <Widget>[
-      if (!tier.keepsViewControlsInline)
-        for (final panel in kReaderPrimaryToolbarPanels)
-          ReaderToolbarIconButton(
-            icon: _readerPanelIcon(panel, fitMode),
-            tooltip: t.reader.tapToExpandPanel(
-              label: _readerPanelLabel(panel, fitMode),
-            ),
-            selected: _expandedPanel == panel,
-            onPressed: () => _togglePanel(panel),
-          ),
-      if (!tier.keepsViewControlsInline && showDownloadEntry)
-        ReaderDownloadButton(onDownload: _downloadComic),
-      if (!tier.keepsWindowControlsInline && widget.onToggleFullscreen != null)
-        ReaderToolbarIconButton(
-          icon: widget.isDesktopFullscreen
-              ? AppGlyphs.fullscreenExit
-              : AppGlyphs.fullscreen,
-          tooltip: widget.isDesktopFullscreen
-              ? t.reader.exitFullscreen
-              : t.reader.enterFullscreen,
-          onPressed: widget.onToggleFullscreen,
-        ),
-      if (!tier.keepsWindowControlsInline)
-        ReaderToolbarIconButton(
-          icon: AppGlyphs.pin,
-          tooltip: readSetting.topBarPinned
-              ? t.reader.unpinTopBar
-              : t.reader.pinTopBar,
-          selected: readSetting.topBarPinned,
-          onPressed: () => cubit.updateReadSetting(
-            (s) => s.copyWith(topBarPinned: !s.topBarPinned),
-          ),
-        ),
+      if (viewGroup != null) viewGroup,
+      if (windowGroup != null) windowGroup,
     ];
 
     if (children.isEmpty) return const SizedBox.shrink();

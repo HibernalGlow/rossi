@@ -5,6 +5,8 @@ import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 阅读增强的统一入口。触控区域固定，形状跟随项目的弹簧选中态。
 class ReaderToolbarFeatureButton extends StatefulWidget {
   const ReaderToolbarFeatureButton({
@@ -123,10 +125,11 @@ class _ReaderToolbarFeatureButtonState extends State<ReaderToolbarFeatureButton>
                             ),
                       foregroundColor: fg,
                       animationDuration: Duration.zero,
-                      shape: widget.shape == null
-                          ? RoundedRectangleBorder(
+                      // 1:1 几何多边形（如四叶草）严禁水平拉宽；带文字胶囊统一采用连续超椭圆形变。
+                      shape: (widget.shape == null || widget.showLabel)
+                          ? RoundedSuperellipseBorder(
                               borderRadius: BorderRadius.circular(
-                                24 - 8 * _selection.value,
+                                24 - 10 * _selection.value,
                               ),
                             )
                           : ExpressiveMorphBorder(
@@ -142,10 +145,7 @@ class _ReaderToolbarFeatureButtonState extends State<ReaderToolbarFeatureButton>
                             !MediaQuery.disableAnimationsOf(context))
                           SizedBox.square(
                             dimension: 20,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: fg,
-                            ),
+                            child: M3ELoadingIndicator(size: 20, color: fg),
                           )
                         else
                           GlyphIcon(widget.icon, size: 20),

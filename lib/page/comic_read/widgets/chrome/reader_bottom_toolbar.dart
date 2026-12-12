@@ -1,12 +1,22 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup,
+        ConnectedButtonItem,
+        ConnectedButtonSize,
+        ConnectedButtonStyle,
+        VenireMoreMenuItem;
+import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
+import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/workspace/mobile/reader_info_sheet.dart';
 
-/// 阅读操作与钉住直接停靠在浮动工具栏，辅助动作收进菜单。
+/// 阅读操作与钉住直接停靠在浮动工具栏，辅助动作收进「更多」菜单。
+///
+/// 采用 Venire [ConnectedButtonGroup] 连接按钮组 + [VenireShapedButton] 随机几何形状，
+/// 并接入 [ReaderToolbarCustomizationStore] 支持自定义排序与显隐/收纳。
 class ReaderBottomToolbar extends StatelessWidget {
   const ReaderBottomToolbar({
     super.key,
@@ -23,6 +33,7 @@ class ReaderBottomToolbar extends StatelessWidget {
     this.leadingActions,
     this.compact = false,
     this.buttonSize,
+    this.onOpenToolbarCustomizer,
   });
 
   final VoidCallback? previousChapter;
@@ -47,95 +58,210 @@ class ReaderBottomToolbar extends StatelessWidget {
   /// 显式覆写按钮见方尺寸（如超窄屏承接外部源操作时与前导按钮保持同高 40dp）。
   final double? buttonSize;
 
+  /// 打开阅读器工具栏自定义面板的回调。
+  final VoidCallback? onOpenToolbarCustomizer;
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final resolvedButtonSize = buttonSize ?? (compact ? 44.0 : 48.0);
-    final gap = compact ? 2.0 : 4.0;
-    final hasLeading = leadingActions != null;
-    // 移动端顶栏第一行已常驻醒目的设置入口；底栏承接外部源操作时不再重复占一颗设置钮，
-    // 设置入口同步收进底栏「更多」菜单，保证整条底栏紧凑且零冗余。
-    final showInlineSettings = !(hasLeading && compact);
-
-    Widget action(
-      Glyph glyph,
-      String label,
-      VoidCallback? callback, {
-      bool prominent = false,
-      bool active = false,
-    }) => ActionBubbleTarget(
-      enabled: callback != null,
-      child: ExpressiveIconButton(
-        glyph: glyph,
-        tooltip: label,
-        onPressed: callback,
-        size: resolvedButtonSize,
-        active: active,
-        activeTurns: 0,
-        shape: prominent
-            ? ExpressiveButtonShape.cookie4Sided
-            : ExpressiveButtonShape.circle,
+    return ListenableBuilder(
+      listenable: ReaderToolbarCustomizationStore.instance,
+      builder: (context, _) => _buildToolbar(
+        context,
+        ReaderToolbarCustomizationStore.instance.value,
       ),
     );
-    final trailingItems = <Widget>[
-      if (!hideChapterControls) ...[
-        action(
-          AppGlyphs.skipPrevious,
-          t.reader.previousChapter,
-          previousChapter,
-        ),
-        action(AppGlyphs.layoutList, t.reader.selectChapter, selectChapter),
-      ],
-      if (showInlineSettings)
-        action(
-          AppGlyphs.sliders,
-          t.reader.settings,
-          openSettings,
-          prominent: true,
-        ),
-      if (!hideChapterControls)
-        action(AppGlyphs.skipNext, t.reader.nextChapter, nextChapter),
-      action(
-        AppGlyphs.pin,
-        pinned ? t.reader.unpinBottomBar : t.reader.pinBottomBar,
-        togglePinned,
-        active: pinned,
-      ),
-      CommonPopupBox<void>(
-        targetBuilder: (open) =>
-            action(AppGlyphs.more, t.common.more, () => open()),
-        popupBuilder: (context) => CommonPopupMenu(
-          items: [
-            if (!showInlineSettings)
-              CommonPopupMenuItem(
-                glyph: AppGlyphs.sliders,
+  }
+
+  Widget _buildToolbar(
+    BuildContext context,
+    ReaderToolbarCustomization customization,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final resolvedButtonSize = buttonSize ?? (compact ? 44.0 : 48.0);
+    final hasLeading = leadingActions != null;
+    // 移动端顶栏第一行已常驻醒目的设置入口；底栏承接外部源操作时设置钮自动移入更多菜单。
+    final autoOverflowSettings = hasLeading && compact;
+
+    final connectedItems = <ConnectedButtonItem>[];
+    final overflowMenu = <VenireMoreMenuItem>[];
+    var showProminentSettings = false;
+
+    for (final rule in customization.normalizedBottomBarItems) {
+      if (rule.placement == ReaderToolbarItemPlacement.hidden) continue;
+      final isOverflow = rule.placement == ReaderToolbarItemPlacement.overflow;
+
+      switch (rule.id) {
+        case ReaderBottomBarActionIds.prevChapter:
+          if (hideChapterControls) continue;
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.skipPrevious, size: 18),
+                label: t.reader.previousChapter,
+                onPressed: previousChapter,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.skipPrevious, size: 19),
+                tooltip: t.reader.previousChapter,
+                enabled: previousChapter != null,
+                onPressed: previousChapter,
+              ),
+            );
+          }
+        case ReaderBottomBarActionIds.chapterList:
+          if (hideChapterControls) continue;
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.layoutList, size: 18),
+                label: t.reader.selectChapter,
+                onPressed: selectChapter,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.layoutList, size: 19),
+                tooltip: t.reader.selectChapter,
+                enabled: selectChapter != null,
+                onPressed: selectChapter,
+              ),
+            );
+          }
+        case ReaderBottomBarActionIds.settings:
+          if (isOverflow || autoOverflowSettings) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.sliders, size: 18),
                 label: t.reader.settings,
                 onPressed: openSettings,
               ),
-            CommonPopupMenuItem(
-              glyph: AppGlyphs.photos,
-              label: thumbnailsVisible
-                  ? t.reader.thumbnailStripCollapse
-                  : t.reader.thumbnailStripExpand,
-              checked: thumbnailsVisible,
-              onPressed: toggleThumbnails,
-            ),
-            // 移动端上下文信息面板：五张信息卡盖在阅读器上，
-            // 不用退出阅读去工作台找（桌面走右泳道的信息面板）。
-            CommonPopupMenuItem(
-              glyph: AppGlyphs.info,
-              label: t.workspace.infoSheetEntry,
-              onPressed: () => showReaderInfoBottomSheet(context),
-            ),
-            CommonPopupMenuItem(
-              glyph: AppGlyphs.home,
-              label: t.reader.backToHome,
-              onPressed: goHome,
-            ),
-          ],
-        ),
+            );
+          } else {
+            showProminentSettings = true;
+          }
+        case ReaderBottomBarActionIds.nextChapter:
+          if (hideChapterControls) continue;
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.skipNext, size: 18),
+                label: t.reader.nextChapter,
+                onPressed: nextChapter,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.skipNext, size: 19),
+                tooltip: t.reader.nextChapter,
+                enabled: nextChapter != null,
+                onPressed: nextChapter,
+              ),
+            );
+          }
+        case ReaderBottomBarActionIds.thumbnails:
+          if (toggleThumbnails == null) continue;
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.photos, size: 18),
+                label: thumbnailsVisible
+                    ? t.reader.thumbnailStripCollapse
+                    : t.reader.thumbnailStripExpand,
+                checked: thumbnailsVisible,
+                onPressed: toggleThumbnails,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.photos, size: 19),
+                tooltip: thumbnailsVisible
+                    ? t.reader.thumbnailStripCollapse
+                    : t.reader.thumbnailStripExpand,
+                selected: thumbnailsVisible,
+                onPressed: toggleThumbnails,
+              ),
+            );
+          }
+        case ReaderBottomBarActionIds.pinBottomBar:
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.pin, size: 18),
+                label: pinned
+                    ? t.reader.unpinBottomBar
+                    : t.reader.pinBottomBar,
+                checked: pinned,
+                onPressed: togglePinned,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.pin, size: 19),
+                tooltip: pinned
+                    ? t.reader.unpinBottomBar
+                    : t.reader.pinBottomBar,
+                selected: pinned,
+                onPressed: togglePinned,
+              ),
+            );
+          }
+        case ReaderBottomBarActionIds.goHome:
+          if (isOverflow) {
+            overflowMenu.add(
+              VenireMoreMenuItem(
+                leading: const GlyphIcon(AppGlyphs.home, size: 18),
+                label: t.reader.backToHome,
+                onPressed: goHome,
+              ),
+            );
+          } else {
+            connectedItems.add(
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.home, size: 19),
+                tooltip: t.reader.backToHome,
+                onPressed: goHome,
+              ),
+            );
+          }
+      }
+    }
+
+    // 移动端上下文信息面板 + 工具栏自定义入口常驻尾部「更多」菜单。
+    overflowMenu.add(
+      VenireMoreMenuItem(
+        leading: const GlyphIcon(AppGlyphs.info, size: 18),
+        label: t.workspace.infoSheetEntry,
+        dividerBefore: overflowMenu.isNotEmpty,
+        onPressed: () => showReaderInfoBottomSheet(context),
       ),
-    ];
+    );
+    overflowMenu.add(
+      VenireMoreMenuItem(
+        leading: const GlyphIcon(AppGlyphs.gridPlus, size: 18),
+        label: '自定义工具栏',
+        onPressed: onOpenToolbarCustomizer ?? openSettings,
+      ),
+    );
+
+    final connectedGroup = ConnectedButtonGroup(
+      height: resolvedButtonSize,
+      size: resolvedButtonSize <= 40
+          ? ConnectedButtonSize.m
+          : ConnectedButtonSize.l,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      items: connectedItems,
+      overflowMenuItems: overflowMenu,
+      overflowTooltip: t.common.more,
+      overflowIcon: Icons.more_vert_rounded,
+    );
 
     return ActionBubbleRegion(
       child: Material(
@@ -162,10 +288,20 @@ class ReaderBottomToolbar extends StatelessWidget {
                     color: scheme.outlineVariant.withValues(alpha: 0.7),
                   ),
                 ],
-                for (var i = 0; i < trailingItems.length; i++) ...[
-                  if (i > 0) SizedBox(width: gap),
-                  trailingItems[i],
+                if (showProminentSettings) ...[
+                  VenireShapedButton(
+                    icon: const GlyphIcon(AppGlyphs.sliders, size: 20),
+                    tooltip: t.reader.settings,
+                    onPressed: openSettings,
+                    size: resolvedButtonSize,
+                    surface: VenireShapeSurface.mediaAccent,
+                    salt: 2,
+                    backgroundColor: scheme.primaryContainer,
+                    foregroundColor: scheme.onPrimaryContainer,
+                  ),
+                  const SizedBox(width: 6),
                 ],
+                connectedGroup,
               ],
             ),
           ),

@@ -20,6 +20,8 @@ import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator;
+
 /// 阅读时真会去拨的那几颗翻译开关，加一颗按页自动译 —— 面板与卡片共用的一份实现。
 ///
 /// # 端点地址与 API Key 走 [onOpenFullSettings] 这一条缝
@@ -288,7 +290,7 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: M3ELoadingIndicator(size: 20),
           ),
         ),
       );
@@ -444,10 +446,7 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
                           width: 96,
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(999),
-                            child: LinearProgressIndicator(
-                              value: _progress <= 0 ? null : _progress,
-                              minHeight: 4,
-                            ),
+                            child: M3EProgressIndicator.linear(value: _progress <= 0 ? null : _progress, strokeWidth: 4),
                           ),
                         )
                       : FilledButton.tonal(

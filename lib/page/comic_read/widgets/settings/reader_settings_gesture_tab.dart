@@ -7,30 +7,57 @@ class _ReaderSettingsGestureTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final isMobilePlatform =
+        !kIsWeb && (Platform.isAndroid || Platform.isIOS || isOhos);
+    final effective = context.watchTargetReadSetting();
+    final spacing = isCompact ? 12.0 : 16.0;
+
     return _SettingsTabContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const _TapPageTurnModeSection(),
-          const SizedBox(height: 18),
+          SizedBox(height: spacing),
           const _WebtoonTapPageTurnSection(),
-          const SizedBox(height: 18),
+          SizedBox(height: spacing),
           const _DoubleTapSection(),
-          const SizedBox(height: 18),
-          const _CenterTapSection(),
-          const SizedBox(height: 18),
-          SettingsFoldout(
-            title: t.reader.hoverReveal,
-            icon: AppGlyphs.mouse,
-            summary: context.watchTargetReadSetting().hoverRevealEnabled
-                ? t.common.enabled
-                : t.common.disabled,
-            child: const _HoverRevealSection(),
-          ),
-          if (isAndroidPhone) const SizedBox(height: 18),
-          if (isAndroidPhone) const _VolumeKeyPageTurnSection(),
-          const SizedBox(height: 18),
-          const _ZoomedScrollSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: '中央点击',
+              icon: AppGlyphs.touch,
+              child: const _CenterTapSection(),
+            )
+          else
+            const _CenterTapSection(),
+          if (!isMobilePlatform) ...[
+            SizedBox(height: spacing),
+            SettingsFoldout(
+              title: t.reader.hoverReveal,
+              icon: AppGlyphs.mouse,
+              summary: effective.hoverRevealEnabled
+                  ? t.common.enabled
+                  : t.common.disabled,
+              child: const _HoverRevealSection(),
+            ),
+          ],
+          if (isAndroidPhone) ...[
+            SizedBox(height: spacing),
+            const _VolumeKeyPageTurnSection(),
+          ],
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.experimentalFeatures,
+              icon: AppGlyphs.sliders,
+              summary: effective.zoomedContinuousScroll
+                  ? t.common.enabled
+                  : t.common.disabled,
+              child: const _ZoomedScrollSection(),
+            )
+          else
+            const _ZoomedScrollSection(),
         ],
       ),
     );
@@ -184,31 +211,23 @@ class _DoubleTapSection extends StatelessWidget {
     return _SettingsSection(
       title: t.reader.doubleTapAction,
       children: [
-        Wrap(
-          children: [
-            _SettingsChoiceChip(
-              title: t.common.off,
-              selected:
-                  !effective.doubleTapZoom && !effective.doubleTapOpenMenu,
-              onTap: () => selectAction(0),
-            ),
-            _SettingsChoiceChip(
-              title: t.reader.doubleTapZoom,
-              selected: effective.doubleTapZoom,
-              onTap: () => selectAction(1),
-            ),
-            _SettingsChoiceChip(
-              title: t.reader.doubleTapOpenMenu,
-              selected: effective.doubleTapOpenMenu,
-              onTap: () => selectAction(2),
-            ),
-          ],
-        ),
-        SettingsDetailTile(
-          title: t.common.help,
-          description:
-              '${t.reader.doubleTapZoomSubtitle}\n${t.reader.doubleTapOpenMenuSubtitle}',
-        ),
+        _SettingsChipRow([
+          _SettingsChoiceChip(
+            title: t.common.off,
+            selected: !effective.doubleTapZoom && !effective.doubleTapOpenMenu,
+            onTap: () => selectAction(0),
+          ),
+          _SettingsChoiceChip(
+            title: t.reader.doubleTapZoom,
+            selected: effective.doubleTapZoom,
+            onTap: () => selectAction(1),
+          ),
+          _SettingsChoiceChip(
+            title: t.reader.doubleTapOpenMenu,
+            selected: effective.doubleTapOpenMenu,
+            onTap: () => selectAction(2),
+          ),
+        ]),
       ],
     );
   }

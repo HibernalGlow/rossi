@@ -2,6 +2,8 @@ import 'dart:math' as math;
 import 'dart:ui' show PointerDeviceKind;
 
 import 'package:flutter/rendering.dart' show ScrollDirection;
+import 'package:flutter/services.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/library_image_geometry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -57,21 +59,24 @@ class BottomThumbnailStrip extends StatefulWidget {
 class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
   late final ScrollController _scrollController;
 
-  static const double _tileWidth = 72.0;
-  static const double _tileSpacing = 8.0;
+  static const double _desktopTileWidth = 72.0;
+  static const double _mobileTileWidth = 60.0;
+  static const double _tileSpacing = 7.0;
   final Map<int, double> _ratios = {};
-  double _tileHeight = 92;
+  double _baseTileWidth = _desktopTileWidth;
+  double _tileHeight = 88;
   double _maxTileWidth = 320;
   bool _followCurrent = true;
+  bool _scrolledAway = false;
   bool _centerScheduled = false;
   bool _centerAnimate = false;
 
   double _widthFor(int index) => widget.originalAspectRatio
-      ? (_tileHeight * (_ratios[index] ?? _tileWidth / _tileHeight)).clamp(
+      ? (_tileHeight * (_ratios[index] ?? _baseTileWidth / _tileHeight)).clamp(
           40.0,
           _maxTileWidth,
         )
-      : _tileWidth;
+      : _baseTileWidth;
 
   void _scheduleCenter({bool animate = false}) {
     _centerAnimate = _centerAnimate || animate;
@@ -110,10 +115,37 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
     _scheduleCenter();
   }
 
+  double _idealOffsetForSlot(int slot) {
+    if (!_scrollController.hasClients) return 0.0;
+    final viewportWidth = _scrollController.position.viewportDimension;
+    var itemStart = 8.0 + slot * (_baseTileWidth + _tileSpacing);
+    if (widget.originalAspectRatio) {
+      for (final index in _ratios.keys) {
+        if (index < slot) itemStart += _widthFor(index) - _baseTileWidth;
+      }
+    }
+    final targetOffset = itemStart + _widthFor(slot) / 2 - viewportWidth / 2;
+    return targetOffset.clamp(0.0, _scrollController.position.maxScrollExtent);
+  }
+
+  void _onScrollChanged() {
+    if (!mounted || !_scrollController.hasClients) return;
+    if (_followCurrent) {
+      if (_scrolledAway) setState(() => _scrolledAway = false);
+      return;
+    }
+    final ideal = _idealOffsetForSlot(widget.currentSlot);
+    final distance = (_scrollController.offset - ideal).abs();
+    final away = distance > (_baseTileWidth * 2.2);
+    if (away != _scrolledAway) {
+      setState(() => _scrolledAway = away);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
-    _scrollController = ScrollController();
+    _scrollController = ScrollController()..addListener(_onScrollChanged);
     if (widget.originalAspectRatio) _loadCachedRatios();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _scrollToSlot(widget.currentSlot, animate: false);
@@ -139,6 +171,7 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
         oldWidget.totalPages != widget.totalPages ||
         changedBook) {
       _followCurrent = true;
+      _scrolledAway = false;
       _scheduleCenter(animate: oldWidget.currentSlot != widget.currentSlot);
     }
   }
@@ -154,10 +187,10 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
     final viewportWidth = _scrollController.position.viewportDimension;
     if (slot < 0 || slot >= widget.totalPages) return;
     // 未测量页沿用竖屏估算；已加载尺寸只修正其前缀，不解码不可见页。
-    var itemStart = 4.0 + slot * (_tileWidth + _tileSpacing);
+    var itemStart = 8.0 + slot * (_baseTileWidth + _tileSpacing);
     if (widget.originalAspectRatio) {
       for (final index in _ratios.keys) {
-        if (index < slot) itemStart += _widthFor(index) - _tileWidth;
+        if (index < slot) itemStart += _widthFor(index) - _baseTileWidth;
       }
     }
     final targetOffset = itemStart + _widthFor(slot) / 2 - viewportWidth / 2;
@@ -210,7 +243,7 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
             scrollDirection: Axis.horizontal,
             itemCount: widget.totalPages,
             itemExtentBuilder: (index, _) => _widthFor(index) + _tileSpacing,
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             itemBuilder: (context, index) {
               final isActive = index == widget.currentSlot;
               final doc = index < widget.docs.length
@@ -232,23 +265,95 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
       ),
     );
 
+    final fadedReel = ShaderMask(
+      shaderCallback: (bounds) => const LinearGradient(
+        colors: [
+          Colors.transparent,
+          Colors.white,
+          Colors.white,
+          Colors.transparent,
+        ],
+        stops: [0.0, 0.04, 0.96, 1.0],
+      ).createShader(bounds),
+      blendMode: BlendMode.dstIn,
+      child: reel,
+    );
+
     final content = Container(
       height: widget.height,
       padding: widget.embedded
           // 嵌进父级面板：横向留出与父级圆角相称的边距，底部少留（下面就是进度条）。
-          ? const EdgeInsets.fromLTRB(8, 8, 8, 2)
-          : const EdgeInsets.symmetric(vertical: 6, horizontal: 8),
+          ? const EdgeInsets.fromLTRB(6, 8, 6, 4)
+          : const EdgeInsets.symmetric(vertical: 6, horizontal: 6),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final viewportWidth = constraints.maxWidth;
+          final targetBaseWidth = viewportWidth < 520
+              ? _mobileTileWidth
+              : _desktopTileWidth;
           final maxTileWidth = math.max(72.0, viewportWidth * .85);
           if (_tileHeight != constraints.maxHeight ||
-              _maxTileWidth != maxTileWidth) {
+              _maxTileWidth != maxTileWidth ||
+              _baseTileWidth != targetBaseWidth) {
             _tileHeight = constraints.maxHeight;
             _maxTileWidth = maxTileWidth;
+            _baseTileWidth = targetBaseWidth;
             _scheduleCenter();
           }
-          return ActionBubbleRegion(child: reel);
+          return ActionBubbleRegion(
+            child: Stack(
+              children: [
+                fadedReel,
+                if (_scrolledAway)
+                  PositionedDirectional(
+                    bottom: 6,
+                    end: 8,
+                    child: Material(
+                      color: theme.colorScheme.primaryContainer,
+                      elevation: 2,
+                      shape: RoundedSuperellipseBorder(
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: InkWell(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() {
+                            _followCurrent = true;
+                            _scrolledAway = false;
+                          });
+                          _scrollToSlot(widget.currentSlot, animate: true);
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 5,
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              GlyphIcon(
+                                AppGlyphs.target,
+                                size: 13,
+                                color: theme.colorScheme.onPrimaryContainer,
+                              ),
+                              const SizedBox(width: 4),
+                              Text(
+                                '回当前页',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: theme.colorScheme.onPrimaryContainer,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+          );
         },
       ),
     );
@@ -283,8 +388,11 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
           child: Material(
             color: Colors.transparent,
             child: InkWell(
-              borderRadius: BorderRadius.circular(isActive ? 20 : 12),
-              onTap: () => widget.onSelectPage(index),
+              borderRadius: BorderRadius.circular(isActive ? 16 : 10),
+              onTap: () {
+                HapticFeedback.selectionClick();
+                widget.onSelectPage(index);
+              },
               child: AnimatedContainer(
                 duration: ExpressiveMotion.duration(
                   context,
@@ -295,18 +403,26 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
                 width: _widthFor(index),
                 height: double.infinity,
                 decoration: BoxDecoration(
-                  borderRadius: BorderRadius.circular(isActive ? 20 : 12),
+                  borderRadius: BorderRadius.circular(isActive ? 16 : 10),
                   border: Border.all(
                     color: isActive
                         ? activeBorderColor
                         : theme.colorScheme.outlineVariant.withValues(
-                            alpha: 0.3,
+                            alpha: 0.35,
                           ),
                     width: isActive ? 2.2 : 1.0,
                   ),
+                  boxShadow: isActive
+                      ? [
+                          BoxShadow(
+                            color: activeBorderColor.withValues(alpha: 0.28),
+                            blurRadius: 6,
+                          ),
+                        ]
+                      : null,
                 ),
                 child: ClipRRect(
-                  borderRadius: BorderRadius.circular(isActive ? 18 : 10),
+                  borderRadius: BorderRadius.circular(isActive ? 14 : 9),
                   child: Stack(
                     fit: StackFit.expand,
                     children: [
@@ -324,64 +440,41 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
                               : BoxFit.cover,
                         ),
                       ),
-                      // 底部页码条
                       Positioned(
-                        bottom: 0,
-                        left: 0,
-                        right: 0,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(vertical: 2),
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.bottomCenter,
-                              end: Alignment.topCenter,
-                              colors: [
-                                Colors.black.withValues(alpha: 0.82),
-                                Colors.transparent,
-                              ],
-                            ),
-                          ),
-                          child: Text(
-                            '${index + 1}',
-                            textAlign: TextAlign.center,
-                            style: TextStyle(
-                              fontSize: 10,
-                              fontWeight: isActive
-                                  ? FontWeight.bold
-                                  : FontWeight.w500,
-                              color: isActive
-                                  ? theme.colorScheme.primaryContainer
-                                  : Colors.white,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                      if (isActive)
-                        PositionedDirectional(
-                          top: 3,
-                          end: 3,
+                        bottom: 4,
+                        left: 4,
+                        right: 4,
+                        child: Center(
                           child: Container(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 4,
-                              vertical: 1,
+                              horizontal: 6,
+                              vertical: 1.5,
                             ),
                             decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              borderRadius: BorderRadius.circular(4),
+                              color: isActive
+                                  ? theme.colorScheme.primary
+                                  : Colors.black.withValues(alpha: 0.65),
+                              borderRadius: BorderRadius.circular(999),
                             ),
                             child: Text(
-                              t.reader.thumbnailStripCurrent,
+                              '${index + 1}',
+                              maxLines: 1,
                               style: TextStyle(
-                                fontSize: 8,
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.onPrimary,
+                                fontSize: 10,
+                                fontWeight: isActive
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                                color: isActive
+                                    ? theme.colorScheme.onPrimary
+                                    : Colors.white,
+                                fontFeatures: const [
+                                  FontFeature.tabularFigures(),
+                                ],
                               ),
                             ),
                           ),
                         ),
+                      ),
                     ],
                   ),
                 ),

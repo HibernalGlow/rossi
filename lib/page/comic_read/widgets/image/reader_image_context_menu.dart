@@ -8,6 +8,7 @@ import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireAdaptiveSheet, VenireDivider;
 /// 阅读器图片长按上下文菜单（对齐 Ptilo `3e97ed4b7` + `842721bb2` + `d1aa749e9`）：
 /// - 保留全屏原图查看（`FullRouteImageRoute`）；
 /// - 当存在超分 / 译文增强图时支持一键拉起交互式分屏对比查看器；
@@ -28,10 +29,10 @@ Future<void> showReaderImageContextMenu(
       originalPath.isNotEmpty &&
       originalPath != imagePath;
 
-  return showModalBottomSheet<void>(
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    showDragHandle: true,
-    builder: (sheetContext) => SafeArea(
+    fitsContent: true,
+    builder: (sheetContext, _) => SafeArea(
       child: SingleChildScrollView(
         padding: const EdgeInsets.fromLTRB(12, 0, 12, 16),
         child: Column(
@@ -148,7 +149,7 @@ Future<void> showReaderImageContextMenu(
             if (externalEntry != null &&
                 externalEntry.tags.isNotEmpty &&
                 externalEntry.onOpenTag != null) ...[
-              const Divider(height: 16),
+              const VenireDivider(height: 16),
               Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 12,

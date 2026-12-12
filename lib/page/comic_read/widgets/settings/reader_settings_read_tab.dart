@@ -17,6 +17,17 @@ class _ReaderSettingsReadTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final effective = context.watchTargetReadSetting();
+    final experienceActiveCount = [
+      effective.noAnimation,
+      effective.autoTrimPageMargins,
+      effective.readFilterEnabled,
+      effective.einkOptimization,
+      effective.sidePaddingEnabled,
+    ].where((enabled) => enabled).length;
+    final spacing = isCompact ? 12.0 : 16.0;
+
     return _SettingsTabContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -26,21 +37,48 @@ class _ReaderSettingsReadTab extends StatelessWidget {
             onLandscapeChanged: onLandscapeChanged,
             onDoublePageModeChanged: onDoublePageModeChanged,
           ),
-          const SizedBox(height: 18),
+          SizedBox(height: spacing),
           const _ReaderReadExtras(),
           if (context.read<GlobalSettingCubit>()
               is! EmbeddedReaderSettingsCubit) ...[
-            const SizedBox(height: 18),
+            SizedBox(height: spacing),
             const _ThemeModeSection(),
           ],
-          const SizedBox(height: 18),
+          SizedBox(height: spacing),
           const _ReadBackgroundSection(),
-          const SizedBox(height: 18),
-          const _AutoReadSection(),
-          const SizedBox(height: 18),
-          const _PreloadSection(),
-          const SizedBox(height: 18),
-          const _ReadExperienceSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.autoRead,
+              icon: AppGlyphs.motion,
+              summary: effective.autoScroll ? '已开启' : '已关闭',
+              child: const _AutoReadSection(),
+            )
+          else
+            const _AutoReadSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.preload,
+              icon: AppGlyphs.download,
+              summary:
+                  '预载 ${effective.preloadImageCount} 页 · ${effective.preloadChapterCount} 章',
+              child: const _PreloadSection(),
+            )
+          else
+            const _PreloadSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.readingExperience,
+              icon: AppGlyphs.sliders,
+              summary: experienceActiveCount > 0
+                  ? '已启用 $experienceActiveCount 项'
+                  : '默认',
+              child: const _ReadExperienceSection(),
+            )
+          else
+            const _ReadExperienceSection(),
         ],
       ),
     );

@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireAdaptiveSheet, VenireDivider;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -30,11 +31,11 @@ Future<List<int>?> showReaderPageOrderSheet({
     docs: epInfo.docs,
   );
 
-  return showModalBottomSheet<List<int>>(
+  return VenireAdaptiveSheet.show<List<int>>(
     context: context,
-    isScrollControlled: true,
-    showDragHandle: true,
-    builder: (sheetContext) =>
+    fitsContent: false,
+    detents: const [0.75, 0.92],
+    builder: (sheetContext, _) =>
         _ReaderPageOrderSheet(epInfo: epInfo, initialOrder: seed),
   );
 }
@@ -106,7 +107,7 @@ class _ReaderPageOrderSheetState extends State<_ReaderPageOrderSheet> {
               ],
             ),
           ),
-          Divider(
+          VenireDivider(
             height: 1,
             thickness: 1,
             color: theme.colorScheme.outlineVariant,

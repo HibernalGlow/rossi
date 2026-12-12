@@ -84,6 +84,7 @@ class _ReaderSettingsArgs {
     this.onDoublePageModeChanged,
     this.source = '',
     this.comicId = '',
+    this.initialTabIndex = 0,
   });
 
   final ValueChanged<int> changePageIndex;
@@ -92,6 +93,7 @@ class _ReaderSettingsArgs {
   final ValueChanged<bool>? onDoublePageModeChanged;
   final String source;
   final String comicId;
+  final int initialTabIndex;
 
   /// 只有从阅读页进来（带图源与书号）才给「这一本单独设阅读模式」那档；
   /// 从全局设置进来时这两个是空串，那一档整块不画。
@@ -117,69 +119,81 @@ class _ReaderSettingsHeader extends StatelessWidget {
   final VoidCallback onToggleDescriptions;
 
   @override
-  Widget build(BuildContext context) => ActionBubbleRegion(
-    child: GestureDetector(
-      behavior: HitTestBehavior.opaque,
-      key: const ValueKey('reader-settings-drag-handle'),
-      onVerticalDragUpdate: (details) => onDragUpdate(details.delta.dy),
-      onVerticalDragEnd: (details) =>
-          onDragEnd(-details.velocity.pixelsPerSecond.dy),
-      onVerticalDragCancel: () => onDragEnd(0),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 10, 8, 10),
-        child: Row(
-          children: [
-            Expanded(
-              child: Text(
-                t.reader.settings,
-                style: context.theme.textTheme.titleLarge?.copyWith(
-                  fontWeight: FontWeight.w700,
-                ),
-              ),
-            ),
-            ActionBubbleTarget(
-              child: ElasticButton(
-                child: IconButton(
-                  tooltip: t.common.help,
-                  isSelected: showDescriptions,
-                  icon: const GlyphIcon(AppGlyphs.info, size: 20),
-                  onPressed: onToggleDescriptions,
-                ),
-              ),
-            ),
-            ActionBubbleTarget(
-              child: ElasticButton(
-                child: IconButton(
-                  key: const ValueKey('reader-settings-expand'),
-                  tooltip: expanded ? t.common.back : t.reader.fullscreen,
-                  icon: GlyphIcon(
-                    expanded ? AppGlyphs.fullscreenExit : AppGlyphs.fullscreen,
-                    size: 20,
+  Widget build(BuildContext context) {
+    final scheme = context.theme.colorScheme;
+    return ActionBubbleRegion(
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        key: const ValueKey('reader-settings-drag-handle'),
+        onVerticalDragUpdate: (details) => onDragUpdate(details.delta.dy),
+        onVerticalDragEnd: (details) =>
+            onDragEnd(-details.velocity.pixelsPerSecond.dy),
+        onVerticalDragCancel: () => onDragEnd(0),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  t.reader.settings,
+                  style: context.theme.textTheme.titleLarge?.copyWith(
+                    fontWeight: FontWeight.w700,
                   ),
-                  onPressed: onToggleExpanded,
                 ),
               ),
-            ),
-            ActionBubbleTarget(
-              child: ExpressiveIconButton(
-                key: const ValueKey('reader-settings-close'),
-                glyph: AppGlyphs.close,
-                tooltip: t.common.close,
-                size: 48,
-                shape: ExpressiveButtonShape.circle,
-                onPressed: () {
-                  final dismiss = _ReaderSettingsDismissScope.maybeOf(context);
-                  if (dismiss != null) {
-                    dismiss.dismiss(context);
-                  } else {
-                    Navigator.of(context).maybePop();
-                  }
-                },
+              ConnectedButtonGroup(
+                size: ConnectedButtonSize.s,
+                height: 40,
+                spacing: 2,
+                style: ConnectedButtonStyle.tonal,
+                items: [
+                  ConnectedButtonItem(
+                    icon: const GlyphIcon(AppGlyphs.info, size: 18),
+                    tooltip: t.common.help,
+                    selected: showDescriptions,
+                    onPressed: onToggleDescriptions,
+                  ),
+                  ConnectedButtonItem(
+                    key: const ValueKey('reader-settings-expand'),
+                    icon: GlyphIcon(
+                      expanded
+                          ? AppGlyphs.fullscreenExit
+                          : AppGlyphs.fullscreen,
+                      size: 18,
+                    ),
+                    tooltip: expanded ? t.common.back : t.reader.fullscreen,
+                    selected: expanded,
+                    onPressed: onToggleExpanded,
+                  ),
+                ],
               ),
-            ),
-          ],
+              const SizedBox(width: 8),
+              ActionBubbleTarget(
+                child: VenireShapedButton(
+                  key: const ValueKey('reader-settings-close'),
+                  surface: VenireShapeSurface.hero,
+                  salt: 4,
+                  size: 42,
+                  backgroundColor: scheme.primaryContainer,
+                  foregroundColor: scheme.onPrimaryContainer,
+                  tooltip: t.common.close,
+                  onPressed: () {
+                    final dismiss = _ReaderSettingsDismissScope.maybeOf(
+                      context,
+                    );
+                    if (dismiss != null) {
+                      dismiss.dismiss(context);
+                    } else {
+                      Navigator.of(context).maybePop();
+                    }
+                  },
+                  icon: const GlyphIcon(AppGlyphs.close, size: 20),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
-    ),
-  );
+    );
+  }
 }

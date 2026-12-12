@@ -42,6 +42,8 @@ import 'package:zephyr/video/view/video_page_surface.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 class ReadImageWidget extends StatefulWidget {
   final PictureInfo pictureInfo;
   final int index;
@@ -550,10 +552,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                       child: const SizedBox(
                         width: 14,
                         height: 14,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: Colors.white,
-                        ),
+                        child: M3ELoadingIndicator(size: 20, color: Colors.white),
                       ),
                     ),
                   ),

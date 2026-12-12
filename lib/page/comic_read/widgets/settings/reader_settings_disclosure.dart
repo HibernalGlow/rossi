@@ -224,16 +224,18 @@ class SettingsToggleGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
+    final showDescriptions =
+        SettingsPresentationScope.maybeOf(context)?.showDescriptions ?? false;
     return ActionBubbleRegion(
       child: Padding(
-        padding: const EdgeInsets.all(12),
+        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             LayoutBuilder(
               builder: (context, constraints) {
-                final minWidth = MediaQuery.textScalerOf(context).scale(170);
+                final minWidth = MediaQuery.textScalerOf(context).scale(136);
                 final columns = (constraints.maxWidth / minWidth).floor().clamp(
                   1,
                   options.length,
@@ -254,17 +256,20 @@ class SettingsToggleGroup extends StatelessWidget {
                               toggled: option.selected,
                               child: FilledButton.tonal(
                                 style: FilledButton.styleFrom(
-                                  minimumSize: const Size(48, 86),
-                                  padding: const EdgeInsets.all(12),
+                                  minimumSize: const Size(48, 48),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 10,
+                                  ),
                                   backgroundColor: option.selected
                                       ? scheme.secondaryContainer
                                       : scheme.surfaceContainerHigh,
                                   foregroundColor: option.selected
                                       ? scheme.onSecondaryContainer
                                       : scheme.onSurfaceVariant,
-                                  shape: RoundedRectangleBorder(
+                                  shape: RoundedSuperellipseBorder(
                                     borderRadius: BorderRadius.circular(
-                                      option.selected ? 24 : 16,
+                                      option.selected ? 20 : 14,
                                     ),
                                   ),
                                 ),
@@ -272,27 +277,31 @@ class SettingsToggleGroup extends StatelessWidget {
                                   HapticFeedback.selectionClick();
                                   option.onChanged(!option.selected);
                                 },
-                                child: Column(
-                                  mainAxisSize: MainAxisSize.min,
+                                child: Row(
                                   children: [
-                                    Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        GlyphIcon(option.icon),
-                                        GlyphIcon(
-                                          option.selected
-                                              ? AppGlyphs.checkCircle
-                                              : AppGlyphs.addCircle,
-                                          size: 18,
-                                        ),
-                                      ],
+                                    GlyphIcon(option.icon, size: 18),
+                                    const SizedBox(width: 8),
+                                    Expanded(
+                                      child: Text(
+                                        option.title,
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: Theme.of(context)
+                                            .textTheme
+                                            .labelLarge
+                                            ?.copyWith(
+                                              fontWeight: option.selected
+                                                  ? FontWeight.w600
+                                                  : FontWeight.w500,
+                                            ),
+                                      ),
                                     ),
-                                    const SizedBox(height: 8),
-                                    Align(
-                                      alignment:
-                                          AlignmentDirectional.centerStart,
-                                      child: Text(option.title),
+                                    const SizedBox(width: 6),
+                                    GlyphIcon(
+                                      option.selected
+                                          ? AppGlyphs.checkCircle
+                                          : AppGlyphs.addCircle,
+                                      size: 18,
                                     ),
                                   ],
                                 ),
@@ -305,15 +314,7 @@ class SettingsToggleGroup extends StatelessWidget {
                 );
               },
             ),
-            if (SettingsPresentationScope.maybeOf(context)?.showDescriptions ??
-                false)
-              _descriptions(context)
-            else
-              SettingsFoldout(
-                title: t.common.help,
-                icon: AppGlyphs.info,
-                child: _descriptions(context),
-              ),
+            if (showDescriptions) _descriptions(context),
           ],
         ),
       ),
@@ -321,21 +322,21 @@ class SettingsToggleGroup extends StatelessWidget {
   }
 
   Widget _descriptions(BuildContext context) => Padding(
-    padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+    padding: const EdgeInsets.fromLTRB(6, 10, 6, 2),
     child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (final option in options) ...[
           Text(option.title, style: Theme.of(context).textTheme.titleSmall),
-          const SizedBox(height: 4),
+          const SizedBox(height: 2),
           Text(
             option.description,
             style: Theme.of(context).textTheme.bodySmall?.copyWith(
               color: Theme.of(context).colorScheme.onSurfaceVariant,
-              height: 1.5,
+              height: 1.45,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
         ],
       ],
     ),

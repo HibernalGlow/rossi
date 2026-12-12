@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator, VenireAdaptiveSheet, VenireDivider;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
@@ -22,11 +23,11 @@ Future<void> showReaderImagePickerSheet(
   dynamic comicInfo,
   List<Doc>? docs,
 }) {
-  return showModalBottomSheet<void>(
+  return VenireAdaptiveSheet.show<void>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: Colors.transparent,
-    builder: (sheetContext) {
+    fitsContent: false,
+    detents: const [0.78, 0.92],
+    builder: (sheetContext, _) {
       return _ReaderImagePickerSheet(
         from: from,
         comicId: comicId,
@@ -181,7 +182,6 @@ class _ReaderImagePickerSheetState extends State<_ReaderImagePickerSheet> {
               keyboardType: TextInputType.text,
               decoration: const InputDecoration(
                 hintText: '1-5, 8, 12-15',
-                border: OutlineInputBorder(),
               ),
             ),
           ],
@@ -303,18 +303,18 @@ class _ReaderImagePickerSheetState extends State<_ReaderImagePickerSheet> {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   _buildHeader(context),
-                  const Divider(height: 1),
+                  const VenireDivider(height: 1),
                   Flexible(
                     child: _isLoading
                         ? const Center(
                             child: Padding(
                               padding: EdgeInsets.all(32),
-                              child: CircularProgressIndicator(),
+                              child: M3ELoadingIndicator(),
                             ),
                           )
                         : _buildGrid(context),
                   ),
-                  const Divider(height: 1),
+                  const VenireDivider(height: 1),
                   _buildBottomBar(context),
                 ],
               ),
@@ -472,9 +472,7 @@ class _ReaderImagePickerSheetState extends State<_ReaderImagePickerSheet> {
               style: const TextStyle(fontSize: 13),
             ),
             const SizedBox(height: 8),
-            LinearProgressIndicator(
-              value: _processTotal > 0 ? _processCurrent / _processTotal : null,
-            ),
+            M3EProgressIndicator.linear(value: _processTotal > 0 ? _processCurrent / _processTotal : null),
           ],
         ),
       );

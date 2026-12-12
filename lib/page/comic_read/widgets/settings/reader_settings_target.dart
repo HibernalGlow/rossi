@@ -135,106 +135,49 @@ class _SettingsChoiceChip extends StatelessWidget {
       SettingsChoiceChip(title: title, selected: selected, onTap: onTap);
 }
 
-/// 互斥选项共享 Dock 的惯性 lens；窄屏改为竖轨，避免文字被截断。
-/// 支持在宽度不足时自动隐藏文字，仅显示图标以保持单行横排。
+/// 互斥选项统一使用 Venire [ConnectedButtonGroup.singleSelect] 单行横向连接按钮组，
+/// 消除移动端窄屏下被迫竖向堆叠 3~4 行造成的高度浪费。
 class _SettingsChoiceGroup extends StatelessWidget {
   const _SettingsChoiceGroup({required this.choices, this.autoHideText});
   final List<_SettingsChoiceChip> choices;
   final bool? autoHideText;
 
   @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, constraints) {
-      final scaler = MediaQuery.textScalerOf(context);
-      final style = DefaultTextStyle.of(context).style
-          .merge(context.theme.textTheme.labelLarge);
-      var naturalWidth = 0.0;
-      for (final choice in choices) {
-        final painter = TextPainter(
-          text: TextSpan(text: choice.title, style: style),
-          textScaler: scaler,
-          textDirection: Directionality.of(context),
-        )..layout();
-        final choiceWidth = painter.width + scaler.scale(20) + 32;
-        if (choiceWidth > naturalWidth) naturalWidth = choiceWidth;
-        painter.dispose();
-      }
-
-      final canHideText = autoHideText ?? choices.any((c) => c.autoHideText);
-      final availableWidth = constraints.maxWidth - 8;
-      final fitsWithText = naturalWidth * choices.length <= availableWidth;
-      final iconOnlyWidth = scaler.scale(20) + 28;
-      final fitsWithIconOnly = iconOnlyWidth * choices.length <= availableWidth;
-
-      final bool hideText;
-      final bool vertical;
-
-      if (fitsWithText) {
-        hideText = false;
-        vertical = false;
-      } else if (canHideText && fitsWithIconOnly) {
-        hideText = true;
-        vertical = false;
-      } else {
-        hideText = false;
-        vertical = naturalWidth * choices.length > availableWidth;
-      }
-
-      final extent = (scaler.scale(20) + 32).clamp(52.0, 100.0);
-      return Container(
-        decoration: BoxDecoration(
-          color: context.theme.colorScheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(24),
-        ),
-        padding: const EdgeInsets.all(4),
-        child: SizedBox(
-          height: vertical ? choices.length * extent : extent,
-          child: SpringLensBar(
-            axis: vertical ? Axis.vertical : Axis.horizontal,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            selectedIndex: choices.indexWhere((choice) => choice.selected),
-            onSelected: (index) => choices[index].onTap(),
-            lensCorner: 20,
-            tintColor: context.theme.colorScheme.onSecondaryContainer,
-            tabs: [
-              for (final choice in choices)
-                SpringLensTab(
-                  semanticLabel: choice.title,
-                  tooltip: choice.title,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 12),
-                    child: Center(
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        children: [
-                          GlyphIcon(
-                            choice.icon ?? _settingsGlyph(choice.title),
-                            size: 20,
-                          ),
-                          if (!hideText) ...[
-                            const SizedBox(width: 8),
-                            Flexible(
-                              child: Text(
-                                choice.title,
-                                style: style,
-                                textAlign: TextAlign.center,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
+  Widget build(BuildContext context) {
+    final selectedIndex = choices.indexWhere((choice) => choice.selected);
+    final compact = choices.length >= 4;
+    return ConnectedButtonGroup.singleSelect<int>(
+      equalWidth: true,
+      size: compact ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
+      height: 40,
+      style: ConnectedButtonStyle.tonal,
+      spacing: 2,
+      collapseLabelsOnOverflow: autoHideText ?? false,
+      selected: selectedIndex >= 0 ? selectedIndex : null,
+      options: [
+        for (var i = 0; i < choices.length; i++)
+          ConnectedButtonOption<int>(
+            value: i,
+            icon: compact
+                ? null
+                : GlyphIcon(
+                    choices[i].icon ?? _settingsGlyph(choices[i].title),
+                    size: 16,
                   ),
-                ),
-            ],
+            label: Text(
+              choices[i].title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+            ),
+            tooltip: choices[i].title,
           ),
-        ),
-      );
-    },
-  );
+      ],
+      onChanged: (index) {
+        HapticFeedback.selectionClick();
+        choices[index].onTap();
+      },
+    );
+  }
 }
 
 Glyph _settingsGlyph(String title) {

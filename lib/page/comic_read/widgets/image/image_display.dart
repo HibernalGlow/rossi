@@ -18,6 +18,8 @@ import 'package:zephyr/reader/auto_trim_settings.dart';
 import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/reader/page_trim_transform.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 同一路径被超分覆盖后，用文件版本号让 ResizeImage 走新的缓存键。
 class _RevisionFileImage extends FileImage {
   _RevisionFileImage(File file, this.revision) : super(file);
@@ -442,10 +444,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
             child: SizedBox(
               width: 24,
               height: 24,
-              child: CircularProgressIndicator(
-                strokeWidth: 2,
-                color: progressColor,
-              ),
+              child: M3ELoadingIndicator(size: 20, color: progressColor),
             ),
           );
         }

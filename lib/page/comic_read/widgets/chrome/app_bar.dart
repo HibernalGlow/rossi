@@ -1,9 +1,12 @@
 import 'dart:async';
 
-import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup, ConnectedButtonItem, ConnectedButtonSize, ConnectedButtonStyle, VenireDivider;
+import 'package:venire_shapes/venire_shapes.dart';
+import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -14,7 +17,6 @@ import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/reader_presentation.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_button.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_download_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source_actions.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_layout_panel.dart';
@@ -230,8 +232,10 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
             );
     }
 
-    // 顶栏本体（两种材质共用同一份分离式悬浮岛布局，只有外面那层材质不同）。
-    final barContent = LayoutBuilder(
+    // 顶栏本体（两种材质共用同一份分离式悬浮岛布局，并响应工具栏自定义配置）。
+    final barContent = ListenableBuilder(
+      listenable: ReaderToolbarCustomizationStore.instance,
+      builder: (context, _) => LayoutBuilder(
       builder: (context, constraints) {
         // 只看可用宽度分档：桌面端能把窗口拖到 400 宽，平板能把阅读器
         // 给到 900 宽，按设备类型判断在这两头都会骗人。
@@ -307,6 +311,7 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
           ],
         );
       },
+      ),
     );
     // 墨水屏：工具栏滑入滑出的中间帧只会攒成残影，直接出图。
     final eInkInstant = context.select(
@@ -536,14 +541,29 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
         ),
         const _ReaderMenuDivider(),
       ],
-      // 占位的说明写在菜单里，不用点一下才知道：这一节整段是「还没接」的。
-      MenuItemButton(onPressed: null, child: Text(t.reader.notWiredBelow)),
-      for (final (icon, name) in _kReaderComingSoon)
-        MenuItemButton(
-          leadingIcon: GlyphIcon(icon),
-          onPressed: () => showReaderToolbarComingSoon(context, name),
-          child: Text(name),
+      MenuItemButton(
+        leadingIcon: const GlyphIcon(AppGlyphs.gridPlus),
+        onPressed: () => showReaderSettingsSheet(
+          context,
+          changePageIndex: widget.changePageIndex,
+          onLandscapeChanged: widget.onLandscapeChanged,
+          source: widget.from,
+          comicId: widget.comicId,
+          initialTabIndex: 2,
         ),
+        child: const Text('自定义工具栏'),
+      ),
+      if (MediaQuery.sizeOf(context).width >= 600) ...[
+        const _ReaderMenuDivider(),
+        // 占位的说明写在菜单里，不用点一下才知道：这一节整段是「还没接」的。
+        MenuItemButton(onPressed: null, child: Text(t.reader.notWiredBelow)),
+        for (final (icon, name) in _kReaderComingSoon)
+          MenuItemButton(
+            leadingIcon: GlyphIcon(icon),
+            onPressed: () => showReaderToolbarComingSoon(context, name),
+            child: Text(name),
+          ),
+      ],
     ];
   }
 }
@@ -642,47 +662,6 @@ class _ReaderMenuDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return Divider(height: 9, thickness: 1, color: colorScheme.outlineVariant);
-  }
-}
-
-/// 阅读器标题：单行、超长可横向拖动，颜色跟随 [context.calm] 的正文色。
-class _ScrollableReaderTitle extends StatelessWidget {
-  final String text;
-
-  const _ScrollableReaderTitle({required this.text});
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.calm;
-    final m = context.calmMetrics;
-    return Align(
-      alignment: Alignment.centerLeft,
-      // 桌面端也能用鼠标直接拖看超长章节名（默认鼠标不可拖动）。
-      child: ScrollConfiguration(
-        behavior: ScrollConfiguration.of(context).copyWith(
-          scrollbars: false,
-          dragDevices: const {
-            PointerDeviceKind.touch,
-            PointerDeviceKind.mouse,
-            PointerDeviceKind.trackpad,
-            PointerDeviceKind.stylus,
-          },
-        ),
-        child: SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.symmetric(horizontal: 14),
-          child: Text(
-            text,
-            maxLines: 1,
-            style: TextStyle(
-              fontSize: m.appBarTitle,
-              fontWeight: FontWeight.w600,
-              color: c.text,
-            ),
-          ),
-        ),
-      ),
-    );
+    return VenireDivider(height: 9, thickness: 1, color: colorScheme.outlineVariant);
   }
 }

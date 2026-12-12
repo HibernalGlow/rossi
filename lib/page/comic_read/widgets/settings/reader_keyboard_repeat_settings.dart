@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireSlider;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitives.dart';
 
@@ -137,7 +138,6 @@ class _NumberSliderState extends State<_NumberSlider> {
                 ],
                 decoration: InputDecoration(
                   isDense: true,
-                  border: const OutlineInputBorder(),
                   suffixText: widget.suffix,
                 ),
                 onSubmitted: (_) => _submit(),
@@ -148,7 +148,7 @@ class _NumberSliderState extends State<_NumberSlider> {
         ),
         const SizedBox(height: 8),
         Text(widget.description, style: Theme.of(context).textTheme.bodySmall),
-        Slider(
+        VenireSlider(
           value: widget.value.clamp(widget.min, widget.max),
           min: widget.min,
           max: widget.max,

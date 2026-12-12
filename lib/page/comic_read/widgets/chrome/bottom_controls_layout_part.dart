@@ -94,41 +94,70 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
                   constraints: BoxConstraints(
                     maxWidth: isWideLayout ? bottomMaxWidth : double.infinity,
                   ),
-                  child: showStrip
-                      // 缩略图与进度共用 Expressive 表面，保留两份操作入口。
-                      ? Material(
-                          color: context.theme.colorScheme.surfaceContainerLow,
-                          elevation: 3,
-                          borderRadius: BorderRadius.circular(28),
-                          clipBehavior: Clip.antiAlias,
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              _buildThumbnailStrip(
-                                embedded: true,
-                                height: _BottomWidgetState._fusedStripHeight,
-                                totalPages: totalSlots,
-                                currentSlot: currentSlot,
-                                comicId: comicId,
-                                from: widget.from,
-                                localSource: localSource,
-                                docs: docs,
-                                onSelectPage: _jumpToSlot,
-                                rightToLeft: rightToLeft,
-                              ),
-                              Divider(
-                                height: 1,
-                                thickness: 1,
-                                indent: 10,
-                                endIndent: 10,
-                                color: context.theme.colorScheme.outlineVariant
-                                    .withValues(alpha: 0.4),
-                              ),
-                              Row(children: [widget.sliderBuilder(true)]),
-                            ],
-                          ),
-                        )
-                      : Row(children: [widget.sliderBuilder(false)]),
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onVerticalDragEnd: (details) {
+                      final vy = details.primaryVelocity ?? 0;
+                      if (vy > 220 && showStrip) {
+                        HapticFeedback.selectionClick();
+                        _setThumbnailStripVisible(false);
+                      } else if (vy < -220) {
+                        HapticFeedback.selectionClick();
+                        if (!showStrip) {
+                          _setThumbnailStripVisible(true);
+                        } else {
+                          showReaderPageOverviewSheet(
+                            context,
+                            onJumpToSlot: _jumpToSlot,
+                            onSelectChapter: chapterRefs.length > 1
+                                ? _selectJumpChapter
+                                : null,
+                          );
+                        }
+                      }
+                    },
+                    child: showStrip
+                        // 缩略图与进度共用 Expressive 表面，保留两份操作入口。
+                        ? Material(
+                            color:
+                                context.theme.colorScheme.surfaceContainerLow,
+                            elevation: 3,
+                            borderRadius: BorderRadius.circular(28),
+                            clipBehavior: Clip.antiAlias,
+                            child: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                _buildThumbnailStrip(
+                                  embedded: true,
+                                  height: isNarrowMobile
+                                      ? 84
+                                      : _BottomWidgetState._fusedStripHeight,
+                                  totalPages: totalSlots,
+                                  currentSlot: currentSlot,
+                                  comicId: comicId,
+                                  from: widget.from,
+                                  localSource: localSource,
+                                  docs: docs,
+                                  onSelectPage: _jumpToSlot,
+                                  rightToLeft: rightToLeft,
+                                ),
+                                VenireDivider(
+                                  height: 1,
+                                  thickness: 1,
+                                  indent: 10,
+                                  endIndent: 10,
+                                  color: context
+                                      .theme
+                                      .colorScheme
+                                      .outlineVariant
+                                      .withValues(alpha: 0.4),
+                                ),
+                                Row(children: [widget.sliderBuilder(true)]),
+                              ],
+                            ),
+                          )
+                        : Row(children: [widget.sliderBuilder(false)]),
+                  ),
                 ),
               ),
             ),

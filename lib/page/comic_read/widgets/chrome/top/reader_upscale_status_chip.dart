@@ -1,8 +1,10 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonGroup, ConnectedButtonItem, ConnectedButtonSize, ConnectedButtonStyle, M3ELoadingIndicator;
 import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_feature_button.dart';
-import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_toolbar_shell.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
@@ -86,47 +88,66 @@ class _ReaderUpscaleStatusChipState extends State<ReaderUpscaleStatusChip> {
     final enabled = presenter.isUpscaleEnabled;
     final processing = enabled || presenter.isDenoiseEnabled;
     final sizeText = superResolutionSizeText(status, widget.availableWidth);
-    // 主体继续负责原图对比；独立电源按钮负责本书启停，两个目标都保持 48dp。
-    return ReaderToolbarGroup(
-      children: [
-        ReaderToolbarFeatureButton(
-          icon: switch (status.phase) {
-            SuperResolutionPagePhase.originalPreview => AppGlyphs.photos,
-            SuperResolutionPagePhase.failed => AppGlyphs.error,
-            SuperResolutionPagePhase.unsupported => AppGlyphs.block,
-            _ => AppGlyphs.sparkle,
-          },
-          label: status.processName,
-          shape: ExpressiveButtonShape.cookie4Sided,
-          detail:
-              sizeText ??
-              (widget.availableWidth >= 880
-                  ? imageEnhancementPhaseLabel(status)
-                  : null),
-          tooltip: t.reader.upscaleChipTail(
-            tooltip: superResolutionTooltip(status),
+    final isBusy = superResolutionPhaseIsBusy(status.phase);
+    final isFailed = status.phase == SuperResolutionPagePhase.failed;
+    final detailText =
+        sizeText ??
+        (widget.availableWidth >= 880
+            ? imageEnhancementPhaseLabel(status)
+            : null);
+    final statusGlyph = switch (status.phase) {
+      SuperResolutionPagePhase.originalPreview => AppGlyphs.photos,
+      SuperResolutionPagePhase.failed => AppGlyphs.error,
+      SuperResolutionPagePhase.unsupported => AppGlyphs.block,
+      _ => AppGlyphs.sparkle,
+    };
+    final labelText = detailText == null
+        ? status.processName
+        : '${status.processName} · $detailText';
+
+    // 使用 Venire ConnectedButtonGroup 将「超分/原图对比」与「电源开关」合为连接胶囊，
+    // 彻底消除旧版拉伸四叶草变形问题。
+    return GestureDetector(
+      onLongPressStart: (_) => _startHold(presenter),
+      onLongPressEnd: (_) => _endHold(),
+      onLongPressCancel: _endHold,
+      child: ConnectedButtonGroup(
+        height: 44,
+        size: ConnectedButtonSize.m,
+        style: ConnectedButtonStyle.tonal,
+        spacing: 2,
+        items: [
+          ConnectedButtonItem(
+            icon: isBusy && !MediaQuery.disableAnimationsOf(context)
+                ? const SizedBox.square(
+                    dimension: 16,
+                    child: M3ELoadingIndicator(size: 20),
+                  )
+                : GlyphIcon(
+                    statusGlyph,
+                    size: 18,
+                    color: isFailed
+                        ? Theme.of(context).colorScheme.error
+                        : null,
+                  ),
+            label: Text(labelText),
+            tooltip: t.reader.upscaleChipTail(
+              tooltip: superResolutionTooltip(status),
+            ),
+            selected: processing && !presenter.isOriginalPreview,
+            onPressed: () => _onBodyTap(context, presenter, status, processing),
           ),
-          selected: processing && !presenter.isOriginalPreview,
-          showSelection: false,
-          busy: superResolutionPhaseIsBusy(status.phase),
-          failed: status.phase == SuperResolutionPagePhase.failed,
-          showLabel: true,
-          onPressed: () => _onBodyTap(context, presenter, status, processing),
-          onLongPressStart: () => _startHold(presenter),
-          onLongPressEnd: _endHold,
-        ),
-        ReaderToolbarFeatureButton(
-          icon: AppGlyphs.power,
-          label: '超分',
-          tooltip: enabled
-              ? t.reader.disableBookUpscale
-              : t.reader.enableBookUpscale,
-          selected: enabled,
-          showLabel: false,
-          onPressed: () =>
-              enabled ? _disable(presenter) : _enable(context, presenter),
-        ),
-      ],
+          ConnectedButtonItem(
+            icon: const GlyphIcon(AppGlyphs.power, size: 18),
+            tooltip: enabled
+                ? t.reader.disableBookUpscale
+                : t.reader.enableBookUpscale,
+            selected: enabled,
+            onPressed: () =>
+                enabled ? _disable(presenter) : _enable(context, presenter),
+          ),
+        ],
+      ),
     );
   }
 
@@ -331,7 +352,6 @@ class _ReaderOnlineUpscaleChipState extends State<ReaderOnlineUpscaleChip> {
     return ReaderToolbarFeatureButton(
       icon: AppGlyphs.sparkle,
       label: '超分',
-      shape: ExpressiveButtonShape.cookie4Sided,
       tooltip: _tooltip,
       selected: value,
       onPressed: () => _toggle(!value),

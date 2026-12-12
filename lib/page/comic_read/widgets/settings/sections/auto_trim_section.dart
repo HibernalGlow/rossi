@@ -14,6 +14,8 @@ import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireSwitchListTile;
 class AutoTrimSection extends StatefulWidget {
   const AutoTrimSection({super.key});
   @override
@@ -81,7 +83,7 @@ class _AutoTrimSectionState extends State<AutoTrimSection> {
             kind: ProcessingExampleKind.autoTrim,
             enabled: effective,
           ),
-          SwitchListTile(
+          VenireSwitchListTile(
             contentPadding: EdgeInsets.zero,
             secondary: ExpressiveShapeBadge(
               icon: AppGlyphs.cropFree,
