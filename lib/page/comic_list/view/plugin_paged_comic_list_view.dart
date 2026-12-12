@@ -19,6 +19,8 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/widgets/error_view.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 export 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_cubit.dart';
 export 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_state.dart';
 
@@ -219,7 +221,7 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
           slivers: [
             SliverFillRemaining(
               hasScrollBody: false,
-              child: Center(child: CircularProgressIndicator()),
+              child: Center(child: M3ELoadingIndicator()),
             ),
           ],
         );
@@ -251,7 +253,7 @@ class _PluginPagedComicListBodyState extends State<_PluginPagedComicListBody>
     if (state.status == PluginPagedComicListStatus.loadingMore) {
       return const Padding(
         padding: EdgeInsets.all(24),
-        child: Center(child: CircularProgressIndicator()),
+        child: Center(child: M3ELoadingIndicator()),
       );
     }
     if (state.status == PluginPagedComicListStatus.loadingMoreFailure) {

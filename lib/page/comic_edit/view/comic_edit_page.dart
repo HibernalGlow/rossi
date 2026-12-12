@@ -20,6 +20,8 @@ import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 const double _kWideBreakpoint = 900;
 const double _kCompactMaxWidth = 840;
 const double _kWideMaxWidth = 1180;
@@ -268,7 +270,7 @@ class _WideEditLayout extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(width: 340, child: _ChapterListPane(state: state)),
-        VerticalDivider(width: 1, color: c.border),
+        VenireDivider(vertical: true, width: 1, color: c.border),
         Expanded(
           child: Column(
             children: [

@@ -20,6 +20,8 @@ import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class ComicFollowPage extends StatefulWidget {
   const ComicFollowPage({super.key});
@@ -250,7 +252,7 @@ class _SummaryBar extends StatelessWidget {
                   ? const SizedBox(
                       width: 20,
                       height: 20,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: M3ELoadingIndicator(size: 20),
                     )
                   : const GlyphIcon(AppGlyphs.refresh),
             ),
