@@ -5,14 +5,18 @@ import 'package:venire_design_system/venire_design_system.dart'
         ConnectedButtonGroup,
         ConnectedButtonOption,
         ConnectedButtonSize,
-        ConnectedButtonStyle;
+        ConnectedButtonStyle,
+        VenireTopWorkspaceActionRuleEditor,
+        VenireTopWorkspaceActionSpec,
+        VenireTopWorkspaceItemPlacement,
+        VenireTopWorkspaceItemRule;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitives.dart';
 
-/// 阅读器工具栏自定义分区（参考 Ptilo 顶部工具栏自定义体系，Rossi & Ptilo 共用）：
+/// 阅读器工具栏自定义分区（共用 Venire 共享多视图规则编辑器内核，Rossi & Ptilo 统一体验）：
 /// - 顶栏 / 底栏分组切换；
-/// - 每项支持 `显示 / 更多 / 隐藏` 三态与上下排序；
+/// - 随时切换 5 种交互视图（标签池 / 三列看板 / 预览舞台 / 单轨闸门 / 经典列表）与一键预设；
 /// - 支持一键控制外部源（Ptilo）快捷操作岛显隐与恢复默认。
 class ReaderToolbarCustomizationSection extends StatefulWidget {
   const ReaderToolbarCustomizationSection({super.key});
@@ -26,11 +30,55 @@ class _ReaderToolbarCustomizationSectionState
     extends State<ReaderToolbarCustomizationSection> {
   bool _editingBottomBar = false;
 
+  static VenireTopWorkspaceItemPlacement _toVenirePlacement(
+    ReaderToolbarItemPlacement p,
+  ) => switch (p) {
+    ReaderToolbarItemPlacement.visible =>
+      VenireTopWorkspaceItemPlacement.visible,
+    ReaderToolbarItemPlacement.overflow =>
+      VenireTopWorkspaceItemPlacement.overflow,
+    ReaderToolbarItemPlacement.hidden => VenireTopWorkspaceItemPlacement.hidden,
+  };
+
+  static ReaderToolbarItemPlacement _fromVenirePlacement(
+    VenireTopWorkspaceItemPlacement p,
+  ) => switch (p) {
+    VenireTopWorkspaceItemPlacement.visible =>
+      ReaderToolbarItemPlacement.visible,
+    VenireTopWorkspaceItemPlacement.overflow =>
+      ReaderToolbarItemPlacement.overflow,
+    VenireTopWorkspaceItemPlacement.hidden => ReaderToolbarItemPlacement.hidden,
+  };
+
+  static Glyph _glyphForAction(String id, {required bool isBottomBar}) {
+    if (isBottomBar) {
+      return switch (id) {
+        ReaderBottomBarActionIds.prevChapter => AppGlyphs.skipPrevious,
+        ReaderBottomBarActionIds.chapterList => AppGlyphs.layoutList,
+        ReaderBottomBarActionIds.settings => AppGlyphs.sliders,
+        ReaderBottomBarActionIds.nextChapter => AppGlyphs.skipNext,
+        ReaderBottomBarActionIds.thumbnails => AppGlyphs.photos,
+        ReaderBottomBarActionIds.pinBottomBar => AppGlyphs.pin,
+        ReaderBottomBarActionIds.goHome => AppGlyphs.home,
+        _ => AppGlyphs.apps,
+      };
+    }
+    return switch (id) {
+      ReaderTopBarActionIds.readingMode => AppGlyphs.panorama,
+      ReaderTopBarActionIds.upscale => AppGlyphs.sparkle,
+      ReaderTopBarActionIds.translate => AppGlyphs.translate,
+      ReaderTopBarActionIds.zoom => AppGlyphs.zoomIn,
+      ReaderTopBarActionIds.rotate => AppGlyphs.rotateRight,
+      ReaderTopBarActionIds.layout => AppGlyphs.gridPlus,
+      ReaderTopBarActionIds.download => AppGlyphs.download,
+      ReaderTopBarActionIds.fullscreen => AppGlyphs.fullscreen,
+      ReaderTopBarActionIds.pinTopBar => AppGlyphs.pin,
+      _ => AppGlyphs.apps,
+    };
+  }
+
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final tt = Theme.of(context).textTheme;
-
     return ListenableBuilder(
       listenable: ReaderToolbarCustomizationStore.instance,
       builder: (context, _) {
@@ -39,29 +87,27 @@ class _ReaderToolbarCustomizationSectionState
         final rules = _editingBottomBar
             ? cfg.normalizedBottomBarItems
             : cfg.normalizedTopBarItems;
+        final defaults = _editingBottomBar
+            ? ReaderToolbarCustomization.defaultBottomBarItems
+            : ReaderToolbarCustomization.defaultTopBarItems;
+        final defaultPlacementById = {
+          for (final d in defaults) d.id: _toVenirePlacement(d.placement),
+        };
 
-        void updateRules(List<ReaderToolbarItemRule> next) {
+        void updateRules(List<VenireTopWorkspaceItemRule> next) {
           HapticFeedback.selectionClick();
+          final converted = [
+            for (final r in next)
+              ReaderToolbarItemRule(
+                id: r.id,
+                placement: _fromVenirePlacement(r.placement),
+              ),
+          ];
           store.update(
             (c) => _editingBottomBar
-                ? c.copyWith(bottomBarItems: next)
-                : c.copyWith(topBarItems: next),
+                ? c.copyWith(bottomBarItems: converted)
+                : c.copyWith(topBarItems: converted),
           );
-        }
-
-        void moveRule(int index, int delta) {
-          final target = index + delta;
-          if (target < 0 || target >= rules.length) return;
-          final next = List<ReaderToolbarItemRule>.of(rules);
-          final item = next.removeAt(index);
-          next.insert(target, item);
-          updateRules(next);
-        }
-
-        void setPlacement(int index, ReaderToolbarItemPlacement placement) {
-          final next = List<ReaderToolbarItemRule>.of(rules);
-          next[index] = next[index].copyWith(placement: placement);
-          updateRules(next);
         }
 
         return SettingsSection(
@@ -113,25 +159,34 @@ class _ReaderToolbarCustomizationSectionState
                 ),
                 Padding(
                   padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
-                  child: Column(
-                    children: [
-                      for (var i = 0; i < rules.length; i++) ...[
-                        if (i > 0) const SizedBox(height: 6),
-                        _ToolbarRuleRow(
+                  child: VenireTopWorkspaceActionRuleEditor(
+                    specs: [
+                      for (final r in rules)
+                        VenireTopWorkspaceActionSpec(
+                          id: r.id,
                           label: _editingBottomBar
-                              ? ReaderBottomBarActionIds.labelOf(rules[i].id)
-                              : ReaderTopBarActionIds.labelOf(rules[i].id),
-                          placement: rules[i].placement,
-                          canMoveUp: i > 0,
-                          canMoveDown: i < rules.length - 1,
-                          onMoveUp: () => moveRule(i, -1),
-                          onMoveDown: () => moveRule(i, 1),
-                          onPlacementChanged: (p) => setPlacement(i, p),
-                          scheme: scheme,
-                          tt: tt,
+                              ? ReaderBottomBarActionIds.labelOf(r.id)
+                              : ReaderTopBarActionIds.labelOf(r.id),
+                          icon: GlyphIcon(
+                            _glyphForAction(
+                              r.id,
+                              isBottomBar: _editingBottomBar,
+                            ),
+                            size: 16,
+                          ),
+                          defaultPlacement:
+                              defaultPlacementById[r.id] ??
+                              VenireTopWorkspaceItemPlacement.visible,
                         ),
-                      ],
                     ],
+                    rules: [
+                      for (final r in rules)
+                        VenireTopWorkspaceItemRule(
+                          id: r.id,
+                          placement: _toVenirePlacement(r.placement),
+                        ),
+                    ],
+                    onRulesChanged: updateRules,
                   ),
                 ),
               ],
@@ -139,103 +194,6 @@ class _ReaderToolbarCustomizationSectionState
           ],
         );
       },
-    );
-  }
-}
-
-class _ToolbarRuleRow extends StatelessWidget {
-  const _ToolbarRuleRow({
-    required this.label,
-    required this.placement,
-    required this.canMoveUp,
-    required this.canMoveDown,
-    required this.onMoveUp,
-    required this.onMoveDown,
-    required this.onPlacementChanged,
-    required this.scheme,
-    required this.tt,
-  });
-
-  final String label;
-  final ReaderToolbarItemPlacement placement;
-  final bool canMoveUp;
-  final bool canMoveDown;
-  final VoidCallback onMoveUp;
-  final VoidCallback onMoveDown;
-  final ValueChanged<ReaderToolbarItemPlacement> onPlacementChanged;
-  final ColorScheme scheme;
-  final TextTheme tt;
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Row(
-        children: [
-          Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: canMoveUp ? onMoveUp : null,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.keyboard_arrow_up_rounded,
-                    size: 16,
-                    color: canMoveUp
-                        ? scheme.onSurfaceVariant
-                        : scheme.onSurfaceVariant.withValues(alpha: 0.28),
-                  ),
-                ),
-              ),
-              InkWell(
-                borderRadius: BorderRadius.circular(6),
-                onTap: canMoveDown ? onMoveDown : null,
-                child: Padding(
-                  padding: const EdgeInsets.all(2),
-                  child: Icon(
-                    Icons.keyboard_arrow_down_rounded,
-                    size: 16,
-                    color: canMoveDown
-                        ? scheme.onSurfaceVariant
-                        : scheme.onSurfaceVariant.withValues(alpha: 0.28),
-                  ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: tt.bodyMedium?.copyWith(fontWeight: FontWeight.w600),
-            ),
-          ),
-          const SizedBox(width: 6),
-          ConnectedButtonGroup.singleSelect<ReaderToolbarItemPlacement>(
-            size: ConnectedButtonSize.xs,
-            height: 30,
-            style: ConnectedButtonStyle.tonal,
-            spacing: 2,
-            selected: placement,
-            options: [
-              for (final p in ReaderToolbarItemPlacement.values)
-                ConnectedButtonOption<ReaderToolbarItemPlacement>(
-                  value: p,
-                  label: Text(p.label),
-                ),
-            ],
-            onChanged: onPlacementChanged,
-          ),
-        ],
-      ),
     );
   }
 }
