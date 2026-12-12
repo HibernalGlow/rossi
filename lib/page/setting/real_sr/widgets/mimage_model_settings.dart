@@ -3,7 +3,8 @@ import 'dart:io';
 import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
+    show
+        ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize, M3EProgressIndicator, VenireDivider, VenireSlider;
 import 'package:url_launcher/url_launcher.dart';
 import 'package:zephyr/page/setting/real_sr/service/manga_janai_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
@@ -11,6 +12,7 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/super_resolution_log_controls.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
+import 'package:zephyr/widgets/popup_select_field.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
@@ -116,7 +118,7 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
 
   @override
   Widget build(BuildContext context) {
-    if (_loading) return const LinearProgressIndicator();
+    if (_loading) return const M3EProgressIndicator.linear();
     final colors = Theme.of(context).colorScheme;
     return Padding(
       padding: const EdgeInsets.all(12),
@@ -128,28 +130,21 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
             style: Theme.of(context).textTheme.titleSmall,
           ),
           const SizedBox(height: 8),
-          DropdownButton<MImageOnnxModel>(
-            key: const ValueKey('mimage-model-selector'),
-            value: _model,
-            isExpanded: true,
-            itemHeight: null,
-            items: [
-              for (final model in MImageOnnxModel.values)
-                DropdownMenuItem(
-                  value: model,
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(vertical: 12),
-                    child: Text(model.label),
-                  ),
-                ),
-            ],
-            onChanged: _busy
-                ? null
-                : (model) {
-                    if (model != null) {
-                      _run(() => RealSrSettings.saveMImageModel(model));
-                    }
-                  },
+          IgnorePointer(
+            ignoring: _busy,
+            child: Opacity(
+              opacity: _busy ? 0.55 : 1.0,
+              child: PopupSelectField<MImageOnnxModel>(
+                key: const ValueKey('mimage-model-selector'),
+                label: t.realSr.customModel,
+                value: _model,
+                options: {
+                  for (final model in MImageOnnxModel.values) model: model.label,
+                },
+                onChanged: (model) =>
+                    _run(() => RealSrSettings.saveMImageModel(model)),
+              ),
+            ),
           ),
           const SizedBox(height: 8),
           Text(t.realSr.modelScaleNote(scale: _model.scale)),
@@ -263,7 +258,7 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
             t.realSr.importLocalHint,
             style: Theme.of(context).textTheme.bodySmall,
           ),
-          const Divider(height: 24),
+          const VenireDivider(height: 24),
           Text(
             t.realSr.mangaOverlayTitle,
             style: Theme.of(context).textTheme.titleSmall,
@@ -274,31 +269,24 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
             style: Theme.of(context).textTheme.bodySmall,
           ),
           const SizedBox(height: 8),
-          DropdownButton<MangaOverlayMode>(
-            key: const ValueKey('manga-overlay-mode-selector'),
-            value: _mangaOverlayMode,
-            isExpanded: true,
-            items: [
-              DropdownMenuItem(
-                value: MangaOverlayMode.off,
-                child: Text(t.realSr.mangaOverlayOff),
+          IgnorePointer(
+            ignoring: _busy,
+            child: Opacity(
+              opacity: _busy ? 0.55 : 1.0,
+              child: PopupSelectField<MangaOverlayMode>(
+                key: const ValueKey('manga-overlay-mode-selector'),
+                label: t.realSr.mangaOverlayTitle,
+                value: _mangaOverlayMode,
+                options: {
+                  MangaOverlayMode.off: t.realSr.mangaOverlayOff,
+                  MangaOverlayMode.monochromeOnly:
+                      t.realSr.mangaOverlayMonoOnly,
+                  MangaOverlayMode.allPages: t.realSr.mangaOverlayAllPages,
+                },
+                onChanged: (mode) =>
+                    _run(() => RealSrSettings.saveMangaOverlayMode(mode)),
               ),
-              DropdownMenuItem(
-                value: MangaOverlayMode.monochromeOnly,
-                child: Text(t.realSr.mangaOverlayMonoOnly),
-              ),
-              DropdownMenuItem(
-                value: MangaOverlayMode.allPages,
-                child: Text(t.realSr.mangaOverlayAllPages),
-              ),
-            ],
-            onChanged: _busy
-                ? null
-                : (mode) {
-                    if (mode != null) {
-                      _run(() => RealSrSettings.saveMangaOverlayMode(mode));
-                    }
-                  },
+            ),
           ),
           if (_mangaOverlayMode != MangaOverlayMode.off) ...[
             const SizedBox(height: 8),
@@ -334,7 +322,7 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
           if (_mangaOverlayMode == MangaOverlayMode.monochromeOnly) ...[
             const SizedBox(height: 8),
             Text(t.realSr.mangaMonoTolerance(value: _mangaMonoTolerance)),
-            Slider(
+            VenireSlider(
               value: _mangaMonoTolerance.toDouble().clamp(
                 MangaJaNaiModelConfig.minMonoTolerance.toDouble(),
                 MangaJaNaiModelConfig.maxMonoTolerance.toDouble(),
@@ -413,7 +401,7 @@ class _MImageModelSettingsState extends State<MImageModelSettings> {
           if (widget.showLogControls) const SuperResolutionLogControls(),
           if (_busy) ...[
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: _progress?.clamp(0, 1)),
+            M3EProgressIndicator.linear(value: _progress?.clamp(0, 1)),
           ],
           if (_error != null) ...[
             const SizedBox(height: 8),

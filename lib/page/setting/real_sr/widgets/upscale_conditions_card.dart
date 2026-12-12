@@ -4,7 +4,8 @@ import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
+    show
+        ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize, VenireCheckbox, VenireDivider;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/real_sr/model/super_resolution_condition.dart';
 import 'package:zephyr/page/setting/real_sr/model/upscale_condition_import.dart';
@@ -163,7 +164,7 @@ class _UpscaleConditionsCardState extends State<UpscaleConditionsCard> {
           ],
 
           const SizedBox(height: 10),
-          const Divider(height: 1, thickness: 0.4),
+          const VenireDivider(height: 1, thickness: 0.4),
           const SizedBox(height: 10),
 
           // 统计与折叠操作条

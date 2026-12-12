@@ -20,6 +20,8 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 final Map<int, String> _concurrencyLabels = {
   1: '1',
   2: '2',
@@ -215,7 +217,7 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
               child: SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: M3ELoadingIndicator(size: 20),
               ),
             )
           : ListView(

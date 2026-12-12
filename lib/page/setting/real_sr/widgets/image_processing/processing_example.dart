@@ -14,6 +14,8 @@ import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 enum ProcessingExampleKind { autoTrim, denoise }
 
 extension on ProcessingExampleKind {
@@ -256,7 +258,7 @@ class _ProcessingExampleState extends State<ProcessingExample> {
           children: [
             const SizedBox.square(
               dimension: 20,
-              child: CircularProgressIndicator(strokeWidth: 2.5),
+              child: M3ELoadingIndicator(size: 20),
             ),
             const SizedBox(width: 12),
             Expanded(

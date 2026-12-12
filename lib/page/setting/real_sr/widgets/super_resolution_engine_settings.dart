@@ -1,4 +1,6 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3EProgressIndicator, VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/mimage_model_settings.dart';
@@ -148,43 +150,51 @@ class _SuperResolutionEngineSettingsState
           ),
         ),
       ),
-      child: DropdownButtonHideUnderline(
-        child: DropdownButton<SuperResolutionEngine>(
-          key: const ValueKey('apple-sr-engine'),
-          value: _engine,
-          isExpanded: true,
-          icon: const GlyphIcon(AppGlyphs.chevronDown),
-          items: [
-            for (final engine in availableEngines)
-              DropdownMenuItem(
-                value: engine,
-                child: Row(
-                  children: [
-                    ExpressiveShapeBadge(
-                      icon: _engineGlyph(engine),
-                      seed: expressiveBlobSeed(engine.name),
-                      size: 26,
-                      glyphSize: 14,
-                      tone: ExpressiveTone.primary,
-                      active: engine == _engine,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        engine.label,
-                        overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontWeight: FontWeight.w700),
-                      ),
-                    ),
-                  ],
-                ),
+      child: VenireMoreMenuButton(
+        key: const ValueKey('apple-sr-engine'),
+        itemsBuilder: (_) => [
+          for (final engine in availableEngines)
+            VenireMoreMenuItem(
+              label: engine.label,
+              leading: ExpressiveShapeBadge(
+                icon: _engineGlyph(engine),
+                seed: expressiveBlobSeed(engine.name),
+                size: 24,
+                glyphSize: 13,
+                tone: ExpressiveTone.primary,
+                active: engine == _engine,
               ),
-          ],
-          onChanged: (engine) {
-            if (engine != null) {
-              _change(() => RealSrSettings.saveEngine(engine));
-            }
-          },
+              checked: engine == _engine,
+              onPressed: () =>
+                  _change(() => RealSrSettings.saveEngine(engine)),
+            ),
+        ],
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              if (_engine case final currentEngine?) ...[
+                ExpressiveShapeBadge(
+                  icon: _engineGlyph(currentEngine),
+                  seed: expressiveBlobSeed(currentEngine.name),
+                  size: 26,
+                  glyphSize: 14,
+                  tone: ExpressiveTone.primary,
+                  active: true,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    currentEngine.label,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(fontWeight: FontWeight.w700),
+                  ),
+                ),
+              ] else
+                const Spacer(),
+              const GlyphIcon(AppGlyphs.chevronDown),
+            ],
+          ),
         ),
       ),
     );
@@ -235,28 +245,34 @@ class _SuperResolutionEngineSettingsState
                   ),
                   const SizedBox(width: 6),
                   Text(t.realSr.pagesAfter, style: TextStyle(fontSize: 12.5)),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      key: const ValueKey('sr-prefetch-forward'),
-                      value: _forward,
-                      isDense: true,
-                      items: [
-                        for (var n = 0; n <= 5; n++)
-                          DropdownMenuItem(
-                            value: n,
-                            child: Text(t.realSr.pageCount(n: n)),
-                          ),
-                      ],
-                      onChanged: (n) {
-                        if (n != null) {
-                          _change(
+                  VenireMoreMenuButton(
+                    key: const ValueKey('sr-prefetch-forward'),
+                    itemsBuilder: (_) => [
+                      for (var n = 0; n <= 5; n++)
+                        VenireMoreMenuItem(
+                          label: t.realSr.pageCount(n: n),
+                          checked: n == _forward,
+                          onPressed: () => _change(
                             () => RealSrSettings.savePrefetch(
                               forward: n,
                               back: _back,
                             ),
-                          );
-                        }
-                      },
+                          ),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(t.realSr.pageCount(n: _forward)),
+                          const SizedBox(width: 4),
+                          const GlyphIcon(AppGlyphs.chevronDown, size: 14),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -283,28 +299,34 @@ class _SuperResolutionEngineSettingsState
                   ),
                   const SizedBox(width: 6),
                   Text(t.realSr.pagesBefore, style: TextStyle(fontSize: 12.5)),
-                  DropdownButtonHideUnderline(
-                    child: DropdownButton<int>(
-                      key: const ValueKey('sr-prefetch-back'),
-                      value: _back,
-                      isDense: true,
-                      items: [
-                        for (var n = 0; n <= 5; n++)
-                          DropdownMenuItem(
-                            value: n,
-                            child: Text(t.realSr.pageCount(n: n)),
-                          ),
-                      ],
-                      onChanged: (n) {
-                        if (n != null) {
-                          _change(
+                  VenireMoreMenuButton(
+                    key: const ValueKey('sr-prefetch-back'),
+                    itemsBuilder: (_) => [
+                      for (var n = 0; n <= 5; n++)
+                        VenireMoreMenuItem(
+                          label: t.realSr.pageCount(n: n),
+                          checked: n == _back,
+                          onPressed: () => _change(
                             () => RealSrSettings.savePrefetch(
                               forward: _forward,
                               back: n,
                             ),
-                          );
-                        }
-                      },
+                          ),
+                        ),
+                    ],
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 4,
+                      ),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(t.realSr.pageCount(n: _back)),
+                          const SizedBox(width: 4),
+                          const GlyphIcon(AppGlyphs.chevronDown, size: 14),
+                        ],
+                      ),
                     ),
                   ),
                 ],
@@ -359,7 +381,7 @@ class _SuperResolutionEngineSettingsState
           ),
           const SizedBox(height: 8),
           if (_engine == null && _error == null)
-            const LinearProgressIndicator()
+            const M3EProgressIndicator.linear()
           else ...[
             engineCard,
             const SizedBox(height: 6),
@@ -410,52 +432,56 @@ class _SuperResolutionEngineSettingsState
                     ),
                   ),
                 ),
-                child: DropdownButtonHideUnderline(
-                  child: DropdownButton<CoreMLModelFamily>(
-                    key: const ValueKey('breeze-coreml-model'),
-                    value: _family,
-                    isExpanded: true,
-                    icon: const GlyphIcon(AppGlyphs.chevronDown),
-                    items: [
-                      for (final family in CoreMLModelConfig.families)
-                        DropdownMenuItem(
-                          value: family,
-                          child: Row(
-                            children: [
-                              GlyphIcon(
-                                family.id == 'waifu2x'
-                                    ? AppGlyphs.bolt
-                                    : AppGlyphs.quality,
-                                size: 16,
-                                color: colorScheme.primary,
-                              ),
-                              const SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  switch (family.id) {
-                                    'waifu2x' => t.realSr.modeWaifuFast,
-                                    'realcugan' => t.realSr.modeCuganQuality,
-                                    _ => family.label,
-                                  },
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w600,
-                                  ),
-                                ),
-                              ),
-                            ],
+                child: VenireMoreMenuButton(
+                  key: const ValueKey('breeze-coreml-model'),
+                  enabled: !_downloading,
+                  itemsBuilder: (_) => [
+                    for (final family in CoreMLModelConfig.families)
+                      VenireMoreMenuItem(
+                        label: switch (family.id) {
+                          'waifu2x' => t.realSr.modeWaifuFast,
+                          'realcugan' => t.realSr.modeCuganQuality,
+                          _ => family.label,
+                        },
+                        leading: GlyphIcon(
+                          family.id == 'waifu2x'
+                              ? AppGlyphs.bolt
+                              : AppGlyphs.quality,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                        checked: family == _family,
+                        onPressed: () => _change(
+                          () => RealSrSettings.saveCoreMLFamily(family),
+                        ),
+                      ),
+                  ],
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Row(
+                      children: [
+                        GlyphIcon(
+                          _family.id == 'waifu2x'
+                              ? AppGlyphs.bolt
+                              : AppGlyphs.quality,
+                          size: 16,
+                          color: colorScheme.primary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            switch (_family.id) {
+                              'waifu2x' => t.realSr.modeWaifuFast,
+                              'realcugan' => t.realSr.modeCuganQuality,
+                              _ => _family.label,
+                            },
+                            overflow: TextOverflow.ellipsis,
+                            style: const TextStyle(fontWeight: FontWeight.w600),
                           ),
                         ),
-                    ],
-                    onChanged: _downloading
-                        ? null
-                        : (family) {
-                            if (family != null) {
-                              _change(
-                                () => RealSrSettings.saveCoreMLFamily(family),
-                              );
-                            }
-                          },
+                        const GlyphIcon(AppGlyphs.chevronDown),
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -563,7 +589,7 @@ class _SuperResolutionEngineSettingsState
               ],
               if (_downloading) ...[
                 const SizedBox(height: 8),
-                LinearProgressIndicator(value: _progress),
+                M3EProgressIndicator.linear(value: _progress),
               ],
             ] else if (_engine == SuperResolutionEngine.desktopNcnn)
               Text(

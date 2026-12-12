@@ -14,6 +14,8 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dar
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator, VenireDivider;
+
 /// 桌面 NCNN 的模型管理三行：下载 / 手动下载 / 导入。
 ///
 /// 从 `RealSrSettingPage` 里提出来，是因为工作台那张超分卡要能**就地**把模型下完 ——
@@ -221,7 +223,7 @@ class _RealSrModelManagementSectionState
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             const SizedBox(height: 8),
-            LinearProgressIndicator(value: _downloadProgress),
+            M3EProgressIndicator.linear(value: _downloadProgress),
             const SizedBox(height: 4),
             Text('${(_downloadProgress * 100).toStringAsFixed(1)}%'),
           ],
@@ -292,7 +294,7 @@ class _RealSrModelManagementSectionState
           ? const SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: M3ELoadingIndicator(size: 20),
             )
           : TextButton(
               onPressed: _importModel,
@@ -310,7 +312,7 @@ class _RealSrModelManagementSectionState
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SizedBox(height: 8),
-          const Divider(height: 1, thickness: 0.3),
+          const VenireDivider(height: 1, thickness: 0.3),
           settingSectionTitle(context, t.realSr.modelManagementSection),
           ..._tiles(),
         ],

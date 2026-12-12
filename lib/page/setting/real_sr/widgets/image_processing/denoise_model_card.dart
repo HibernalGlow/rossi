@@ -7,6 +7,8 @@ import 'package:zephyr/page/setting/real_sr/widgets/image_processing/processing_
 import 'package:zephyr/i18n/strings.g.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 class DenoiseModelCard extends StatelessWidget {
   const DenoiseModelCard({super.key, required this.download});
   final DenoiseModelDownload download;
@@ -54,13 +56,9 @@ class DenoiseModelCard extends StatelessWidget {
                   value: download.progress == null
                       ? _bytes(download.received)
                       : '${(download.progress! * 100).round()}%',
-                  child: LinearProgressIndicator(
-                    value: phase == DenoiseDownloadPhase.verifying
+                  child: M3EProgressIndicator.linear(value: phase == DenoiseDownloadPhase.verifying
                         ? null
-                        : download.progress,
-                    borderRadius: BorderRadius.circular(12),
-                    minHeight: 8,
-                  ),
+                        : download.progress, strokeWidth: 8),
                 ),
                 const SizedBox(height: 8),
                 Text(

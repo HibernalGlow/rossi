@@ -8,6 +8,8 @@ import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireSlider;
 /// 裁边与降噪共用的 MD3E 分组：强调标题、撞色几何贴片容器、胶囊状态与渐进高级设置。
 class ProcessingSettingsCard extends StatelessWidget {
   const ProcessingSettingsCard({
@@ -293,14 +295,12 @@ class _ProcessingSliderState extends State<ProcessingSlider> {
           ),
         SizedBox(
           height: 56,
-          child: Slider(
+          child: VenireSlider(
             value: value.clamp(widget.min, widget.max).toDouble(),
             min: widget.min.toDouble(),
             max: widget.max.toDouble(),
             divisions: widget.max - widget.min,
             label: widget.labelOf(value),
-            semanticFormatterCallback: (v) =>
-                '${widget.title} ${widget.labelOf(v.round())}',
             onChanged: (v) => setState(() => _dragging = v.round()),
             onChangeEnd: (v) {
               HapticFeedback.lightImpact();

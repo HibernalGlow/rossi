@@ -169,9 +169,6 @@ extension _UpscaleConditionsCardCrudPart on _UpscaleConditionsCardState {
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 11),
                 decoration: InputDecoration(
                   hintText: t.realSr.importJsonSample,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
                 ),
               ),
             ],

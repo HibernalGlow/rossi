@@ -9,6 +9,8 @@ import 'package:zephyr/page/setting/real_sr/service/android_sr_engine.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// Android 超分引擎选择与 QNN NPU 模型准备状态。
 ///
 /// - 引擎：Vulkan CLI（默认）/ QNN NPU（实验阶段；仅受支持的骁龙 HTP）。
@@ -119,7 +121,7 @@ class _AndroidEngineSettingsState extends State<AndroidEngineSettings> {
         leading: const SizedBox(
           width: 24,
           height: 24,
-          child: CircularProgressIndicator(strokeWidth: 2),
+          child: M3ELoadingIndicator(size: 20),
         ),
         title: Text(t.realSr.qnnProbing),
       );
@@ -198,7 +200,7 @@ class _AndroidEngineSettingsState extends State<AndroidEngineSettings> {
               ? const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: M3ELoadingIndicator(size: 20),
                 )
               : null,
         ),

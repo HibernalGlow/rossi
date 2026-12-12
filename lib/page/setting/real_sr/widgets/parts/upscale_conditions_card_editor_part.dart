@@ -295,35 +295,73 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
             Row(
               children: [
                 Expanded(
-                  child: CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    title: Text(
-                      t.realSr.matchArchivePath,
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    value: match.matchInnerPath,
-                    onChanged: (v) => _updateCurrentCondition(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _updateCurrentCondition(
                       current.copyWith(
-                        match: match.copyWith(matchInnerPath: v ?? false),
+                        match: match.copyWith(
+                          matchInnerPath: !match.matchInnerPath,
+                        ),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          VenireCheckbox(
+                            value: match.matchInnerPath,
+                            onChanged: (v) => _updateCurrentCondition(
+                              current.copyWith(
+                                match: match.copyWith(
+                                  matchInnerPath: v ?? false,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              t.realSr.matchArchivePath,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
                 ),
                 Expanded(
-                  child: CheckboxListTile(
-                    dense: true,
-                    contentPadding: EdgeInsets.zero,
-                    visualDensity: VisualDensity.compact,
-                    title: Text(
-                      t.realSr.excludePreUpscale,
-                      style: TextStyle(fontSize: 11),
-                    ),
-                    value: match.excludeFromPreload,
-                    onChanged: (v) => _updateCurrentCondition(
+                  child: InkWell(
+                    borderRadius: BorderRadius.circular(8),
+                    onTap: () => _updateCurrentCondition(
                       current.copyWith(
-                        match: match.copyWith(excludeFromPreload: v ?? false),
+                        match: match.copyWith(
+                          excludeFromPreload: !match.excludeFromPreload,
+                        ),
+                      ),
+                    ),
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 4),
+                      child: Row(
+                        children: [
+                          VenireCheckbox(
+                            value: match.excludeFromPreload,
+                            onChanged: (v) => _updateCurrentCondition(
+                              current.copyWith(
+                                match: match.copyWith(
+                                  excludeFromPreload: v ?? false,
+                                ),
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              t.realSr.excludePreUpscale,
+                              style: const TextStyle(fontSize: 11),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
                   ),
@@ -332,7 +370,7 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
             ),
 
             const SizedBox(height: 12),
-            const Divider(height: 1, thickness: 0.3),
+            const VenireDivider(height: 1, thickness: 0.3),
             const SizedBox(height: 12),
 
             Text(
@@ -456,35 +494,73 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
               Row(
                 children: [
                   Expanded(
-                    child: CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      title: Text(
-                        t.realSr.enableTile,
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      value: action.tileEnabled ?? true,
-                      onChanged: (v) => _updateCurrentCondition(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _updateCurrentCondition(
                         current.copyWith(
-                          action: action.copyWith(tileEnabled: v ?? true),
+                          action: action.copyWith(
+                            tileEnabled: !(action.tileEnabled ?? true),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            VenireCheckbox(
+                              value: action.tileEnabled ?? true,
+                              onChanged: (v) => _updateCurrentCondition(
+                                current.copyWith(
+                                  action: action.copyWith(
+                                    tileEnabled: v ?? true,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                t.realSr.enableTile,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
                   ),
                   Expanded(
-                    child: CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      title: Text(
-                        t.realSr.writeResultCache,
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      value: action.useCache ?? true,
-                      onChanged: (v) => _updateCurrentCondition(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _updateCurrentCondition(
                         current.copyWith(
-                          action: action.copyWith(useCache: v ?? true),
+                          action: action.copyWith(
+                            useCache: !(action.useCache ?? true),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            VenireCheckbox(
+                              value: action.useCache ?? true,
+                              onChanged: (v) => _updateCurrentCondition(
+                                current.copyWith(
+                                  action: action.copyWith(
+                                    useCache: v ?? true,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                t.realSr.writeResultCache,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
@@ -494,18 +570,35 @@ extension _UpscaleConditionsCardEditorPart on _UpscaleConditionsCardState {
               Row(
                 children: [
                   Expanded(
-                    child: CheckboxListTile(
-                      dense: true,
-                      contentPadding: EdgeInsets.zero,
-                      visualDensity: VisualDensity.compact,
-                      title: Text(
-                        t.realSr.enableTta,
-                        style: TextStyle(fontSize: 11),
-                      ),
-                      value: action.tta ?? false,
-                      onChanged: (v) => _updateCurrentCondition(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(8),
+                      onTap: () => _updateCurrentCondition(
                         current.copyWith(
-                          action: action.copyWith(tta: v ?? false),
+                          action: action.copyWith(
+                            tta: !(action.tta ?? false),
+                          ),
+                        ),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Row(
+                          children: [
+                            VenireCheckbox(
+                              value: action.tta ?? false,
+                              onChanged: (v) => _updateCurrentCondition(
+                                current.copyWith(
+                                  action: action.copyWith(tta: v ?? false),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                t.realSr.enableTta,
+                                style: const TextStyle(fontSize: 11),
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                     ),
