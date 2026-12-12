@@ -679,7 +679,21 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     final bool isActive =
         widget.slotIsCurrent ??
         context.select((ReaderCubit c) => c.state.currentSlot == widget.index);
-    final entryName = file_path.basename(videoPath);
+    // 在线视频页拿到的可能是一条 signed URL（带 query），按 URL path 取文件名；
+    // 请求头必须沿用外部来源登记的那一组，否则图床会 403。
+    final uri = Uri.tryParse(videoPath);
+    final isNetwork =
+        uri != null && (uri.scheme == 'http' || uri.scheme == 'https');
+    final entryName = isNetwork
+        ? (uri.pathSegments.isNotEmpty
+              ? uri.pathSegments.last
+              : widget.pictureInfo.path)
+        : file_path.basename(videoPath);
+    final headers =
+        ExternalReaderMediaRegistry.instance
+            .lookup(widget.pictureInfo.from, widget.pictureInfo.cartoonId)
+            ?.headers ??
+        const <String, String>{};
     final sizeBytes = () {
       try {
         return File(videoPath).lengthSync();
@@ -702,6 +716,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               entryName: entryName,
               pageIndex: widget.index,
               sizeBytes: sizeBytes,
+              headers: headers,
               progressKey: videoProgressKey(
                 comicId: widget.pictureInfo.cartoonId,
                 chapterId: widget.pictureInfo.chapterId,

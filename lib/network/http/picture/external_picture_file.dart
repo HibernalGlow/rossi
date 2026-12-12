@@ -2,6 +2,7 @@ import 'package:zephyr/network/http/picture/picture_result.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
+import 'package:zephyr/video/model/video_media_kind.dart' show isVideoName;
 
 /// External image reads, background warmup and downloads share one transfer.
 /// Cancelling a queue task stops its final copy, not an active reader's fetch.
@@ -14,15 +15,22 @@ final class ExternalPictureFile {
     required DownloadAssetStore store,
     required String url,
     Map<String, String> fallbackHeaders = const {},
+    bool streamVideo = true,
   }) async {
     if (ExternalReaderMediaResolver.isPlaceholder(url, store.from)) {
       return '404';
     }
     final path = await store.canonicalCachePath();
-    final key = (path, url);
+    final key = (path, '$url|$streamVideo');
     final current = _pending[key];
     if (current != null) return current;
-    final operation = _resolve(store, url, path, fallbackHeaders);
+    final operation = _resolve(
+      store,
+      url,
+      path,
+      fallbackHeaders,
+      streamVideo: streamVideo,
+    );
     _pending[key] = operation;
     try {
       return await operation;
@@ -35,8 +43,9 @@ final class ExternalPictureFile {
     DownloadAssetStore store,
     String url,
     String path,
-    Map<String, String> fallbackHeaders,
-  ) async {
+    Map<String, String> fallbackHeaders, {
+    required bool streamVideo,
+  }) async {
     final existing = await store.findExisting();
     if (existing != null) return existing.path;
     final local = await ExternalReaderMediaResolver.tryResolveLocal(
@@ -51,6 +60,9 @@ final class ExternalPictureFile {
         uri.host.isEmpty) {
       throw StateError('External media requires its source resolver');
     }
+    // 外站视频页直接交回 URL，由 VideoPageSurface 在线流式播放（带来源 headers）。
+    // 整段 fetchBytes 会把「点开视频」变成「等整段下载」，大文件还会撑爆内存。
+    if (streamVideo && isVideoName(uri.path)) return url;
     final bytes = await ExternalReaderMediaResolver.fetchBytes(
       url: url,
       source: store.from,
@@ -92,7 +104,13 @@ final class ExternalPictureFile {
     try {
       final source = await raceWithDownloadCancel(
         taskKey,
-        resolve(store: store, url: url, fallbackHeaders: headers),
+        // 下载必须落盘：不能走视频页的 URL 直通分支。
+        resolve(
+          store: store,
+          url: url,
+          fallbackHeaders: headers,
+          streamVideo: false,
+        ),
       );
       if (source == '404') throw DownloadPictureNotFoundException(url);
       if (isDownloadCancelSignaled(taskKey)) {
@@ -108,9 +126,9 @@ final class ExternalPictureFile {
         );
       }
       final extension = extensionFor(url, source);
-      final shared = store.sharedPixivPagePath(extension);
+      final shared = store.sharedExternalAssetPath(extension);
       final otherShared = (extension == 'png' || extension == 'jpg')
-          ? store.sharedPixivPagePath(extension == 'png' ? 'jpg' : 'png')
+          ? store.sharedExternalAssetPath(extension == 'png' ? 'jpg' : 'png')
           : null;
       final path = (otherShared != null && source == otherShared)
           ? source
@@ -121,6 +139,15 @@ final class ExternalPictureFile {
           finalPath: path,
           taskId: taskKey,
         );
+      }
+      try {
+        await store.registerSharedDownloadAsset(
+          filePath: path,
+          format: extension,
+          sourceUrl: url,
+        );
+      } catch (_) {
+        // 共享索引写入失败不阻断已落盘的下载图片。
       }
       return DownloadPictureResult(
         status: DownloadPictureResultStatus.existing,
