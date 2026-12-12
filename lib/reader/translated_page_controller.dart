@@ -2,6 +2,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
+import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_overlay.dart';
@@ -157,6 +158,7 @@ class TranslatedPageController extends ChangeNotifier {
     if (!await file.exists()) return null;
     return TranslatedPageLayer.tryDecode(await file.readAsString());
   }
+
   Directory? _scratch;
 
   TranslatedPagePhase get phase => _phase;
@@ -180,7 +182,12 @@ class TranslatedPageController extends ChangeNotifier {
   void reset() {
     _generation++;
     cancelPrefetch();
-    _presenter?.translationOwnedPages.clear();
+    final presenter = _presenter;
+    if (presenter is _GpuPresenter) {
+      presenter._c.clearTranslationOwnership();
+    } else {
+      presenter?.translationOwnedPages.clear();
+    }
     _overlayLabels.clear();
     // 图层 JSON 那份 widget 层的缓存也跟着丢掉：键里带了档名（含书与章），
     // 所以不会画错页，但换书不清就是只涨不降 —— 一份图层是几百 KB 的解析。
@@ -255,7 +262,12 @@ class TranslatedPageController extends ChangeNotifier {
       if (config == null || !ocrSupportedHere) return;
       final missing = await _missingWeights();
       if (missing.isNotEmpty) return;
-      final choice = await TranslatedPageDisplayMode.load();
+      final choice = source is LocalPageSource
+          ? TranslatedPageDisplayChoice.baked
+          : await TranslatedPageDisplayMode.load();
+      final renderMaxSide = source is LocalPageSource
+          ? await OcrSettings.loadLocalTranslationMaxSide()
+          : null;
       final cacheScope = switch (source) {
         final TranslationScopeBearing bearing => bearing.translationCacheScope,
         _ => null,
@@ -280,6 +292,7 @@ class TranslatedPageController extends ChangeNotifier {
                 _phase == TranslatedPagePhase.building,
             force: false,
             retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
+            renderMaxSide: renderMaxSide,
           );
           OcrLog.add('${OcrLog.page(target)} 预翻译完成（已写入缓存）');
         } on TranslatedPageCancelled {
@@ -298,10 +311,13 @@ class TranslatedPageController extends ChangeNotifier {
     PageSource source,
     TranslatedPagePresenter presenter,
   ) async {
+    final generation = _generation;
     final config = await OcrSettings.loadConfig();
+    if (_stale(generation)) return false;
     if (config == null) return _fail(index, '还没配好翻译端点，去设置里填');
     if (!ocrSupportedHere) return _fail(index, '这个平台不做译文页');
     final missing = await _missingWeights();
+    if (_stale(generation)) return false;
     if (missing.isNotEmpty) {
       return _fail(index, '权重没下全：缺 ${missing.join('、')}');
     }
@@ -315,7 +331,6 @@ class TranslatedPageController extends ChangeNotifier {
       _ => null,
     };
 
-    final generation = _generation;
     _phase = TranslatedPagePhase.building;
     _index = index;
     _lastError = '';
@@ -324,9 +339,13 @@ class TranslatedPageController extends ChangeNotifier {
 
     try {
       final input = await _inputPathFor(source, index);
-      // 叠层与烘焙抢的不是同一件事：烘焙占掉这一页唯一的像素（所以要压超分），
-      // 叠层只在底图之上盖一层字（超分照常，底图越清晰越好）。
-      final choice = await TranslatedPageDisplayMode.load();
+      // 本地 GPU 阅读只显示完整成品；SR 接收整张成品，不在超分底图上叠字。
+      final choice = presenter is _GpuPresenter
+          ? TranslatedPageDisplayChoice.baked
+          : await TranslatedPageDisplayMode.load();
+      final renderMaxSide = presenter is _GpuPresenter
+          ? await OcrSettings.loadLocalTranslationMaxSide()
+          : null;
       final out = await _builder.build(
         imagePath: input,
         pageIndex: index,
@@ -342,6 +361,7 @@ class TranslatedPageController extends ChangeNotifier {
         shouldCancel: () => _stale(generation),
         force: false,
         retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
+        renderMaxSide: renderMaxSide,
       );
       if (_stale(generation)) return false; // 书都换了，这份产物没有归属可言
       if (!out.hasText) return _fail(index, '这一页没识别到文字');
@@ -352,7 +372,6 @@ class TranslatedPageController extends ChangeNotifier {
           )) {
         // **不注入、不占轨**：底图该是超分产物就是超分产物，字由 `TranslatedPageOverlay`
         // 画在上面。占轨那条路留给烘焙档 —— 这是「翻译迁移到超分后的图上」的落点。
-        _overlayLabels[index] = out.label;
         // 命中缓存那一次构建器什么都没算，报不出这一维，于是现读图层是唯一办法 ——
         // 占不占轨必须是这一页的属性，否则「第一次擦干净了、翻回来又露出日文」。
         final needsBase =
@@ -362,6 +381,8 @@ class TranslatedPageController extends ChangeNotifier {
                   label: out.label,
                   pageIndex: index,
                 ));
+        if (_stale(generation)) return false;
+        _overlayLabels[index] = out.label;
         if (needsBase) {
           // 这一页的底只能是擦字底图：不占轨就没人把它换上屏，于是中文压在日文下面 ——
           // 那正是 §决定 4 那条 0.085 / 0.000 判据要避免的画面。
@@ -372,6 +393,7 @@ class TranslatedPageController extends ChangeNotifier {
             out.path,
             presenter,
             showingOnSuccess: true,
+            source: source,
           );
         }
         _phase = TranslatedPagePhase.showing;
@@ -385,7 +407,14 @@ class TranslatedPageController extends ChangeNotifier {
         );
         return true;
       }
-      return await _inject(index, out.path, presenter, showingOnSuccess: true);
+      return await _inject(
+        index,
+        out.path,
+        presenter,
+        showingOnSuccess: true,
+        source: source,
+        baked: true,
+      );
     } on TranslatedPageCancelled {
       // 自己取消的那次构建不是一条错误，也不该有归属：干净收手。
       return false;
@@ -426,6 +455,7 @@ class TranslatedPageController extends ChangeNotifier {
       original,
       presenter,
       showingOnSuccess: false,
+      source: source,
     );
     if (ok) {
       presenter.translationOwnedPages.remove(index);
@@ -449,8 +479,13 @@ class TranslatedPageController extends ChangeNotifier {
     String path,
     TranslatedPagePresenter presenter, {
     required bool showingOnSuccess,
+    required PageSource source,
+    bool baked = false,
   }) async {
-    if (!await File(path).exists()) {
+    final generation = _generation;
+    final exists = await File(path).exists();
+    if (_stale(generation)) return false;
+    if (!exists) {
       // 产物在这一步之前被人删了 / 目录被清了：ADR-0018 §决定 3 要的是
       // 「静默回落到原图」，不是弹一条「找不到文件」。原图本来就是真相。
       // 「静默」是对用户而言，日志里必须留一行，否则翻记录时这一页什么都没有。
@@ -463,10 +498,22 @@ class TranslatedPageController extends ChangeNotifier {
       notifyListeners();
       return false;
     }
-    if (!await presenter.setEnhancedImage(index, path)) {
-      return _fail(index, '呈现器拒绝注入这张图');
-    }
-    if (!await presenter.reshowAfterInjection(index)) {
+    if (_stale(generation)) return false;
+    final injected = presenter is _GpuPresenter
+        ? await presenter._c.replaceTranslationImage(
+            source: source,
+            index: index,
+            path: path,
+            translated: showingOnSuccess,
+            baked: baked,
+            isCurrent: () => !_stale(generation),
+          )
+        : await presenter.setEnhancedImage(index, path);
+    if (_stale(generation)) return false;
+    if (!injected) return _fail(index, '呈现器拒绝注入这张图');
+    final reshown = await presenter.reshowAfterInjection(index);
+    if (_stale(generation)) return false;
+    if (!reshown) {
       // 已经注入了：下一次该页上屏自然生效，这里不当失败。
       return _adopted(
         presenter,
@@ -477,7 +524,13 @@ class TranslatedPageController extends ChangeNotifier {
       );
     }
     final confirmed = await presenter.presenterUsesEnhanced(index);
-    if (confirmed == false && presenter.bypassesEnhancedTrack) {
+    if (_stale(generation)) return false;
+    if (confirmed == false &&
+        (presenter.bypassesEnhancedTrack ||
+            (!showingOnSuccess &&
+                presenter is _GpuPresenter &&
+                !presenter._c.isUpscaleEnabled &&
+                !presenter._c.isDenoiseEnabled))) {
       // 这一句 false 是旁路给的，不是注入给的：画面上现在是原图，因为用户要求
       // 对比原图。成品页已经注进轨里，把旁路切回去的那一帧就是它。
       // 按失败处理的话有两重错 —— 芯片谎报「译文失败」，而且不登记归属，
@@ -570,7 +623,9 @@ class TranslatedPageController extends ChangeNotifier {
     String path,
     bool showingOnSuccess,
   ) {
-    if (showingOnSuccess) {
+    if (presenter is _GpuPresenter) {
+      presenter._c.adoptTranslationImage(index);
+    } else if (showingOnSuccess) {
       presenter.translationOwnedPages[index] = path;
     } else {
       presenter.translationOwnedPages.remove(index);

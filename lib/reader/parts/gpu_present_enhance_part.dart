@@ -100,6 +100,8 @@ extension GpcEnhancePart on GpuPresentController {
     }
     _mutate(() => _syncing = true);
     try {
+      await _restoreBakedTrackBeforeShow(index);
+      if (!await _syncNativePreview(index)) return false;
       await _bridge.show(index);
       if (_disposed) return false;
       _mutate(() => _presentCount++);
@@ -143,10 +145,15 @@ extension GpcEnhancePart on GpuPresentController {
 
   /// 量一次超分产物的尺寸并记账。**每页只量一次** —— 量的是图片头，
   /// 但 `ImmutableBuffer.fromFilePath` 会把整个文件读进来，重复量等于重复读盘。
-  Future<void> _recordEnhancedSize(int index, String outPath) async {
+  Future<void> _recordEnhancedSize(
+    int index,
+    String outPath,
+    bool Function() acceptsWork,
+  ) async {
     if (_enhancedSizeProbed.contains(index)) return;
-    _enhancedSizeProbed.add(index);
     final Size? size = await RealSrSuperResolution.imageSizeOf(outPath);
+    if (!acceptsWork()) return;
+    _enhancedSizeProbed.add(index);
     if (size == null) return;
     _mutate(() {
       _pageEnhancedSizes[index] = size;
@@ -167,9 +174,13 @@ extension GpcEnhancePart on GpuPresentController {
   }
 
   Future<void> _setUpscaleEnabled() async {
-    // 必须等待旁路切换及当前页重绘完成，再启动超分注入。否则 native
-    // 仍处于 bypass_enhanced=true 时，超分图虽已注入也会被原图帧覆盖。
-    await _enqueueOriginalPreview(!_enhancementEnabled, ensureEnhanced: false);
+    // 超分开关不是原图预览：译文成品仍需显示。
+    final index = _pushedIndex;
+    if (index != null) {
+      await _redrawCurrentPage(index);
+    } else {
+      await _syncNativePreview(null);
+    }
 
     if (_enhancementEnabled &&
         _pushedPath != null &&
@@ -247,13 +258,21 @@ extension GpcEnhancePart on GpuPresentController {
       if (!isCurrent()) return;
       final cache = await _srCacheDir();
       if (!isCurrent()) return;
-      final cached = await File(
-        p.join(cache.path, 'sr_${source.path.hashCode}_${index}_$cacheKey.png'),
-      ).exists();
+      final cached =
+          !translationOwnedPages.containsKey(index) &&
+          await File(
+            p.join(
+              cache.path,
+              'sr_${source.path.hashCode}_${index}_$cacheKey.png',
+            ),
+          ).exists();
       if (!isCurrent()) return;
+      final rawRevision = _translationRevisions[index] ?? 0;
       if (cached) await _ensureEnhancedForIndex(source, index, width, height);
       if (!isCurrent()) return;
-      if (cached) targets.remove(index);
+      if (cached && (_translationRevisions[index] ?? 0) == rawRevision) {
+        targets.remove(index);
+      }
       // 「排队中」只打给**真的会被处理**的那些页（已落盘的当前页不在其中），
       // 且只打给还没落定的页：已经「无需超分 / 失败 / 已超分」的页不该被
       // 下一次调度按回「排队中」—— 那会让界面上刚说清楚的结论又变得含糊。
@@ -268,7 +287,7 @@ extension GpcEnhancePart on GpuPresentController {
       _enhancementQueue.replace([
         for (final target in targets)
           (
-            (epoch, target),
+            (epoch, target, _translationRevisions[target] ?? 0),
             () async {
               if (!_acceptsEnhancement(epoch) || _pushedPath != source.path) {
                 return;
@@ -326,9 +345,9 @@ extension GpcEnhancePart on GpuPresentController {
     String outPath,
     int targetW,
     int targetH,
-    int epoch,
+    bool Function() acceptsWork,
   ) async {
-    if (!_acceptsEnhancement(epoch)) {
+    if (!acceptsWork()) {
       // 这里原来是静默返回 false：产物在盘上、日志却连一行注入记录都没有，
       // 看起来就像"根本没打算换"。
       SuperResolutionLog.add(
@@ -339,13 +358,22 @@ extension GpcEnhancePart on GpuPresentController {
       return false;
     }
     SuperResolutionLog.add('第 ${index + 1} 页：向呈现器注入增强图\n$outPath');
-    final bool injected = await setEnhancedImage(
-      index,
-      outPath,
-      width: targetW > 0 ? targetW : null,
-      height: targetH > 0 ? targetH : null,
-    );
-    if (!_acceptsEnhancement(epoch)) return false;
+    final bool injected = await _serializeTrack(() async {
+      if (!acceptsWork()) return false;
+      final baked = _bakedTranslations.containsKey(index);
+      final ok = await setEnhancedImage(
+        index,
+        outPath,
+        width: targetW > 0 ? targetW : null,
+        height: targetH > 0 ? targetH : null,
+      );
+      if (ok) {
+        _rawFallbackSlots.remove(index);
+        if (baked) _injectedTranslationPaths[index] = outPath;
+      }
+      return ok;
+    });
+    if (!acceptsWork()) return false;
     if (!injected) {
       SuperResolutionLog.add('第 ${index + 1} 页：呈现器拒绝注入，替换失败。');
       logger.w('[Rossi AI] 第 $index 页超分图注入呈现器失败');
@@ -361,18 +389,19 @@ extension GpcEnhancePart on GpuPresentController {
     // `show` 与 native 预取线程共用一条队列。注入完成后让队列先跑完当前
     // 帧，再核对像素来源；若恰好读到了前一帧的诊断，立即再重画一次。
     for (var pass = 0; pass < 3; pass++) {
-      if (!_acceptsEnhancement(epoch) || _pushedIndex != index) return false;
+      if (!acceptsWork() || _pushedIndex != index) return false;
       if (!await _redrawCurrentPage(index)) return false;
-      if (!_acceptsEnhancement(epoch)) return false;
+      if (!acceptsWork()) return false;
       if (pass > 0) {
         await Future<void>.delayed(const Duration(milliseconds: 16));
       }
+      if (!acceptsWork() || _pushedIndex != index) return false;
       final bool? confirmed = await _presenterUsesEnhanced(index);
       SuperResolutionLog.add(
         '第 ${index + 1} 页：第 ${pass + 1} 次上屏核对；'
         '使用增强图=$confirmed；原图对比=$_originalPreview；当前页=${(_pushedIndex ?? -1) + 1}',
       );
-      if (!_acceptsEnhancement(epoch)) return false;
+      if (!acceptsWork()) return false;
       if (confirmed == true) {
         // 呈现器自己说这一帧取自超分轨 —— 这句话是「已超分」唯一的依据。
         _markPhase(index, SuperResolutionPagePhase.applied);

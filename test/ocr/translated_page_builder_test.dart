@@ -16,6 +16,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 import 'package:zephyr/service/ocr/translated_page_builder.dart';
@@ -86,6 +87,7 @@ class _FakeAnalyze {
   bool erasedSeenAtCallTime = false;
   String? lastErasedPath;
   String? lastEp;
+  final inputPaths = <String>[];
 
   /// false = 擦了但什么也没写出来（掩膜为空那一格）。
   bool writesBase = true;
@@ -105,14 +107,14 @@ class _FakeAnalyze {
   ) async {
     calls++;
     lastEp = ep;
+    inputPaths.add(imagePath);
     lastErasedPath = erasedPath;
     // `writesBase = false` 与生产那边「掩膜为空」同形：给了 `erased_output` 也不写文件、
     // 回报 `erasedPath = null`。假件替它写一张就是替这一档撒谎。
     if (erasedPath != null && writesBase) {
       // 正常链路里这张图是 Rust 写的；这里替它写一张纯白底。
-      await File(
-        erasedPath,
-      ).writeAsBytes(await _whitePng(_pageW, _pageH), flush: true);
+      await File(erasedPath)
+          .writeAsBytes(await _whitePng(_pageW, _pageH), flush: true);
       erasedSeenAtCallTime = await File(erasedPath).exists();
     } else {
       erasedSeenAtCallTime = false;
@@ -170,7 +172,6 @@ Future<Uint8List> _halftonePng(int w, int h) async {
   return data!.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
 }
 
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -180,6 +181,18 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     root = await Directory.systemTemp.createTemp('rossi_ocr_build_test_');
+    setFreyaSnapshotForTest(
+      FreyaStorageSnapshot.fromJson({
+        'status': 'active',
+        'project_root': root.path,
+        'database_dir': root.path,
+        'library_dir': root.path,
+        'shared_models_dir': root.path,
+        'config_dir': root.path,
+        'cache_dir': root.path,
+        'logs_dir': root.path,
+      }),
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, (call) async => root.path);
     config = const OcrTranslationConfig(
@@ -193,6 +206,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, null);
     await OcrLog.flush();
+    resetFreyaPathsForTest();
     await root.delete(recursive: true);
   });
 
@@ -259,6 +273,39 @@ void main() {
     expect(logged, contains('第 1 页 翻译：1 条 → 1 条'));
     expect(logged, contains('第 1 页 回填排版'));
     expect(logged, contains('第 1 页 成品已写入'));
+  });
+
+  test('限幅只改成品，不改分析输入；两档别串缓存', () async {
+    final analysis = _FakeAnalyze([_block(_boxA)]);
+    final builder = builderWith(analysis, _FakeTranslate((_) => ['译文']));
+    final input = await File('${root.path}/original.png')
+        .writeAsBytes(await _halftonePng(_pageW, _pageH));
+    Future<TranslatedPage> build(int? cap) => builder.build(
+      imagePath: input.path,
+      pageIndex: 0,
+      config: config,
+      renderMaxSide: cap,
+    );
+    final full = await build(null);
+    final compact = await build(200);
+    expect(full.path, isNot(compact.path));
+    expect(analysis.inputPaths, everyElement(input.path));
+    expect(analysis.calls, 2);
+    for (final (path, w, h) in [
+      (full.path, 400, 300),
+      (compact.path, 200, 150),
+    ]) {
+      final codec = await ui.instantiateImageCodec(
+        await File(path).readAsBytes(),
+      );
+      final raster = (await codec.getNextFrame()).image;
+      expect((raster.width, raster.height), (w, h));
+      raster.dispose();
+      codec.dispose();
+    }
+    expect((await build(200)).path, compact.path);
+    expect((await build(null)).path, full.path);
+    expect(analysis.calls, 2);
   });
 
   test('再建命中缓存，一次分析都不许重跑', () async {
@@ -457,35 +504,32 @@ void main() {
     await pageFile.writeAsBytes(await _whitePng(_pageW, _pageH));
     final analyze = _FakeAnalyze([_block(_boxA)]);
 
-    final out = await TranslatedPageBuilder(
-      analyze: analyze.call,
-      translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
-    ).build(
-      imagePath: pageFile.path,
-      pageIndex: 0,
-      config: config,
-      retainErasedBase: true,
-    );
+    final out =
+        await TranslatedPageBuilder(
+          analyze: analyze.call,
+          translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
+        ).build(
+          imagePath: pageFile.path,
+          pageIndex: 0,
+          config: config,
+          retainErasedBase: true,
+        );
 
     expect(
       analyze.lastErasedPath,
       isNotNull,
       reason: '擦字必须在 analyze 那一趟里跑：今天没有任何一条路绕得开它',
     );
-    expect(
-      out.overlayNeedsBase,
-      isTrue,
-      reason: '底图是擦过字的那张，不占轨就会把原日文留在画面上',
-    );
+    expect(out.overlayNeedsBase, isTrue, reason: '底图是擦过字的那张，不占轨就会把原日文留在画面上');
     expect(
       out.path,
       (await TranslatedPageCache.baseFile(label: out.label, pageIndex: 0)).path,
     );
     expect(
       (await (await TranslatedPageCache.directory(out.label))
-              .list()
-              .map((e) => e.uri.pathSegments.last)
-              .toList())
+            .list()
+            .map((e) => e.uri.pathSegments.last)
+            .toList())
         ..sort(),
       ['manifest.json', 'p0.base.png', 'p0.json'],
       reason: '只留图层与底图：出现 p0.png 就是走成了烘焙',
@@ -503,15 +547,16 @@ void main() {
       reason: '日志要说清这张底从哪来 —— 旧的「未跑擦字」那一支已经不存在了',
     );
 
-    final again = await TranslatedPageBuilder(
-      analyze: analyze.call,
-      translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
-    ).build(
-      imagePath: pageFile.path,
-      pageIndex: 0,
-      config: config,
-      retainErasedBase: true,
-    );
+    final again =
+        await TranslatedPageBuilder(
+          analyze: analyze.call,
+          translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
+        ).build(
+          imagePath: pageFile.path,
+          pageIndex: 0,
+          config: config,
+          retainErasedBase: true,
+        );
     expect(again.fromCache, isTrue);
     expect(analyze.calls, 1, reason: '命中缓存不许再跑分析');
   });
@@ -522,15 +567,16 @@ void main() {
     await pageFile.writeAsBytes(await _halftonePng(_pageW, _pageH));
     final analyze = _FakeAnalyze([_block(_boxA)]);
 
-    final out = await TranslatedPageBuilder(
-      analyze: analyze.call,
-      translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
-    ).build(
-      imagePath: pageFile.path,
-      pageIndex: 0,
-      config: config,
-      retainErasedBase: true,
-    );
+    final out =
+        await TranslatedPageBuilder(
+          analyze: analyze.call,
+          translate: _FakeTranslate((texts) => ['是蜥蜴啊']).call,
+        ).build(
+          imagePath: pageFile.path,
+          pageIndex: 0,
+          config: config,
+          retainErasedBase: true,
+        );
 
     expect(out.overlayNeedsBase, isTrue);
     final layer = TranslatedPageLayer.tryDecode(

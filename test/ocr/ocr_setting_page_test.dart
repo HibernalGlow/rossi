@@ -7,12 +7,18 @@ library;
 import 'dart:io';
 
 import 'package:flutter/services.dart' show MethodChannel;
+import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart'
+    show ExternalLibrary;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_3_expressive/material_3_expressive.dart'
+    show M3ESwitch;
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart';
 import 'package:zephyr/reader/page_display_source.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/service/app_identity/freya_secrets.dart';
 import 'package:zephyr/service/ocr/ocr_models.dart';
 import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
@@ -36,7 +42,10 @@ void main() {
 
   setUpAll(() async {
     try {
-      await RustLib.init();
+      final dylib = Platform.environment['ROSSI_OCR_SETTINGS_DYLIB'];
+      await RustLib.init(
+        externalLibrary: dylib == null ? null : ExternalLibrary.open(dylib),
+      );
       nativeReady = true;
     } catch (e) {
       nativeError = '$e';
@@ -45,6 +54,18 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('rossi_ocr_page_test_');
+    setFreyaSnapshotForTest(
+      FreyaStorageSnapshot.fromJson({
+        'status': 'active',
+        'project_root': root.path,
+        'database_dir': root.path,
+        'library_dir': root.path,
+        'shared_models_dir': root.path,
+        'config_dir': root.path,
+        'cache_dir': root.path,
+        'logs_dir': root.path,
+      }),
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, (call) async => root.path);
     SharedPreferences.setMockInitialValues({});
@@ -53,8 +74,22 @@ void main() {
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, null);
+    FreyaSecrets.resetForTest();
+    setFreyaSnapshotForTest(null);
     await root.delete(recursive: true);
   });
+
+  Future<void> pumpUntil(WidgetTester tester, Finder finder) async {
+    final deadline = DateTime.now().add(const Duration(seconds: 10));
+    while (finder.evaluate().isEmpty) {
+      if (DateTime.now().isAfter(deadline)) {
+        fail('设置页 10 s 内未出现 $finder');
+      }
+      await tester.pump(const Duration(milliseconds: 50));
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+    }
+    await tester.pump();
+  }
 
   /// 泵到页面真的加载完（权重那一段进树）为止。
   ///
@@ -74,22 +109,16 @@ void main() {
     // 直接 pumpAndSettle 的结果是永远卡在加载转圈上（实测超时）。
     await tester.runAsync(() async {
       await tester.pumpWidget(MaterialApp(home: const OcrSettingPage()));
-      final deadline = DateTime.now().add(const Duration(seconds: 10));
-      while (find.text(t.ocr.modelSection).evaluate().isEmpty) {
-        if (DateTime.now().isAfter(deadline)) {
-          fail('设置页 10 s 内没加载完');
-        }
-        await tester.pump(const Duration(milliseconds: 50));
-        await Future<void>.delayed(const Duration(milliseconds: 50));
-      }
-      await tester.pump();
+      await pumpUntil(tester, find.text(t.ocr.modelSection));
     });
   }
 
   testWidgets('什么都没配：如实说还缺端点，并把 5 个权重全列为缺失', (tester) async {
     // 钉到端点档：macOS 的默认档是 Apple 端侧翻译（不要端点），
     // 不钉住的话这条在 Mac 上根本不会出现「还缺端点」这句。
-    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'endpoint'});
+    SharedPreferences.setMockInitialValues({
+      'ocr_translate_engine': 'endpoint',
+    });
     await pump(tester);
     expect(find.text(t.ocr.notConfigured), findsOneWidget);
     expect(find.textContaining(OcrModels.detFile), findsOneWidget);
@@ -150,12 +179,17 @@ void main() {
     await tester.tap(find.byType(TextButton).last);
     await tester.pump();
     expect(find.text(t.ocr.logDialogTitle), findsOneWidget);
-    expect(find.text(t.ocr.logEmpty), findsOneWidget, reason: '还没跑过就该明说没有，而不是开一个空框');
+    expect(
+      find.text(t.ocr.logEmpty),
+      findsOneWidget,
+      reason: '还没跑过就该明说没有，而不是开一个空框',
+    );
     expect(find.text(t.ocr.copyLog), findsOneWidget);
     expect(find.text(t.ocr.openLogLocation), findsOneWidget);
   });
 
-  testWidgets('推理后端那行下面，如实说本机各段会落到哪条 EP', (tester) async {    if (!nativeReady) {
+  testWidgets('推理后端那行下面，如实说本机各段会落到哪条 EP', (tester) async {
+    if (!nativeReady) {
       markTestSkipped('原生库加载不了（$nativeError）');
       return;
     }
@@ -175,6 +209,39 @@ void main() {
       reason: '选了 auto 就得说清本机各段实际会落到哪条 —— 这正是「不静默退回 CPU」的一半',
     );
   });
+
+  testWidgets('本地快速档默认关，从设置页可实际写入和关闭', (tester) async {
+    await pump(tester);
+    final title = find.text(t.ocr.compactLocalTranslation);
+    final row = find.ancestor(of: title, matching: find.byType(ListTile));
+    final toggle = find.descendant(of: row, matching: find.byType(M3ESwitch));
+    expect(tester.widget<M3ESwitch>(toggle).value, isFalse);
+    expect(
+      find.text(
+        t.ocr.compactLocalTranslationSubtitle(
+          pixels: OcrSettings.compactLocalTranslationMaxSide,
+        ),
+      ),
+      findsOneWidget,
+    );
+    await tester.runAsync(() async {
+      for (final value in [true, false]) {
+        await tester.ensureVisible(title);
+        await tester.tap(title);
+        await pumpUntil(
+          tester,
+          find.descendant(
+            of: row,
+            matching: find.byWidgetPredicate(
+              (widget) => widget is M3ESwitch && widget.value == value,
+            ),
+          ),
+        );
+        expect(await OcrSettings.loadCompactLocalTranslation(), value);
+        expect(tester.widget<M3ESwitch>(toggle).value, value);
+      }
+    });
+  }, skip: !Platform.isMacOS && !Platform.isWindows);
 
   testWidgets('显示方式：默认烘焙，且叠层那句说明不画', (tester) async {
     await pump(tester);
@@ -209,7 +276,10 @@ void main() {
       await tester.pumpAndSettle();
     });
 
-    expect(await TranslatedPageDisplayMode.load(), TranslatedPageDisplayChoice.overlay);
+    expect(
+      await TranslatedPageDisplayMode.load(),
+      TranslatedPageDisplayChoice.overlay,
+    );
     expect(find.text(t.ocr.displayOverlay), findsOneWidget);
     expect(find.text(t.ocr.displayOverlayHint), findsOneWidget);
   });
@@ -244,6 +314,7 @@ void main() {
       await tester.pump();
       await tester.pump(const Duration(milliseconds: 500));
       await tester.pumpAndSettle();
+      await pumpUntil(tester, find.textContaining(OcrCtcModels.ctcRecFile));
     });
 
     expect(

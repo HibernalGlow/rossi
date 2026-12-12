@@ -71,6 +71,7 @@ class TranslatedPageCache {
   static Future<({String fingerprint, String label})> describe({
     required OcrTranslationConfig config,
     String? modelTag,
+    int? renderMaxSide,
   }) async {
     final tag =
         modelTag ??
@@ -103,6 +104,7 @@ class TranslatedPageCache {
       'models': tag,
       'font': fontVersion,
       'layout': '$layoutVersion',
+      if (renderMaxSide != null) 'bakedMaxSide': '$renderMaxSide',
       if (scope != null && scope.isNotEmpty) 'scope': scope,
     };
     final fingerprint = entries.entries

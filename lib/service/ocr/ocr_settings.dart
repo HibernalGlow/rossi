@@ -35,6 +35,7 @@ class OcrSettings {
   static const _keyEp = 'ocr_ep';
   static const _keyEngine = 'ocr_translate_engine';
   static const _keyAutoTranslatePage = 'ocr_auto_translate_page';
+  static const _keyCompactLocalTranslation = 'ocr_compact_local_translation';
 
   static const defaultTargetLanguage = 'zh-Hans';
 
@@ -217,14 +218,31 @@ class OcrSettings {
     _changes.notify();
   }
 
+  /// Cap the baked raster only. Detection, recognition and cleanup still
+  /// read the original input; online pages and text-only mode are unaffected.
+  static const compactLocalTranslationMaxSide = 1600;
+
+  static Future<bool> loadCompactLocalTranslation() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keyCompactLocalTranslation) ?? false;
+  }
+
+  static Future<void> saveCompactLocalTranslation(bool enabled) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keyCompactLocalTranslation, enabled);
+    _changes.notify();
+  }
+
+  static Future<int?> loadLocalTranslationMaxSide() async =>
+      await loadCompactLocalTranslation()
+      ? compactLocalTranslationMaxSide
+      : null;
+
   /// OCR 识别器档位持久化（ADR-0025 Phase 1）。
   static const _keyRecognizerProfile = 'ocr_recognizer_profile';
   static const defaultRecognizerProfile = OcrRecognizerProfile.mangaOcrLegacy;
   static const recognizerProfileChoices = <(OcrRecognizerProfile, String)>[
-    (
-      OcrRecognizerProfile.ctcLight,
-      '轻量 CTC（PP-OCRv6 漫画版，~26 MB，低内存推荐）',
-    ),
+    (OcrRecognizerProfile.ctcLight, '轻量 CTC（PP-OCRv6 漫画版，~26 MB，低内存推荐）'),
     (
       OcrRecognizerProfile.mangaOcrLegacy,
       '标准 manga-ocr（ViT+BERT，~460 MB，旧版兼容）',

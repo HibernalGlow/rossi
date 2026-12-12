@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
+import 'dart:typed_data';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,11 +9,24 @@ import 'package:image/image.dart' as image;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/gpu/gpu_present_bridge.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
+import 'package:zephyr/reader/local_page_source.dart';
+import 'package:zephyr/reader/translated_page_controller.dart';
+import 'package:zephyr/service/app_identity/freya_paths.dart';
+import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
+import 'package:zephyr/service/ocr/ocr_translator.dart';
+import 'package:zephyr/service/ocr/translated_page_builder.dart';
+import 'package:zephyr/src/rust/api/local.dart';
+import 'package:zephyr/src/rust/api/ocr.dart';
+import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
+
+part 'gpu_present_translated_sr_cases.dart';
 
 class _Source extends PageSource {
   /// 换书用：路径变了才算是另一份来源（呈现器按路径判断要不要重新 open）。
@@ -58,6 +72,8 @@ class _Bridge extends GpuPresentBridge {
   Completer<void>? statsGate;
   bool windowsPageIndex = false;
   final List<String> injectedPaths = [];
+  final List<String?> shownPaths = [];
+  String? _lastInjectedPath;
 
   @override
   Future<GpuPresentStatus> tryInit({
@@ -86,6 +102,7 @@ class _Bridge extends GpuPresentBridge {
       enhanced = false;
     }
     currentIndex = index;
+    shownPaths.add(enhanced && !originalPreview ? _lastInjectedPath : null);
   }
 
   @override
@@ -107,6 +124,7 @@ class _Bridge extends GpuPresentBridge {
     await injectionGate?.future;
     if (sourceEpoch != opens) return false;
     enhanced = true;
+    _lastInjectedPath = imagePath;
     return true;
   }
 
@@ -143,6 +161,7 @@ Future<void> _until(bool Function() condition) async {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  _translatedSrCases();
 
   group('GPU enhancement replacement', () {
     late Directory cache;
@@ -159,6 +178,7 @@ void main() {
         'realsr_prefetch_back': 0,
       });
       cache = await Directory.systemTemp.createTemp('rossi_sr_test_');
+      _useTestStorage(cache);
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(pathChannel, (call) async => cache.path);
       source = _Source();
@@ -179,6 +199,7 @@ void main() {
       controller.dispose();
       await controller.enhancementsIdle;
       await SuperResolutionLog.flush();
+      resetFreyaPathsForTest();
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(pathChannel, null);
       await cache.delete(recursive: true);
@@ -587,9 +608,8 @@ void main() {
         await _until(() => bridge.checks >= 2);
         final oldPath = bridge.injectedPaths.single;
         const newKey = 'mimage_onnx_realesr_general_v3_0';
-        await File(
-          '${srDir.path}/sr_${source.path.hashCode}_0_$newKey.png',
-        ).writeAsBytes([2]);
+        await File('${srDir.path}/sr_${source.path.hashCode}_0_$newKey.png')
+            .writeAsBytes([2]);
         await RealSrSettings.saveMImageModel(MImageOnnxModel.general);
         await _until(() => bridge.opens == 2);
         await _until(
@@ -608,32 +628,26 @@ void main() {
       skip: !Platform.isMacOS,
     );
 
-    test(
-      'switching engines replaces the track in both directions without mixing caches',
-      () async {
-        await controller.present(
-          source: source,
-          index: 0,
-          physicalSize: viewport,
-        );
-        await _until(() => bridge.checks >= 2);
-        final onnxPath = bridge.injectedPaths.last;
-        const nativeKey =
-            'breeze_coreml_waifu2x_photo_noise0_scale2x.mlmodel_2x';
-        await File(
-          '${srDir.path}/sr_${source.path.hashCode}_0_$nativeKey.png',
-        ).writeAsBytes([3]);
-        await RealSrSettings.saveEngine(SuperResolutionEngine.breezeCoreML);
-        await _until(() => bridge.injectedPaths.last.contains(nativeKey));
-        expect(bridge.opens, 2);
-        expect(bridge.enhanced, isTrue);
-        await RealSrSettings.saveEngine(SuperResolutionEngine.mimageOnnx);
-        await _until(() => bridge.injectedPaths.last == onnxPath);
-        expect(bridge.opens, 3);
-        expect(bridge.enhanced, isTrue);
-      },
-      skip: !Platform.isMacOS,
-    );
+    test('switching engines replaces the track in both directions without mixing caches', () async {
+      await controller.present(
+        source: source,
+        index: 0,
+        physicalSize: viewport,
+      );
+      await _until(() => bridge.checks >= 2);
+      final onnxPath = bridge.injectedPaths.last;
+      const nativeKey = 'breeze_coreml_waifu2x_photo_noise0_scale2x.mlmodel_2x';
+      await File('${srDir.path}/sr_${source.path.hashCode}_0_$nativeKey.png')
+          .writeAsBytes([3]);
+      await RealSrSettings.saveEngine(SuperResolutionEngine.breezeCoreML);
+      await _until(() => bridge.injectedPaths.last.contains(nativeKey));
+      expect(bridge.opens, 2);
+      expect(bridge.enhanced, isTrue);
+      await RealSrSettings.saveEngine(SuperResolutionEngine.mimageOnnx);
+      await _until(() => bridge.injectedPaths.last == onnxPath);
+      expect(bridge.opens, 3);
+      expect(bridge.enhanced, isTrue);
+    }, skip: !Platform.isMacOS);
 
     test('switching models discards work waiting on old diagnostics', () async {
       bridge.statsGate = Completer<void>();
@@ -693,9 +707,8 @@ void main() {
 
     test('翻到预超分过的邻页时，状态也落在「已超分」上', () async {
       final key = await RealSrSettings.loadCacheKey();
-      await File(
-        '${srDir.path}/sr_${source.path.hashCode}_1_$key.png',
-      ).writeAsBytes(image.encodePng(image.Image(width: 3, height: 5)));
+      await File('${srDir.path}/sr_${source.path.hashCode}_1_$key.png')
+          .writeAsBytes(image.encodePng(image.Image(width: 3, height: 5)));
       await RealSrSettings.savePrefetch(forward: 1, back: 0);
 
       await controller.present(

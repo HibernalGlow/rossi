@@ -245,6 +245,7 @@ class TranslatedPageBuilder {
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
+    int? renderMaxSide,
     bool skipInpaint = false,
     OcrPageResult? precomputedOcr,
   }) async {
@@ -263,10 +264,12 @@ class TranslatedPageBuilder {
     // 每档各算一份指纹 —— 译文出自哪一档，产物就得记在哪一档名下。把端点翻出来的那张
     // 写进 Apple 档的目录里就是谎报引擎：等语言包装好、Apple 通了，这一页会永远命中
     // 一张端点翻的旧图（ADR-0018 §决定 7 一路在防的静默陈旧，同一个形状）。
+    final bakedMaxSide = retainErasedBase || skipInpaint ? null : renderMaxSide;
     final attempts = <TranslateAttempt>[];
     for (final cfg in await _candidateConfigs(config)) {
       final (:fingerprint, :label) = await TranslatedPageCache.describe(
         config: cfg,
+        renderMaxSide: bakedMaxSide,
       );
       attempts.add((
         config: cfg,
@@ -546,13 +549,14 @@ class TranslatedPageBuilder {
         erasedPng: await File(erasedPath!).readAsBytes(),
         blocks: result.blocks,
         translations: translations,
+        maxSide: bakedMaxSide,
       );
       blocks = result.blocks.length;
       truncated = result.blocks.where((b) => b.truncated).length;
       stageEps = result.stageEps;
       OcrLog.add(
         '$page 回填排版：${typesetClock.elapsedMilliseconds} ms，'
-        '$blocks 块'
+        '$blocks 块${bakedMaxSide == null ? '' : '；输出长边上限 $bakedMaxSide px'}'
         '${truncated > 0 ? '，其中 $truncated 块被截断（可疑）' : ''}',
       );
     } finally {

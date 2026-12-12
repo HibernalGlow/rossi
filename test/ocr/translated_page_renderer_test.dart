@@ -191,6 +191,40 @@ void main() {
       );
     });
 
+    test('限幅保持比例，在映射后的框内绘制，且不放大小图', () async {
+      const box = ui.Rect.fromLTWH(40, 80, 100, 100);
+      final png = await _whitePng(200, 400);
+      for (final (cap, w, h, scaledBox) in [
+        (200, 100, 200, const ui.Rect.fromLTWH(20, 40, 50, 50)),
+        (1600, 200, 400, box),
+      ]) {
+        final rendered = await TranslatedPageRenderer.render(
+          erasedPng: png,
+          blocks: [_block(box)],
+          translations: ['译文。'],
+          maxSide: cap,
+        );
+        final codec = await ui.instantiateImageCodec(rendered);
+        final raster = (await codec.getNextFrame()).image;
+        expect((raster.width, raster.height), (w, h));
+        final rgba = await raster.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        );
+        final ink = _darkPixels(rgba!.buffer.asUint8List(), w, scaledBox);
+        expect(ink, greaterThan(0));
+        expect(
+          _darkPixels(
+            rgba.buffer.asUint8List(),
+            w,
+            ui.Rect.fromLTWH(0, 0, w.toDouble(), h.toDouble()),
+          ),
+          ink,
+        );
+        raster.dispose();
+        codec.dispose();
+      }
+    });
+
     test('框内真的落了墨，框外没动', () async {
       const w = 400, h = 300;
       final erased = await _whitePng(w, h);

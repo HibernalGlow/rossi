@@ -3989,8 +3989,10 @@ class _Translations$ocr$en_US extends Translations$ocr$zh_CN {
 	@override String epPlan({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}';
 	@override String epPlanUnsupported({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU';
 	@override String get displaySection => 'Finished-page display';
-	@override String get displayChoice => 'Display mode';
-	@override String get displayChoiceSubtitle => 'Only pages translated afterwards follow the new mode; tap translate again on a page to rebuild it (a dozen seconds each).';
+	@override String get compactLocalTranslation => 'Faster local comic translation';
+	@override String compactLocalTranslationSubtitle({required Object pixels}) => 'Limits newly rendered translated pages to ${pixels} pixels on the long side. OCR and cleanup still use the source image. Your super-resolution setting is unchanged. Toggle translation off and back on to apply to a displayed page.';
+	@override String get displayChoice => 'Online reader display mode';
+	@override String get displayChoiceSubtitle => 'Applies only to online reading. Local comics show the translated page first, then enhance that image according to your super-resolution settings.';
 	@override String get displayBaked => 'Bake into the image (replaces upscaling on that page)';
 	@override String get displayOverlay => 'Draw as an overlay (text on the erased base)';
 	@override String get displayOverlayHint => 'Overlay only paints the text on top of the base; but the base has to be the erased one, so such a page claims the enhanced track and upscaling yields for it. The "every bubble has a flat fill, so no inpaint needed" shortcut has never fired: 0 of 121 boxes across 8 real pages (see ADR-0018 §4).';
@@ -7970,8 +7972,10 @@ extension on TranslationsEnUs {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU',
 			'ocr.displaySection' => 'Finished-page display',
-			'ocr.displayChoice' => 'Display mode',
-			'ocr.displayChoiceSubtitle' => 'Only pages translated afterwards follow the new mode; tap translate again on a page to rebuild it (a dozen seconds each).',
+			'ocr.compactLocalTranslation' => 'Faster local comic translation',
+			'ocr.compactLocalTranslationSubtitle' => ({required Object pixels}) => 'Limits newly rendered translated pages to ${pixels} pixels on the long side. OCR and cleanup still use the source image. Your super-resolution setting is unchanged. Toggle translation off and back on to apply to a displayed page.',
+			'ocr.displayChoice' => 'Online reader display mode',
+			'ocr.displayChoiceSubtitle' => 'Applies only to online reading. Local comics show the translated page first, then enhance that image according to your super-resolution settings.',
 			'ocr.displayBaked' => 'Bake into the image (replaces upscaling on that page)',
 			'ocr.displayOverlay' => 'Draw as an overlay (text on the erased base)',
 			'ocr.displayOverlayHint' => 'Overlay only paints the text on top of the base; but the base has to be the erased one, so such a page claims the enhanced track and upscaling yields for it. The "every bubble has a flat fill, so no inpaint needed" shortcut has never fired: 0 of 121 boxes across 8 real pages (see ADR-0018 §4).',
@@ -7999,10 +8003,10 @@ extension on TranslationsEnUs {
 			'ocr.readerHint' => 'Tap the translate button in the reader toolbar to switch this page only',
 			'ocr.chipOff' => 'Translate',
 			'ocr.chipOn' => 'Translated',
-			'ocr.chipOnOverlay' => 'Translated · overlay',
-			'ocr.building' => 'Working',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.chipOnOverlay' => 'Translated · overlay',
+			'ocr.building' => 'Working',
 			'ocr.failedShort' => 'Failed',
 			'ocr.busyToast' => 'This page is still being translated',
 			'ocr.needWeights' => 'Weights are incomplete; download them in Settings',

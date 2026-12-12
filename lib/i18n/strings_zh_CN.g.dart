@@ -11099,11 +11099,17 @@ class Translations$ocr$zh_CN {
 	/// zh-CN: '成品页显示'
 	String get displaySection => '成品页显示';
 
-	/// zh-CN: '显示方式'
-	String get displayChoice => '显示方式';
+	/// zh-CN: '本地漫画快速翻译'
+	String get compactLocalTranslation => '本地漫画快速翻译';
 
-	/// zh-CN: '换档只影响之后按「译」的页；已经生成的那一页要重按一次，才会按新档重做（一页十几秒）。'
-	String get displayChoiceSubtitle => '换档只影响之后按「译」的页；已经生成的那一页要重按一次，才会按新档重做（一页十几秒）。';
+	/// zh-CN: '仅缩小新生成的译文成品（长边最多 $pixels 像素）；OCR 和擦字仍使用原图。超分按原设置执行。切换后，已显示的页需关掉译文再打开。'
+	String compactLocalTranslationSubtitle({required Object pixels}) => '仅缩小新生成的译文成品（长边最多 ${pixels} 像素）；OCR 和擦字仍使用原图。超分按原设置执行。切换后，已显示的页需关掉译文再打开。';
+
+	/// zh-CN: '在线阅读显示方式'
+	String get displayChoice => '在线阅读显示方式';
+
+	/// zh-CN: '仅影响在线阅读。打开本地漫画时，先显示译文成品，再按超分设置增强这张成品。'
+	String get displayChoiceSubtitle => '仅影响在线阅读。打开本地漫画时，先显示译文成品，再按超分设置增强这张成品。';
 
 	/// zh-CN: '烘焙成图（会压掉这一页的超分）'
 	String get displayBaked => '烘焙成图（会压掉这一页的超分）';
@@ -15765,8 +15771,10 @@ extension on Translations {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => '本机各段：检测 ${detect} · 识别 ${recognize} · 擦字 ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => '本平台构建里没有 ${ep} —— 选了会在开始分析时报错，不会静默退回 CPU',
 			'ocr.displaySection' => '成品页显示',
-			'ocr.displayChoice' => '显示方式',
-			'ocr.displayChoiceSubtitle' => '换档只影响之后按「译」的页；已经生成的那一页要重按一次，才会按新档重做（一页十几秒）。',
+			'ocr.compactLocalTranslation' => '本地漫画快速翻译',
+			'ocr.compactLocalTranslationSubtitle' => ({required Object pixels}) => '仅缩小新生成的译文成品（长边最多 ${pixels} 像素）；OCR 和擦字仍使用原图。超分按原设置执行。切换后，已显示的页需关掉译文再打开。',
+			'ocr.displayChoice' => '在线阅读显示方式',
+			'ocr.displayChoiceSubtitle' => '仅影响在线阅读。打开本地漫画时，先显示译文成品，再按超分设置增强这张成品。',
 			'ocr.displayBaked' => '烘焙成图（会压掉这一页的超分）',
 			'ocr.displayOverlay' => '叠层显示（中文盖在擦字底图上）',
 			'ocr.displayOverlayHint' => '叠层只把中文盖在底图上，不改底图像素；但这一页要用擦干净的字底当底图，所以它会替自己占一次增强图轨 —— 这一页的超分为它让路。「每个气泡采到自己的平色就不必擦」那条捷径今天没走过：8 页真页 121 框可填 0 框（数字见 ADR-0018 §4）。',
@@ -15794,10 +15802,10 @@ extension on Translations {
 			'ocr.readerHint' => '在阅读器工具条上按「译」，只切换当前这一页',
 			'ocr.chipOff' => '译',
 			'ocr.chipOn' => '译文页',
-			'ocr.chipOnOverlay' => '译文页 · 叠层',
-			'ocr.building' => '生成中',
 			_ => null,
 		} ?? switch (path) {
+			'ocr.chipOnOverlay' => '译文页 · 叠层',
+			'ocr.building' => '生成中',
 			'ocr.failedShort' => '译文失败',
 			'ocr.busyToast' => '这一页正在生成译文，稍等',
 			'ocr.needWeights' => '权重还没下全，去设置里下载',

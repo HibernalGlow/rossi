@@ -2,9 +2,8 @@
 //!
 //! The model determines its own scale (bundled mImage upscalers are 4x;
 //! MangaJaNai V1 models are 2x or 4x fp16; RealPLKSR denoise is 1x).
-//! On Apple platforms ONNX Runtime is initialized with CoreML first, which
-//! allows Apple Silicon to use the Neural Engine/GPU; ORT falls back to CPU
-//! for unsupported operators.
+//! On Apple platforms each SR session registers CoreML, which can use the
+//! Neural Engine/GPU; ORT falls back to CPU for unsupported operators.
 
 use anyhow::{Context, Result, anyhow};
 use flutter_rust_bridge::frb;
@@ -20,7 +19,6 @@ use std::path::{Path, PathBuf};
 use std::sync::{Mutex, OnceLock, mpsc};
 use std::time::{Duration, Instant};
 
-static ORT_READY: OnceLock<Result<(), String>> = OnceLock::new();
 /// A CoreML session is expensive to compile. Keep one session per model so
 /// turning pages does not rebuild the graph for every image.
 ///
@@ -170,43 +168,6 @@ fn coreml_cache_dir(model: &Path) -> PathBuf {
     let dir = model.parent().unwrap_or(model).join(".coreml_cache");
     let _ = std::fs::create_dir_all(&dir);
     dir
-}
-
-fn init_ort(model_path: &str) -> Result<()> {
-    ORT_READY
-        .get_or_init(|| {
-            #[cfg(not(any(target_os = "macos", target_os = "ios")))]
-            let _ = model_path;
-            #[cfg(any(target_os = "macos", target_os = "ios"))]
-            let result = ort::init()
-                .with_name("rossi-mimage-onnx")
-                .with_execution_providers([ep::CoreML::default()
-                    .with_compute_units(ep::coreml::ComputeUnits::All)
-                    .with_model_cache_dir(
-                        coreml_cache_dir(Path::new(model_path))
-                            .display()
-                            .to_string(),
-                    )
-                    .build()
-                    .error_on_failure()])
-                .commit();
-            #[cfg(target_os = "windows")]
-            // DirectML 是唯一被允许的 EP：`error_on_failure()` 让注册失败在**建 session 时**
-            // 报错，不允许静默退回 CPU。
-            let result = ort::init()
-                .with_name("rossi-mimage-onnx")
-                .with_execution_providers([ep::DirectML::default().build().error_on_failure()])
-                .commit();
-            #[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
-            let result = ort::init().with_name("rossi-mimage-onnx").commit();
-            if result {
-                Ok(())
-            } else {
-                Err("ONNX Runtime environment commit failed".to_string())
-            }
-        })
-        .clone()
-        .map_err(|e| anyhow!(e))
 }
 
 fn model_kind_file(model_id: &str) -> Result<&'static str> {
@@ -537,7 +498,6 @@ fn run_model_on_rgb(
     tile_size: u32,
 ) -> Result<(image::RgbImage, String)> {
     let started = Instant::now();
-    init_ort(model_path)?;
     let meta = std::fs::metadata(model_path)
         .with_context(|| format!("mImage ONNX model missing: {model_path}"))?;
     if meta.len() < 1024 {
@@ -594,6 +554,20 @@ fn run_model_on_rgb(
             .map_err(|e| anyhow!("session optimization: {e:?}"))?
             .with_intra_threads(1)
             .map_err(|e| anyhow!("session threads: {e:?}"))?;
+        // OCR may already have initialized the shared ORT environment. Keep
+        // SR's provider and model cache scoped to this session, not the process.
+        #[cfg(any(target_os = "macos", target_os = "ios"))]
+        let builder = builder
+            .with_execution_providers([ep::CoreML::default()
+                .with_compute_units(ep::coreml::ComputeUnits::All)
+                .with_model_cache_dir(coreml_cache_dir(Path::new(model_path)).display())
+                .build()
+                .error_on_failure()])
+            .map_err(|e| anyhow!("session CoreML provider: {e:?}"))?;
+        #[cfg(target_os = "windows")]
+        let builder = builder
+            .with_execution_providers([ep::DirectML::default().build().error_on_failure()])
+            .map_err(|e| anyhow!("session DirectML provider: {e:?}"))?;
         #[cfg(target_os = "macos")]
         let mut builder = builder
             .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")

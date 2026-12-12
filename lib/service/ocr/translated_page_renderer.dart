@@ -86,7 +86,11 @@ class TranslatedPageRenderer {
     required List<String> translations,
     double padding = 3,
     double minFontSize = defaultMinFontSize,
+    int? maxSide,
   }) async {
+    if (maxSide != null && maxSide < 1) {
+      throw ArgumentError.value(maxSide, 'maxSide', 'must be positive');
+    }
     // 用真抛而不是 assert：release 下 assert 会被整个跳过，
     // 那时条数不符会崩成一句按下标越界的 RangeError，看不出是这件事。
     if (blocks.length != translations.length) {
@@ -95,34 +99,77 @@ class TranslatedPageRenderer {
       );
     }
     await ensureFontLoaded();
-    final codec = await ui.instantiateImageCodec(erasedPng);
-    final frame = await codec.getNextFrame();
-    final image = frame.image;
-    final recorder = ui.PictureRecorder();
-    final canvas = ui.Canvas(recorder);
-    canvas.drawImage(image, ui.Offset.zero, ui.Paint());
-
-    for (var i = 0; i < blocks.length; i++) {
-      final text = translations[i].trim();
-      if (text.isEmpty) continue;
-      _paintText(
-        canvas,
-        _aabb(blocks[i]),
-        text,
-        padding: padding,
-        minFontSize: minFontSize,
-      );
-    }
-
-    final picture = recorder.endRecording();
-    final out = await picture.toImage(image.width, image.height);
+    final (image, sourceWidth, sourceHeight) = await _decodeBase(
+      erasedPng,
+      maxSide,
+    );
     try {
-      final data = await out.toByteData(format: ui.ImageByteFormat.png);
-      if (data == null) throw StateError('成品页编码失败（toByteData 返回 null）');
-      return data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+      final recorder = ui.PictureRecorder();
+      final canvas = ui.Canvas(recorder);
+      canvas.drawImage(image, ui.Offset.zero, ui.Paint());
+      // Keep the full-size line breaks and alignment; rasterize directly into
+      // the smaller output instead of drawing a second full-resolution bitmap.
+      canvas.scale(image.width / sourceWidth, image.height / sourceHeight);
+      for (var i = 0; i < blocks.length; i++) {
+        final text = translations[i].trim();
+        if (text.isEmpty) continue;
+        _paintText(
+          canvas,
+          _aabb(blocks[i]),
+          text,
+          padding: padding,
+          minFontSize: minFontSize,
+        );
+      }
+
+      final picture = recorder.endRecording();
+      try {
+        final out = await picture.toImage(image.width, image.height);
+        try {
+          final data = await out.toByteData(format: ui.ImageByteFormat.png);
+          if (data == null) throw StateError('成品页编码失败（toByteData 返回 null）');
+          return data.buffer.asUint8List(
+            data.offsetInBytes,
+            data.lengthInBytes,
+          );
+        } finally {
+          out.dispose();
+        }
+      } finally {
+        picture.dispose();
+      }
     } finally {
-      out.dispose();
       image.dispose();
+    }
+  }
+
+  static Future<(ui.Image, int, int)> _decodeBase(
+    Uint8List encoded,
+    int? maxSide,
+  ) async {
+    final buffer = await ui.ImmutableBuffer.fromUint8List(encoded);
+    try {
+      final descriptor = await ui.ImageDescriptor.encoded(buffer);
+      try {
+        final width = descriptor.width;
+        final height = descriptor.height;
+        final longest = math.max(width, height);
+        final limit = maxSide == null ? longest : math.min(longest, maxSide);
+        final scale = limit / longest;
+        final codec = await descriptor.instantiateCodec(
+          targetWidth: math.max(1, (width * scale).round()),
+          targetHeight: math.max(1, (height * scale).round()),
+        );
+        try {
+          return ((await codec.getNextFrame()).image, width, height);
+        } finally {
+          codec.dispose();
+        }
+      } finally {
+        descriptor.dispose();
+      }
+    } finally {
+      buffer.dispose();
     }
   }
 
@@ -382,13 +429,20 @@ class TranslatedPageRenderer {
       p.dispose();
     }
     final lines = (maxHeight / (minFontSize * 1.15)).floor().clamp(1, 999);
-    return _paragraph(
+    final truncated = _paragraph(
       text,
       minFontSize,
       maxWidth,
       maxLines: lines,
       ellipsis: '…',
     );
+    if (!truncated.didExceedMaxLines) return truncated;
+    final metrics = truncated.computeLineMetrics();
+    if (metrics.isNotEmpty && metrics.last.width > 0) return truncated;
+    // A narrow line can be blanked by the engine's ellipsis pass. Keep the
+    // available text rather than leaving an erased balloon with no dialogue.
+    truncated.dispose();
+    return _paragraph(text, minFontSize, maxWidth, maxLines: lines);
   }
 
   /// 竖排：切成若干列，**从右往左**落位（日文列读序），每列内部仍是单字一行。

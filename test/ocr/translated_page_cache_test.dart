@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
@@ -51,6 +52,15 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('rossi_ocr_cache_test_');
+    setFreyaSnapshotForTest(
+      FreyaStorageSnapshot.fromJson({
+        'status': 'active',
+        'project_root': root.path,
+        'database_dir': root.path,
+        'library_dir': root.path,
+        'config_dir': root.path,
+      }),
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, (call) async => root.path);
     SharedPreferences.setMockInitialValues({});
@@ -66,6 +76,7 @@ void main() {
   tearDown(() async {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, null);
+    resetFreyaPathsForTest();
     await root.delete(recursive: true);
   });
 
@@ -189,7 +200,10 @@ void main() {
         reason: '前提没搭对：这一格要的就是「没有底图文件」',
       );
       expect(
-        await TranslatedPageCache.overlayDisplayable(label: label, pageIndex: 0),
+        await TranslatedPageCache.overlayDisplayable(
+          label: label,
+          pageIndex: 0,
+        ),
         isTrue,
       );
     });
@@ -197,7 +211,10 @@ void main() {
     test('有框没填色、底图又不在：判不可用，而不是端出一张字压字的页', () async {
       await putLayer(buildLayer(filled: false));
       expect(
-        await TranslatedPageCache.overlayDisplayable(label: label, pageIndex: 0),
+        await TranslatedPageCache.overlayDisplayable(
+          label: label,
+          pageIndex: 0,
+        ),
         isFalse,
       );
     });
@@ -209,7 +226,10 @@ void main() {
         pageIndex: 0,
       )).create(recursive: true);
       expect(
-        await TranslatedPageCache.overlayDisplayable(label: label, pageIndex: 0),
+        await TranslatedPageCache.overlayDisplayable(
+          label: label,
+          pageIndex: 0,
+        ),
         isTrue,
       );
     });
@@ -224,7 +244,10 @@ void main() {
         pageIndex: 0,
       )).writeAsString('{"boxes": [ 坏掉的', flush: true);
       expect(
-        await TranslatedPageCache.overlayDisplayable(label: label, pageIndex: 0),
+        await TranslatedPageCache.overlayDisplayable(
+          label: label,
+          pageIndex: 0,
+        ),
         isFalse,
       );
     });

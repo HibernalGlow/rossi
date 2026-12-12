@@ -1,7 +1,10 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator, VenireSwitchListTile;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator, M3EProgressIndicator;
+import 'package:zephyr/gpu/gpu_present_bridge.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
@@ -49,6 +52,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   OcrStageEpPlan? _epPlan;
   OcrRecognizerProfile _recognizerProfile =
       OcrSettings.defaultRecognizerProfile;
+  bool _compactLocalTranslation = false;
   bool _vlmRefineEnabled = OcrSettings.defaultVlmRefineEnabled;
   List<String> _missing = const [];
   int _readyCount = 0;
@@ -78,35 +82,38 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
 
   Future<void> _load() async {
     final recognizerProfile = await OcrSettings.loadRecognizerProfile();
+    // Reading a legacy endpoint key can migrate it into shared storage. Run
+    // the draft read first so these two reads cannot race that migration.
+    final draft = await OcrSettings.loadDraft();
     final results = await Future.wait([
-      OcrSettings.loadDraft(),
       OcrSettings.loadConfig(),
       OcrSettings.loadEp(),
       OcrCtcModels.status(recognizerProfile),
       TranslatedPageCache.pageCount(),
       TranslatedPageDisplayMode.load(),
       OcrSettings.loadVlmRefineEnabled(),
+      OcrSettings.loadCompactLocalTranslation(),
     ]);
     // 语言包状态要**现问系统**：它在系统设置里会被装/卸，缓存到成员里就会撒谎。
-    final draft = results[0] as OcrTranslationConfig;
     final appleStatus = await AppleTranslateBackend.status(
       target: draft.targetLanguage,
     );
     if (!mounted) return;
-    final status = results[3] as (List<String>, List<String>);
-    final ep = results[2] as String;
+    final status = results[2] as (List<String>, List<String>);
+    final ep = results[1] as String;
     setState(() {
       _draft = draft;
-      _configured = results[1] != null;
+      _configured = results[0] != null;
       _ep = ep;
       _epPlan = _resolveEpPlan(ep);
       _recognizerProfile = recognizerProfile;
-      _vlmRefineEnabled = results[6] as bool;
+      _vlmRefineEnabled = results[5] as bool;
+      _compactLocalTranslation = results[6] as bool;
       _readyCount = status.$1.length;
       _missing = status.$2;
-      _cacheCount = results[4] as int;
+      _cacheCount = results[3] as int;
       _appleStatus = appleStatus;
-      _displayChoice = results[5] as TranslatedPageDisplayChoice;
+      _displayChoice = results[4] as TranslatedPageDisplayChoice;
       _loading = false;
     });
   }
@@ -167,10 +174,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               autofocus: true,
               maxLines: multiline ? 6 : 1,
               obscureText: obscure,
-              decoration: InputDecoration(
-                hintText: hint,
-                helperText: subtitle,
-              ),
+              decoration: InputDecoration(hintText: hint, helperText: subtitle),
               onChanged: (v) => input = multiline ? v : v.trim(),
             ),
           ),
@@ -272,13 +276,13 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
       .firstWhere((c) => c.$1 == ep, orElse: () => OcrSettings.epChoices.first)
       .$2;
 
-  String _recognizerProfileLabel(OcrRecognizerProfile profile) =>
-      OcrSettings.recognizerProfileChoices
-          .firstWhere(
-            (c) => c.$1 == profile,
-            orElse: () => OcrSettings.recognizerProfileChoices.last,
-          )
-          .$2;
+  String _recognizerProfileLabel(OcrRecognizerProfile profile) => OcrSettings
+      .recognizerProfileChoices
+      .firstWhere(
+        (c) => c.$1 == profile,
+        orElse: () => OcrSettings.recognizerProfileChoices.last,
+      )
+      .$2;
 
   /// 两档的中文说法。**只有这一处**把它们翻成人话 ——
   /// 裁决那边读的是枚举，这里读的是同一份枚举，不会各说各的。
@@ -336,7 +340,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: M3ELoadingIndicator(size: 20),
+            child: M3ELoadingIndicator(size: 24),
           ),
         ),
       );
@@ -488,6 +492,18 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
         title: t.ocr.displaySection,
         icon: AppGlyphs.layers,
         children: [
+          if (GpuPresentBridge.isPlatformSupported)
+            SettingGroup.switchTile(
+              leading: const GlyphIcon(AppGlyphs.layers),
+              title: Text(t.ocr.compactLocalTranslation),
+              subtitle: Text(
+                t.ocr.compactLocalTranslationSubtitle(
+                  pixels: OcrSettings.compactLocalTranslationMaxSide,
+                ),
+              ),
+              value: _compactLocalTranslation,
+              onChanged: OcrSettings.saveCompactLocalTranslation,
+            ),
           ListTile(
             leading: const GlyphIcon(AppGlyphs.layers),
             title: Text(t.ocr.displayChoice),
@@ -561,8 +577,8 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               child: Text(_downloading ? t.ocr.downloading : t.ocr.download),
             ),
           ),
-          VenireSwitchListTile(
-            secondary: const GlyphIcon(AppGlyphs.eye),
+          SettingGroup.switchTile(
+            leading: const GlyphIcon(AppGlyphs.eye),
             title: const Text('低置信度 VLM 视觉精修'),
             subtitle: const Text('仅对截断或可疑乱码块裁图送多模态端点重读，带防幻觉与磁盘缓存'),
             value: _vlmRefineEnabled,

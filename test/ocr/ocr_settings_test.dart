@@ -17,11 +17,24 @@ import 'package:zephyr/service/ocr/ocr_translator.dart';
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
+  test('本地译文提速默认关闭，开启和关闭均写入偏好', () async {
+    expect(await OcrSettings.loadLocalTranslationMaxSide(), isNull);
+    await OcrSettings.saveCompactLocalTranslation(true);
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    expect(await OcrSettings.loadLocalTranslationMaxSide(), 1600);
+    await OcrSettings.saveCompactLocalTranslation(false);
+    await prefs.reload();
+    expect(await OcrSettings.loadLocalTranslationMaxSide(), isNull);
+  });
+
   test('没配齐就是没配齐：读回 null，不给一个必然失败的配置', () async {
     // 固定到「端点」档再测：这条守的是**云端**没填端点/模型就不该有配置。
     // macOS 的默认档是 Apple 端侧翻译（不要端点也不要 key），不固定住的话
     // 这条用例在 Mac 上会读出一个合法配置，判据就变成平台相关了。
-    SharedPreferences.setMockInitialValues({'ocr_translate_engine': 'endpoint'});
+    SharedPreferences.setMockInitialValues({
+      'ocr_translate_engine': 'endpoint',
+    });
     expect(await OcrSettings.loadConfig(), isNull);
 
     SharedPreferences.setMockInitialValues({

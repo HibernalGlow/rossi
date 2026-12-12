@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:ui' show Size;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
@@ -23,6 +24,8 @@ import 'package:zephyr/reader/super_resolution_queue.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
 part 'parts/gpu_present_enhance_part.dart';
 part 'parts/gpu_present_frame_part.dart';
+part 'parts/gpu_present_inference_part.dart';
+part 'parts/gpu_present_translation_part.dart';
 
 /// GPU 呈现器的就绪状态与呈现目标 —— 从界面里搬出来的一份小状态机。
 ///
@@ -382,7 +385,13 @@ class GpuPresentController extends ChangeNotifier {
         final int nativeCount;
         _openingSource = true;
         try {
-          nativeCount = await _bridge.open(source.path);
+          nativeCount = await _serializeTrack(() => _bridge.open(source.path));
+          _injectedTranslationPaths.clear();
+          _rawFallbackSlots.clear();
+          if (_lastPushedSource != null &&
+              !identical(_lastPushedSource, source)) {
+            clearTranslationOwnership();
+          }
         } finally {
           _openingSource = false;
         }
@@ -432,6 +441,8 @@ class GpuPresentController extends ChangeNotifier {
       }
 
       // 未命中完成帧缓存就必须 show，包括只差 1 px 的尺寸变化和失败后的重试。
+      await _restoreBakedTrackBeforeShow(index);
+      if (!await _syncNativePreview(index)) return false;
       await _bridge.show(index);
       if (_disposed) return false;
       pushed = true;
@@ -634,44 +645,19 @@ class GpuPresentController extends ChangeNotifier {
     if (_disposed || !GpuPresentBridge.isPlatformSupported) {
       return false;
     }
-    final bool ok = await _bridge.setOriginalPreview(active: active);
-    SuperResolutionLog.add('原图对比=$active；呈现器接受=$ok');
-    if (ok) {
-      // 原图旁路只改变 native 侧的选轨标志，不会自动改写已经提交的纹理。
-      // 当前页存在时立即重画一次，否则从原图切回超分后画面会一直停在旧帧，
-      // 直到用户再次翻页才会看到正确的轨道。
-      final int? index = _pushedIndex;
-      final bool wasOriginal = _originalPreview;
-      if (index != null && _textureId != null) {
-        try {
-          await _redrawCurrentPage(index);
-          if (_disposed) return false;
-        } catch (_) {
-          // 旁路状态本身已经切换成功；下一次正常 present 会补画当前页。
-        }
-      }
-      _mutate(() {
-        _originalPreview = active;
-      });
-
-      // 原图对比期间不做增强；切回后用现有缓存或继续未完成的推理补当前页。
-      if (wasOriginal &&
-          !active &&
-          ensureEnhanced &&
-          _enhancementEnabled &&
-          _lastPushedSource != null &&
-          index != null) {
-        unawaited(
-          _scheduleEnhancements(
-            _lastPushedSource!,
-            index,
-            _pushedWidth ?? 0,
-            _pushedHeight ?? 0,
-          ),
-        );
-      }
+    final wasOriginal = _originalPreview;
+    _mutate(() => _originalPreview = active);
+    final index = _pushedIndex;
+    final ok = await _syncNativePreview(index);
+    if (!ok || _disposed) {
+      _mutate(() => _originalPreview = wasOriginal);
+      return false;
     }
-    return ok;
+    if (index != null && _textureId != null) {
+      await _redrawCurrentPage(index);
+    }
+    if (!active && ensureEnhanced) scheduleAfterTranslationChange();
+    return true;
   }
 
   /// 翻转原图对比旁路状态（按下/松开或一键对比）。
@@ -693,7 +679,7 @@ class GpuPresentController extends ChangeNotifier {
   }
 
   /// 正在跑超分流水线的页（防同一页并发跑两遍）。
-  final Set<(int, int)> _upscaleInProgress = <(int, int)>{};
+  final Set<(int, int, int)> _upscaleInProgress = {};
 
   /// 每一页已经尝试过几次推理（失败也计，缓存复用不消耗次数）。上限见 [_maxUpscaleAttempts]。
   final Map<int, int> _upscaleAttempts = <int, int>{};
@@ -771,6 +757,13 @@ class GpuPresentController extends ChangeNotifier {
     _mutate(() {
       _isUpscaleEnabled = enabled;
     });
+    if (!enabled && !_isDenoiseEnabled) {
+      _enhancementEpoch++;
+      _enhancementQueue.clear();
+      for (final index in _bakedTranslations.keys) {
+        _resetEnhancementForTranslation(index);
+      }
+    }
     if (_isDenoiseEnabled) _onModelChanged();
     final Future<void> operation = _upscaleToggleQueue.then(
       (_) => _setUpscaleEnabled(),
@@ -805,15 +798,23 @@ class GpuPresentController extends ChangeNotifier {
     );
   }
 
-  final _enhancementQueue = SuperResolutionQueue<(int, int)>();
+  final _enhancementQueue = SuperResolutionQueue<(int, int, int)>();
 
   /// 被**译文页**占用的页 → 那张成品页的路径。
   ///
-  /// 增强图轨一页只有一份像素，超分与译文回填抢的是同一个位置，所以必须有个明确的
-  /// 让路规则：谁在里面，超分调度就不注自己的产物。路径也要记着，理由见
-  /// [_reassertTranslatedPage]。由 `TranslatedPageController` 增删，
-  /// 放在这边是为了不让本文件去 import 它（那会绕成一个环）。
+  /// 原尺寸成品（旧叠层模式也可能登记擦字底图）。仅 [_bakedTranslations]
+  /// 中显式登记的完整译文可以成为超分输入。
   final Map<int, String> translationOwnedPages = <int, String>{};
+  final _bakedTranslations = <int, String>{};
+  final _unadoptedBaked = <int>{};
+  final _translatedOutputs = <int, (int, String)>{};
+  final _injectedTranslationPaths = <int, String>{};
+  final _translationWrites = <int, int>{};
+  final _translationRevisions = <int, int>{};
+  final _rawFallbackSlots = <int>{};
+  int _translationRevision = 0;
+  Future<void> _trackWrites = Future<void>.value();
+  bool? _nativeBypass;
 
   /// 注入之后把当前页重画一次，让「已经放进轨里的图」真的上屏。
   Future<bool> reshowAfterInjection(int index) => _redrawCurrentPage(index);
@@ -833,34 +834,6 @@ class GpuPresentController extends ChangeNotifier {
     await _enhancementQueue.idle;
   }
 
-  /// 翻回来时把成品页**重新注回**增强图轨 —— 否则芯片在说谎。
-  ///
-  /// 呈现器按保留集淘汰增强图：翻到远处再翻回来，那一帧其实已经是原图，
-  /// 而 Dart 侧的归属记账还在，芯片会继续显示「译文页」。超分那边早就防着这一手
-  /// （同一个轨、同一份证据），译文不能假装这个问题不存在。
-  Future<void> _reassertTranslatedPage(int index, String path) async {
-    if (_pushedIndex != index) return; // 不是当前页：等它被推上来时再核对
-    // 原图对比期间画面上**就该**是原图。这时拿「用的是原图轨」当淘汰证据，
-    // 每次呈现都会重注一遍成品页并触发一次 PNG 解码 + 重采样，而且永远修不好 ——
-    // 因为下一帧还是旁路。旁路不是淘汰，等着就好（切回来时这条轨自然生效）。
-    if (_originalPreview) return;
-    if (await _presenterUsesEnhanced(index) != false) return; // 还在用 / 问不出结果，都不动
-    SuperResolutionLog.add('第 ${index + 1} 页：增强图轨已被淘汰，重新注入成品页。');
-    if (!await setEnhancedImage(index, path)) return;
-    await _redrawCurrentPage(index);
-  }
-
-  /// 让「第 [index] 页显示成超分图」这件事成真 —— 该注入就注入、该推理就推理。
-  ///
-  /// # 顺序（每一条都必要）
-  ///
-  /// 1. **先问呈现器**："这一页现在用的是超分轨吗"。它自己回答（`probe.usedEnhanced`
-  ///    + `currentIndex`），而不是由 Dart 侧记的账推断 —— 这一条就是修「超分完成了
-  ///    却替换不上去」的关键：Dart 的账与呈现器的实际状态是**两份**，任何时候都可能
-  ///    分叉（最典型的是呈现器按保留集把超分图淘汰了：翻到远处再翻回来时就发生）；
-  /// 2. **已经有产物**（`rossi_sr_cache` 里那张 PNG）→ 只注入，不重跑推理；
-  /// 3. **没有产物** → 跑推理，再注入。
-  ///
   /// 上一次记过的「超分前置条件不满足」原因，用来去重。
   ///
   /// 这类闸每次调度都会对好几页命中，全打会把日志刷满；可是一条都不打，
@@ -879,299 +852,6 @@ class GpuPresentController extends ChangeNotifier {
 
   /// 只在**真的把一页推出去之后**调（`present` 里 `pushed == true` 那一段），
   /// 所以这里的跨语言往返是"每次翻页一次"，不是"每帧一次"。
-  Future<void> _ensureEnhancedForIndex(
-    PageSource source,
-    int index,
-    int targetW,
-    int targetH,
-  ) async {
-    final epoch = _enhancementEpoch;
-    final translatedPath = translationOwnedPages[index];
-    if (translatedPath != null) {
-      // 增强图轨一页只有一份像素：这一页显示的是译文回填出来的成品页，
-      // 超分再注一次就会把译文整页冲掉。让路 —— 但**不只是让路**，
-      // 翻回来那一帧可能已经是原图了，见 [_reassertTranslatedPage]。
-      SuperResolutionLog.add('第 ${index + 1} 页：译文页占用增强图轨，超分让路。');
-      await _reassertTranslatedPage(index, translatedPath);
-      return;
-    }
-    bool acceptsWork() =>
-        _acceptsEnhancement(epoch) && _enhancementTargets.contains(index);
-    if (!acceptsWork() ||
-        !GpuPresentBridge.isPlatformSupported ||
-        _pushedPath != source.path) {
-      _logEnhancementBail(index, acceptsWork());
-      return;
-    }
-    final job = (epoch, index);
-    if (!_upscaleInProgress.add(job)) return;
-    File? tempFile;
-    File? tempDenoised;
-    File? pendingOutput;
-    try {
-      if (_pushedIndex == index) {
-        final presenterUses = await _presenterUsesEnhanced(index);
-        if (!acceptsWork()) return;
-        if (presenterUses == true) {
-          // 呈现器自己说这一帧来自超分轨 —— 这与 `_applyEnhancedToPresenter` 里那句
-          // 「已超分」是**同一份证据**，只是这一次不用我们动手它就已经换上了
-          // （最常见的情形：预超分时注入过，翻过来直接就是超分图）。
-          // 不记这一笔，芯片就会停在上一步的「已生成」上，把已经发生的事说小。
-          _markPhase(index, SuperResolutionPagePhase.applied);
-          return;
-        }
-        // 判不了（呈现器没就绪 / 上一次呈现已经不是这一页）：不动记账，也不继续，
-        // 等下一次呈现再说。
-        if (presenterUses == null) return;
-      }
-      final engineProfile = hasSuperResolutionEngineChoice
-          ? await RealSrSettings.loadProfile()
-          : null;
-      final denoiseOptions = await ImageDenoiseSettings.loadOptions();
-      final cacheKey = await ImageDenoiseSettings.cacheKey(
-        denoise: _isDenoiseEnabled,
-        options: denoiseOptions,
-        upscale: _isUpscaleEnabled,
-        upscaleKey:
-            engineProfile?.cacheKey ?? await RealSrSettings.loadCacheKey(),
-      );
-      if (!acceptsWork()) return;
-      final srCacheDir = await _srCacheDir();
-      if (!acceptsWork()) return;
-      final outPath = p.join(
-        srCacheDir.path,
-        'sr_${source.path.hashCode}_${index}_$cacheKey.png',
-      );
-      if (await File(outPath).exists()) {
-        if (!acceptsWork()) return;
-        await _recordEnhancedSize(index, outPath);
-        if (!acceptsWork()) return;
-        logger.i('[Rossi AI] 第 $index 页复用模型 $cacheKey 的超分图: $outPath');
-        // 产物在盘上 = 这一页有超分图可用了（至于这一帧用没用上，看下一步）。
-        _markPhase(index, SuperResolutionPagePhase.ready);
-        if (_pushedIndex != index) return;
-        SuperResolutionLog.outputReady(outPath, page: index, model: cacheKey);
-        await _applyEnhancedToPresenter(
-          index,
-          outPath,
-          targetW,
-          targetH,
-          epoch,
-        );
-        return;
-      }
-
-      final attempts = _upscaleAttempts[index] ?? 0;
-      if (attempts >= _maxUpscaleAttempts) {
-        // 到顶就停下（不再重跑几百毫秒的推理）。这件事界面上必须说出来，
-        // 否则用户看到的是「一直停在待超分」；但 `skipped`（无需超分）是另一条
-        // 结论，别用「失败」把它盖掉。
-        if (_pagePhases[index] != SuperResolutionPagePhase.skipped) {
-          _markPhase(index, SuperResolutionPagePhase.failed);
-        }
-        return;
-      }
-      final prefetch = _pushedIndex != index;
-      if (prefetch) {
-        SuperResolutionLog.add('第 ${index + 1} 页：后台预超分开始；$cacheKey');
-      }
-      final bool canUseLocalOnnxDirect =
-          source is LocalPageSource &&
-          supportsMImageOnnx &&
-          (!_isUpscaleEnabled ||
-              engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
-      String? inputPath = await source.getPageFilePath(index);
-      if (!acceptsWork()) return;
-      final bool skipTempExtraction =
-          canUseLocalOnnxDirect && _pageSourceSizes[index] != null;
-      if (!skipTempExtraction &&
-          (inputPath == null ||
-              !File(inputPath).existsSync() ||
-              requiresSuperResolutionDecode(source, index))) {
-        final extension = superResolutionInputExtension(source, index);
-        SuperResolutionLog.add(
-          '第 ${index + 1} 页：准备输入；来源=${source.path}\n'
-          '原生解码=${requiresSuperResolutionDecode(source, index)}；输入格式=$extension',
-        );
-        tempFile = File(
-          p.join(srCacheDir.path, 'temp_in_${const Uuid().v4()}$extension'),
-        );
-        await writeSuperResolutionInput(source, index, tempFile);
-        inputPath = tempFile.path;
-      }
-      if (!acceptsWork()) return;
-      // 量一次尺寸，两处用：判阈值（免得同一个文件被读第二遍）与顶栏上显示
-      // 「超分后是多少」。量不出来（拿不到路径、格式认不得）就是没有数字，
-      // 不编一个出来。
-      final inputSize =
-          _pageSourceSizes[index] ??
-          (inputPath != null
-              ? await RealSrSuperResolution.imageSizeOf(inputPath)
-              : null);
-      if (!acceptsWork()) return;
-      _markSourceSize(index, inputSize);
-      final String policyInputPath = inputPath ?? source.path;
-      // 用户显式选择两段链时，两段都必须执行；否则缓存键声称包含超分，
-      // 实际却因自动阈值只存了 1x 降噪图。
-      final isConditional =
-          _isUpscaleEnabled &&
-          !_isDenoiseEnabled &&
-          await RealSrSettings.loadConditionalEnabled();
-      var shouldUpscaleNow = _isUpscaleEnabled;
-      // 条件超分命中时按那条条件的分块走；没开条件才用全局那份。
-      // 这条链路以前**两个都不传**，`upscale` 就用签名默认 0 跑了，
-      // 于是设置页改分块大小对阅读器实时超分从来没有作用过。
-      int? conditionTileSize;
-      if (isConditional) {
-        final trigger = prefetch
-            ? SuperResolutionPolicyTrigger.preload
-            : SuperResolutionPolicyTrigger.auto;
-        final decision = await RealSrSuperResolution.decidePolicy(
-          inputPath: policyInputPath,
-          knownSize: inputSize,
-          bookPath: source.path,
-          trigger: trigger,
-          // 条件超分的第一条判据就是「开关开着没有」：这里要传**这本书**的有效值，
-          // 传全局的话，一本被单独打开超分的书会卡在「总闸关着」上不动。
-          autoUpscaleEnabled: await RealSrBookScope.enabledForActiveLocalBook(),
-        );
-        if (!decision.shouldRun) {
-          shouldUpscaleNow = false;
-          final desc = decision.conditionName != null
-              ? '命中条件 [${decision.conditionName}]（${decision.reason}）'
-              : '原因：${decision.reason}';
-          SuperResolutionLog.add('第 ${index + 1} 页：条件超分判定跳过；$desc');
-          if (!_isDenoiseEnabled) {
-            _upscaleAttempts[index] = _maxUpscaleAttempts;
-            _markPhase(index, SuperResolutionPagePhase.skipped);
-            return;
-          }
-        }
-        // `tileSize == null` 是策略侧「这条条件不分块」的表示，落到引擎就是 0。
-        conditionTileSize = decision.tileSize;
-      } else if (_isUpscaleEnabled && !_isDenoiseEnabled) {
-        if (!await RealSrSuperResolution.shouldUpscale(
-          policyInputPath,
-          knownSize: inputSize,
-        )) {
-          shouldUpscaleNow = false;
-          SuperResolutionLog.add('第 ${index + 1} 页：达到设置的分辨率阈值或无法解析尺寸，跳过超分。');
-          if (!_isDenoiseEnabled) {
-            _upscaleAttempts[index] = _maxUpscaleAttempts;
-            _markPhase(index, SuperResolutionPagePhase.skipped);
-            return;
-          }
-        }
-      }
-      final tileSize = isConditional
-          ? (conditionTileSize ?? 0)
-          : await RealSrSettings.loadTileSize();
-      if (!acceptsWork()) return;
-      // 旧任务不能覆盖切换模型后产生的缓存，先写独立文件再发布。
-      pendingOutput = File(
-        p.join(srCacheDir.path, 'pending_${const Uuid().v4()}.png'),
-      );
-      logger.i('[Rossi AI] 第 $index 页开始超分，模型=$cacheKey');
-      SuperResolutionLog.add(
-        '第 ${index + 1} 页：开始推理；模型=$cacheKey\n输入=$policyInputPath',
-      );
-      _upscaleAttempts[index] = attempts + 1;
-      // 真开始推理了才说「超分中」—— `upscale` 之前还有好几道早退。
-      _markPhase(index, SuperResolutionPagePhase.running);
-      // P0 内存直通路径：当使用 mImage ONNX（或仅启用降噪）时，一次跨桥在 Rust 内存内完成
-      // 读归档/解码 → 可选降噪 → 可选超分 → 快速 PNG 落盘，彻底跳过中间 `denoised_*.png`。
-      final bool canUseUnifiedOnnxPipeline =
-          supportsMImageOnnx &&
-          (!shouldUpscaleNow ||
-              engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
-      final bool produced;
-      if (canUseUnifiedOnnxPipeline) {
-        produced = await RealSrSuperResolution.enhanceWithMImageOnnxPipeline(
-          outputPath: pendingOutput.path,
-          localSessionId: source is LocalPageSource ? source.sessionId : null,
-          localPageIndex: source is LocalPageSource ? index : null,
-          inputPath: source is LocalPageSource ? null : inputPath,
-          enableDenoise: _isDenoiseEnabled,
-          denoiseOptions: denoiseOptions,
-          enableUpscale: shouldUpscaleNow,
-          upscaleModel: engineProfile?.mimageModel,
-          upscaleTileSize: tileSize,
-          shouldRun: acceptsWork,
-        );
-      } else {
-        final String fallbackInput = inputPath ?? policyInputPath;
-        var inferenceInput = fallbackInput;
-        if (_isDenoiseEnabled) {
-          tempDenoised = File(
-            p.join(srCacheDir.path, 'denoised_${const Uuid().v4()}.png'),
-          );
-          final denoised = await RealSrSuperResolution.denoise(
-            inputPath: fallbackInput,
-            outputPath: shouldUpscaleNow
-                ? tempDenoised.path
-                : pendingOutput.path,
-            options: denoiseOptions,
-            shouldRun: acceptsWork,
-          );
-          if (!denoised) {
-            _markPhase(index, SuperResolutionPagePhase.failed);
-            SuperResolutionLog.add('第 ${index + 1} 页：降噪模型未就绪或未产出有效图片。');
-            return;
-          }
-          inferenceInput = tempDenoised.path;
-        }
-        produced = shouldUpscaleNow
-            ? await RealSrSuperResolution.upscale(
-                inputPath: inferenceInput,
-                outputPath: pendingOutput.path,
-                engineProfile: engineProfile,
-                tileSize: tileSize,
-                knownInputSize: inputSize,
-                shouldRun: acceptsWork,
-              )
-            : _isDenoiseEnabled;
-      }
-      if (!_acceptsEnhancement(epoch)) {
-        SuperResolutionLog.add('第 ${index + 1} 页：任务已过期或处于原图对比，忽略本次结果。');
-        return;
-      }
-      if (!produced) {
-        _markPhase(index, SuperResolutionPagePhase.failed);
-        SuperResolutionLog.add('第 ${index + 1} 页：未产出超分图片，继续显示原图。');
-        logger.w('[Rossi AI] 第 $index 页未生成超分图，保留原图');
-        return;
-      }
-      await pendingOutput.rename(outPath);
-      await _recordEnhancedSize(index, outPath);
-      // 产物落盘 = 这一页有超分图了；接下来才谈「有没有换到画面上」。
-      _markPhase(index, SuperResolutionPagePhase.ready);
-      if (_pushedIndex != index) {
-        SuperResolutionLog.outputReady(
-          outPath,
-          page: index,
-          model: cacheKey,
-          prefetched: true,
-        );
-        return;
-      }
-      SuperResolutionLog.outputReady(outPath, page: index, model: cacheKey);
-      if (!_acceptsEnhancement(epoch)) return;
-      await _applyEnhancedToPresenter(index, outPath, targetW, targetH, epoch);
-    } catch (e, s) {
-      _markPhase(index, SuperResolutionPagePhase.failed);
-      SuperResolutionLog.add('第 ${index + 1} 页：超分失败', error: e, stackTrace: s);
-      logger.w('[Rossi AI] 第 $index 页超分执行异常', error: e, stackTrace: s);
-    } finally {
-      _upscaleInProgress.remove(job);
-      for (final file in [tempFile, tempDenoised, pendingOutput]) {
-        if (file != null) {
-          try {
-            if (await file.exists()) await file.delete();
-          } catch (_) {}
-        }
-      }
-    }
-  }
 
   Directory? _srCacheDirCache;
 

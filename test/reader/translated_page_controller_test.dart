@@ -15,6 +15,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/reader/page_display_source.dart';
 import 'package:zephyr/reader/page_source.dart';
@@ -184,6 +185,9 @@ class _MissingProductBuilder extends TranslatedPageBuilder {
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
+    int? renderMaxSide,
+    bool skipInpaint = false,
+    OcrPageResult? precomputedOcr,
   }) async => TranslatedPage(
     path: path,
     fromCache: true,
@@ -211,6 +215,9 @@ class _ThrowingBuilder extends TranslatedPageBuilder {
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
+    int? renderMaxSide,
+    bool skipInpaint = false,
+    OcrPageResult? precomputedOcr,
   }) async {
     throw OcrTranslationException(message);
   }
@@ -251,6 +258,9 @@ class _OverlayBuilder extends TranslatedPageBuilder {
     bool Function()? shouldCancel,
     bool force = false,
     bool retainErasedBase = false,
+    int? renderMaxSide,
+    bool skipInpaint = false,
+    OcrPageResult? precomputedOcr,
   }) async {
     await TranslatedPageCache.writeLayer(
       label: label,
@@ -299,6 +309,17 @@ void main() {
 
   setUp(() async {
     root = await Directory.systemTemp.createTemp('rossi_ocr_ctrl_test_');
+    setFreyaSnapshotForTest(
+      FreyaStorageSnapshot.fromJson({
+        'status': 'active',
+        'project_root': root.path,
+        'database_dir': root.path,
+        'config_dir': root.path,
+        'cache_dir': root.path,
+        'logs_dir': root.path,
+        'shared_models_dir': '${root.path}/files',
+      }),
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, (call) async => root.path);
     page = await _whitePng(_pageW, _pageH);
@@ -309,6 +330,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, null);
     await OcrLog.flush();
+    resetFreyaPathsForTest();
     await root.delete(recursive: true);
   });
 
@@ -450,19 +472,13 @@ void main() {
       presenter: presenter,
       index: 6,
     );
-    expect(
-      ok,
-      isTrue,
-      reason: '产物已经生成并注入 —— 报成失败只会让用户反复重跑那十几秒',
-    );
+    expect(ok, isTrue, reason: '产物已经生成并注入 —— 报成失败只会让用户反复重跑那十几秒');
     expect(c.lastError, isEmpty);
     expect(c.phase, TranslatedPagePhase.showing);
     expect(presenter.injected, hasLength(1));
-    expect(
-      presenter.translationOwnedPages.keys,
-      {6},
-      reason: '不登记归属，超分就会来抢这一页的增强图轨',
-    );
+    expect(presenter.translationOwnedPages.keys, {
+      6,
+    }, reason: '不登记归属，超分就会来抢这一页的增强图轨');
   });
 
   test('原图对比开着时点第二下：译文关得掉，归属要让出来', () async {
@@ -758,11 +774,7 @@ void main() {
     expect(ok, isTrue);
     expect(c.phase, TranslatedPagePhase.showing);
     expect(c.isOverlayActive(2), isTrue);
-    expect(
-      presenter.injected,
-      isEmpty,
-      reason: '这一页的底就是画面本来那张，占轨等于白白压掉超分',
-    );
+    expect(presenter.injected, isEmpty, reason: '这一页的底就是画面本来那张，占轨等于白白压掉超分');
     expect(presenter.translationOwnedPages, isEmpty);
   });
 
@@ -789,11 +801,7 @@ void main() {
     );
 
     expect(ok, isTrue);
-    expect(
-      c.isOverlayActive(3),
-      isTrue,
-      reason: '占轨是为了把底图换上屏，字仍然由叠层那一层画',
-    );
+    expect(c.isOverlayActive(3), isTrue, reason: '占轨是为了把底图换上屏，字仍然由叠层那一层画');
     expect(
       presenter.injected,
       hasLength(1),
@@ -833,11 +841,9 @@ void main() {
 
     expect(ok, isTrue);
     expect(c.isOverlayActive(5), isTrue);
-    expect(
-      presenter.translationOwnedPages.keys,
-      {5},
-      reason: '图层里那框没有填色 ⇒ 这一页的底只能是擦字底图，命中缓存也一样要占轨',
-    );
+    expect(presenter.translationOwnedPages.keys, {
+      5,
+    }, reason: '图层里那框没有填色 ⇒ 这一页的底只能是擦字底图，命中缓存也一样要占轨');
   });
 
   test('「对比原图」开着：控制器报得出旁路，叠层那一层才让得开', () async {
@@ -858,10 +864,6 @@ void main() {
 
     final presenter = _FakePresenter(confirmed: true, bypassed: true);
     await c.toggle(source: _FakeSource(page), presenter: presenter, index: 6);
-    expect(
-      c.bypassesOriginalPreview,
-      isTrue,
-      reason: '这一维要如实转达呈现器那句「我在跑原图对比」',
-    );
+    expect(c.bypassesOriginalPreview, isTrue, reason: '这一维要如实转达呈现器那句「我在跑原图对比」');
   });
 }
