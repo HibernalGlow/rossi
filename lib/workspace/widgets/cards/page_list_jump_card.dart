@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireSlider;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
@@ -122,7 +123,7 @@ class PageListJumpToolbar extends StatelessWidget {
                     overlayRadius: 10,
                   ),
                 ),
-                child: Slider(
+                child: VenireSlider(
                   value: clampedValue,
                   min: 0,
                   max: maxSlot,
@@ -149,9 +150,6 @@ class PageListJumpToolbar extends StatelessWidget {
                 hintText: t.workspace.pageNumber,
                 hintStyle: const TextStyle(fontSize: 10),
                 contentPadding: EdgeInsets.zero,
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(6),
-                ),
               ),
               onSubmitted: (_) => controller.jumpToPageInput(context),
             ),

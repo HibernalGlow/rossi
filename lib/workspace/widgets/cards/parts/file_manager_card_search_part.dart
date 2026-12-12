@@ -312,7 +312,7 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
             : _searchPending
             ? const Padding(
                 padding: EdgeInsets.all(10),
-                child: CircularProgressIndicator(strokeWidth: 2),
+                child: M3ELoadingIndicator(size: 20),
               )
             : IconButton(
                 tooltip: t.workspace.clearSearchAndCollapse,
@@ -324,7 +324,6 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
                   setState(() => _searchExpanded = false);
                 },
               ),
-        border: const OutlineInputBorder(),
       ),
       onChanged: _scheduleSearch,
       onSubmitted: (query) => _searchInTab(query, commit: true),
@@ -348,7 +347,7 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const LinearProgressIndicator(minHeight: 3),
+        const M3EProgressIndicator.linear(strokeWidth: 3),
         const SizedBox(height: 4),
         Text(
           t.workspace.slowScanNote(label: label),

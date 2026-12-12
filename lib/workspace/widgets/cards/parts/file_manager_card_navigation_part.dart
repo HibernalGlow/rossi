@@ -55,7 +55,6 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
                 decoration: InputDecoration(
                   isDense: true,
                   labelText: t.workspace.folderPath,
-                  border: OutlineInputBorder(),
                 ),
                 onSubmitted: (_) => _submitPath(),
               ),

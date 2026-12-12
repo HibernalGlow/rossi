@@ -11,6 +11,8 @@ import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 阅读器泳道**空态**：还没打开任何一本时的画板。
 ///
 /// 按 neoview 的契约，中央泳道永远是 Reader —— 空态也只是「Reader 里没有书」，
@@ -156,7 +158,7 @@ class _WorkspaceReaderEmptyCanvasState
                       ? const SizedBox(
                           width: 16,
                           height: 16,
-                          child: CircularProgressIndicator(strokeWidth: 2),
+                          child: M3ELoadingIndicator(size: 20),
                         )
                       : const GlyphIcon(AppGlyphs.play, size: 18),
                   label: const Text('继续阅读'),

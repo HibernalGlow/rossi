@@ -11,6 +11,8 @@ import 'package:zephyr/workspace/widgets/collapsible_card.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 真实发现与插件图源卡片（读取 PluginRegistryService 已注册的图源插件）
 class DiscoverPluginsCard extends StatelessWidget {
   final bool isExpanded;
@@ -97,7 +99,7 @@ class DiscoverPluginsCard extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const VenireDivider(height: 1),
             Expanded(
               child: enabledPlugins.isEmpty
                   ? Center(
@@ -111,7 +113,7 @@ class DiscoverPluginsCard extends StatelessWidget {
                   : ListView.separated(
                       itemCount: enabledPlugins.length,
                       separatorBuilder: (context, index) =>
-                          const Divider(height: 1, indent: 44),
+                          const VenireDivider(height: 1, indent: 44),
                       itemBuilder: (context, index) {
                         final plugin = enabledPlugins[index];
                         return _buildPluginItem(context, plugin);
@@ -181,7 +183,7 @@ class DiscoverPluginsCard extends StatelessWidget {
               physics: const NeverScrollableScrollPhysics(),
               itemCount: enabledPlugins.length,
               separatorBuilder: (context, index) =>
-                  const Divider(height: 1, indent: 44),
+                  const VenireDivider(height: 1, indent: 44),
               itemBuilder: (context, index) {
                 final plugin = enabledPlugins[index];
                 return _buildPluginItem(context, plugin);

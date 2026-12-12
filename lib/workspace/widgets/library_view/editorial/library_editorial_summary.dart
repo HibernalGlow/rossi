@@ -3,6 +3,8 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 文字与标签融合在封面的渐变遮罩中；宽度增加信息容量，不放大标题。
 class LibraryEditorialSummary extends StatelessWidget {
   const LibraryEditorialSummary({
@@ -137,11 +139,7 @@ class LibraryEditorialSummary extends StatelessWidget {
             ],
             if (showProgress) ...[
               const SizedBox(height: 4),
-              LinearProgressIndicator(
-                value: entry.progress!.clamp(0.0, 1.0),
-                minHeight: 3,
-                borderRadius: BorderRadius.circular(4),
-              ),
+              M3EProgressIndicator.linear(value: entry.progress!.clamp(0.0, 1.0), strokeWidth: 3),
             ],
           ],
         );

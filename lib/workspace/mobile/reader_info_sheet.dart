@@ -12,6 +12,8 @@ import 'package:zephyr/workspace/registry/workspace_ids.dart';
 import 'package:zephyr/workspace/registry/workspace_panel_registry.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// Reader 的**居中悬浮上下文工作台**（移动端宿主）。
 ///
 /// 保持 [showReaderInfoBottomSheet] 出口函数名以零侵入兼容阅读器底栏调用，
@@ -112,7 +114,7 @@ class _ReaderFloatingWorkbenchState extends State<_ReaderFloatingWorkbench> {
             onSelected: (index) => setState(() => _tabIndex = index),
           ),
         ),
-        Divider(
+        VenireDivider(
           height: 1,
           color: scheme.outlineVariant.withValues(alpha: 0.45),
         ),

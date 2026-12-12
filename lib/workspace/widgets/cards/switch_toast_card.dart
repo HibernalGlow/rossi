@@ -696,19 +696,6 @@ class _DraftFieldState extends State<_DraftField> {
                 horizontal: 10,
                 vertical: 9,
               ),
-              enabledBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(12),
-                borderSide: BorderSide(
-                  color: widget.isTarget
-                      ? scheme.primary.withValues(alpha: .65)
-                      : scheme.outlineVariant.withValues(alpha: .45),
-                  width: widget.isTarget ? 1.3 : 1,
-                ),
-              ),
-              focusedBorder: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(14),
-                borderSide: BorderSide(color: scheme.primary, width: 1.6),
-              ),
             ),
             onSubmitted: (_) => _commit(),
             onTapOutside: (_) => _commit(),

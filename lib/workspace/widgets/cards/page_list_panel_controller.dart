@@ -58,6 +58,13 @@ class PageListPanelController extends ChangeNotifier {
     }
   }
 
+  void setViewMode(PageListViewMode mode) {
+    canvasKey.currentState?.showLegacyView();
+    if (_viewMode == mode) return;
+    _viewMode = mode;
+    requestFollow(force: true);
+  }
+
   void cycleViewMode() {
     canvasKey.currentState?.showLegacyView();
     switch (_viewMode) {

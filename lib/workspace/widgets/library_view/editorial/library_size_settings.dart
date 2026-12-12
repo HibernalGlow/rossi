@@ -16,6 +16,8 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_weight_s
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_cover_tap_settings.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 Future<LibraryPresentation?> showLibrarySizeSettings(
   BuildContext context,
   LibraryPresentation value,
@@ -387,7 +389,7 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
           if (!first)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
-              child: Divider(
+              child: VenireDivider(
                 height: 1,
                 color: theme.colorScheme.outlineVariant.withValues(alpha: .2),
               ),

@@ -8,6 +8,8 @@ import 'package:zephyr/workspace/widgets/collapsible_card.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 真实下载卡片（监听 ObjectBox 下载任务库与已下载离线统计）
 class DownloadShelfCard extends StatelessWidget {
   final bool isExpanded;
@@ -329,7 +331,7 @@ class DownloadShelfCard extends StatelessWidget {
             const SizedBox(height: 6),
             ClipRRect(
               borderRadius: BorderRadius.circular(4),
-              child: const LinearProgressIndicator(minHeight: 4),
+              child: const M3EProgressIndicator.linear(strokeWidth: 4),
             ),
           ],
         ),

@@ -8,6 +8,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 官方树视口的数据适配。目录展开来自 Rust，网格档把连续叶子节点排进同一行。
 class FileManagerHierarchyView extends StatelessWidget {
   const FileManagerHierarchyView({
@@ -35,7 +37,7 @@ class FileManagerHierarchyView extends StatelessWidget {
   Widget build(BuildContext context) {
     final snapshot = tree;
     if (snapshot == null) {
-      return const Center(child: CircularProgressIndicator(strokeWidth: 2));
+      return const Center(child: M3ELoadingIndicator(size: 20));
     }
     if (snapshot.rows.isEmpty)
       return Center(child: Text(t.workspace.nothingToDisplay));
@@ -163,9 +165,7 @@ class FileManagerHierarchyView extends StatelessWidget {
                             ? const Center(
                                 child: SizedBox.square(
                                   dimension: 12,
-                                  child: CircularProgressIndicator(
-                                    strokeWidth: 2,
-                                  ),
+                                  child: M3ELoadingIndicator(size: 20),
                                 ),
                               )
                             : row.mayHaveChildren

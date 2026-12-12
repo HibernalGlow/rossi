@@ -5,6 +5,8 @@ import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// Expressive 操作菜单：形变入口、连续圆角容器和分组操作面。
 class ShelfMenuButton extends StatefulWidget {
   const ShelfMenuButton({
@@ -198,6 +200,6 @@ class ShelfMenuDivider extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const Divider(height: 9, thickness: 1);
+    return const VenireDivider(height: 9, thickness: 1);
   }
 }

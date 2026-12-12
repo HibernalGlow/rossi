@@ -10,6 +10,8 @@ import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 class LibraryLocalBookDetails extends StatefulWidget {
   const LibraryLocalBookDetails({
     super.key,
@@ -100,6 +102,7 @@ class _LibraryLocalBookDetailsState extends State<LibraryLocalBookDetails> {
       style: Theme.of(context).textTheme.bodySmall,
     ),
     preview: ComicInlinePreviewGallery(
+      mediaKey: 'local:${widget.path}',
       loading: _loading,
       error: _error,
       onRetry: _loading ? null : _load,
@@ -107,6 +110,18 @@ class _LibraryLocalBookDetailsState extends State<LibraryLocalBookDetails> {
       onMore: _source != null && _visible < _source!.pageCount
           ? () => setState(() => _visible += 12)
           : null,
+      thumbnailBuilder: (_, index) => FutureBuilder<Uint8List?>(
+        future: _thumbnails.putIfAbsent(
+          index,
+          () => ReaderThumbnailService.instance.getLocalThumbnailBytes(
+            source: _source!,
+            index: index,
+          ),
+        ),
+        builder: (context, snapshot) => snapshot.hasData
+            ? Image.memory(snapshot.data!, fit: BoxFit.cover)
+            : const Center(child: GlyphIcon(AppGlyphs.photos, size: 16)),
+      ),
       itemBuilder: (_, index) => FutureBuilder<Uint8List?>(
         future: _thumbnails.putIfAbsent(
           index,
@@ -122,7 +137,7 @@ class _LibraryLocalBookDetailsState extends State<LibraryLocalBookDetails> {
                   ? Image.memory(snapshot.data!, fit: BoxFit.contain)
                   : Center(
                       child: snapshot.connectionState == ConnectionState.waiting
-                          ? const CircularProgressIndicator()
+                          ? const M3ELoadingIndicator()
                           : const GlyphIcon(AppGlyphs.brokenImage),
                     ),
             ),

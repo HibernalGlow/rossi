@@ -6,6 +6,8 @@ import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_tile.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireDivider;
+
 /// 树行是核心快照，展开箭头与正文打开分开；不保存第二份目录展开状态。
 class FileManagerInlineDetails extends StatefulWidget {
   const FileManagerInlineDetails({
@@ -160,13 +162,13 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
               ],
             ),
             if (entry.isDir) ...[
-              const Divider(height: 24),
+              const VenireDivider(height: 24),
               if (tree == null ||
                   (parent == null && tree.hasPending) ||
                   (parent?.loading ?? false))
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: M3ELoadingIndicator()),
                 ),
               if (tree != null && parent == null && !tree.hasPending)
                 Padding(
@@ -233,9 +235,7 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                                     child: row.loading
                                         ? const Padding(
                                             padding: EdgeInsets.all(16),
-                                            child: CircularProgressIndicator(
-                                              strokeWidth: 2,
-                                            ),
+                                            child: M3ELoadingIndicator(size: 20),
                                           )
                                         : row.mayHaveChildren
                                         ? IconButton(

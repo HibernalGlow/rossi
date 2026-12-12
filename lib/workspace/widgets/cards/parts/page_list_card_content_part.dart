@@ -85,7 +85,8 @@ extension _PageListContentPart on _PageListCardState {
         onPresentationChanged: (value) {
           _ctrl.setPageEditorial(value.editorial);
         },
-        onTap: (entry) => coordinator.jumpTo(entry.source! as int),
+        onTap: (entry) =>
+            _handleSelectPage(coordinator, entry.source! as int),
         cardBuilder: (_, entry, tap) => _buildThumbnailGridTile(
           coordinator: coordinator,
           pageIndex: entry.source! as int,
@@ -137,16 +138,20 @@ extension _PageListContentPart on _PageListCardState {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          PageListSearchToolbar(controller: _ctrl),
-          const SizedBox(height: 8),
+          if (widget.showSearchToolbar) ...[
+            PageListSearchToolbar(controller: _ctrl),
+            const SizedBox(height: 8),
+          ],
           Expanded(child: listWidget),
-          const SizedBox(height: 8),
-          PageListJumpToolbar(
-            coordinator: coordinator,
-            controller: _ctrl,
-            currentSlot: currentSlot,
-            totalSlots: totalSlots,
-          ),
+          if (widget.showJumpToolbar) ...[
+            const SizedBox(height: 8),
+            PageListJumpToolbar(
+              coordinator: coordinator,
+              controller: _ctrl,
+              currentSlot: currentSlot,
+              totalSlots: totalSlots,
+            ),
+          ],
         ],
       ),
     );

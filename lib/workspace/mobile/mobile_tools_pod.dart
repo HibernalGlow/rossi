@@ -20,6 +20,8 @@ import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 模块 D：轻量级「阅读工具舱」（Quick Pod + 居中悬浮配置卡）。
 ///
 /// 替代旧版把 3 张完整设置卡套娃塞进首页底部的大卡片：
@@ -384,7 +386,7 @@ class _FloatingToolCardHost extends StatelessWidget {
             ],
           ),
         ),
-        Divider(
+        VenireDivider(
           height: 1,
           color: scheme.outlineVariant.withValues(alpha: 0.45),
         ),

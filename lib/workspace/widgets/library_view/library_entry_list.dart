@@ -11,6 +11,8 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_f
 import 'package:zephyr/workspace/widgets/library_view/shelf_timeline_view.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireDivider;
+
 /// 六档视图的宿主。对应 neoview 的 `ReaderLibraryList`：
 /// 只负责「按当前视图模式把行排出来 + 边框 + 忙遮罩 + 空态」，
 /// 行内容一概交给 [LibraryEntrySurface]。
@@ -269,7 +271,7 @@ class LibraryEntryList extends StatelessWidget {
               child: Center(
                 child: SizedBox.square(
                   dimension: 22,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: M3ELoadingIndicator(size: 20),
                 ),
               ),
             ),
@@ -312,7 +314,7 @@ class LibraryEntryList extends StatelessWidget {
     return ListView.separated(
       primary: false,
       itemCount: entries.length,
-      separatorBuilder: (_, _) => const Divider(height: 1),
+      separatorBuilder: (_, _) => const VenireDivider(height: 1),
       itemBuilder: _row,
     );
   }
@@ -348,12 +350,12 @@ class LibraryEntryList extends StatelessWidget {
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
                   _buildDetailsHeader(context),
-                  const Divider(height: 1),
+                  const VenireDivider(height: 1),
                   Expanded(
                     child: ListView.separated(
                       primary: false,
                       itemCount: entries.length,
-                      separatorBuilder: (_, _) => const Divider(height: 1),
+                      separatorBuilder: (_, _) => const VenireDivider(height: 1),
                       itemBuilder: _row,
                     ),
                   ),

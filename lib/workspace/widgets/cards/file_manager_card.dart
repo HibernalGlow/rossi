@@ -41,7 +41,7 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_presenta
 import 'package:zephyr/workspace/service/library_file_statistics.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_inline_details.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireMoreMenuButton, VenireMoreMenuItem;
+    show M3ELoadingIndicator, M3EProgressIndicator, VenireMoreMenuButton, VenireMoreMenuItem;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
@@ -410,7 +410,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
     if (snapshot == null) {
       final loadingWidget = Center(
         child: _error == null
-            ? const CircularProgressIndicator()
+            ? const M3ELoadingIndicator()
             : _ErrorState(message: _error!, onRetry: _startSession),
       );
       if (widget.isStandalone) {

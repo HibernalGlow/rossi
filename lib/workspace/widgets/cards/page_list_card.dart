@@ -38,6 +38,13 @@ class PageListCard extends StatefulWidget {
   final bool isStandalone;
   final PageListPanelController? controller;
 
+  /// 选中某页时的自定义回调；未提供时默认直接调用 `ReaderSessionCoordinator.instance.jumpTo`。
+  final ValueChanged<int>? onPageSelected;
+
+  /// 独立挂载模式（`isStandalone: true`）下是否内联渲染顶部搜索栏与底部跳转栏。
+  final bool showSearchToolbar;
+  final bool showJumpToolbar;
+
   const PageListCard({
     super.key,
     required this.isExpanded,
@@ -47,6 +54,9 @@ class PageListCard extends StatefulWidget {
     this.onHide,
     this.isStandalone = false,
     this.controller,
+    this.onPageSelected,
+    this.showSearchToolbar = true,
+    this.showJumpToolbar = true,
   });
 
   @override
@@ -65,12 +75,21 @@ class _PageListCardState extends State<PageListCard> {
   bool _followScheduled = false;
   int _lastFollowSignal = 0;
 
-  /// 缩略图模式一行几列。网格的 `crossAxisCount` 与滚动定位必须共用这一个数，
+  /// 缩略图模式当前解析出的列数。网格的 `crossAxisCount` 与滚动定位必须共用这一个数，
   /// 否则「第几行」两边各算各的，居中就会落到隔壁行上。
-  static const int _gridCrossAxisCount = 3;
+  int _resolvedGridColumns = 3;
 
   int get _itemsPerRow =>
-      _ctrl.viewMode == PageListViewMode.thumbnails ? _gridCrossAxisCount : 1;
+      _ctrl.viewMode == PageListViewMode.thumbnails ? _resolvedGridColumns : 1;
+
+  void _handleSelectPage(ReaderSessionCoordinator coordinator, int pageIndex) {
+    final callback = widget.onPageSelected;
+    if (callback != null) {
+      callback(pageIndex);
+    } else {
+      coordinator.jumpTo(pageIndex);
+    }
+  }
 
   @override
   void initState() {
@@ -268,26 +287,32 @@ class _PageListCardState extends State<PageListCard> {
   }) {
     switch (_ctrl.viewMode) {
       case PageListViewMode.thumbnails:
-        return GridView.builder(
-          controller: _scrollController,
-          padding: const EdgeInsets.all(6),
-          gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-            crossAxisCount: _gridCrossAxisCount,
-            childAspectRatio: 0.68,
-            crossAxisSpacing: 6,
-            mainAxisSpacing: 6,
-          ),
-          itemCount: filteredIndices.length,
-          itemBuilder: (context, i) {
-            final pageIndex = filteredIndices[i];
-            final isActive = pageIndex == currentSlot;
-            final doc = pageIndex < docs.length ? docs[pageIndex] : null;
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = (constraints.maxWidth / 112).floor().clamp(3, 6);
+            _resolvedGridColumns = columns;
+            return GridView.builder(
+              controller: _scrollController,
+              padding: const EdgeInsets.all(8),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                childAspectRatio: 0.68,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount: filteredIndices.length,
+              itemBuilder: (context, i) {
+                final pageIndex = filteredIndices[i];
+                final isActive = pageIndex == currentSlot;
+                final doc = pageIndex < docs.length ? docs[pageIndex] : null;
 
-            return _buildThumbnailGridTile(
-              coordinator: coordinator,
-              pageIndex: pageIndex,
-              doc: doc,
-              isActive: isActive,
+                return _buildThumbnailGridTile(
+                  coordinator: coordinator,
+                  pageIndex: pageIndex,
+                  doc: doc,
+                  isActive: isActive,
+                );
+              },
             );
           },
         );
@@ -295,7 +320,7 @@ class _PageListCardState extends State<PageListCard> {
       case PageListViewMode.details:
         return ListView.builder(
           controller: _scrollController,
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(6),
           itemCount: filteredIndices.length,
           itemBuilder: (context, i) {
             final pageIndex = filteredIndices[i];
@@ -314,7 +339,7 @@ class _PageListCardState extends State<PageListCard> {
       case PageListViewMode.list:
         return ListView.builder(
           controller: _scrollController,
-          padding: const EdgeInsets.all(4),
+          padding: const EdgeInsets.all(6),
           itemCount: filteredIndices.length,
           itemBuilder: (context, i) {
             final pageIndex = filteredIndices[i];
@@ -339,33 +364,37 @@ class _PageListCardState extends State<PageListCard> {
     required bool isActive,
   }) {
     final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final radius = isActive ? 14.0 : 10.0;
 
     return Material(
-      color: Colors.transparent,
+      color: scheme.surfaceContainer,
+      borderRadius: BorderRadius.circular(radius),
+      clipBehavior: Clip.antiAlias,
       child: InkWell(
-        borderRadius: BorderRadius.circular(6),
-        onTap: () => coordinator.jumpTo(pageIndex),
+        borderRadius: BorderRadius.circular(radius),
+        onTap: () => _handleSelectPage(coordinator, pageIndex),
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 180),
           decoration: BoxDecoration(
-            borderRadius: BorderRadius.circular(6),
+            borderRadius: BorderRadius.circular(radius),
             border: Border.all(
               color: isActive
-                  ? theme.colorScheme.primary
-                  : theme.colorScheme.outlineVariant.withValues(alpha: 0.3),
-              width: isActive ? 2.0 : 1.0,
+                  ? scheme.primary
+                  : scheme.outlineVariant.withValues(alpha: 0.35),
+              width: isActive ? 2.2 : 1.0,
             ),
             boxShadow: isActive
                 ? [
                     BoxShadow(
-                      color: theme.colorScheme.primary.withValues(alpha: 0.35),
-                      blurRadius: 6,
+                      color: scheme.primary.withValues(alpha: 0.28),
+                      blurRadius: 8,
                     ),
                   ]
                 : null,
           ),
           child: ClipRRect(
-            borderRadius: BorderRadius.circular(5),
+            borderRadius: BorderRadius.circular(radius - 1.5),
             child: Stack(
               fit: StackFit.expand,
               children: [
@@ -385,58 +414,41 @@ class _PageListCardState extends State<PageListCard> {
                           localSource: coordinator.localSource,
                           comicId: coordinator.comicId ?? '',
                           from: coordinator.from ?? '',
-                          fit: BoxFit.contain,
+                          fit: BoxFit.cover,
                         ),
                       ),
                     );
                   },
                 ),
                 Positioned(
-                  bottom: 0,
-                  left: 0,
-                  right: 0,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 4,
-                      vertical: 2,
-                    ),
-                    color: Colors.black.withValues(alpha: 0.72),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                      children: [
-                        Text(
-                          '#${pageIndex + 1}',
-                          style: TextStyle(
-                            fontSize: 10,
-                            fontWeight: isActive
-                                ? FontWeight.bold
-                                : FontWeight.w500,
-                            color: isActive
-                                ? theme.colorScheme.primaryContainer
-                                : Colors.white,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
+                  bottom: 6,
+                  left: 6,
+                  right: 6,
+                  child: Center(
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 8,
+                        vertical: 2,
+                      ),
+                      decoration: BoxDecoration(
+                        color: isActive
+                            ? scheme.primary
+                            : Colors.black.withValues(alpha: 0.68),
+                        borderRadius: BorderRadius.circular(999),
+                      ),
+                      child: Text(
+                        isActive ? '${pageIndex + 1} · 当前' : '${pageIndex + 1}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: isActive
+                              ? FontWeight.w700
+                              : FontWeight.w500,
+                          color: isActive ? scheme.onPrimary : Colors.white,
+                          fontFeatures: const [FontFeature.tabularFigures()],
                         ),
-                        if (isActive)
-                          Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 3,
-                              vertical: 0.5,
-                            ),
-                            decoration: BoxDecoration(
-                              color: theme.colorScheme.primary,
-                              borderRadius: BorderRadius.circular(3),
-                            ),
-                            child: Text(
-                              '当前',
-                              style: TextStyle(
-                                fontSize: 8,
-                                fontWeight: FontWeight.bold,
-                                color: theme.colorScheme.onPrimary,
-                              ),
-                            ),
-                          ),
-                      ],
+                      ),
                     ),
                   ),
                 ),
@@ -520,7 +532,7 @@ class _PageListCardState extends State<PageListCard> {
                   ),
                 )
               : null,
-          onTap: () => coordinator.jumpTo(pageIndex),
+          onTap: () => _handleSelectPage(coordinator, pageIndex),
         ),
       ),
     );
@@ -538,10 +550,10 @@ class _PageListCardState extends State<PageListCard> {
     return Material(
       color: Colors.transparent,
       child: InkWell(
-        onTap: () => coordinator.jumpTo(pageIndex),
-        borderRadius: BorderRadius.circular(4),
+        onTap: () => _handleSelectPage(coordinator, pageIndex),
+        borderRadius: BorderRadius.circular(8),
         child: Container(
-          height: 32,
+          height: 40,
           padding: const EdgeInsets.symmetric(horizontal: 8),
           color: isActive
               ? theme.colorScheme.secondaryContainer

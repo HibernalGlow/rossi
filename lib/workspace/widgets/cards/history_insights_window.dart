@@ -4,6 +4,8 @@ import 'package:zephyr/workspace/model/history_insights.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_components.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 洞察卡片共用的**历史样本窗口**（neoview 里每张卡各自 `listRecent(0, 500)` 的同位物）。
 ///
 /// 洞察卡读的是同一份数据、同一套三态（在加载 / 出错 / 一条都没有），
@@ -98,7 +100,7 @@ class _HistoryInsightsWindowState extends State<HistoryInsightsWindow> {
           const SizedBox(
             width: 14,
             height: 14,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: M3ELoadingIndicator(size: 20),
           ),
           const SizedBox(width: 10),
           Text(

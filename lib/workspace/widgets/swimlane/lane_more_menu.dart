@@ -557,7 +557,6 @@ class _LaneWidthFieldState extends State<_LaneWidthField> {
                     horizontal: 6,
                     vertical: 5,
                   ),
-                  border: OutlineInputBorder(),
                 ),
                 onChanged: (_) => setState(() => _committed = false),
                 onSubmitted: (_) {
