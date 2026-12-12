@@ -111,7 +111,6 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
                     controller: _runtimeController,
                     decoration: InputDecoration(
                       labelText: t.settings.qjsRuntimeIdLabel,
-                      border: const OutlineInputBorder(),
                       hintText: t.settings.qjsRuntimeIdHint,
                     ),
                     textInputAction: TextInputAction.done,

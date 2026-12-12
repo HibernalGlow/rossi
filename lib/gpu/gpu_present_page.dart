@@ -387,7 +387,6 @@ class _GpuPresentPageState extends State<GpuPresentPage> {
                   decoration: InputDecoration(
                     isDense: true,
                     labelText: t.settings.debugLocalSourceGroup,
-                    border: OutlineInputBorder(),
                   ),
                   onSubmitted: (_) => _open(),
                 ),

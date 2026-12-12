@@ -101,17 +101,6 @@ class _ShelfListEditorState extends State<ShelfListEditor> {
                   horizontal: 18,
                   vertical: 18,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                enabledBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: BorderSide.none,
-                ),
-                focusedBorder: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(20),
-                  borderSide: BorderSide(color: scheme.primary, width: 2),
-                ),
                 errorMaxLines: 2,
               ),
               validator: (value) {

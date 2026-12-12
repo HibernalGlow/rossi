@@ -7,6 +7,8 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown_widget/widget/markdown_block.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show showVenireDialog;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_guard/permission_guard.dart';
@@ -319,50 +321,46 @@ Future<void> checkUpdate(BuildContext context) async {
   final releaseNotes = releaseInfo;
   final releasePageUrl = url;
 
-  showDialog(
+  showVenireDialog<void>(
     context: context,
-    builder: (context) {
-      return AlertDialog(
-        title: Text(t.update.newVersion),
-        content: SingleChildScrollView(
-          child: MarkdownBlock(data: releaseNotes),
-        ),
-        actions: [
-          TextButton(
-            child: Text(t.update.snoozeWeek),
-            onPressed: () async {
-              context.pop();
-              if (await snoozeUpdateReminderForWeek()) {
-                showSuccessToast(t.update.snoozeWeekSuccess);
+    title: t.update.newVersion,
+    icon: Icons.system_update_rounded,
+    maxWidth: 540,
+    builder: (_) => MarkdownBlock(data: releaseNotes),
+    actionsBuilder: (dialogContext) => [
+      TextButton(
+        child: Text(t.update.snoozeWeek),
+        onPressed: () async {
+          dialogContext.pop();
+          if (await snoozeUpdateReminderForWeek()) {
+            showSuccessToast(t.update.snoozeWeekSuccess);
+          }
+        },
+      ),
+      TextButton(
+        child: Text(t.common.cancel),
+        onPressed: () => dialogContext.pop(),
+      ),
+      TextButton(
+        child: Text(t.update.goToGitHub),
+        onPressed: () {
+          openExternalUrl(Uri.parse(releasePageUrl));
+          dialogContext.pop();
+        },
+      ),
+      if (Platform.isAndroid)
+        FilledButton(
+          child: Text(t.update.downloadInstall),
+          onPressed: () async {
+            dialogContext.pop();
+            for (var apkUrl in temp.assets) {
+              if (apkUrl.browserDownloadUrl.contains(arch) &&
+                  !apkUrl.browserDownloadUrl.contains("skia")) {
+                await installApk(apkUrl.browserDownloadUrl);
               }
-            },
-          ),
-          TextButton(
-            child: Text(t.common.cancel),
-            onPressed: () => context.pop(),
-          ),
-          TextButton(
-            child: Text(t.update.goToGitHub),
-            onPressed: () {
-              openExternalUrl(Uri.parse(releasePageUrl));
-              context.pop();
-            },
-          ),
-          if (Platform.isAndroid)
-            TextButton(
-              child: Text(t.update.downloadInstall),
-              onPressed: () async {
-                context.pop();
-                for (var apkUrl in temp.assets) {
-                  if (apkUrl.browserDownloadUrl.contains(arch) &&
-                      !apkUrl.browserDownloadUrl.contains("skia")) {
-                    await installApk(apkUrl.browserDownloadUrl);
-                  }
-                }
-              },
-            ),
-        ],
-      );
-    },
+            }
+          },
+        ),
+    ],
   );
 }

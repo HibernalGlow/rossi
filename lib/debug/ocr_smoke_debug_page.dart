@@ -11,6 +11,8 @@ import 'package:zephyr/service/ocr/translated_page_builder.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// OCR 成品页的**应用内冒烟页**：选一张页 → 跑完整链路 → 看耗时、块数与画出来的图。
 ///
 /// 为什么要它：整条链路要过权重下载、端点配置、Rust 过桥、翻译请求、字体注册、回填排版
@@ -151,7 +153,7 @@ class _OcrSmokeDebugPageState extends State<OcrSmokeDebugPage> {
                   : '缺 ${_missing.length} 个：${_missing.join('、')}',
             ),
             subtitle: _downloading
-                ? LinearProgressIndicator(value: _progress)
+                ? M3EProgressIndicator.linear(value: _progress)
                 : null,
             trailing: TextButton(
               onPressed: _downloading ? null : _download,

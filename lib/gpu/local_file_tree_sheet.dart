@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireAdaptiveSheet, VenireDivider;
 import 'package:zephyr/src/rust/api/local.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -13,26 +14,17 @@ Future<String?> showLocalFileTreeSheet({
   required BuildContext context,
   String? initialPath,
 }) {
-  return showModalBottomSheet<String>(
+  return VenireAdaptiveSheet.show<String>(
     context: context,
-    isScrollControlled: true,
-    backgroundColor: const Color(0xFF16161D),
-    shape: const RoundedRectangleBorder(
-      borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-    ),
-    builder: (context) => DraggableScrollableSheet(
-      initialChildSize: 0.82,
-      minChildSize: 0.5,
-      maxChildSize: 0.95,
-      expand: false,
-      builder: (context, scrollController) => LocalFileTreePane(
-        initialPath: initialPath ?? _lastVisitedDirectory,
-        scrollController: scrollController,
-        onSelect: (selectedPath) {
-          _lastVisitedDirectory = File(selectedPath).parent.path;
-          Navigator.of(context).pop(selectedPath);
-        },
-      ),
+    fitsContent: false,
+    detents: const [0.82, 0.95],
+    builder: (context, scrollController) => LocalFileTreePane(
+      initialPath: initialPath ?? _lastVisitedDirectory,
+      scrollController: scrollController,
+      onSelect: (selectedPath) {
+        _lastVisitedDirectory = File(selectedPath).parent.path;
+        Navigator.of(context).pop(selectedPath);
+      },
     ),
   );
 }
@@ -247,7 +239,7 @@ class _LocalFileTreePaneState extends State<LocalFileTreePane> {
             ),
           ),
 
-        const Divider(height: 12, color: Colors.white12),
+        const VenireDivider(height: 12, color: Colors.white12),
 
         // ② 面包屑导航栏
         Container(
@@ -339,7 +331,7 @@ class _LocalFileTreePaneState extends State<LocalFileTreePane> {
         Expanded(
           child: _loading
               ? const Center(
-                  child: CircularProgressIndicator(color: Color(0xFF8B5CF6)),
+                  child: M3ELoadingIndicator(color: Color(0xFF8B5CF6)),
                 )
               : _errorMessage != null
               ? Center(
@@ -385,7 +377,7 @@ class _LocalFileTreePaneState extends State<LocalFileTreePane> {
                   controller: widget.scrollController,
                   itemCount: _nodes.length,
                   separatorBuilder: (_, _) =>
-                      const Divider(height: 1, color: Colors.white10),
+                      const VenireDivider(height: 1, color: Colors.white10),
                   itemBuilder: (context, index) {
                     final item = _nodes[index];
 

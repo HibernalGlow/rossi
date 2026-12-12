@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 enum CalmButtonVariant { primary, tonal, secondary, ghost, danger }
 
 enum CalmButtonSize { xs, sm, md }
@@ -127,7 +129,7 @@ class _CalmButtonState extends State<CalmButton> {
                 SizedBox(
                   width: iconSize,
                   height: iconSize,
-                  child: CircularProgressIndicator(strokeWidth: 1.8, color: fg),
+                  child: M3ELoadingIndicator(size: 20, color: fg),
                 ),
                 const SizedBox(width: 6),
               ] else if (widget.icon != null) ...[

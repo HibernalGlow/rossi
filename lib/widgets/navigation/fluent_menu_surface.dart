@@ -290,7 +290,7 @@ class _MenuPanelState<T> extends State<_MenuPanel<T>> {
                       onTap: () => Navigator.of(context).pop(),
                       child: const Padding(
                         padding: EdgeInsets.symmetric(vertical: 4),
-                        child: Divider(height: 1, thickness: 1),
+                        child: VenireDivider(height: 1, thickness: 1),
                       ),
                     );
                   }

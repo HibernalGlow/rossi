@@ -9,6 +9,8 @@ import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_canvas.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 搜索只适配结果与分页状态，封面、信息按钮和原位详情沿用发现展墙。
 class SearchResultLibraryView extends StatelessWidget {
   const SearchResultLibraryView({
@@ -74,7 +76,7 @@ class SearchResultLibraryView extends StatelessWidget {
     padding: const EdgeInsets.all(24),
     child: Center(
       child: switch (state.status) {
-        SearchStatus.loadingMore => const CircularProgressIndicator(),
+        SearchStatus.loadingMore => const M3ELoadingIndicator(),
         SearchStatus.getMoreFailure => FilledButton.tonal(
           onPressed: onRetryLoadMore,
           child: Text(t.oldHome.loadMoreFailed),

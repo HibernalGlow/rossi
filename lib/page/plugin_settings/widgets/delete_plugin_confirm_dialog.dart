@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireSwitchListTile;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
@@ -22,7 +23,7 @@ Future<bool?> showDeletePluginConfirmDialog(BuildContext context) {
             children: [
               Text(t.plugin.confirmDeletePlugin),
               const SizedBox(height: 8),
-              SwitchListTile(
+              VenireSwitchListTile(
                 contentPadding: EdgeInsets.zero,
                 title: Text(t.plugin.deletePluginAlsoRemoveData),
                 subtitle: Text(t.plugin.deletePluginAlsoRemoveDataSubtitle),

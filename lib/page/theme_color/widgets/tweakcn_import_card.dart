@@ -119,7 +119,6 @@ class _TweakcnImportCardState extends State<TweakcnImportCard> {
                 decoration: InputDecoration(
                   labelText: t.settings.tweakcnNameField,
                   isDense: true,
-                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 8),
@@ -131,7 +130,6 @@ class _TweakcnImportCardState extends State<TweakcnImportCard> {
                 decoration: InputDecoration(
                   hintText: t.settings.tweakcnHint,
                   isDense: true,
-                  border: const OutlineInputBorder(),
                 ),
               ),
               const SizedBox(height: 8),

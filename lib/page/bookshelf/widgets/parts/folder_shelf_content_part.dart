@@ -173,7 +173,7 @@ extension _FolderShelfContentPart on _FolderShelfPageContentState {
                       top: 0,
                       left: 0,
                       right: 0,
-                      child: LinearProgressIndicator(minHeight: 2),
+                      child: M3EProgressIndicator.linear(strokeWidth: 2),
                     ),
                   _buildSelectionBar(context, state),
                 ],

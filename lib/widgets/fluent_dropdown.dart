@@ -12,6 +12,8 @@ import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 part 'navigation/fluent_menu_surface.dart';
 
 /// A single entry in a fluent popup menu.

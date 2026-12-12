@@ -8,6 +8,8 @@ import 'package:zephyr/ui/components/calm_button.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator, VenireDivider;
+
 enum CalmTone { info, success, warning, danger }
 
 /// 页面内语义横幅（低干扰柔和底色 + 左侧图标 + 可选右侧操作）。
@@ -1164,7 +1166,7 @@ Future<T?> showCalmSheet<T>(
                     ],
                   ),
                 ),
-                Divider(height: 1, color: ctx.calm.border),
+                VenireDivider(height: 1, color: ctx.calm.border),
                 Expanded(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(18),
@@ -1469,12 +1471,7 @@ class CalmLoading extends StatelessWidget {
         SizedBox(
           width: size,
           height: size,
-          child: CircularProgressIndicator(
-            strokeWidth: 2.2,
-            strokeCap: StrokeCap.round,
-            color: c.accent,
-            backgroundColor: c.accentSoft,
-          ),
+          child: M3EProgressIndicator.circular(strokeWidth: 2.2, color: c.accent, trackColor: c.accentSoft),
         ),
         if (label != null && label!.isNotEmpty) ...[
           const SizedBox(width: 9),

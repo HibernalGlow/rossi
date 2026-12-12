@@ -6,6 +6,8 @@ import 'package:file_selector/file_selector.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/src/rust/api/local.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireDivider;
+
 part 'parts/local_source_debug_models_part.dart';
 part 'parts/local_source_debug_load_part.dart';
 part 'parts/local_source_debug_prefetch_part.dart';
@@ -287,7 +289,7 @@ class _LocalSourceDebugPageState extends State<LocalSourceDebugPage> {
       body: Column(
         children: [
           _toolbar(),
-          const Divider(height: 1),
+          const VenireDivider(height: 1),
           Expanded(child: _body()),
         ],
       ),

@@ -7,6 +7,8 @@ import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/ui/ui.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 轻量独立入口：跳过 Rust / 数据库 / 后台服务，秒启秒热重载，专用于打磨基础组件视觉。
 /// 启动命令：flutter run -t lib/main_ui_demo.dart
 void main() {
@@ -769,7 +771,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               ],
             ),
           const SizedBox(height: 16),
-          Divider(height: 1, color: c.border),
+          VenireDivider(height: 1, color: c.border),
           const SizedBox(height: 14),
           if (isWide)
             Row(
@@ -943,7 +945,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                   ),
                   onTap: () => _toast('打开更新周期设置'),
                 ),
-                Divider(height: 1, indent: 12, endIndent: 12, color: c.border),
+                VenireDivider(height: 1, indent: 12, endIndent: 12, color: c.border),
                 CalmListTile(
                   title: '自动跳过重复汉化组章节',
                   subtitle: '读完同一话后自动同步标为已读',
@@ -952,7 +954,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                     onChanged: (v) => setState(() => _swAutoCrop = v),
                   ),
                 ),
-                Divider(height: 1, indent: 12, endIndent: 12, color: c.border),
+                VenireDivider(height: 1, indent: 12, endIndent: 12, color: c.border),
                 CalmExpansionTile(
                   title: '可折叠高级网络选项 (ExpansionTile)',
                   initiallyExpanded: true,
@@ -2052,7 +2054,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               children: [leftCol, const SizedBox(height: 16), rightCol],
             ),
           const SizedBox(height: 16),
-          Divider(height: 1, color: c.border),
+          VenireDivider(height: 1, color: c.border),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

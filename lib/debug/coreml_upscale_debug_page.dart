@@ -12,6 +12,8 @@ import 'package:zephyr/util/coreml/coreml_model_loader.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class CoreMLUpscaleDebugPage extends StatefulWidget {
   const CoreMLUpscaleDebugPage({super.key});
@@ -228,7 +230,6 @@ class _CoreMLUpscaleDebugPageState extends State<CoreMLUpscaleDebugPage> {
             controller: _inputController,
             decoration: InputDecoration(
               labelText: t.realSr.coremlInputHint,
-              border: const OutlineInputBorder(),
             ),
             maxLines: 2,
           ),
@@ -241,7 +242,7 @@ class _CoreMLUpscaleDebugPageState extends State<CoreMLUpscaleDebugPage> {
                 ? const SizedBox(
                     width: 16,
                     height: 16,
-                    child: CircularProgressIndicator(strokeWidth: 2),
+                    child: M3ELoadingIndicator(size: 20),
                   )
                 : Text(t.realSr.coremlStartUpscale),
           ),

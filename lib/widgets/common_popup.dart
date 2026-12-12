@@ -28,6 +28,8 @@ import 'package:zephyr/widgets/navigation/navigation_context.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
 import 'package:zephyr/widgets/navigation/spring_curve.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 part 'navigation/popup_layout.dart';
 part 'navigation/popup_overlay_motion.dart';
 
@@ -1416,7 +1418,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
 
   Widget _buildItem(BuildContext context, CommonPopupMenuItem item, int index) {
     if (item.isDivider) {
-      return const Divider(height: _dividerHeight, thickness: 1);
+      return const VenireDivider(height: _dividerHeight, thickness: 1);
     }
     if (item.subItems.isNotEmpty) {
       return Builder(
@@ -1479,7 +1481,7 @@ class _CommonPopupMenuState extends State<CommonPopupMenu>
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Divider(height: _dividerHeight, thickness: 1),
+                const VenireDivider(height: _dividerHeight, thickness: 1),
                 ...items,
               ],
             ),

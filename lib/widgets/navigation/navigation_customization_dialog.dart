@@ -32,6 +32,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 一支布局的草稿：**主区** + **底部快捷区**。
 ///
 /// 两段分开而不是合成一份：侧栏底部那块本来就是独立的一段（它由
@@ -407,7 +409,7 @@ class _LayoutTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Divider(height: 24),
+                const VenireDivider(height: 24),
                 Text(
                   t.navigation.customizeAvailable,
                   style: Theme.of(context).textTheme.labelMedium

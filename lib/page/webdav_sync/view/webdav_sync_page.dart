@@ -15,6 +15,8 @@ import 'package:zephyr/widgets/dialog.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/util/event/event.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class WebDavSyncPage extends StatefulWidget {
   const WebDavSyncPage({super.key});
@@ -334,7 +336,7 @@ class _WebDavSyncPageState extends State<WebDavSyncPage> {
           content: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              const CircularProgressIndicator(),
+              const M3ELoadingIndicator(),
               const SizedBox(height: 16),
               Text(message),
             ],

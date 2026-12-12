@@ -7,6 +7,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 封面正中间的「直接阅读」按钮：点它就不进详情页，直接起读。
 ///
 /// 语义与详情页的「开始阅读」一致（调用方给的动作通常是
@@ -153,10 +155,7 @@ class _ComicReadButtonState extends State<ComicReadButton> {
                 child: _busy
                     ? Padding(
                         padding: EdgeInsets.all(diameter * .26),
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colorScheme.onPrimaryContainer,
-                        ),
+                        child: M3ELoadingIndicator(size: 20, color: colorScheme.onPrimaryContainer),
                       )
                     : GlyphIcon(
                         AppGlyphs.play,

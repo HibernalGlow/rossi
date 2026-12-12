@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireDialogShell;
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
@@ -110,15 +112,9 @@ class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
     final status = activeNotice['status'] as String?;
     if (status == 'permission_required') {
       final action = await _showTopDialog<String>(
-        build: (close) => AlertDialog(
-          title: Text(t.appIdentityMigration.freyaPermissionTitle),
-          content: Text(
-            t.appIdentityMigration.freyaPermissionBody(
-              path:
-                  (activeNotice['freyaRoot'] as String?) ??
-                  '/storage/emulated/0/.freya',
-            ),
-          ),
+        build: (close) => VenireDialogShell(
+          title: t.appIdentityMigration.freyaPermissionTitle,
+          icon: Icons.folder_open_rounded,
           actions: [
             TextButton(
               onPressed: () => close('later'),
@@ -133,6 +129,13 @@ class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
               child: Text(t.settings.freyaGrantPermission),
             ),
           ],
+          child: Text(
+            t.appIdentityMigration.freyaPermissionBody(
+              path:
+                  (activeNotice['freyaRoot'] as String?) ??
+                  '/storage/emulated/0/.freya',
+            ),
+          ),
         ),
       );
       if (!mounted) return;
@@ -148,17 +151,18 @@ class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
     if (status == 'divergent_legacy_sources') {
       final candidates = (activeNotice['candidates'] as List?)?.join('\n') ?? '';
       await _showTopDialog<void>(
-        build: (close) => AlertDialog(
-          title: Text(t.appIdentityMigration.freyaDivergentTitle),
-          content: Text(
-            t.appIdentityMigration.freyaDivergentBody(candidates: candidates),
-          ),
+        build: (close) => VenireDialogShell(
+          title: t.appIdentityMigration.freyaDivergentTitle,
+          icon: Icons.warning_amber_rounded,
           actions: [
             FilledButton(
               onPressed: () => close(null),
               child: Text(t.common.confirm),
             ),
           ],
+          child: Text(
+            t.appIdentityMigration.freyaDivergentBody(candidates: candidates),
+          ),
         ),
       );
       return;
@@ -169,19 +173,9 @@ class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
     // 对用户来说同样是「没能自动搬过来」，走备份导入那条路。
     final failed = status == 'error' || status == 'incompatible';
     final openBackup = await _showTopDialog<bool>(
-      build: (close) => AlertDialog(
-        title: Text(t.appIdentityMigration.title),
-        content: Text(
-          copied
-              ? t.appIdentityMigration.copied(
-                  source: activeNotice['source'] as String,
-                )
-              : failed
-              ? '${t.appIdentityMigration.sandboxImport}\n\n${activeNotice['error']}'
-              : (Platform.isAndroid || Platform.isIOS)
-              ? t.appIdentityMigration.mobileImport
-              : t.appIdentityMigration.sandboxImport,
-        ),
+      build: (close) => VenireDialogShell(
+        title: t.appIdentityMigration.title,
+        icon: Icons.drive_file_move_rounded,
         actions: [
           TextButton(
             onPressed: () => close(false),
@@ -193,6 +187,17 @@ class _AppIdentityMigrationNoticeState extends State<AppIdentityMigrationNotice>
               child: Text(t.dataBackup.importData),
             ),
         ],
+        child: Text(
+          copied
+              ? t.appIdentityMigration.copied(
+                  source: activeNotice['source'] as String,
+                )
+              : failed
+              ? '${t.appIdentityMigration.sandboxImport}\n\n${activeNotice['error']}'
+              : (Platform.isAndroid || Platform.isIOS)
+              ? t.appIdentityMigration.mobileImport
+              : t.appIdentityMigration.sandboxImport,
+        ),
       ),
     );
     if (mounted && openBackup == true) {

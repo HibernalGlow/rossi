@@ -20,6 +20,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
   const SearchResultBar({super.key});
 
@@ -78,7 +80,7 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
       // 3. 底部分割线
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: c.border),
+        child: VenireDivider(height: 1, thickness: 1, color: c.border),
       ),
     );
   }
@@ -337,7 +339,6 @@ class _PluginAdvancedSearchDialogState
           initialValue: _textValue(key),
           decoration: InputDecoration(
             labelText: label,
-            border: const OutlineInputBorder(),
             isDense: true,
           ),
           onChanged: (value) {

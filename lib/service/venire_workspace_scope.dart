@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/setting/global/widgets/app_icon_setting_section.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ECard, M3ECardVariant, VenireSwitchListTile;
 /// 可从 Rossi 设置/更多页切换的 Venire 宿主工作区目标描述符（纯模型，零外部包依赖）。
 final class VenireHostTarget {
   const VenireHostTarget({
@@ -127,18 +129,14 @@ class VenireWorkspaceSwitcherPanel extends StatelessWidget {
         for (final target in bridge.targets)
           Padding(
             padding: const EdgeInsets.only(bottom: 10),
-            child: Card(
-              elevation: 0,
+            child: M3ECard(
+              variant: M3ECardVariant.filled,
+              padding: EdgeInsets.zero,
               color: target.active
                   ? scheme.primaryContainer
                   : scheme.surfaceContainerHigh,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(18),
-              ),
+              borderRadius: BorderRadius.circular(18),
               child: ListTile(
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(18),
-                ),
                 leading: VenireAutoGlyphIcon.fromIconData(target.id == 'rossi'
                       ? Icons.menu_book_rounded
                       : Icons.grid_view_rounded, color: target.active
@@ -192,15 +190,18 @@ class VenireWorkspaceSwitcherPanel extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 10),
-        SwitchListTile(
-          value: bridge.isDarkMode,
-          onChanged: (_) => bridge.onToggleThemeMode(),
-          title: const Text('深色外观'),
-          subtitle: Text(bridge.isDarkMode ? '当前：深色模式' : '当前：浅色模式'),
+        Material(
+          color: scheme.surfaceContainerHigh,
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          tileColor: scheme.surfaceContainerHigh,
+          clipBehavior: Clip.antiAlias,
+          child: VenireSwitchListTile(
+            value: bridge.isDarkMode,
+            onChanged: (_) => bridge.onToggleThemeMode(),
+            title: const Text('深色外观'),
+            subtitle: Text(bridge.isDarkMode ? '当前：深色模式' : '当前：浅色模式'),
+          ),
         ),
         const SizedBox(height: 12),
         Wrap(

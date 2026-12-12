@@ -5,7 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/icons.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireMotion;
+    show VenireDivider, VenireMotion;
 import 'package:zephyr/ui/components/calm_button.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
@@ -471,7 +471,7 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
                                   padding: const EdgeInsets.symmetric(
                                     vertical: 4,
                                   ),
-                                  child: Divider(height: 1, color: c.border),
+                                  child: VenireDivider(height: 1, color: c.border),
                                 )
                               else
                                 _MenuActionRow(

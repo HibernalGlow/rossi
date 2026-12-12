@@ -10,6 +10,8 @@ import 'package:zephyr/page/search/widget/search_bar.dart';
 
 import 'package:zephyr/page/search/view/search_scheme_json.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 class SearchSchemeRenderer {
   SearchSchemeRenderer({required this.aggregateMode})
     : _schema = jsonDecode(searchPageSchemeJson) as Map<String, dynamic>;
@@ -34,7 +36,7 @@ class SearchSchemeRenderer {
           widgets.add(
             Builder(
               builder: (context) =>
-                  Divider(height: height, color: context.calm.border),
+                  VenireDivider(height: height, color: context.calm.border),
             ),
           );
           break;

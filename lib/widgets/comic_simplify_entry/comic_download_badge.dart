@@ -9,6 +9,8 @@ import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/download_task_progress.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 列表卡片封面右上角的下载角标。
 ///
 /// 单击语义与详情页「下载」按钮**逐条一致**（共用
@@ -238,11 +240,7 @@ class ComicDownloadStatusButton extends StatelessWidget {
                         Positioned.fill(
                           child: Padding(
                             padding: const EdgeInsets.all(2),
-                            child: CircularProgressIndicator(
-                              value: busy ? null : progress,
-                              strokeWidth: 2,
-                              color: foreground,
-                            ),
+                            child: M3EProgressIndicator.circular(value: busy ? null : progress, strokeWidth: 2, color: foreground),
                           ),
                         ),
                     ],

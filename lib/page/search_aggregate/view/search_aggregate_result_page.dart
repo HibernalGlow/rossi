@@ -24,6 +24,8 @@ import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 @RoutePage()
 class SearchAggregateResultPage extends StatelessWidget
     implements AutoRouteWrapper {
@@ -139,7 +141,7 @@ class _SearchAggregateResultPageState
         title: _SearchBarTrigger(searchEvent: widget.searchEvent),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: c.border),
+          child: VenireDivider(height: 1, thickness: 1, color: c.border),
         ),
       ),
       body: Column(

@@ -2,6 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator, VenireDivider;
+
 /// 胶囊线性进度条（支持定长与不定长动画态、标签与等宽进度文本）。
 class CalmProgressBar extends StatelessWidget {
   const CalmProgressBar({
@@ -64,10 +66,7 @@ class CalmProgressBar extends StatelessWidget {
           child: SizedBox(
             height: height,
             child: value == null
-                ? LinearProgressIndicator(
-                    backgroundColor: c.surface2,
-                    valueColor: AlwaysStoppedAnimation<Color>(fill),
-                  )
+                ? M3EProgressIndicator.linear(trackColor: c.surface2, color: fill)
                 : LayoutBuilder(
                     builder: (_, constraints) {
                       final clamped = value!.clamp(0.0, 1.0);
@@ -193,11 +192,11 @@ class CalmDivider extends StatelessWidget {
     final c = context.calm;
     final m = context.calmMetrics;
     if (label == null || label!.isEmpty) {
-      return Divider(height: 1, color: c.border);
+      return VenireDivider(height: 1, color: c.border);
     }
     return Row(
       children: [
-        Expanded(child: Divider(height: 1, color: c.borderStrong)),
+        Expanded(child: VenireDivider(height: 1, color: c.borderStrong)),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 10),
           child: Text(
@@ -205,7 +204,7 @@ class CalmDivider extends StatelessWidget {
             style: TextStyle(fontSize: m.caption, color: c.text3),
           ),
         ),
-        Expanded(child: Divider(height: 1, color: c.borderStrong)),
+        Expanded(child: VenireDivider(height: 1, color: c.borderStrong)),
       ],
     );
   }

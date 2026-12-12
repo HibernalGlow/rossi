@@ -6,6 +6,8 @@ import 'package:zephyr/util/memory/simple_memory_monitor.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 /// 内存监控悬浮窗组件
 ///
 /// 使用方式：
@@ -473,12 +475,7 @@ class _MemoryOverlayWidgetState extends State<MemoryOverlayWidget>
           const SizedBox(height: 4),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: percentage / 100,
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
-              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-              minHeight: 6,
-            ),
+            child: M3EProgressIndicator.linear(value: percentage / 100, trackColor: Colors.white.withValues(alpha: 0.2), color: progressColor, strokeWidth: 6),
           ),
         ],
 

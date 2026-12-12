@@ -134,7 +134,7 @@ extension _LocalSourceDebugViewPart on _LocalSourceDebugPageState {
             const SizedBox(
               width: 18,
               height: 18,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: M3ELoadingIndicator(size: 20),
             ),
         ],
       ),
@@ -173,12 +173,12 @@ extension _LocalSourceDebugViewPart on _LocalSourceDebugPageState {
           ),
         _stageView(),
         if (_sweepMs != null) _sweepView(),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         Expanded(
           child: Row(
             children: [
               SizedBox(width: 240, child: _pageList()),
-              const VerticalDivider(width: 1),
+              const VenireDivider(vertical: true, width: 1),
               Expanded(child: _viewer()),
             ],
           ),
@@ -428,7 +428,7 @@ extension _LocalSourceDebugViewPart on _LocalSourceDebugPageState {
               final rustImage = _rustImage;
               final provider = _provider;
               if (rustImage == null && provider == null) {
-                return const Center(child: CircularProgressIndicator());
+                return const Center(child: M3ELoadingIndicator());
               }
               return InteractiveViewer(
                 maxScale: 8,

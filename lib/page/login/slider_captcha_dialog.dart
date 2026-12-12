@@ -9,6 +9,8 @@ import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 拼图滑块题目（插件 createFnPath 返回）。
 class SliderChallenge {
   const SliderChallenge({
@@ -420,8 +422,11 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
         setState(() => _error = normalizeSearchErrorMessage(e));
         if (_phase == _SliderPhase.ready) {
           // 新题已就绪，仅提示上次失败原因。
-          ScaffoldMessenger.maybeOf(context)
-              ?.showSnackBar(SnackBar(content: Text(t.login.sliderFailed)));
+          CalmToast.show(
+            context,
+            title: t.login.sliderFailed,
+            tone: CalmTone.danger,
+          );
         }
       }
     }
@@ -607,11 +612,7 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          strokeCap: StrokeCap.round,
-                          color: c.accentFg,
-                        ),
+                        child: M3ELoadingIndicator(size: 20, color: c.accentFg),
                       )
                     : Text(
                         '➜',

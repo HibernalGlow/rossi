@@ -50,8 +50,7 @@ class _StartupFailureView extends StatelessWidget {
   Future<void> _copy(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: _details));
     if (!context.mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('已复制启动错误')));
+    CalmToast.show(context, title: '已复制启动错误', tone: CalmTone.success);
   }
 
   @override

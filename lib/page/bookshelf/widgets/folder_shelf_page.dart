@@ -51,6 +51,8 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_f
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+
 part 'parts/folder_shelf_content_part.dart';
 part 'parts/folder_shelf_editorial_part.dart';
 part 'parts/folder_shelf_navigation_part.dart';
@@ -1147,8 +1149,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     } catch (e) {
       logger.e(e);
       if (context.mounted) {
-        ScaffoldMessenger.of(context)
-            .showSnackBar(SnackBar(content: Text(e.toString())));
+        CalmToast.show(context, title: e.toString(), tone: CalmTone.danger);
       }
       return;
     }

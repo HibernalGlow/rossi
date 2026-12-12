@@ -18,6 +18,8 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class PluginStorePage extends StatelessWidget {
   const PluginStorePage({super.key});
@@ -114,10 +116,6 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
       decoration: InputDecoration(
         hintText: t.plugin.searchHint,
         prefixIcon: const GlyphIcon(AppGlyphs.search),
-        border: OutlineInputBorder(
-          borderRadius: BorderRadius.circular(12),
-          borderSide: BorderSide.none,
-        ),
         filled: true,
         fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
         contentPadding: const EdgeInsets.symmetric(
@@ -210,7 +208,7 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
                   ? const SizedBox(
                       width: 16,
                       height: 16,
-                      child: CircularProgressIndicator(strokeWidth: 2),
+                      child: M3ELoadingIndicator(size: 20),
                     )
                   : const GlyphIcon(AppGlyphs.refresh),
             ),

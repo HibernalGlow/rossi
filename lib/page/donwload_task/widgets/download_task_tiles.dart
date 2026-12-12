@@ -9,6 +9,8 @@ import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator, VenireSurfaceCard;
+
 /// 下载任务行的状态与操作；已离线漫画的视图由书架共用组件负责。
 class DownloadTaskRow extends StatelessWidget {
   const DownloadTaskRow({
@@ -53,19 +55,16 @@ class _ComfortableDownloadingTile extends StatelessWidget {
     // 避免两次 ObjectBox 更新之间蓝色状态文字短暂出现造成闪烁。
     final statusMessage = progressMessage.isEmpty ? task.status : '';
 
-    return Card(
+    return VenireSurfaceCard(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.zero,
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: Colors.blue,
           child: SizedBox(
             width: 20,
             height: 20,
-            child: CircularProgressIndicator(
-              strokeWidth: 2,
-              value: progress,
-              valueColor: AlwaysStoppedAnimation<Color>(Colors.white),
-            ),
+            child: M3EProgressIndicator.circular(strokeWidth: 2, value: progress, color: Colors.white),
           ),
         ),
         title: Text(_chapterTaskTitle(task)),
@@ -87,7 +86,7 @@ class _ComfortableDownloadingTile extends StatelessWidget {
               ),
             if (progress != null) ...[
               const SizedBox(height: 4),
-              LinearProgressIndicator(value: progress),
+              M3EProgressIndicator.linear(value: progress),
             ],
           ],
         ),
@@ -139,8 +138,9 @@ class _ComfortablePendingTile extends StatelessWidget {
         : '';
     final isPaused = payload?.stateCode == 'paused';
 
-    return Card(
+    return VenireSurfaceCard(
       margin: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      padding: EdgeInsets.zero,
       child: ListTile(
         leading: CircleAvatar(
           backgroundColor: Colors.orange,

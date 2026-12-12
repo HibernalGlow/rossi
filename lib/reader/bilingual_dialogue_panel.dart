@@ -4,6 +4,8 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 双语台词栏布局形态（ADR-0025 Phase 2.1）。
 ///
 /// 不依赖 LaMa 擦字、不改底图一个像素，因此与无损原图及 AI 超分 100% 共存：
@@ -115,7 +117,7 @@ class _BilingualDialoguePanelState extends State<BilingualDialoguePanel> {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const VenireDivider(height: 1),
             Expanded(
               child: ListView.separated(
                 padding: const EdgeInsets.all(10),

@@ -18,6 +18,8 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class DownloadTaskPage extends StatelessWidget {
   const DownloadTaskPage({super.key});
@@ -64,7 +66,7 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
             actions: [DownloadBatchActions(tasks: batchTargets)],
           ),
           body: state.when(
-            initial: () => const Center(child: CircularProgressIndicator()),
+            initial: () => const Center(child: M3ELoadingIndicator()),
             loaded: (tasks, pendingCount) {
               final overview = summarizeDownloadQueue(tasks);
               final comics = downloadTasksGroupedByComic([

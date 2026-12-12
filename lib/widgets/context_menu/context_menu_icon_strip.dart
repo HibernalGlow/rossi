@@ -11,6 +11,8 @@ library;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 /// 图标条里的一格。
 class ContextMenuIconAction {
   const ContextMenuIconAction({
@@ -54,7 +56,7 @@ class CommonPopupMenuIconStrip extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    const divider = Divider(height: 17, thickness: 1);
+    const divider = VenireDivider(height: 17, thickness: 1);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,

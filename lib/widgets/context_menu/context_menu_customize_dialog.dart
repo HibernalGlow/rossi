@@ -17,6 +17,8 @@ import 'package:zephyr/widgets/context_menu/context_menu_catalog.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_preview.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_scope_editor.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 Future<void> showContextMenuCustomizeDialog(
   BuildContext context, {
   required ContextMenuDefinition definition,
@@ -119,7 +121,7 @@ class _ContextMenuCustomizeDialog extends StatelessWidget {
                 ],
               ),
             ),
-            const Divider(height: 1),
+            const VenireDivider(height: 1),
             Expanded(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -129,7 +131,7 @@ class _ContextMenuCustomizeDialog extends StatelessWidget {
                       crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
                         Expanded(child: editor),
-                        const VerticalDivider(width: 1),
+                        const VenireDivider(vertical: true, width: 1),
                         SizedBox(width: 320, child: preview),
                       ],
                     );
@@ -138,14 +140,14 @@ class _ContextMenuCustomizeDialog extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       SizedBox(height: 240, child: preview),
-                      const Divider(height: 1),
+                      const VenireDivider(height: 1),
                       Expanded(child: editor),
                     ],
                   );
                 },
               ),
             ),
-            const Divider(height: 1),
+            const VenireDivider(height: 1),
             Padding(
               padding: const EdgeInsets.fromLTRB(20, 8, 12, 8),
               child: Row(

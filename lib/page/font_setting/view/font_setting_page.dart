@@ -422,7 +422,6 @@ class _SystemFamilyPickerDialogState extends State<_SystemFamilyPickerDialog> {
                 hintText: t.fontSetting.familySearchHint,
                 prefixIcon: const GlyphIcon(AppGlyphs.search),
                 isDense: true,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (value) => setState(() => _query = value.trim()),
             ),

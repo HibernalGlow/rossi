@@ -15,6 +15,8 @@ import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 class PluginCard extends StatelessWidget {
   const PluginCard({
     super.key,
@@ -290,10 +292,7 @@ class PluginCard extends StatelessWidget {
                           child: SizedBox(
                             width: 18,
                             height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: colorScheme.primary,
-                            ),
+                            child: M3ELoadingIndicator(size: 20, color: colorScheme.primary),
                           ),
                         ),
                       )
