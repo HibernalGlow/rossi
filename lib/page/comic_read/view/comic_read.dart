@@ -1,3 +1,5 @@
+import 'package:zephyr/video/view/rossi_reader_video_navigation.dart';
+
 import 'dart:async';
 import 'dart:io';
 
@@ -50,7 +52,8 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 import 'package:zephyr/workspace/router/workspace_navigation_bridge.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
 
 // 自动阅读相关：计时器、暂停/继续、悬浮按钮。
 part 'parts/comic_read_auto_read_part.dart';
@@ -439,63 +442,82 @@ class _ComicReadPageState extends State<_ComicReadPage>
                     readSetting,
                   );
                 }
-                return ComicReadSuccessWidget(
-                  comicId: comicId,
-                  from: widget.from,
-                  epInfo: _initialEpInfo,
-                  chapterOrder: widget.order,
-                  resolveTotalSlots: (readSetting) => context
-                      .read<ReaderSeamlessCubit>()
-                      .resolveTotalSlots(readSetting),
-                  buildInteractiveViewer: (innerContext) =>
-                      _inputController.buildInteractiveViewer(innerContext),
-                  buildPageCount: (_) => _pageCountWidget(),
-                  buildProgressBar: (_) => _readerProgressBarWidget(),
-                  buildAppBar: (_) => _comicReadAppBar(),
-                  buildBottom: (innerContext) => _bottomWidget(innerContext),
-                  buildAutoReadControl: (_) => _autoReadControlWidget(),
-                  buildEinkControl: (_) => _einkRefreshControlWidget(),
-                  buildSlideshowControl: (innerContext) =>
-                      _slideshowControlWidget(innerContext),
-                  buildMagnifierLayer: (innerContext) =>
-                      _magnifierLayerWidget(innerContext),
-                  onReady: (innerContext, readSetting, readMode) {
-                    // 单/双页、首页留白刚被切换过：把位置按「同一张图」对齐，
-                    // 别让它停在旧槽位号上（那是「页数跳回开头」的另一半原因，
-                    // 另一半见 chrome 里那些被删掉的 `changePageIndex(0)`）。
-                    _syncPairingLayoutChange(readSetting);
-                    _syncAutoRead(readSetting: readSetting, readMode: readMode);
-                    _syncSlideshow(
-                      readSetting: readSetting,
-                      readMode: readMode,
+                return RossiReaderVideoNavigation(
+                  toggleFullscreen: _isDesktopPlatform
+                      ? () =>
+                            unawaited(_inputController.toggleReaderFullscreen())
+                      : null,
+                  openLocalPage: (pageIndex) {
+                    final seamless = context.read<ReaderSeamlessCubit>();
+                    final slot = seamless.globalSlotForImagePage(
+                      chapterOrder:
+                          seamless.state.currentChapterOrder ?? widget.order,
+                      chapterPageIndex: pageIndex,
+                      readSetting: context.readEffectiveReadSetting(),
                     );
-                    _publishPageOrder(readSetting);
-                    _prefetchImagesAroundSlot(
-                      context.read<ReaderCubit>().state.currentSlot,
-                      readSetting,
-                    );
-                    _imageSizeContext = innerContext;
-                    _historyController.markLoaded();
-                    unawaited(
-                      _historyController.handleHistoryScroll(innerContext),
-                    );
-
-                    final readerCubit = context.read<ReaderCubit>();
-                    final seamlessCubit = context.read<ReaderSeamlessCubit>();
-                    final totalSlots = seamlessCubit.resolveTotalSlots(
-                      readSetting,
-                    );
-                    ReaderSessionCoordinator.instance.attachSession(
-                      comicId: comicId,
-                      from: widget.from,
-                      title: epInfo.epName,
-                      epInfo: epInfo,
-                      localSource: LocalReadSession.instance.currentSource,
-                      currentSlot: readerCubit.state.currentSlot,
-                      totalSlots: totalSlots,
-                      jumpToSlot: (slot) => _jumpToGlobalSlot(slot),
-                    );
+                    if (slot != null) unawaited(_jumpToGlobalSlot(slot));
                   },
+                  child: ComicReadSuccessWidget(
+                    comicId: comicId,
+                    from: widget.from,
+                    epInfo: _initialEpInfo,
+                    chapterOrder: widget.order,
+                    resolveTotalSlots: (readSetting) => context
+                        .read<ReaderSeamlessCubit>()
+                        .resolveTotalSlots(readSetting),
+                    buildInteractiveViewer: (innerContext) =>
+                        _inputController.buildInteractiveViewer(innerContext),
+                    buildPageCount: (_) => _pageCountWidget(),
+                    buildProgressBar: (_) => _readerProgressBarWidget(),
+                    buildAppBar: (_) => _comicReadAppBar(),
+                    buildBottom: (innerContext) => _bottomWidget(innerContext),
+                    buildAutoReadControl: (_) => _autoReadControlWidget(),
+                    buildEinkControl: (_) => _einkRefreshControlWidget(),
+                    buildSlideshowControl: (innerContext) =>
+                        _slideshowControlWidget(innerContext),
+                    buildMagnifierLayer: (innerContext) =>
+                        _magnifierLayerWidget(innerContext),
+                    onReady: (innerContext, readSetting, readMode) {
+                      // 单/双页、首页留白刚被切换过：把位置按「同一张图」对齐，
+                      // 别让它停在旧槽位号上（那是「页数跳回开头」的另一半原因，
+                      // 另一半见 chrome 里那些被删掉的 `changePageIndex(0)`）。
+                      _syncPairingLayoutChange(readSetting);
+                      _syncAutoRead(
+                        readSetting: readSetting,
+                        readMode: readMode,
+                      );
+                      _syncSlideshow(
+                        readSetting: readSetting,
+                        readMode: readMode,
+                      );
+                      _publishPageOrder(readSetting);
+                      _prefetchImagesAroundSlot(
+                        context.read<ReaderCubit>().state.currentSlot,
+                        readSetting,
+                      );
+                      _imageSizeContext = innerContext;
+                      _historyController.markLoaded();
+                      unawaited(
+                        _historyController.handleHistoryScroll(innerContext),
+                      );
+
+                      final readerCubit = context.read<ReaderCubit>();
+                      final seamlessCubit = context.read<ReaderSeamlessCubit>();
+                      final totalSlots = seamlessCubit.resolveTotalSlots(
+                        readSetting,
+                      );
+                      ReaderSessionCoordinator.instance.attachSession(
+                        comicId: comicId,
+                        from: widget.from,
+                        title: epInfo.epName,
+                        epInfo: epInfo,
+                        localSource: LocalReadSession.instance.currentSource,
+                        currentSlot: readerCubit.state.currentSlot,
+                        totalSlots: totalSlots,
+                        jumpToSlot: (slot) => _jumpToGlobalSlot(slot),
+                      );
+                    },
+                  ),
                 );
             }
           },

@@ -39,10 +39,12 @@ import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scop
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
 import 'package:zephyr/video/view/video_page_surface.dart';
+import 'package:zephyr/video/view/rossi_reader_video_navigation.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
 
 class ReadImageWidget extends StatefulWidget {
   final PictureInfo pictureInfo;
@@ -108,8 +110,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
   String? _thumbnailLocalPath;
   int _thumbnailResolveGen = 0;
 
-  late final Future<VideoSettings> _videoSettingsLoadFuture =
-      VideoSettingsStore.instance.load();
+  late final Future<VideoSettings> _videoSettingsLoadFuture = VideoSettingsStore
+      .instance
+      .load();
 
   @override
   void initState() {
@@ -278,6 +281,19 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         widget.slotIsCurrent ??
         context.select((ReaderCubit c) => c.state.currentSlot == localIndex);
 
+    final videoNavigation = RossiReaderVideoNavigation.of(context);
+    final videoPages = source.pages
+        .where((page) => isVideoName(page.name))
+        .toList();
+    final playlist = [
+      for (final page in videoPages)
+        MediaPlaylistItem(
+          id: '${source.path}:${page.index}',
+          title: page.name,
+          source: source.path,
+        ),
+    ];
+
     return FutureBuilder<VideoSettings>(
       future: _videoSettingsLoadFuture,
       builder: (context, snapshot) => ValueListenableBuilder<VideoSettings>(
@@ -317,10 +333,17 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               subtitleStyle: settings.subtitleStyle,
               playerBackend: settings.playerBackend,
             ),
-            // 全屏按钮走泳道那条路（铺满窗口，不是操作系统全屏）：
-            // 没有 scope 时（独立阅读页）就是 null，按钮不出现效果而不是乱调 API。
-            onFullscreen: ReaderFullscreenScope.maybeOf(context)
-                ?.onToggleFullscreen,
+            playlist: playlist,
+            currentPlaylistIndex: videoPages.indexWhere(
+              (page) => page.index == localIndex,
+            ),
+            onPlaylistItemRequested: videoNavigation == null
+                ? null
+                : (index, _) =>
+                      videoNavigation.openLocalPage(videoPages[index].index),
+            onFullscreen:
+                ReaderFullscreenScope.maybeOf(context)?.onToggleFullscreen ??
+                videoNavigation?.toggleFullscreen,
           );
         },
       ),
@@ -552,7 +575,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                       child: const SizedBox(
                         width: 14,
                         height: 14,
-                        child: M3ELoadingIndicator(size: 20, color: Colors.white),
+                        child: M3ELoadingIndicator(
+                          size: 20,
+                          color: Colors.white,
+                        ),
                       ),
                     ),
                   ),
@@ -574,10 +600,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                 if (!hasThumb) return resolved;
                 return Stack(
                   fit: StackFit.expand,
-                  children: [
-                    buildThumbUnderlay(loading: false),
-                    resolved,
-                  ],
+                  children: [buildThumbUnderlay(loading: false), resolved],
                 );
               case PictureLoadStatus.failure:
                 if (state.result.toString().contains('404')) {
@@ -705,8 +728,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               subtitleStyle: settings.subtitleStyle,
               playerBackend: settings.playerBackend,
             ),
-            onFullscreen: ReaderFullscreenScope.maybeOf(context)
-                ?.onToggleFullscreen,
+            onFullscreen:
+                ReaderFullscreenScope.maybeOf(context)?.onToggleFullscreen ??
+                RossiReaderVideoNavigation.of(context)?.toggleFullscreen,
           );
         },
       ),
@@ -714,8 +738,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     return LayoutBuilder(
       builder: (context, constraints) {
         if (constraints.hasBoundedHeight) return surface;
-        final fallbackHeight = (MediaQuery.sizeOf(context).height * 0.72)
-            .clamp(240.0, 720.0);
+        final fallbackHeight = (MediaQuery.sizeOf(context).height * 0.72).clamp(
+          240.0,
+          720.0,
+        );
         return SizedBox(height: fallbackHeight, child: surface);
       },
     );

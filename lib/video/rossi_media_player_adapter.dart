@@ -17,18 +17,15 @@ void ensureRossiMediaPlayerConfigured() {
   _configured = true;
   player.VideoWaveformService.defaultDecoder = localVideoWavePeaks;
   player.VideoScreenshotPaths.defaultDirectoryResolver = getFilePath;
-  player.VideoSettingsStore.onMediaFormatsChanged = ({
-    required List<String> image,
-    required List<String> video,
-    required List<String> extraVideo,
-  }) {
-    if (!RustLib.instance.initialized) return;
-    mediaFormatsSet(
-      image: image,
-      video: video,
-      extraVideo: extraVideo,
-    );
-  };
+  player.VideoSettingsStore.onMediaFormatsChanged =
+      ({
+        required List<String> image,
+        required List<String> video,
+        required List<String> extraVideo,
+      }) {
+        if (!RustLib.instance.initialized) return;
+        mediaFormatsSet(image: image, video: video, extraVideo: extraVideo);
+      };
 }
 
 /// Resolves Rossi's selected playback backend (`MediaPlayerBackendKind.rossi` by default,
@@ -47,10 +44,8 @@ player.MediaPlayerBackend rossiMediaPlayerBackend({
 }
 
 player.VideoControlIcons rossiVideoControlIcons() => player.VideoControlIcons(
-  playPauseBuilder: (playing) => MorphingGlyph(
-    on: playing,
-    builder: AppGlyphs.playPause,
-  ),
+  playPauseBuilder: (playing) =>
+      MorphingGlyph(on: playing, builder: AppGlyphs.playPause),
   skipPrevious: const GlyphIcon(AppGlyphs.skipPrevious),
   skipNext: const GlyphIcon(AppGlyphs.skipNext),
   fullscreen: const GlyphIcon(AppGlyphs.fullscreen),
@@ -60,6 +55,8 @@ player.VideoControlIcons rossiVideoControlIcons() => player.VideoControlIcons(
 
 player.VideoLabels rossiVideoLabels() => player.VideoLabels(
   play: t.video.play,
+  switchToRossi: t.video.playerBackendRossi,
+  switchToFushi: t.video.playerBackendFushi,
   pause: t.video.pause,
   backward: t.video.backward,
   forward: t.video.forward,
