@@ -132,7 +132,7 @@ class AppDelegate: FlutterAppDelegate {
     }
 
     #if DEBUG
-    installHmrMenuIfNeeded()
+    (NSApp as? VenireHmrApplication)?.installHmrMenu(in: NSApp.mainMenu)
     #endif
 
     // mainWindow 可能还未就绪，回退到遍历所有 window
@@ -187,18 +187,26 @@ class AppDelegate: FlutterAppDelegate {
   }
 }
 
-#if DEBUG
-// MARK: - HMR 热重载菜单（仅在 flutter run 热重载会话下自动注入）
-
-private extension AppDelegate {
-  func installHmrMenuIfNeeded() {
-    guard let runnerPid = detectFlutterHmrRunnerPid() else { return }
-    guard let appMenu = NSApp.mainMenu?.items.first?.submenu else { return }
-    if appMenu.items.contains(where: { $0.action == #selector(triggerHmrHotReload(_:)) }) {
-      return
+// Flutter 的 PlatformMenuBar 会整棵替换 mainMenu；启动时只插入一次会丢失。
+// 在 AppKit 接收每一版菜单时添加调试项，不依赖 Dart 重建的时机。
+@objc(VenireHmrApplication)
+final class VenireHmrApplication: NSApplication {
+  #if DEBUG
+  override var mainMenu: NSMenu? {
+    get { super.mainMenu }
+    set {
+      installHmrMenu(in: newValue)
+      super.mainMenu = newValue
     }
+  }
 
-    let insertIndex = min(2, appMenu.items.count)
+  fileprivate func installHmrMenu(in menu: NSMenu?) {
+    guard let appMenu = menu?.items.first?.submenu,
+          let aboutIndex = appMenu.items.firstIndex(where: {
+            $0.action == #selector(orderFrontStandardAboutPanel(_:))
+          }),
+          !appMenu.items.contains(where: { $0.action == #selector(triggerHmrHotReload(_:)) }),
+          detectFlutterHmrRunnerPid() != nil else { return }
 
     let reloadItem = NSMenuItem(
       title: "热重载",
@@ -207,7 +215,6 @@ private extension AppDelegate {
     )
     reloadItem.keyEquivalentModifierMask = [.command]
     reloadItem.target = self
-    reloadItem.representedObject = NSNumber(value: runnerPid)
 
     let restartItem = NSMenuItem(
       title: "热重启",
@@ -216,30 +223,38 @@ private extension AppDelegate {
     )
     restartItem.keyEquivalentModifierMask = [.command, .shift]
     restartItem.target = self
-    restartItem.representedObject = NSNumber(value: runnerPid)
 
-    appMenu.insertItem(NSMenuItem.separator(), at: insertIndex)
-    appMenu.insertItem(restartItem, at: insertIndex)
-    appMenu.insertItem(reloadItem, at: insertIndex)
+    appMenu.insertItem(reloadItem, at: aboutIndex + 1)
+    appMenu.insertItem(restartItem, at: aboutIndex + 2)
+    let endIndex = aboutIndex + 3
+    if endIndex < appMenu.items.count && !appMenu.items[endIndex].isSeparatorItem {
+      appMenu.insertItem(NSMenuItem.separator(), at: endIndex)
+    }
   }
 
-  @objc func triggerHmrHotReload(_ sender: NSMenuItem) {
-    sendHmrSignal(SIGUSR1, from: sender)
+  @objc private func triggerHmrHotReload(_ sender: NSMenuItem) {
+    sendHmrSignal(SIGUSR1)
   }
 
-  @objc func triggerHmrHotRestart(_ sender: NSMenuItem) {
-    sendHmrSignal(SIGUSR2, from: sender)
+  @objc private func triggerHmrHotRestart(_ sender: NSMenuItem) {
+    sendHmrSignal(SIGUSR2)
   }
 
-  func sendHmrSignal(_ signal: Int32, from item: NSMenuItem) {
-    let pid = (item.representedObject as? NSNumber)?.int32Value ?? detectFlutterHmrRunnerPid() ?? 0
-    guard pid > 1 else { return }
+  private func sendHmrSignal(_ signal: Int32) {
+    // 重查父进程，不向已退出会话的缓存 PID 发信号。Flutter 在应用就绪后才注册信号处理器。
+    guard let pid = detectFlutterHmrRunnerPid() else { return }
+    var process = kinfo_proc()
+    var size = MemoryLayout<kinfo_proc>.size
+    var mib: [Int32] = [CTL_KERN, KERN_PROC, KERN_PROC_PID, pid]
+    guard sysctl(&mib, UInt32(mib.count), &process, &size, nil, 0) == 0,
+          size == MemoryLayout<kinfo_proc>.size,
+          process.kp_proc.p_sigcatch & (sigset_t(1) << (signal - 1)) != 0 else { return }
     if kill(pid, signal) != 0 {
       NSLog("[HMR] 发送信号 %d 到 flutter_tools (pid=%d) 失败: errno=%d", signal, pid, errno)
     }
   }
 
-  func detectFlutterHmrRunnerPid() -> pid_t? {
+  private func detectFlutterHmrRunnerPid() -> pid_t? {
     var currentPid = getppid()
     for _ in 0..<6 {
       guard currentPid > 1 else { break }
@@ -254,19 +269,18 @@ private extension AppDelegate {
     return nil
   }
 
-  func isFlutterHmrCommand(_ args: [String]) -> Bool {
+  private func isFlutterHmrCommand(_ args: [String]) -> Bool {
     let hasFlutterTools = args.contains {
-      $0.contains("flutter_tools.snapshot") || $0.hasSuffix("/flutter_tools")
+      let path = $0 as NSString
+      return path.lastPathComponent == "flutter_tools.snapshot"
+        || $0.hasSuffix("/flutter_tools/bin/flutter_tools.dart")
     }
     guard hasFlutterTools else { return false }
     guard args.contains("run") else { return false }
-    if args.contains("--no-hot") || args.contains("--profile") || args.contains("--release") {
-      return false
-    }
-    return true
+    return Set(args).isDisjoint(with: ["--no-hot", "--no-resident", "--profile", "--release"])
   }
 
-  func readParentPid(pid: pid_t) -> pid_t? {
+  private func readParentPid(pid: pid_t) -> pid_t? {
     var info = proc_bsdinfo()
     let size = MemoryLayout<proc_bsdinfo>.stride
     let ret = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(size))
@@ -274,7 +288,7 @@ private extension AppDelegate {
     return pid_t(info.pbi_ppid)
   }
 
-  func readProcessArguments(pid: pid_t) -> [String]? {
+  private func readProcessArguments(pid: pid_t) -> [String]? {
     var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
     var size: Int = 0
     guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0,
@@ -300,16 +314,13 @@ private extension AppDelegate {
     while index < size && buffer[index] == 0 { index += 1 }
 
     var args: [String] = []
-    args.reserveCapacity(Int(argc))
     while index < size && args.count < Int(argc) {
       let start = index
       while index < size && buffer[index] != 0 { index += 1 }
-      if let arg = String(bytes: buffer[start..<index], encoding: .utf8) {
-        args.append(arg)
-      }
+      args.append(String(decoding: buffer[start..<index], as: UTF8.self))
       index += 1
     }
     return args
   }
+  #endif
 }
-#endif
