@@ -131,6 +131,10 @@ class AppDelegate: FlutterAppDelegate {
       }
     }
 
+    #if DEBUG
+    installHmrMenuIfNeeded()
+    #endif
+
     // mainWindow 可能还未就绪，回退到遍历所有 window
     guard let controller = (NSApp.mainWindow?.contentViewController
         ?? NSApp.windows.first(where: { $0.contentViewController is FlutterViewController })?.contentViewController) as? FlutterViewController else {
@@ -182,3 +186,130 @@ class AppDelegate: FlutterAppDelegate {
     result(true)
   }
 }
+
+#if DEBUG
+// MARK: - HMR 热重载菜单（仅在 flutter run 热重载会话下自动注入）
+
+private extension AppDelegate {
+  func installHmrMenuIfNeeded() {
+    guard let runnerPid = detectFlutterHmrRunnerPid() else { return }
+    guard let appMenu = NSApp.mainMenu?.items.first?.submenu else { return }
+    if appMenu.items.contains(where: { $0.action == #selector(triggerHmrHotReload(_:)) }) {
+      return
+    }
+
+    let insertIndex = min(2, appMenu.items.count)
+
+    let reloadItem = NSMenuItem(
+      title: "热重载",
+      action: #selector(triggerHmrHotReload(_:)),
+      keyEquivalent: "r"
+    )
+    reloadItem.keyEquivalentModifierMask = [.command]
+    reloadItem.target = self
+    reloadItem.representedObject = NSNumber(value: runnerPid)
+
+    let restartItem = NSMenuItem(
+      title: "热重启",
+      action: #selector(triggerHmrHotRestart(_:)),
+      keyEquivalent: "r"
+    )
+    restartItem.keyEquivalentModifierMask = [.command, .shift]
+    restartItem.target = self
+    restartItem.representedObject = NSNumber(value: runnerPid)
+
+    appMenu.insertItem(NSMenuItem.separator(), at: insertIndex)
+    appMenu.insertItem(restartItem, at: insertIndex)
+    appMenu.insertItem(reloadItem, at: insertIndex)
+  }
+
+  @objc func triggerHmrHotReload(_ sender: NSMenuItem) {
+    sendHmrSignal(SIGUSR1, from: sender)
+  }
+
+  @objc func triggerHmrHotRestart(_ sender: NSMenuItem) {
+    sendHmrSignal(SIGUSR2, from: sender)
+  }
+
+  func sendHmrSignal(_ signal: Int32, from item: NSMenuItem) {
+    let pid = (item.representedObject as? NSNumber)?.int32Value ?? detectFlutterHmrRunnerPid() ?? 0
+    guard pid > 1 else { return }
+    if kill(pid, signal) != 0 {
+      NSLog("[HMR] 发送信号 %d 到 flutter_tools (pid=%d) 失败: errno=%d", signal, pid, errno)
+    }
+  }
+
+  func detectFlutterHmrRunnerPid() -> pid_t? {
+    var currentPid = getppid()
+    for _ in 0..<6 {
+      guard currentPid > 1 else { break }
+      if let args = readProcessArguments(pid: currentPid), isFlutterHmrCommand(args) {
+        return currentPid
+      }
+      guard let parentPid = readParentPid(pid: currentPid), parentPid != currentPid else {
+        break
+      }
+      currentPid = parentPid
+    }
+    return nil
+  }
+
+  func isFlutterHmrCommand(_ args: [String]) -> Bool {
+    let hasFlutterTools = args.contains {
+      $0.contains("flutter_tools.snapshot") || $0.hasSuffix("/flutter_tools")
+    }
+    guard hasFlutterTools else { return false }
+    guard args.contains("run") else { return false }
+    if args.contains("--no-hot") || args.contains("--profile") || args.contains("--release") {
+      return false
+    }
+    return true
+  }
+
+  func readParentPid(pid: pid_t) -> pid_t? {
+    var info = proc_bsdinfo()
+    let size = MemoryLayout<proc_bsdinfo>.stride
+    let ret = proc_pidinfo(pid, PROC_PIDTBSDINFO, 0, &info, Int32(size))
+    guard ret == size else { return nil }
+    return pid_t(info.pbi_ppid)
+  }
+
+  func readProcessArguments(pid: pid_t) -> [String]? {
+    var mib: [Int32] = [CTL_KERN, KERN_PROCARGS2, pid]
+    var size: Int = 0
+    guard sysctl(&mib, UInt32(mib.count), nil, &size, nil, 0) == 0,
+          size > MemoryLayout<Int32>.size else {
+      return nil
+    }
+    var buffer = [UInt8](repeating: 0, count: size)
+    guard sysctl(&mib, UInt32(mib.count), &buffer, &size, nil, 0) == 0 else {
+      return nil
+    }
+    guard size >= MemoryLayout<Int32>.size else { return nil }
+
+    var argc: Int32 = 0
+    withUnsafeMutableBytes(of: &argc) { dst in
+      buffer.withUnsafeBytes { src in
+        dst.copyMemory(from: UnsafeRawBufferPointer(rebasing: src.prefix(MemoryLayout<Int32>.size)))
+      }
+    }
+    guard argc > 0 else { return nil }
+
+    var index = MemoryLayout<Int32>.size
+    while index < size && buffer[index] != 0 { index += 1 }
+    while index < size && buffer[index] == 0 { index += 1 }
+
+    var args: [String] = []
+    args.reserveCapacity(Int(argc))
+    while index < size && args.count < Int(argc) {
+      let start = index
+      while index < size && buffer[index] != 0 { index += 1 }
+      if let arg = String(bytes: buffer[start..<index], encoding: .utf8) {
+        args.append(arg)
+      }
+      index += 1
+    }
+    return args
+  }
+}
+#endif
