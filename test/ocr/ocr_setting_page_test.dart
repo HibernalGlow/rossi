@@ -244,22 +244,30 @@ void main() {
   }, skip: !Platform.isMacOS && !Platform.isWindows);
 
   testWidgets(
-    'HD relettering is opt-in and persists through the real setting',
+    'HD relettering defaults on and can switch back to the legacy route',
     (tester) async {
       await pump(tester);
       final title = find.text(t.ocr.cleanBaseTranslationSr);
       expect(title, findsOneWidget);
-      expect(await OcrSettings.loadCleanBaseTranslationSr(), isFalse);
+      final row = find.ancestor(of: title, matching: find.byType(ListTile));
+      final toggle = find.descendant(of: row, matching: find.byType(M3ESwitch));
+      expect(await OcrSettings.loadCleanBaseTranslationSr(), isTrue);
+      expect(tester.widget<M3ESwitch>(toggle).value, isTrue);
       await tester.runAsync(() async {
-        await tester.ensureVisible(title);
-        await tester.tap(title);
-        await pumpUntil(
-          tester,
-          find.byWidgetPredicate(
-            (widget) => widget is M3ESwitch && widget.value,
-          ),
-        );
-        expect(await OcrSettings.loadCleanBaseTranslationSr(), isTrue);
+        for (final value in [false, true]) {
+          await tester.ensureVisible(title);
+          await tester.tap(title);
+          await pumpUntil(
+            tester,
+            find.descendant(
+              of: row,
+              matching: find.byWidgetPredicate(
+                (widget) => widget is M3ESwitch && widget.value == value,
+              ),
+            ),
+          );
+          expect(await OcrSettings.loadCleanBaseTranslationSr(), value);
+        }
       });
     },
     skip: !Platform.isMacOS && !Platform.isWindows,

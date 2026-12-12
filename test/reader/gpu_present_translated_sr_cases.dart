@@ -239,6 +239,9 @@ void _translatedSrCases() {
           ),
         );
         await OcrSettings.saveCompactLocalTranslation(true);
+        await OcrSettings.saveCleanBaseTranslationSr(
+          false,
+        ); // Exercise legacy A.
         // The original width exceeds the SR threshold; the compact width does not.
         await RealSrSettings.saveResolutionThreshold(
           RealSrResolutionThreshold.p1080,

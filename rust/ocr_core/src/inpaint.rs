@@ -13,7 +13,7 @@
 use crate::group::TextBlock;
 use crate::session::{Ep, Stage, build_session};
 use anyhow::{Context, Result, anyhow};
-use image::{Rgb, RgbImage, imageops::FilterType};
+use image::{RgbImage, imageops::FilterType};
 use ort::session::Session;
 use ort::value::TensorRef;
 use std::path::Path;
@@ -244,39 +244,14 @@ impl Inpainter {
             return Err(anyhow!("擦字输出维数不足：{out_dims:?}"));
         }
         let (out_h, out_w) = (out_dims[out_dims.len() - 2], out_dims[out_dims.len() - 1]);
-        let out_plane = out_h * out_w;
-
         let composite_start = Instant::now();
-        // 输出升采样回原尺寸（逐通道），再只在掩膜内合成。
-        let mut up = vec![0.0f32; 3 * (w * h) as usize];
-        for c in 0..3 {
-            let channel: Vec<u8> = (0..out_plane)
-                .map(|i| (output[c * out_plane + i].clamp(0.0, 1.0) * 255.0).round() as u8)
-                .collect();
-            let img = image::GrayImage::from_raw(out_w as u32, out_h as u32, channel)
-                .ok_or_else(|| anyhow!("擦字输出通道构造失败"))?;
-            let resized = image::imageops::resize(&img, w, h, FilterType::Triangle);
-            for (i, v) in resized.iter().enumerate() {
-                up[c * (w * h) as usize + i] = *v as f32 / 255.0;
-            }
-        }
-        let mut result = page.clone();
-        for y in 0..h {
-            for x in 0..w {
-                let i = (y * w + x) as usize;
-                if mask[i] == 0 {
-                    continue;
-                }
-                let px = Rgb([
-                    (up[i] * 255.0).round().clamp(0.0, 255.0) as u8,
-                    (up[(w * h) as usize + i] * 255.0).round().clamp(0.0, 255.0) as u8,
-                    (up[2 * (w * h) as usize + i] * 255.0)
-                        .round()
-                        .clamp(0.0, 255.0) as u8,
-                ]);
-                result.put_pixel(x, y, px);
-            }
-        }
+        let result = composite_output(
+            page,
+            mask,
+            &output,
+            u32::try_from(out_w).context("擦字输出宽度溢出")?,
+            u32::try_from(out_h).context("擦字输出高度溢出")?,
+        )?;
         let composite_ms = composite_start.elapsed().as_millis();
         Ok(Inpainted {
             image: result,
@@ -303,6 +278,44 @@ impl Inpainter {
     fn regions(&self, w: u32, h: u32, mask: &[u8]) -> Vec<(u32, u32, u32, u32)> {
         crop_regions(self.crop, self.crop_pad, w, h, mask)
     }
+}
+
+/// Preserve the original channel-wise Triangle resize and rounding. Each resized
+/// value is already a byte: write it straight into the masked RGB channel rather
+/// than retaining an additional page-sized planar f32 copy.
+fn composite_output(
+    page: &RgbImage,
+    mask: &[u8],
+    output: &[f32],
+    out_w: u32,
+    out_h: u32,
+) -> Result<RgbImage> {
+    let plane = (out_w as usize)
+        .checked_mul(out_h as usize)
+        .filter(|size| *size != 0 && size.checked_mul(3) == Some(output.len()))
+        .ok_or_else(|| {
+            anyhow!(
+                "擦字 RGB 输出尺寸不符：{} != {out_w}x{out_h}x3",
+                output.len()
+            )
+        })?;
+    let (w, h) = page.dimensions();
+    let mut result = page.clone();
+    for (c, plane) in output.chunks_exact(plane).enumerate() {
+        let channel = plane
+            .iter()
+            .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+            .collect();
+        let img = image::GrayImage::from_raw(out_w, out_h, channel)
+            .ok_or_else(|| anyhow!("擦字输出通道构造失败"))?;
+        let resized = image::imageops::resize(&img, w, h, FilterType::Triangle);
+        for ((pixel, &selected), &value) in result.pixels_mut().zip(mask).zip(resized.iter()) {
+            if selected != 0 {
+                pixel.0[c] = value;
+            }
+        }
+    }
+    Ok(result)
 }
 
 /// [Inpainter::regions] 的实际计算，抽成自由函数是因为单测不想为「算几个框」去加载 206 MB 的会话。
@@ -521,6 +534,37 @@ mod tests {
             quad: Quad([[x0, y0], [x1, y0], [x1, y1], [x0, y1]]),
             members: vec![0],
         }
+    }
+
+    #[test]
+    fn composite_is_byte_exact_with_previous_round_trip() {
+        let page = RgbImage::from_fn(11, 7, |x, y| image::Rgb([x as u8, y as u8, 93]));
+        let mask: Vec<_> = (0..77).map(|i| if i % 3 == 1 { 255 } else { 0 }).collect();
+        let values: Vec<_> = (0..45).map(|i| (i as f32 - 2.0) / 40.0).collect();
+        let got = composite_output(&page, &mask, &values, 5, 3).unwrap();
+        let resized: Vec<_> = values
+            .chunks_exact(15)
+            .map(|channel| {
+                let bytes = channel
+                    .iter()
+                    .map(|v| (v.clamp(0.0, 1.0) * 255.0).round() as u8)
+                    .collect();
+                let source = image::GrayImage::from_raw(5, 3, bytes).unwrap();
+                image::imageops::resize(&source, 11, 7, FilterType::Triangle)
+            })
+            .collect();
+        for (i, (actual, original)) in got.pixels().zip(page.pixels()).enumerate() {
+            let expected = if mask[i] == 0 {
+                original.0
+            } else {
+                std::array::from_fn(|c| {
+                    let old_float = resized[c].as_raw()[i] as f32 / 255.0;
+                    (old_float * 255.0).round().clamp(0.0, 255.0) as u8
+                })
+            };
+            assert_eq!(actual.0, expected, "pixel {i}");
+        }
+        assert!(composite_output(&page, &mask, &values[1..], 5, 3).is_err());
     }
 
     #[test]

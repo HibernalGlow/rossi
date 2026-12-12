@@ -3630,7 +3630,7 @@
     "epPlan": "Per stage on this machine: detect $detect · recognize $recognize · inpaint $inpaint",
     "epPlanUnsupported": "This platform's build has no $ep — picking it fails as analysis starts; it never silently falls back to CPU",
     "displaySection": "Finished-page display",
-    "cleanBaseTranslationSr": "Reletter after upscaling (experimental)",
+    "cleanBaseTranslationSr": "Reletter after upscaling",
     "cleanBaseTranslationSrSubtitle": "Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.",
     "editCurrentTranslation": "Edit this page",
     "editCurrentTranslationHint": "Long-press to edit this page",

@@ -28,6 +28,20 @@ void main() {
     expect(await OcrSettings.loadLocalTranslationMaxSide(), isNull);
   });
 
+  test(
+    'HD relettering defaults on and honors an explicitly disabled setting',
+    () async {
+      expect(await OcrSettings.loadCleanBaseTranslationSr(), isTrue);
+      await OcrSettings.saveCleanBaseTranslationSr(false);
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.reload();
+      expect(await OcrSettings.loadCleanBaseTranslationSr(), isFalse);
+      await OcrSettings.saveCleanBaseTranslationSr(true);
+      await prefs.reload();
+      expect(await OcrSettings.loadCleanBaseTranslationSr(), isTrue);
+    },
+  );
+
   test('没配齐就是没配齐：读回 null，不给一个必然失败的配置', () async {
     // 固定到「端点」档再测：这条守的是**云端**没填端点/模型就不该有配置。
     // macOS 的默认档是 Apple 端侧翻译（不要端点也不要 key），不固定住的话

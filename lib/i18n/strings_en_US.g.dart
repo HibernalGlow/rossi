@@ -3989,7 +3989,7 @@ class _Translations$ocr$en_US extends Translations$ocr$zh_CN {
 	@override String epPlan({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}';
 	@override String epPlanUnsupported({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU';
 	@override String get displaySection => 'Finished-page display';
-	@override String get cleanBaseTranslationSr => 'Reletter after upscaling (experimental)';
+	@override String get cleanBaseTranslationSr => 'Reletter after upscaling';
 	@override String get cleanBaseTranslationSrSubtitle => 'Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.';
 	@override String get editCurrentTranslation => 'Edit this page';
 	@override String get editCurrentTranslationHint => 'Long-press to edit this page';
@@ -7978,7 +7978,7 @@ extension on TranslationsEnUs {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU',
 			'ocr.displaySection' => 'Finished-page display',
-			'ocr.cleanBaseTranslationSr' => 'Reletter after upscaling (experimental)',
+			'ocr.cleanBaseTranslationSr' => 'Reletter after upscaling',
 			'ocr.cleanBaseTranslationSrSubtitle' => 'Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.',
 			'ocr.editCurrentTranslation' => 'Edit this page',
 			'ocr.editCurrentTranslationHint' => 'Long-press to edit this page',

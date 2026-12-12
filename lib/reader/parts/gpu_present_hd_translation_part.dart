@@ -77,10 +77,9 @@ extension GpcHdTranslationPart on GpuPresentController {
         );
         final published = await _serializeTrack(() async {
           if (!acceptsWork() || !identical(page.layer, layer)) return false;
-          if (!await setEnhancedImage(index, target.path)) {
+          if (!await _writeTranslationRaster(index, target.path)) {
             throw StateError('Presenter rejected the relettered page');
           }
-          _injectedTranslationPaths[index] = target.path;
           if (!acceptsWork()) return false;
           final previous = page.letteredHd;
           page.letteredHd = target;
@@ -180,10 +179,12 @@ extension GpcHdTranslationPart on GpuPresentController {
             canPublishHd &&
             _acceptsEnhancement(epoch) &&
             page.enhancedBasePath == hdBase;
-        if (useHd && !await setEnhancedImage(index, hd.path)) useHd = false;
+        if (useHd && !await _writeTranslationRaster(index, hd.path)) {
+          useHd = false;
+        }
         if (!acceptsEdit()) return false;
         if (useHd && !_acceptsEnhancement(epoch)) useHd = false;
-        if (!useHd && !await setEnhancedImage(index, ordinary.path)) {
+        if (!useHd && !await _writeTranslationRaster(index, ordinary.path)) {
           return false;
         }
         if (!acceptsEdit()) return false;
@@ -194,7 +195,6 @@ extension GpcHdTranslationPart on GpuPresentController {
         page.letteredHd = useHd ? hd : null;
         _bakedTranslations[index] = ordinary.path;
         translationOwnedPages[index] = ordinary.path;
-        _injectedTranslationPaths[index] = useHd ? hd.path : ordinary.path;
         if (useHd) {
           _translatedOutputs[index] = (epoch, hd.path);
         } else {
@@ -207,7 +207,9 @@ extension GpcHdTranslationPart on GpuPresentController {
         return true;
       });
       if (!ok) return false;
-      await _redrawCurrentPage(index);
+      // An older SR redraw may already own the shared texture. Do not drop
+      // this edit's redraw merely because that show is still completing.
+      await _redrawCurrentPage(index, waitWhileCurrent: acceptsEdit);
       if (!adoptedHd && acceptsEdit()) scheduleAfterTranslationChange();
       return true;
     } catch (error, stack) {

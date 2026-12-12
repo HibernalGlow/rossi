@@ -90,15 +90,40 @@ extension GpcEnhancePart on GpuPresentController {
     }
   }
 
+  void _beginFrameWrite({bool invalidateFrame = false}) {
+    assert(_frameWrite == null);
+    _frameWrite = Completer<void>();
+    _mutate(() {
+      _syncing = true;
+      if (invalidateFrame) _presentedFrame = null;
+    });
+  }
+
+  void _endFrameWrite() {
+    final write = _frameWrite!;
+    _frameWrite = null;
+    _mutate(() => _syncing = false);
+    write.complete();
+  }
+
   /// 超分替换和原图对比也会覆写共享纹理，必须与翻页/调整画布共用上屏锁。
-  Future<bool> _redrawCurrentPage(int index) async {
+  Future<bool> _redrawCurrentPage(
+    int index, {
+    bool Function()? waitWhileCurrent,
+  }) async {
+    if (waitWhileCurrent != null) {
+      while (waitWhileCurrent() && _frameWrite != null) {
+        await _frameWrite!.future;
+      }
+      if (!waitWhileCurrent()) return false;
+    }
     if (_disposed ||
         _syncing ||
         _pushedIndex != index ||
         _presentedFrame == null) {
       return false;
     }
-    _mutate(() => _syncing = true);
+    _beginFrameWrite();
     try {
       await _restoreBakedTrackBeforeShow(index);
       if (!await _syncNativePreview(index)) return false;
@@ -107,7 +132,7 @@ extension GpcEnhancePart on GpuPresentController {
       _mutate(() => _presentCount++);
       return true;
     } finally {
-      _mutate(() => _syncing = false);
+      _endFrameWrite();
       if (_modelRefreshPending) unawaited(_refreshModel());
     }
   }
@@ -175,6 +200,10 @@ extension GpcEnhancePart on GpuPresentController {
 
   Future<void> _setUpscaleEnabled() async {
     // 超分开关不是原图预览：译文成品仍需显示。
+    while (_frameWrite != null) {
+      await _frameWrite!.future;
+    }
+    if (_disposed) return;
     final index = _pushedIndex;
     if (index != null) {
       await _redrawCurrentPage(index);
@@ -361,7 +390,8 @@ extension GpcEnhancePart on GpuPresentController {
     final bool injected = await _serializeTrack(() async {
       if (!acceptsWork()) return false;
       final baked = _bakedTranslations.containsKey(index);
-      final ok = await setEnhancedImage(
+      final write = baked ? _writeTranslationRaster : setEnhancedImage;
+      final ok = await write(
         index,
         outPath,
         width: targetW > 0 ? targetW : null,
@@ -369,7 +399,6 @@ extension GpcEnhancePart on GpuPresentController {
       );
       if (ok) {
         _rawFallbackSlots.remove(index);
-        if (baked) _injectedTranslationPaths[index] = outPath;
       }
       return ok;
     });

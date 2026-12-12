@@ -62,6 +62,7 @@ void _cleanCoremlCases() {
           });
       final folder = await Directory('${root.path}/book').create();
       await File('${folder.path}/0.png').writeAsBytes(pixels(60, 100, 32));
+      await File('${folder.path}/1.png').writeAsBytes(pixels(60, 100, 40));
       clean = (await File(
         '${root.path}/clean.png',
       ).writeAsBytes(pixels(60, 100, 228))).path;
@@ -84,6 +85,12 @@ void _cleanCoremlCases() {
 
     tearDown(() async {
       if (boostGate case final gate? when !gate.isCompleted) gate.complete();
+      if (bridge.injectionGate case final gate? when !gate.isCompleted) {
+        gate.complete();
+      }
+      if (bridge.showGate case final gate? when !gate.isCompleted) {
+        gate.complete();
+      }
       gpu.dispose();
       await gpu.enhancementsIdle;
       await source.close();
@@ -206,5 +213,223 @@ void _cleanCoremlCases() {
         SuperResolutionPagePhase.failed,
       );
     }, skip: !Platform.isMacOS);
+
+    test(
+      'a rejected HD upload leaves the ordinary translation visible',
+      () async {
+        await showTranslation();
+        bridge.rejectInjection = (path) => path != ordinary;
+        await gpu.setUpscaleEnabled(true);
+        await gpu.enhancementsIdle;
+        expect(nativeInputs, hasLength(1));
+        expect(bridge.injectedPaths.last, contains('rossi_lettered_'));
+        expect(bridge.shownPaths.last, ordinary);
+        expect(
+          gpu.currentPageUpscaleStatus.phase,
+          SuperResolutionPagePhase.failed,
+        );
+      },
+      skip: !Platform.isMacOS,
+    );
+
+    test('turning SR off drains an in-flight HD upload and restores ordinary pixels', () async {
+      await showTranslation();
+      final upload = Completer<void>();
+      bridge.injectionGate = upload;
+      await gpu.setUpscaleEnabled(true);
+      await _until(() => bridge.injectedPaths.last != ordinary);
+      final turningOff = gpu.setUpscaleEnabled(false);
+      await Future<void>.delayed(const Duration(milliseconds: 20));
+      upload.complete();
+      await turningOff;
+      await gpu.enhancementsIdle;
+      expect(nativeInputs, hasLength(1));
+      expect(bridge._lastInjectedPath, ordinary);
+      expect(bridge.shownPaths.last, ordinary);
+      expect(gpu.translationRasterForProbe(0), ordinary);
+    }, skip: !Platform.isMacOS);
+
+    Future<Completer<void>> pauseHdShow() async {
+      boostGate = Completer<void>();
+      await showTranslation();
+      await gpu.setUpscaleEnabled(true);
+      await _until(() => nativeInputs.isNotEmpty);
+      final before = bridge.showCalls;
+      final gate = Completer<void>();
+      bridge.showGate = gate;
+      boostGate!.complete();
+      await _until(() => bridge.showCalls > before);
+      return gate;
+    }
+
+    test(
+      'turning SR off during an HD show restores the ordinary frame',
+      () async {
+        final gate = await pauseHdShow();
+        final shown = bridge.shownPaths.length;
+        var restored = false;
+        final turningOff = gpu.setUpscaleEnabled(false).then((_) {
+          restored = true;
+        });
+        await Future<void>.delayed(Duration.zero);
+        expect(
+          restored,
+          isFalse,
+          reason: 'the old show still owns the texture',
+        );
+        gate.complete();
+        await turningOff;
+        await gpu.enhancementsIdle;
+        expect(bridge.shownPaths.skip(shown), [isNot(ordinary), ordinary]);
+        expect(gpu.translationRasterForProbe(0), ordinary);
+      },
+      skip: !Platform.isMacOS,
+    );
+
+    test('editing during an older HD show submits a new frame', () async {
+      final gate = await pauseHdShow();
+      final oldPath = bridge.injectedPaths.last;
+      final before = bridge.shownPaths.length;
+      final editing = gpu.editTranslationText(
+        index: 0,
+        expected: layer,
+        box: 0,
+        text: '',
+      );
+      // Let the edit commit the new raster while the preceding show is still
+      // pending. Installing it into the slot is not enough to update a frame.
+      await _until(
+        () => gpu.editableTranslationLayer(0)?.boxes.single.text == '',
+      );
+      final changed = gpu.translationRasterForProbe(0);
+      expect(changed, isNot(oldPath));
+      gate.complete();
+      expect(await editing, isTrue);
+      await gpu.enhancementsIdle;
+      expect(bridge.shownPaths.skip(before), [oldPath, changed]);
+      expect(nativeInputs, hasLength(1));
+    }, skip: !Platform.isMacOS);
+
+    test(
+      'switching books while uploading cannot use the old book lettering',
+      () async {
+        await showTranslation();
+        final upload = Completer<void>();
+        bridge.injectionGate = upload;
+        await gpu.setUpscaleEnabled(true);
+        await _until(() => bridge.injectedPaths.last != ordinary);
+        final folder = await Directory('${root.path}/next-book').create();
+        await File('${folder.path}/0.png').writeAsBytes(pixels(60, 100, 64));
+        final next = (await LocalPageSource.open(
+          folder.path,
+        ) as PageSourceOpened).source;
+        final oldPath = bridge.injectedPaths.last;
+        final before = bridge.shownPaths.length;
+        try {
+          final turning = gpu.present(
+            source: next,
+            index: 0,
+            physicalSize: const Size(800, 600),
+          );
+          upload.complete();
+          expect(await turning, isTrue);
+          await gpu.enhancementsIdle;
+          expect(gpu.presentedFrame!.source, same(next));
+          expect(gpu.editableTranslationLayer(0), isNull);
+          expect(gpu.translationRasterForProbe(0), isNull);
+          final nextFrames = bridge.shownPaths.skip(before);
+          expect(nextFrames.first, isNull);
+          expect(nextFrames, isNot(contains(oldPath)));
+        } finally {
+          await next.close();
+        }
+      },
+      skip: !Platform.isMacOS,
+    );
+
+    test(
+      'preview and a round trip keep the edit and reuse the clean SR cache',
+      () async {
+        await showTranslation();
+        await gpu.setUpscaleEnabled(true);
+        await gpu.enhancementsIdle;
+        expect(
+          await gpu.editTranslationText(
+            index: 0,
+            expected: layer,
+            box: 0,
+            text: '',
+          ),
+          isTrue,
+        );
+        final edited = bridge.shownPaths.last!;
+        expect(await gpu.setOriginalPreview(true), isTrue);
+        expect(bridge.shownPaths.last, isNull);
+        expect(gpu.editableTranslationLayer(0), isNull);
+        expect(await gpu.setOriginalPreview(false), isTrue);
+        expect(bridge.shownPaths.last, edited);
+
+        Future<void> showPage(int index) async {
+          expect(
+            await gpu.present(
+              source: source,
+              index: index,
+              physicalSize: const Size(800, 600),
+            ),
+            isTrue,
+          );
+          await gpu.enhancementsIdle;
+        }
+
+        await showPage(1);
+        await showPage(0);
+        expect(gpu.editableTranslationLayer(0)!.boxes.single.text, isEmpty);
+        final raster = image.decodePng(
+          await File(bridge.shownPaths.last!).readAsBytes(),
+        )!;
+        expect(raster.height, 100);
+        expect(raster.every((pixel) => pixel.r == 226), isTrue);
+        expect(
+          nativeInputs.where((entry) => entry.path.contains('clean-input.png')),
+          hasLength(1),
+        );
+      },
+      skip: !Platform.isMacOS,
+    );
+
+    test(
+      'a corrupt cached background does not prevent an ordinary edit',
+      () async {
+        await showTranslation();
+        await gpu.setUpscaleEnabled(true);
+        await gpu.enhancementsIdle;
+        final cache = await SuperResolutionLog.cacheDirectory();
+        final base = await cache
+            .list()
+            .where(
+              (entry) =>
+                  p.basename(entry.path).startsWith('translated_clean_v1_'),
+            )
+            .single;
+        await File(base.path).writeAsBytes([0, 1, 2]);
+        expect(
+          await gpu.editTranslationText(
+            index: 0,
+            expected: layer,
+            box: 0,
+            text: '',
+          ),
+          isTrue,
+        );
+        await gpu.enhancementsIdle;
+        final raster = image.decodePng(
+          await File(bridge.shownPaths.last!).readAsBytes(),
+        )!;
+        expect((raster.width, raster.height), (30, 50));
+        expect(raster.every((pixel) => pixel.r == 228), isTrue);
+        expect(gpu.editableTranslationLayer(0)!.boxes.single.text, isEmpty);
+      },
+      skip: !Platform.isMacOS,
+    );
   });
 }

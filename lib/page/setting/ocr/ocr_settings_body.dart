@@ -52,7 +52,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   OcrStageEpPlan? _epPlan;
   OcrRecognizerProfile _recognizerProfile =
       OcrSettings.defaultRecognizerProfile;
-  bool _cleanBaseTranslationSr = false;
+  bool _cleanBaseTranslationSr = OcrSettings.defaultCleanBaseTranslationSr;
   bool _compactLocalTranslation = false;
   bool _vlmRefineEnabled = OcrSettings.defaultVlmRefineEnabled;
   List<String> _missing = const [];

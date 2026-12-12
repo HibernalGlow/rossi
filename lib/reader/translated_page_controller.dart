@@ -344,7 +344,7 @@ class TranslatedPageController extends ChangeNotifier {
 
     try {
       final input = await _inputPathFor(source, index);
-      // 本地 GPU 阅读只显示完整成品；SR 接收整张成品，不在超分底图上叠字。
+      // 本地 GPU 阅读始终提交完整成品；高清烤字时先增强擦字底图，再绘字成图。
       final choice = presenter is _GpuPresenter
           ? TranslatedPageDisplayChoice.baked
           : await TranslatedPageDisplayMode.load();

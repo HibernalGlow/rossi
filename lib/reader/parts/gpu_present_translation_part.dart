@@ -12,6 +12,23 @@ extension GpcTranslationPart on GpuPresentController {
     return operation;
   }
 
+  // Call only while holding the track barrier. Clear the mirror before the
+  // await: a redraw that happens during native upload must reconcile the
+  // slot, not assume that it still contains the previous ordinary raster.
+  Future<bool> _writeTranslationRaster(
+    int index,
+    String path, {
+    int? width,
+    int? height,
+  }) async {
+    _injectedTranslationPaths.remove(index);
+    if (!await setEnhancedImage(index, path, width: width, height: height)) {
+      return false;
+    }
+    _injectedTranslationPaths[index] = path;
+    return true;
+  }
+
   /// Publish a complete translated page, a legacy erased base, or the original.
   /// Supersede older jobs before sending the replacement across the bridge.
   Future<bool> replaceTranslationImage({
@@ -36,7 +53,7 @@ extension GpcTranslationPart on GpuPresentController {
         forCurrentBook() && _translationWrites[index] == revision;
     try {
       return await _serializeTrack(() async {
-        if (!acceptsWrite() || !await setEnhancedImage(index, path)) {
+        if (!acceptsWrite() || !await _writeTranslationRaster(index, path)) {
           return false;
         }
         if (!acceptsWrite()) return false;
@@ -48,7 +65,6 @@ extension GpcTranslationPart on GpuPresentController {
         }
         if (translated) {
           translationOwnedPages[index] = path;
-          _injectedTranslationPaths[index] = path;
           _rawFallbackSlots.remove(index);
         } else {
           translationOwnedPages.remove(index);
@@ -183,13 +199,12 @@ extension GpcTranslationPart on GpuPresentController {
         return false;
       }
       final output = _bakedOutput(index);
-      if (output != null && await setEnhancedImage(index, output)) {
-        _injectedTranslationPaths[index] = output;
+      if (output != null &&
+          await _writeTranslationRaster(index, output) &&
+          _bakedOutput(index) == output) {
         return true;
       }
-      if (!await setEnhancedImage(index, base)) return false;
-      _injectedTranslationPaths[index] = base;
-      return true;
+      return _writeTranslationRaster(index, base);
     });
   }
 }

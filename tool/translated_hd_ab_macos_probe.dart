@@ -50,6 +50,8 @@ Future<void> _run() async {
   final out = await Directory(env['ROSSI_HD_AB_OUT']!).create(recursive: true);
   final weights = env['ROSSI_HD_AB_OCR']!;
   final pages = env['ROSSI_HD_AB_PAGES']!.split(':');
+  final repeats = int.parse(env['ROSSI_HD_AB_REPEATS'] ?? '1');
+  require(repeats > 0, 'ROSSI_HD_AB_REPEATS must be positive');
   final scratch = await Directory.systemTemp.createTemp('rossi_hd_paired_');
   final caseFilter = env['ROSSI_HD_AB_CASES']?.split(',');
   await initRustLib();
@@ -100,17 +102,19 @@ Future<void> _run() async {
     'model': fileName,
     'scale': profile.scale,
     'model_tile': profile.coremlVariant.config['blockSize'],
+    'repeats': repeats,
   });
   try {
     for (final (index, page) in pages.indexed) {
       if (caseFilter != null && !caseFilter.contains('$index')) continue;
-      final pair = await Directory(p.join(out.path, 'page-$index')).create();
+      final fixture = await Directory(p.join(out.path, 'fixture-$index'))
+          .create();
       final book = await Directory(p.join(scratch.path, 'book-$index'))
           .create();
       final sourcePath = (await File(
         page,
       ).copy(p.join(book.path, p.basename(page)))).path;
-      final erasedPath = p.join(pair.path, 'erased.png');
+      final erasedPath = p.join(fixture.path, 'erased.png');
       final result = await ocrAnalyzePage(
         imagePath: sourcePath,
         ep: 'cpu',
@@ -136,7 +140,8 @@ Future<void> _run() async {
         ],
       );
       require(layer.boxes.isNotEmpty, 'Fixture must have real text geometry');
-      await File(p.join(pair.path, 'layer.json')).writeAsString(layer.encode());
+      final layerFile = await File(p.join(fixture.path, 'layer.json'))
+          .writeAsString(layer.encode());
       log({
         'page': index,
         'stage': 'shared_ocr',
@@ -153,22 +158,30 @@ Future<void> _run() async {
 
         return size(b.$2) > size(a.$2) ? b : a;
       }).$1;
-      for (final arm in index.isEven ? ['A', 'B'] : ['B', 'A']) {
-        final cache = await SuperResolutionLog.cacheDirectory();
-        await for (final file in cache.list()) {
-          if (file.path.endsWith('.png')) await file.delete();
+      for (var round = 0; round < repeats; round++) {
+        final pair = await Directory(
+          p.join(out.path, 'round-$round', 'page-$index'),
+        ).create(recursive: true);
+        await layerFile.copy(p.join(pair.path, 'layer.json'));
+        final order = (index + round).isEven ? ['A', 'B'] : ['B', 'A'];
+        for (final arm in order) {
+          final cache = await SuperResolutionLog.cacheDirectory();
+          await for (final file in cache.list()) {
+            if (file.path.endsWith('.png')) await file.delete();
+          }
+          await _arm(
+            book,
+            pair,
+            index,
+            round,
+            arm,
+            erasedPath,
+            layer,
+            editBox,
+            cache,
+            profile.scale,
+          );
         }
-        await _arm(
-          book,
-          pair,
-          index,
-          arm,
-          erasedPath,
-          layer,
-          editBox,
-          cache,
-          profile.scale,
-        );
       }
     }
   } finally {
@@ -183,6 +196,7 @@ Future<void> _arm(
   Directory book,
   Directory pair,
   int page,
+  int round,
   String arm,
   String erasedPath,
   TranslatedPageLayer layer,
@@ -217,7 +231,7 @@ Future<void> _arm(
         ),
       ),
     );
-    var acquired = 0;
+    var previousSerial = 0;
     Future<void> frame(
       String stage,
       Size size,
@@ -226,20 +240,26 @@ Future<void> _arm(
     }) async {
       while (timer.elapsed < const Duration(minutes: 5)) {
         final stats = await bridge.stats();
-        if (stats.handleOpened > acquired &&
+        final serial = stats.probe['frameSerial'];
+        if (serial is int &&
+            serial > previousSerial &&
+            stats.probe['lastAcquiredFrameSerial'] == serial &&
+            stats.probe['framePageIndex'] == 0 &&
             stats.probe['usedEnhanced'] == (enhanced ? 1 : 0) &&
             stats.probe['decodedWidth'] == size.width.toInt() &&
             stats.probe['decodedHeight'] == size.height.toInt()) {
-          acquired = stats.handleOpened;
+          previousSerial = serial;
           log({
             'page': page,
+            'round': round,
             'arm': arm,
             'stage': stage,
             'width': size.width.toInt(),
             'height': size.height.toInt(),
             'ms': timer.elapsedMicroseconds / 1000,
             'backend': stats.probe['backend'],
-            'acquired': acquired,
+            'serial': serial,
+            'acquired': stats.handleOpened,
             'rss_mib': ProcessInfo.currentRss ~/ (1024 * 1024),
             'peak_rss_mib': ProcessInfo.maxRss ~/ (1024 * 1024),
           });
@@ -301,6 +321,7 @@ Future<void> _arm(
     // ignore: invalid_use_of_visible_for_testing_member
     final hd = gpu.translationRasterForProbe(0)!;
     await File(hd).copy(p.join(pair.path, '$arm-hd.png'));
+    final firstHdBytes = await File(hd).length();
     final srOutput = await cache
         .list()
         .where((f) => f.path.endsWith('.png'))
@@ -350,15 +371,19 @@ Future<void> _arm(
       );
     log({
       'page': page,
+      'round': round,
       'arm': arm,
       'stage': 'cache',
       'outputs_after_edit': cacheCount,
+      'ordinary_bytes': await ordinary.length(),
+      'first_hd_bytes': firstHdBytes,
       'hd_bytes': await File(editedHd).length(),
       'sr_bytes': cacheBefore.size,
       'edited_box': editBox,
     });
+    final off = Stopwatch()..start();
     await gpu.setUpscaleEnabled(false);
-    await frame('off', size, Stopwatch()..start());
+    await frame('off', size, off);
   } finally {
     gpu.dispose();
     await gpu.enhancementsIdle;

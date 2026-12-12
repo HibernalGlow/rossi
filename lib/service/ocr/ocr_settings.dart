@@ -36,6 +36,7 @@ class OcrSettings {
   static const _keyEngine = 'ocr_translate_engine';
   static const _keyAutoTranslatePage = 'ocr_auto_translate_page';
   static const _keyCleanBaseTranslationSr = 'ocr_clean_base_translation_sr';
+  static const defaultCleanBaseTranslationSr = true;
   static const _keyCompactLocalTranslation = 'ocr_compact_local_translation';
 
   static const defaultTargetLanguage = 'zh-Hans';
@@ -241,7 +242,8 @@ class OcrSettings {
 
   static Future<bool> loadCleanBaseTranslationSr() async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_keyCleanBaseTranslationSr) ?? false;
+    return prefs.getBool(_keyCleanBaseTranslationSr) ??
+        defaultCleanBaseTranslationSr;
   }
 
   static Future<void> saveCleanBaseTranslationSr(bool enabled) async {

@@ -11099,8 +11099,8 @@ class Translations$ocr$zh_CN {
 	/// zh-CN: '成品页显示'
 	String get displaySection => '成品页显示';
 
-	/// zh-CN: '译文高清烤字（实验）'
-	String get cleanBaseTranslationSr => '译文高清烤字（实验）';
+	/// zh-CN: '译文高清烤字'
+	String get cleanBaseTranslationSr => '译文高清烤字';
 
 	/// zh-CN: '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。'
 	String get cleanBaseTranslationSrSubtitle => '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。';
@@ -15789,7 +15789,7 @@ extension on Translations {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => '本机各段：检测 ${detect} · 识别 ${recognize} · 擦字 ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => '本平台构建里没有 ${ep} —— 选了会在开始分析时报错，不会静默退回 CPU',
 			'ocr.displaySection' => '成品页显示',
-			'ocr.cleanBaseTranslationSr' => '译文高清烤字（实验）',
+			'ocr.cleanBaseTranslationSr' => '译文高清烤字',
 			'ocr.cleanBaseTranslationSrSubtitle' => '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。',
 			'ocr.editCurrentTranslation' => '修改本页译文',
 			'ocr.editCurrentTranslationHint' => '长按修改本页译文',

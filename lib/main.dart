@@ -23,6 +23,7 @@ import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/app_identity/freya_preferences.dart';
 import 'package:zephyr/service/reader/embedded_reader_navigator.dart';
 import 'package:zephyr/service/reader/embedded_reader_theme_cache.dart';
+import 'package:zephyr/service/reader/embedded_rossi_translation_scope.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
@@ -900,7 +901,7 @@ Widget? buildEmbeddedRossiReaderWidget(
       BlocProvider.value(value: comicFollow),
       BlocProvider.value(value: comicReadPref),
     ],
-    child: TranslationProvider(
+    child: EmbeddedRossiTranslationScope(
       child: Builder(
         builder: (context) {
           final settingState = context.watch<GlobalSettingCubit>().state;
@@ -942,5 +943,26 @@ Widget? buildEmbeddedRossiReaderWidget(
         },
       ),
     ),
+  );
+}
+
+/// 供 `module_rossi` 在外部设置页（如 Ptilo「阅读器与操作」）原地嵌入轻量 Rossi 设置卡。
+///
+/// 与 [buildEmbeddedRossiReaderWidget] 不同，这里不重建整套 `MultiBlocProvider`、
+/// `Theme`、`MaterialUiCompatibilityBridge`、`Localizations.override`、`MotionLevelScope`
+/// 与 `ThemeShapeScope`，避免在 Rossi 宿主内嵌 Ptilo 时发生重型壳层双重嵌套导致卡死；
+/// 仅注入必需的 [GlobalSettingCubit] 与不占 GlobalKey 的 [EmbeddedRossiTranslationScope]。
+/// 卡片内点击「完整阅读器设置」或「操作绑定」时，由目标弹窗/页面按需挂载完整阅读器包装。
+Widget? buildEmbeddedRossiSettingsCardWidget(
+  Widget settingsChild, {
+  GlobalSettingCubit? readerSettings,
+}) {
+  final globalSetting = readerSettings ?? _sharedGlobalSettingCubit;
+  if (globalSetting == null) {
+    return null;
+  }
+  return BlocProvider<GlobalSettingCubit>.value(
+    value: globalSetting,
+    child: EmbeddedRossiTranslationScope(child: settingsChild),
   );
 }

@@ -6,6 +6,7 @@ import 'dart:typed_data';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image/image.dart' as image;
+import 'package:path/path.dart' as p;
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/gpu/gpu_present_bridge.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
@@ -69,6 +70,7 @@ class _Bridge extends GpuPresentBridge {
   int checks = 0;
   bool reportsEnhancedTrack = true;
   Completer<void>? injectionGate;
+  bool Function(String path)? rejectInjection;
   int showCalls = 0;
   int initCalls = 0;
   Completer<void>? showGate;
@@ -100,6 +102,9 @@ class _Bridge extends GpuPresentBridge {
   @override
   Future<void> show(int index) async {
     showCalls++;
+    final path = currentIndex == index && enhanced && !originalPreview
+        ? _lastInjectedPath
+        : null;
     await showGate?.future;
     if (failShow) throw StateError('show failed');
     if (currentIndex != index) {
@@ -107,7 +112,7 @@ class _Bridge extends GpuPresentBridge {
       enhanced = false;
     }
     currentIndex = index;
-    shownPaths.add(enhanced && !originalPreview ? _lastInjectedPath : null);
+    shownPaths.add(path);
   }
 
   @override
@@ -127,7 +132,9 @@ class _Bridge extends GpuPresentBridge {
     injectedPaths.add(imagePath);
     final sourceEpoch = opens;
     await injectionGate?.future;
-    if (sourceEpoch != opens) return false;
+    if (sourceEpoch != opens || (rejectInjection?.call(imagePath) ?? false)) {
+      return false;
+    }
     enhanced = true;
     _lastInjectedPath = imagePath;
     return true;

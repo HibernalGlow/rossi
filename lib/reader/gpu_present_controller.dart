@@ -83,6 +83,7 @@ class GpuPresentController extends ChangeNotifier {
   Timer? _statsTimer;
   bool _disposed = false;
   bool _syncing = false;
+  Completer<void>? _frameWrite;
   GpuPresentedFrame? _presentedFrame;
 
   /// 只在 show 完成后有效；重新打开/调整尺寸/翻页期间没有可复用的完成帧。
@@ -333,10 +334,7 @@ class GpuPresentController extends ChangeNotifier {
       return _textureId != null;
     }
 
-    _mutate(() {
-      _syncing = true;
-      _presentedFrame = null;
-    });
+    _beginFrameWrite(invalidateFrame: true);
     // 从"决定干活"到"页真的交出去了"的整段，就是翻页的那一刻延迟。
     final Stopwatch roundTrip = Stopwatch()..start();
     bool pushed = false;
@@ -497,7 +495,7 @@ class GpuPresentController extends ChangeNotifier {
       }
       return false;
     } finally {
-      _mutate(() => _syncing = false);
+      _endFrameWrite();
       if (_modelRefreshPending && pushed) unawaited(_refreshModel());
     }
   }
@@ -646,6 +644,9 @@ class GpuPresentController extends ChangeNotifier {
     bool active, {
     required bool ensureEnhanced,
   }) async {
+    while (_frameWrite != null) {
+      await _frameWrite!.future;
+    }
     if (_disposed || !GpuPresentBridge.isPlatformSupported) {
       return false;
     }
