@@ -685,14 +685,20 @@ class CalmBatchActionOverlay extends StatelessWidget {
     required this.visible,
     required this.child,
     this.maxWidth = 620,
+    this.bottomInset,
   });
   final bool visible;
   final Widget child;
   final double maxWidth;
 
+  /// 系统手势区之外的额外底部遮挡高度（如移动端悬浮底栏）。
+  /// 为空时只避开 [MediaQuery.padding] 的底部安全区。
+  final double? bottomInset;
+
   @override
   Widget build(BuildContext context) => Positioned(
-    bottom: 8 + MediaQuery.paddingOf(context).bottom,
+    bottom:
+        8 + math.max(MediaQuery.paddingOf(context).bottom, bottomInset ?? 0),
     left: 8,
     right: 8,
     child: IgnorePointer(

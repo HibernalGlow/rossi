@@ -945,6 +945,9 @@ class _FolderShelfPageContentState
     final bloc = context.read<FolderShelfBloc>();
     return CalmBatchActionOverlay(
       visible: selectionMode,
+      // 移动端悬浮底栏在 extendBody 下盖在页面之上，操作条必须抬到它上面；
+      // 平板/桌面与旧版底栏没有这个 scope，取值为 0。
+      bottomInset: MobileNavScope.maybeInsetOf(context),
       child: CalmBatchActionBar(
         selectedCount: state.selectedCount,
         onClose: () => bloc.add(const FolderShelfExitSelectionMode()),

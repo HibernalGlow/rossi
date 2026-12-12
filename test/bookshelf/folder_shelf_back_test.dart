@@ -9,8 +9,11 @@ import 'package:zephyr/page/bookshelf/bloc/folder_shelf_bloc.dart';
 import 'package:zephyr/page/bookshelf/cubit/bookshelf_search_cubit.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
+import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_page.dart';
+import 'package:zephyr/page/mobile_tab_scaffold.dart';
+import 'package:zephyr/ui/ui.dart';
 
 import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';
@@ -392,6 +395,71 @@ void main() {
     await tester.tap(find.byIcon(Icons.arrow_back_rounded).hitTestable());
     await waitForItemText(tester, 'empty');
     expect(shelfBlocOf(tester).state.isRoot, isTrue);
+    await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('多选操作条抬到悬浮底栏之上，不被遮挡', (tester) async {
+    await tester.runAsync(() async {
+      await database.favorites.put(createTestFavorite('test:c1'));
+      await ComicLinkService.addComic(
+        'test:c1',
+        null,
+        ComicFolderType.favorite,
+      );
+    });
+
+    await LocaleSettings.setLocale(AppLocale.zhCn);
+    addTearDown(() => LocaleSettings.useDeviceLocale());
+    resetGlobalSettingForTest();
+    // 用真实 MobileTabScaffold：底栏 extendBody + _TabNavigator 移除底部
+    // 安全区，正是操作条先前被盖住的现场。
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<BookshelfSearchCubit>(
+              create: (_) => BookshelfSearchCubit(),
+            ),
+          ],
+          child: MaterialApp(
+            home: MobileTabScaffold(
+              pages: [
+                FolderShelfPage(mode: ShelfPageMode.favorite, isActive: true),
+              ],
+              items: const [
+                CalmNavItem(
+                  icon: Icons.adjust,
+                  activeIcon: Icons.circle,
+                  label: '导航',
+                ),
+              ],
+              index: 0,
+              onChanged: (_) {},
+              exitOnBack: false,
+            ),
+          ),
+        ),
+      ),
+    );
+
+    final bloc = shelfBlocOf(tester);
+    for (var i = 0; i < 150; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 200)),
+      );
+      await tester.pump();
+      if (!bloc.state.isLoading && bloc.state.comics.length == 1) break;
+    }
+    expect(bloc.state.comics.length, 1);
+
+    bloc.add(const FolderShelfToggleComicSelection('test:c1'));
+    await waitFor(tester, find.byType(CalmBatchActionBar), '多选操作条出现');
+    await tester.pump(const Duration(milliseconds: 300));
+
+    final barRect = tester.getRect(find.byType(CalmBatchActionBar));
+    // 操作条必须整体停在底栏胶囊（图标所在区域）之上。
+    final navIconTop = tester.getTopLeft(find.byIcon(Icons.circle)).dy;
+    expect(barRect.bottom, lessThan(navIconTop));
     await tester.pump(const Duration(seconds: 5));
   });
 
