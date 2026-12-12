@@ -178,7 +178,6 @@ class _FavoriteTagSettingPageState extends State<FavoriteTagSettingPage> {
                 maxLines: 10,
                 minLines: 5,
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   hintText: t.settings.favoriteTagExampleHint,
                   filled: true,
                   fillColor: Theme.of(dialogContext)
@@ -296,7 +295,6 @@ class _FavoriteTagSettingPageState extends State<FavoriteTagSettingPage> {
                 controller: controller,
                 autofocus: true,
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   hintText: t.settings.favoriteTagAliasInputHint,
                 ),
                 onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
@@ -380,9 +378,6 @@ class _FavoriteTagSettingPageState extends State<FavoriteTagSettingPage> {
                   decoration: InputDecoration(
                     hintText: t.settings.favoriteTagInputHint,
                     prefixIcon: const GlyphIcon(AppGlyphs.sell),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 12,
@@ -486,9 +481,6 @@ class _FavoriteTagSettingPageState extends State<FavoriteTagSettingPage> {
                             )
                           : null,
                       contentPadding: EdgeInsets.zero,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
                     ),
                     onChanged: (val) =>
                         setState(() => _filterKeyword = val.trim()),

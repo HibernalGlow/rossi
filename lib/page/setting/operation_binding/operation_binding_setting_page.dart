@@ -5,7 +5,11 @@ import 'package:flutter/services.dart' show Clipboard, ClipboardData;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize;
+    show
+        ConnectedButtonGroup,
+        ConnectedButtonOption,
+        ConnectedButtonSize,
+        VenireSwitch;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
@@ -418,7 +422,7 @@ class _OperationBindingSettingPageState
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     BlocBuilder<GlobalSettingCubit, GlobalSettingState>(
-                      builder: (context, state) => Switch(
+                      builder: (context, state) => VenireSwitch(
                         value: state.operationBindingSetting.bindingsRuntime,
                         onChanged: (value) => context
                             .read<GlobalSettingCubit>()
@@ -440,7 +444,7 @@ class _OperationBindingSettingPageState
                     BlocBuilder<GlobalSettingCubit, GlobalSettingState>(
                       builder: (context, state) => Tooltip(
                         message: t.settings.operationBindingInvertWheelSubtitle,
-                        child: Switch(
+                        child: VenireSwitch(
                           value:
                               OperationBindingStore.wheelDirectionFollowsHand(
                                 state.operationBindingSetting,
@@ -629,7 +633,7 @@ class _JsonDialogState extends State<_JsonDialog> {
                 maxLines: 14,
                 minLines: 8,
                 style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
-                decoration: const InputDecoration(border: OutlineInputBorder()),
+                decoration: const InputDecoration(),
               ),
             ],
           ),

@@ -82,7 +82,7 @@ class _LaneInteractionFields extends StatelessWidget {
           onChanged: (enabled) =>
               onChanged(value.copyWith(inputTargetOnHover: enabled)),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         SettingGroup.switchTile(
           title: Text(t.settings.laneHoverReveal),
           subtitle: Text(t.settings.laneHoverRevealSubtitle),
@@ -90,7 +90,7 @@ class _LaneInteractionFields extends StatelessWidget {
           onChanged: (enabled) =>
               onChanged(value.copyWith(autoReveal: enabled)),
         ),
-        const Divider(height: 1),
+        const VenireDivider(height: 1),
         ListTile(
           title: Text(t.settings.laneHoverDelay),
           subtitle: Text(

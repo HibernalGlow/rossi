@@ -8,6 +8,8 @@ import 'package:zephyr/page/setting/operation_binding/operation_binding_setting_
 import 'package:zephyr/page/setting/ptilo_reader_settings_transfer.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireSurfaceCard, VenireSwitchListTile;
 /// 供 Venire 宿主壳（如 Ptilo「阅读器与操作」设置页）原地嵌入的 Rossi 阅读器设置卡片（ADR-0015 阶段 4）。
 ///
 /// Reuses the same settings and widgets for either the Rossi or Ptilo profile.
@@ -23,8 +25,9 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
     final opBinding = state.operationBindingSetting;
     final labels = context.t.embeddedReader;
 
-    return Card(
+    return VenireSurfaceCard(
       margin: EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(
@@ -97,7 +100,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 8),
-            SwitchListTile(
+            VenireSwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(labels.doublePage),
               subtitle: Text(labels.doublePageHint),
@@ -106,7 +109,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
                 (current) => current.copyWith(doublePageMode: value),
               ),
             ),
-            SwitchListTile(
+            VenireSwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(labels.trim),
               subtitle: Text(labels.trimHint),
@@ -115,7 +118,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
                 (current) => current.copyWith(autoTrimPageMargins: value),
               ),
             ),
-            SwitchListTile(
+            VenireSwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(labels.volumeKeys),
               value: read.volumeKeyPageTurn,
@@ -123,7 +126,7 @@ class EmbeddedReaderSettingsPanel extends StatelessWidget {
                 (current) => current.copyWith(volumeKeyPageTurn: value),
               ),
             ),
-            SwitchListTile(
+            VenireSwitchListTile(
               contentPadding: EdgeInsets.zero,
               title: Text(labels.enableBindings),
               subtitle: Text(labels.enableBindingsHint),

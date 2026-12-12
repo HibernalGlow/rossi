@@ -15,6 +15,8 @@ import 'package:zephyr/service/performance/performance_metrics.dart';
 import 'package:zephyr/service/performance/performance_monitor_service.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator;
+
 /// 设置页内嵌 / 独立路由的「性能监控中心」页面。
 class PerformanceMonitorPage extends StatefulWidget {
   const PerformanceMonitorPage({super.key});
@@ -836,12 +838,7 @@ class _ImageCacheUsageTile extends StatelessWidget {
           const SizedBox(height: 10),
           ClipRRect(
             borderRadius: BorderRadius.circular(999),
-            child: LinearProgressIndicator(
-              value: ratio,
-              minHeight: 8,
-              color: barColor,
-              backgroundColor: scheme.surfaceContainerHighest,
-            ),
+            child: M3EProgressIndicator.linear(value: ratio, strokeWidth: 8, color: barColor, trackColor: scheme.surfaceContainerHighest),
           ),
           const SizedBox(height: 6),
           Text(
@@ -1021,7 +1018,7 @@ class _DiskCacheOverviewTile extends StatelessWidget {
                 const SizedBox(
                   width: 20,
                   height: 20,
-                  child: CircularProgressIndicator(strokeWidth: 2),
+                  child: M3ELoadingIndicator(size: 20),
                 )
               else
                 IconButton(

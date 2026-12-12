@@ -3,6 +3,7 @@ import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'dart:async';
 
 import 'package:material_3_expressive/material_3_expressive.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireCheckbox, VenireDivider;
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
@@ -94,7 +95,7 @@ class _WorkspaceLayoutSettingPageState
       title: t.settings.workspaceLayout,
       description: t.settings.workspaceLayoutSubtitle,
       child: snapshot == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: M3ELoadingIndicator())
           : ListView(
               padding: kSettingPagePadding,
               children: [
@@ -557,10 +558,8 @@ class _LinkCheck extends StatelessWidget {
             SizedBox.square(
               dimension: 22,
               child: FittedBox(
-                child: Checkbox(
+                child: VenireCheckbox(
                   value: value,
-                  visualDensity: VisualDensity.compact,
-                  materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
                   onChanged: (next) => onChanged(next ?? false),
                 ),
               ),

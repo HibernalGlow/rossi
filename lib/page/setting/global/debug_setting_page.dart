@@ -185,7 +185,6 @@ class _DebugSettingPageState extends State<DebugSettingPage> {
               onChanged: (value) => inputValue = value.trim(),
               decoration: const InputDecoration(
                 hintText: 'https://example.com/log',
-                border: OutlineInputBorder(),
               ),
             ),
             actions: [

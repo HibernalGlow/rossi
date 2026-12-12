@@ -2,6 +2,8 @@
 
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireSlider;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/service/operation_binding/action_labels.dart';
@@ -490,7 +492,7 @@ class _RadialBindingEditorState extends State<RadialBindingEditor> {
   }) {
     return ListTile(
       title: Text(label),
-      subtitle: Slider(
+      subtitle: VenireSlider(
         value: value.clamp(min, max),
         min: min,
         max: max,
@@ -602,7 +604,7 @@ class _RadialBindingEditorState extends State<RadialBindingEditor> {
                 controller: TextEditingController(text: item.label),
                 onSubmitted: (value) =>
                     _patchItem((entry) => entry.copyWith(label: value)),
-                decoration: const InputDecoration(border: OutlineInputBorder()),
+                decoration: const InputDecoration(),
               ),
             ),
           ),
@@ -732,7 +734,7 @@ class _NameTileState extends State<_NameTile> {
           controller: _controller,
           onSubmitted: widget.onRename,
           onEditingComplete: () => widget.onRename(_controller.text),
-          decoration: const InputDecoration(border: OutlineInputBorder()),
+          decoration: const InputDecoration(),
         ),
       ),
     );

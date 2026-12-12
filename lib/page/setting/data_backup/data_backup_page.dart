@@ -22,6 +22,8 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/page/setting/data_backup/method.dart';
 import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 @RoutePage()
 class DataBackupPage extends StatefulWidget {
   const DataBackupPage({super.key});
@@ -299,7 +301,7 @@ class _DataBackupControlsState extends State<DataBackupControls> {
               const SizedBox(
                 width: 24,
                 height: 24,
-                child: CircularProgressIndicator(strokeWidth: 2.5),
+                child: M3ELoadingIndicator(size: 20),
               ),
               const SizedBox(width: 20),
               Expanded(child: Text(message)),

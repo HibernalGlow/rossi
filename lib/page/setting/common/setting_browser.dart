@@ -380,10 +380,6 @@ class _SettingBrowserState extends State<SettingBrowser> {
                       ),
                 filled: true,
                 fillColor: theme.colorScheme.surfaceContainerHigh,
-                border: const OutlineInputBorder(
-                  borderRadius: BorderRadius.all(Radius.circular(28)),
-                  borderSide: BorderSide.none,
-                ),
               ),
             ),
             if (filteredGroups.isEmpty)

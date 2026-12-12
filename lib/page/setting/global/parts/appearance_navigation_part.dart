@@ -153,7 +153,7 @@ class _NarrowWidthTile extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Slider(
+                child: VenireSlider(
                   value: clamped,
                   min: kMinNarrowNavigationWidth,
                   max: kMaxNarrowNavigationWidth,
@@ -226,7 +226,7 @@ class _DockLongPressTile extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: Slider(
+                child: VenireSlider(
                   value: _clamped.toDouble(),
                   min: _min.toDouble(),
                   max: _max.toDouble(),

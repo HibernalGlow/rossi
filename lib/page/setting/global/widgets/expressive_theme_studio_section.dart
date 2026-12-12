@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/energy.dart'
     show VenireThemeStyleOption, VenireThemeStyleSwitcherCard;
 import 'package:venire_design_system/venire_design_system.dart'
-    show EnergyThemePack, ExpressiveThemePack;
+    show EnergyThemePack, ExpressiveThemePack, VenireSlider;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -849,7 +849,7 @@ class _ExpressiveThemeStudioSectionState
         children: [
           Text('定时轮换间隔', style: theme.textTheme.titleSmall),
           Expanded(
-            child: Slider(
+            child: VenireSlider(
               value: ctrl.timedIntervalSeconds.toDouble(),
               min: 10,
               max: 300,

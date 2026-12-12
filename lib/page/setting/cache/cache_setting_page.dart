@@ -14,6 +14,8 @@ import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 const Map<int, String> _cacheLimitLabels = {
   536870912: '512 MB',
   1073741824: '1 GB',
@@ -256,7 +258,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                     ? const SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+                        child: M3ELoadingIndicator(size: 20),
                       )
                     : IconButton(
                         icon: const GlyphIcon(AppGlyphs.refresh, size: 20),

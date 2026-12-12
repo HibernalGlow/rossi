@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ECard, M3ECardVariant, VenireSurfaceCard, VenireSurfaceVariant, VenireSwitch, VenireSwitchListTile;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/operation_binding/action_labels.dart';
 import 'package:zephyr/service/operation_binding/binding_doc.dart';
@@ -592,14 +593,12 @@ class _InputBindingsEditorState extends State<InputBindingsEditor>
   Widget _detail(BindingActionInfo action) {
     final rows = _rows(action.id);
     final theme = Theme.of(context);
-    return Card.filled(
-      margin: EdgeInsets.zero,
-      elevation: 0,
+    return M3ECard(
+      variant: M3ECardVariant.filled,
+      padding: const EdgeInsets.all(16),
       color: theme.colorScheme.surfaceContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(24)),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
+      borderRadius: BorderRadius.circular(24),
+      child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Row(
@@ -682,7 +681,6 @@ class _InputBindingsEditorState extends State<InputBindingsEditor>
             for (final row in rows) _bindingCard(row),
           ],
         ),
-      ),
     );
   }
 
@@ -699,18 +697,13 @@ class _InputBindingsEditorState extends State<InputBindingsEditor>
         bindingContextLabels[row['context']] ?? '${row['context']}';
     final followUps = (row['followUpActions'] as List? ?? []).length;
     void toggle() => setState(() => _expandedId = expanded ? null : id);
-    return Card.filled(
+    return VenireSurfaceCard(
       key: ValueKey(id),
-      elevation: 0,
+      variant: VenireSurfaceVariant.tonal,
       margin: const EdgeInsets.only(bottom: 8),
-      color: theme.colorScheme.surfaceContainerLow,
-      clipBehavior: Clip.antiAlias,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(20),
-        side: conflicted
-            ? BorderSide(color: theme.colorScheme.error)
-            : BorderSide.none,
-      ),
+      padding: EdgeInsets.zero,
+      borderRadius: BorderRadius.circular(20),
+      side: conflicted ? BorderSide(color: theme.colorScheme.error) : BorderSide.none,
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -780,7 +773,7 @@ class _InputBindingsEditorState extends State<InputBindingsEditor>
                     ),
                   ),
                   const SizedBox(width: 4),
-                  Switch(
+                  VenireSwitch(
                     value: row['enabled'] == true,
                     onChanged: (value) => _update({...row, 'enabled': value}),
                   ),
@@ -829,7 +822,7 @@ class _InputBindingsEditorState extends State<InputBindingsEditor>
                     input: input,
                     onChanged: (value) => _update({...row, 'input': value}),
                   ),
-                  SwitchListTile(
+                  VenireSwitchListTile(
                     contentPadding: EdgeInsets.zero,
                     title: Text(
                       t.bindingEditor.ignoreRepeat,

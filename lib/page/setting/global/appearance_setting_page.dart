@@ -4,6 +4,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireCheckbox, VenireSlider;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
@@ -428,23 +430,29 @@ class AppearanceSettingPage extends StatelessWidget {
     // RadioGroup 管组值与回调（3.35 起 RadioListTile 自带的两个参数已废弃）。
     return Padding(
       padding: const EdgeInsets.only(left: 16),
-      child: RadioGroup<bool>(
-        groupValue: state.transparentTitleBarFused,
-        onChanged: (value) => select(value ?? false),
-        child: Column(
-          children: [
-            RadioListTile<bool>(
-              title: Text(t.settings.transparentTitleBarRow),
-              subtitle: Text(t.settings.transparentTitleBarRowSubtitle),
-              value: false,
+      child: Column(
+        children: [
+          ListTile(
+            leading: VenireCheckbox(
+              isCircle: true,
+              value: !state.transparentTitleBarFused,
+              onChanged: (_) => select(false),
             ),
-            RadioListTile<bool>(
-              title: Text(t.settings.transparentTitleBarOverlay),
-              subtitle: Text(t.settings.transparentTitleBarOverlaySubtitle),
-              value: true,
+            title: Text(t.settings.transparentTitleBarRow),
+            subtitle: Text(t.settings.transparentTitleBarRowSubtitle),
+            onTap: () => select(false),
+          ),
+          ListTile(
+            leading: VenireCheckbox(
+              isCircle: true,
+              value: state.transparentTitleBarFused,
+              onChanged: (_) => select(true),
             ),
-          ],
-        ),
+            title: Text(t.settings.transparentTitleBarOverlay),
+            subtitle: Text(t.settings.transparentTitleBarOverlaySubtitle),
+            onTap: () => select(true),
+          ),
+        ],
       ),
     );
   }

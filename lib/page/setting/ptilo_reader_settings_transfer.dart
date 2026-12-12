@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show CalmToast, CalmTone, showVenireDialog;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart' show logger;
@@ -28,24 +30,23 @@ class _PtiloReaderSettingsTransferState
     final profile = widget.profile;
     setState(() => _busy = true);
     try {
-      final confirmed = await showDialog<bool>(
+      final confirmed = await showVenireDialog<bool>(
         context: context,
-        builder: (dialogContext) => AlertDialog(
-          title: Text(action),
-          content: Text(
-            importing ? labels.confirmImport : labels.confirmExport,
-          ),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.pop(dialogContext, false),
-              child: Text(translations.common.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.pop(dialogContext, true),
-              child: Text(labels.replace),
-            ),
-          ],
+        title: action,
+        icon: Icons.swap_horiz_rounded,
+        builder: (_) => Text(
+          importing ? labels.confirmImport : labels.confirmExport,
         ),
+        actionsBuilder: (dialogContext) => [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogContext, false),
+            child: Text(translations.common.cancel),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(dialogContext, true),
+            child: Text(labels.replace),
+          ),
+        ],
       );
       if (confirmed != true || !mounted) return;
       final destination = importing ? profile : profile.rossi;
@@ -64,9 +65,11 @@ class _PtiloReaderSettingsTransferState
     }
   }
 
-  void _showResult(String message) =>
-      ScaffoldMessenger.maybeOf(context)
-          ?.showSnackBar(SnackBar(content: Text(message)));
+  void _showResult(String message) => CalmToast.show(
+        context,
+        title: message,
+        tone: CalmTone.info,
+      );
 
   @override
   Widget build(BuildContext context) {

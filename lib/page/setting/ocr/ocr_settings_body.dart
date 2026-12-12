@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, M3EProgressIndicator, VenireSwitchListTile;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
@@ -169,7 +170,6 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               decoration: InputDecoration(
                 hintText: hint,
                 helperText: subtitle,
-                border: const OutlineInputBorder(),
               ),
               onChanged: (v) => input = multiline ? v : v.trim(),
             ),
@@ -336,7 +336,7 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: CircularProgressIndicator(strokeWidth: 2),
+            child: M3ELoadingIndicator(size: 20),
           ),
         ),
       );
@@ -554,14 +554,14 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
                   : t.ocr.weightsMissing(missing: _missing.join('、')),
             ),
             subtitle: _downloading
-                ? LinearProgressIndicator(value: _progress)
+                ? M3EProgressIndicator.linear(value: _progress)
                 : null,
             trailing: TextButton(
               onPressed: _downloading ? null : _download,
               child: Text(_downloading ? t.ocr.downloading : t.ocr.download),
             ),
           ),
-          SwitchListTile(
+          VenireSwitchListTile(
             secondary: const GlyphIcon(AppGlyphs.eye),
             title: const Text('低置信度 VLM 视觉精修'),
             subtitle: const Text('仅对截断或可疑乱码块裁图送多模态端点重读，带防幻觉与磁盘缓存'),

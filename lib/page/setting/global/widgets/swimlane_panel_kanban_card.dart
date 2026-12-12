@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart' show VenireSurfaceCard, VenireSurfaceVariant;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
@@ -317,14 +318,12 @@ class _WorkspaceSwimlanePanelKanbanCardState
     );
 
     if (!widget.showHeader) {
-      return Card(
+      return VenireSurfaceCard(
+        variant: VenireSurfaceVariant.tonal,
         margin: EdgeInsets.zero,
-        elevation: 0,
-        color: scheme.surfaceContainerLow,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-          side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
-        ),
+        padding: EdgeInsets.zero,
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.5)),
         child: body,
       );
     }

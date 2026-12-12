@@ -9,6 +9,8 @@ import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 专门的「泳道与面板看板」设置页面：
 ///
 /// 使用三栏看板调整：
@@ -58,7 +60,7 @@ class _SwimlanePanelSettingPageState extends State<SwimlanePanelSettingPage> {
       description: t.settings.swimlanePanelKanbanDesc,
       maxWidth: 1160,
       child: snapshot == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const Center(child: M3ELoadingIndicator())
           : ListView(
               padding: kSettingPagePadding,
               children: [

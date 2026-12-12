@@ -19,6 +19,8 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+
 /// 自定义同步密钥的最小长度；空串仍表示使用默认密钥。
 const int _syncKeyMinLength = 8;
 
@@ -218,7 +220,7 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
           ? const SizedBox(
               width: 22,
               height: 22,
-              child: CircularProgressIndicator(strokeWidth: 2),
+              child: M3ELoadingIndicator(size: 20),
             )
           : FilledButton.tonal(onPressed: onPressed, child: Text(actionLabel)),
     );

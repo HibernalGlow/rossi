@@ -7,6 +7,8 @@ library;
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show showVenireDialog;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -119,22 +121,21 @@ class ContextMenuSettingPage extends StatelessWidget {
     BuildContext context,
     GlobalSettingCubit cubit,
   ) async {
-    final confirmed = await showDialog<bool>(
+    final confirmed = await showVenireDialog<bool>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(t.contextMenu.resetAll),
-        content: Text(t.contextMenu.settingsSubtitle),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: Text(t.common.cancel),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: Text(t.common.ok),
-          ),
-        ],
-      ),
+      title: t.contextMenu.resetAll,
+      icon: Icons.restart_alt_rounded,
+      builder: (_) => Text(t.contextMenu.settingsSubtitle),
+      actionsBuilder: (dialogContext) => [
+        TextButton(
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+          child: Text(t.common.cancel),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+          child: Text(t.common.ok),
+        ),
+      ],
     );
     if (confirmed != true) return;
     cubit.updateContextMenuSetting(

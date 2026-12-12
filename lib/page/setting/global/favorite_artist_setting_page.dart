@@ -86,7 +86,6 @@ class _FavoriteArtistSettingPageState extends State<FavoriteArtistSettingPage> {
                 maxLines: 10,
                 minLines: 5,
                 decoration: InputDecoration(
-                  border: const OutlineInputBorder(),
                   hintText: t.settings.favoriteArtistExampleHint,
                   filled: true,
                   fillColor: Theme.of(dialogContext)
@@ -275,9 +274,6 @@ class _FavoriteArtistSettingPageState extends State<FavoriteArtistSettingPage> {
                   decoration: InputDecoration(
                     hintText: t.settings.favoriteArtistInputHint,
                     prefixIcon: const GlyphIcon(AppGlyphs.touch),
-                    border: OutlineInputBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 16,
                       vertical: 12,
@@ -376,9 +372,6 @@ class _FavoriteArtistSettingPageState extends State<FavoriteArtistSettingPage> {
                             )
                           : null,
                       contentPadding: EdgeInsets.zero,
-                      border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(8),
-                      ),
                     ),
                     onChanged: (val) =>
                         setState(() => _filterKeyword = val.trim()),
