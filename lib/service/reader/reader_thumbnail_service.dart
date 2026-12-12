@@ -14,7 +14,8 @@ import 'package:zephyr/src/rust/api/local_thumbnail.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/video/model/video_media_kind.dart';
-import 'package:zephyr/video/service/video_poster_service.dart';
+import 'package:zephyr/video/rossi_media_player_adapter.dart';
+import 'package:zephyr/video/service/video_poster_service.dart' show sha1ish;
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -319,11 +320,11 @@ class _ReaderThumbnailWidgetState extends State<ReaderThumbnailWidget> {
             .getLocalPageFilePath(source: source, index: widget.index);
         Uint8List? poster;
         if (direct != null && File(direct).existsSync()) {
-          poster = await VideoPosterService.instance.posterForFile(direct);
+          poster = await rossiVideoPosterService.posterForFile(direct);
         } else {
           final bytes = await source.getPageBytes(widget.index);
           if (bytes != null && bytes.isNotEmpty) {
-            poster = await VideoPosterService.instance.posterForBytes(
+            poster = await rossiVideoPosterService.posterForBytes(
               identityKey: sha1ish(
                 '${source.path}|${pages[widget.index].name}|${bytes.lengthInBytes}',
               ),

@@ -1,12 +1,25 @@
 /// Rossi host wiring for the shared `venire_media_player` package.
 library;
 
+import 'package:path/path.dart' as p;
 import 'package:venire_media_player/venire_media_player.dart' as player;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/src/rust/api/local.dart';
 import 'package:zephyr/src/rust/frb_generated.dart' show RustLib;
 import 'package:zephyr/util/storage/get_path.dart';
+
+Future<String> rossiVideoCacheDirectory() async =>
+    p.join(await getCachePath(), 'video');
+
+final rossiVideoMaterializer = player.VideoMaterializer(
+  rootDirectoryProvider: rossiVideoCacheDirectory,
+);
+
+final rossiVideoPosterService = player.VideoPosterService(
+  cacheDirResolver: () async =>
+      p.join(await rossiVideoCacheDirectory(), 'posters'),
+);
 
 bool _configured = false;
 

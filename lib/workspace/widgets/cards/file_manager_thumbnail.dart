@@ -5,7 +5,7 @@ import 'package:zephyr/widgets/library_image_geometry.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
-import 'package:zephyr/video/service/video_poster_service.dart';
+import 'package:zephyr/video/rossi_media_player_adapter.dart';
 import 'package:zephyr/icons/icons.dart';
 
 /// 参考 NeoView 与 mImageViewer 设计的文件管理器条目缩略图展示组件。
@@ -82,7 +82,7 @@ class _FileManagerThumbnailWidgetState
         !widget.entry.isDir &&
         !widget.entry.isArchive &&
         !widget.entry.isImage) {
-      final poster = await VideoPosterService.instance.posterForFile(path);
+      final poster = await rossiVideoPosterService.posterForFile(path);
       if (!mounted || _loadedPath != path) return;
       setState(() {
         _bytes = poster;

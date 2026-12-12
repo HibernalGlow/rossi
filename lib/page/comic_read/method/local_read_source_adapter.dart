@@ -19,8 +19,8 @@ import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/video/model/animated_video_mode.dart';
 import 'package:zephyr/video/model/video_media_kind.dart';
-import 'package:zephyr/video/service/video_materializer.dart';
-import 'package:zephyr/video/service/video_poster_service.dart';
+import 'package:zephyr/video/rossi_media_player_adapter.dart';
+import 'package:zephyr/video/service/video_poster_service.dart' show sha1ish;
 import 'package:zephyr/video/service/video_waveform_service.dart';
 import 'package:zephyr/video/view/active_video_scope.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -85,7 +85,7 @@ class LocalReadSession {
     // （Rust 侧另有 10 分钟空闲清扫兜底，这里是「退出即还」的快路径）。
     // 视频物化账本一并清：4 GiB 磁盘额度不该陪着一个已经关掉的书。
     unawaited(SrSessionGuard.release());
-    unawaited(VideoMaterializer.shared.clearAll());
+    unawaited(rossiVideoMaterializer.clearAll());
     // 先摘走旧引用，再异步释放；换书期间不能把新来源/新纹理一并清掉。
     presenter?.dispose();
     // 呈现器**没了之后**再撤「当前这本书」：反过来的话，还活着的呈现器会收到一条
@@ -95,7 +95,7 @@ class LocalReadSession {
     // 视频侧的两份缓存跟着会话一起收：海报服务里挂着一个 mpv 实例
     // （它只有 60 s 空闲定时器兜底），波形列的键是**物化后的临时路径**，
     // 退出阅读后那些路径必然失效，留着条目只是占着 24 格名额。
-    final closingPosters = VideoPosterService.instance.shutdown();
+    final closingPosters = rossiVideoPosterService.shutdown();
     VideoWaveformService.instance.clearCache();
     await closingSource;
     await closingPosters;
@@ -268,12 +268,12 @@ Future<String?> _coverFromSource(
   final direct = await source.getPageFilePath(index);
   final Uint8List? poster;
   if (direct != null && File(direct).existsSync()) {
-    poster = await VideoPosterService.instance.posterForFile(direct);
+    poster = await rossiVideoPosterService.posterForFile(direct);
   } else {
     final bytes = await source.getPageBytes(index);
     if (bytes == null || bytes.isEmpty) return null;
     final name = index < source.pages.length ? source.pages[index].name : '';
-    poster = await VideoPosterService.instance.posterForBytes(
+    poster = await rossiVideoPosterService.posterForBytes(
       identityKey: sha1ish('${source.path}|$name|${bytes.lengthInBytes}'),
       readBytes: () async => bytes,
     );
