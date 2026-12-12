@@ -11099,6 +11099,24 @@ class Translations$ocr$zh_CN {
 	/// zh-CN: '成品页显示'
 	String get displaySection => '成品页显示';
 
+	/// zh-CN: '译文高清烤字（实验）'
+	String get cleanBaseTranslationSr => '译文高清烤字（实验）';
+
+	/// zh-CN: '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。'
+	String get cleanBaseTranslationSrSubtitle => '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。';
+
+	/// zh-CN: '修改本页译文'
+	String get editCurrentTranslation => '修改本页译文';
+
+	/// zh-CN: '长按修改本页译文'
+	String get editCurrentTranslationHint => '长按修改本页译文';
+
+	/// zh-CN: '选择一条译文修改。仅在本次阅读中保留，不会改变原文或擦字区域。'
+	String get editCurrentTranslationSubtitle => '选择一条译文修改。仅在本次阅读中保留，不会改变原文或擦字区域。';
+
+	/// zh-CN: '无法应用修改，页面可能已切换。'
+	String get editCurrentTranslationFailed => '无法应用修改，页面可能已切换。';
+
 	/// zh-CN: '本地漫画快速翻译'
 	String get compactLocalTranslation => '本地漫画快速翻译';
 
@@ -15771,6 +15789,12 @@ extension on Translations {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => '本机各段：检测 ${detect} · 识别 ${recognize} · 擦字 ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => '本平台构建里没有 ${ep} —— 选了会在开始分析时报错，不会静默退回 CPU',
 			'ocr.displaySection' => '成品页显示',
+			'ocr.cleanBaseTranslationSr' => '译文高清烤字（实验）',
+			'ocr.cleanBaseTranslationSrSubtitle' => '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。',
+			'ocr.editCurrentTranslation' => '修改本页译文',
+			'ocr.editCurrentTranslationHint' => '长按修改本页译文',
+			'ocr.editCurrentTranslationSubtitle' => '选择一条译文修改。仅在本次阅读中保留，不会改变原文或擦字区域。',
+			'ocr.editCurrentTranslationFailed' => '无法应用修改，页面可能已切换。',
 			'ocr.compactLocalTranslation' => '本地漫画快速翻译',
 			'ocr.compactLocalTranslationSubtitle' => ({required Object pixels}) => '仅缩小新生成的译文成品（长边最多 ${pixels} 像素）；OCR 和擦字仍使用原图。超分按原设置执行。切换后，已显示的页需关掉译文再打开。',
 			'ocr.displayChoice' => '在线阅读显示方式',
@@ -15796,14 +15820,14 @@ extension on Translations {
 			'ocr.logHint' => '每一页的六道关各记一行：端点、推理（含各段实际生效 EP）、翻译请求、回填排版、落盘、注入核对。',
 			'ocr.logDialogTitle' => '漫画翻译日志',
 			'ocr.logEmpty' => '尚无翻译日志。在阅读器里按「译」，或去「设置 → 调试 → OCR 成品页冒烟」跑一遍，这里就会有记录。',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.copyLog' => '复制日志',
 			'ocr.logCopied' => '翻译日志已复制',
 			'ocr.openLogLocation' => '打开日志位置',
 			'ocr.readerHint' => '在阅读器工具条上按「译」，只切换当前这一页',
 			'ocr.chipOff' => '译',
 			'ocr.chipOn' => '译文页',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.chipOnOverlay' => '译文页 · 叠层',
 			'ocr.building' => '生成中',
 			'ocr.failedShort' => '译文失败',

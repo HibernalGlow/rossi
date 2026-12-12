@@ -3989,6 +3989,12 @@ class _Translations$ocr$en_US extends Translations$ocr$zh_CN {
 	@override String epPlan({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}';
 	@override String epPlanUnsupported({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU';
 	@override String get displaySection => 'Finished-page display';
+	@override String get cleanBaseTranslationSr => 'Reletter after upscaling (experimental)';
+	@override String get cleanBaseTranslationSrSubtitle => 'Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.';
+	@override String get editCurrentTranslation => 'Edit this page';
+	@override String get editCurrentTranslationHint => 'Long-press to edit this page';
+	@override String get editCurrentTranslationSubtitle => 'Choose a line to edit. Changes are kept for this reading session only. They do not change the source or the cleaned area.';
+	@override String get editCurrentTranslationFailed => 'Could not apply the edit. The page may have changed.';
 	@override String get compactLocalTranslation => 'Faster local comic translation';
 	@override String compactLocalTranslationSubtitle({required Object pixels}) => 'Limits newly rendered translated pages to ${pixels} pixels on the long side. OCR and cleanup still use the source image. Your super-resolution setting is unchanged. Toggle translation off and back on to apply to a displayed page.';
 	@override String get displayChoice => 'Online reader display mode';
@@ -7972,6 +7978,12 @@ extension on TranslationsEnUs {
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU',
 			'ocr.displaySection' => 'Finished-page display',
+			'ocr.cleanBaseTranslationSr' => 'Reletter after upscaling (experimental)',
+			'ocr.cleanBaseTranslationSrSubtitle' => 'Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.',
+			'ocr.editCurrentTranslation' => 'Edit this page',
+			'ocr.editCurrentTranslationHint' => 'Long-press to edit this page',
+			'ocr.editCurrentTranslationSubtitle' => 'Choose a line to edit. Changes are kept for this reading session only. They do not change the source or the cleaned area.',
+			'ocr.editCurrentTranslationFailed' => 'Could not apply the edit. The page may have changed.',
 			'ocr.compactLocalTranslation' => 'Faster local comic translation',
 			'ocr.compactLocalTranslationSubtitle' => ({required Object pixels}) => 'Limits newly rendered translated pages to ${pixels} pixels on the long side. OCR and cleanup still use the source image. Your super-resolution setting is unchanged. Toggle translation off and back on to apply to a displayed page.',
 			'ocr.displayChoice' => 'Online reader display mode',
@@ -7997,14 +8009,14 @@ extension on TranslationsEnUs {
 			'ocr.logHint' => 'One line per gate for each page: endpoint, inference (with the EP actually used per stage), translation request, typesetting, write, presenter check.',
 			'ocr.logDialogTitle' => 'Manga translation log',
 			'ocr.logEmpty' => 'No translation log yet. Tap translate in the reader, or run Settings → Debug → OCR page smoke, and steps will show up here.',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.copyLog' => 'Copy log',
 			'ocr.logCopied' => 'Translation log copied',
 			'ocr.openLogLocation' => 'Reveal log file',
 			'ocr.readerHint' => 'Tap the translate button in the reader toolbar to switch this page only',
 			'ocr.chipOff' => 'Translate',
 			'ocr.chipOn' => 'Translated',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.chipOnOverlay' => 'Translated · overlay',
 			'ocr.building' => 'Working',
 			'ocr.failedShort' => 'Failed',
