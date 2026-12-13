@@ -55,12 +55,14 @@ class CoverWidget extends StatefulWidget {
         final state = element.state as _CoverWidgetState;
         final image = state._imageProvider;
         final start = ComicCoverFlight.bounds(element);
-        final viewport =
-            ComicCoverFlight.viewportOf(element) ??
-            (Offset.zero & MediaQuery.sizeOf(element));
         final anchor = start == null
             ? null
-            : ComicCoverFlight.scrollAnchor(element, start);
+            : ComicCoverFlight.scrollAnchor(
+                element,
+                start,
+                trackViewport: true,
+              );
+        final screen = Offset.zero & MediaQuery.sizeOf(element);
         final picture = state._pictureInfo;
         final ref = WeakReference(state);
         final label = title.isEmpty ? state.widget.title ?? '' : title;
@@ -78,7 +80,7 @@ class CoverWidget extends StatefulWidget {
           foreground: state.widget.foreground == null
               ? null
               : InheritedTheme.captureAll(element, state.widget.foreground!),
-          sourceViewport: viewport,
+          sourceAnchor: anchor,
           onDepart: (route) =>
               ref.target?._hideThumbnail(route, picture, flight),
           onReturnInvalidated: () => ref.target?._revealThumbnail(flight),
@@ -96,9 +98,9 @@ class CoverWidget extends StatefulWidget {
               if (measured != null) return measured;
             }
             final estimated = anchor?.call();
-            return estimated != null && !viewport.overlaps(estimated)
-                ? estimated
-                : null;
+            if (estimated == null) return null;
+            final view = estimated.viewport ?? screen;
+            return view.overlaps(estimated.bounds) ? null : estimated.bounds;
           },
         );
         if (flight.canFly) state._prepareFlight(flight);

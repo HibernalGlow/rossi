@@ -11,6 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/ui/ui.dart';
 
+typedef CoverScrollAnchor = ({Rect bounds, Rect? viewport}) Function();
+
 /// 转场绑定点中的卡片。即使多处展示同一本漫画，返回也有独立的目标位置。
 class ComicCoverFlight {
   ComicCoverFlight({
@@ -21,7 +23,7 @@ class ComicCoverFlight {
     this.sourceRoute,
     this.sourceBounds,
     this.radius = 0,
-    this.sourceViewport,
+    this.sourceAnchor,
     this.sourceShadows,
     this.foreground,
     this.onDepart,
@@ -37,7 +39,7 @@ class ComicCoverFlight {
   final ModalRoute<dynamic>? sourceRoute;
   ModalRoute<dynamic>? _tabHost;
   final Rect? Function()? sourceBounds;
-  final Rect? sourceViewport;
+  final CoverScrollAnchor? sourceAnchor;
   final List<BoxShadow>? sourceShadows;
   final Widget? foreground;
   final ValueChanged<ModalRoute<dynamic>>? onDepart;
@@ -124,6 +126,7 @@ class ComicCoverFlight {
   static const _lift = Interval(.125, .36, curve: Curves.easeInOut);
   Rect? _sourceFrame;
   Rect? _sourceClip;
+  bool _followingScroll = false;
   bool _sourcePainted = false;
 
   // 路由退场时列表可能已经有尺寸，但还没恢复绘制。先让底图在浮层下
@@ -174,38 +177,42 @@ class ComicCoverFlight {
     return rect.isFinite && !rect.isEmpty ? rect : null;
   }
 
-  /// 横向书单可能嵌在纵向列表里，两层可视区域都影响卡片的首帧。
-  static Rect? viewportOf(BuildContext context) {
-    Rect? viewport;
-    RenderObject? node = context.findRenderObject();
-    while (node != null) {
-      if (node is RenderAbstractViewport) {
-        final bounds = MatrixUtils.transformRect(
-          node.getTransformTo(null),
-          node.paintBounds,
-        );
-        viewport = viewport?.intersect(bounds) ?? bounds;
-      }
-      node = node.parent;
-    }
-    return viewport;
-  }
-
-  // Sliver 离屏后可能回收子元素，仍可用滚动位移推回封面的真实位置。
-  static Rect Function() scrollAnchor(BuildContext context, Rect rect) {
-    final positions = <(WeakReference<ScrollPosition>, double)>[];
+  // Sliver 布局前读到的卡片位置可能落后一帧。记录每层滚动容器的初始位置，
+  // 内层视口跟随外层滚动，但其自身滚动只移动内容。
+  static CoverScrollAnchor scrollAnchor(
+    BuildContext context,
+    Rect rect, {
+    bool trackViewport = false,
+  }) {
+    final positions = <(WeakReference<ScrollPosition>, double, Rect?)>[];
+    Rect? view;
     context.visitAncestorElements((element) {
+      if (trackViewport && element is RenderObjectElement) {
+        final node = element.renderObject;
+        if (node is RenderAbstractViewport) {
+          view = MatrixUtils.transformRect(
+            node.getTransformTo(null),
+            node.paintBounds,
+          );
+        }
+      }
       if (element is StatefulElement && element.state is ScrollableState) {
         final position = (element.state as ScrollableState).position;
         if (position.hasPixels) {
-          positions.add((WeakReference(position), position.pixels));
+          positions.add((WeakReference(position), position.pixels, view));
         }
+        view = null;
       }
       return true;
     });
     return () {
       var offset = Offset.zero;
-      for (final (ref, initial) in positions) {
+      Rect? viewport;
+      for (final (ref, initial, view) in positions.reversed) {
+        if (view != null) {
+          final current = view.shift(offset);
+          viewport = viewport?.intersect(current) ?? current;
+        }
         final position = ref.target;
         if (position == null || !position.hasPixels) continue;
         final delta = initial - position.pixels;
@@ -216,11 +223,11 @@ class ComicCoverFlight {
           AxisDirection.left => Offset(-delta, 0),
         };
       }
-      return rect.shift(offset);
+      return (bounds: rect.shift(offset), viewport: viewport);
     };
   }
 
-  Rect Function()? _targetAnchor;
+  CoverScrollAnchor? _targetAnchor;
 
   void _rememberTarget() {
     final element = _targetKey.currentContext;
@@ -601,21 +608,27 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                       flight._targetKey.currentContext,
                       ancestor: page,
                     );
-              final target = measured ?? flight._targetAnchor?.call();
+              final target = measured ?? flight._targetAnchor?.call().bounds;
               final overlay =
                   Navigator.of(context).overlay?.context.findRenderObject()
                       as RenderBox?;
               final origin = overlay?.localToGlobal(Offset.zero) ?? Offset.zero;
-              final start = source.shift(-origin);
+              final anchor = flight.sourceAnchor?.call();
+              // 滚回初始偏移的那一帧也要使用当前位置，不能切回旧布局。
+              flight._followingScroll =
+                  returning &&
+                  anchor != null &&
+                  (flight._followingScroll || anchor.bounds != flight.start);
+              final scrolled = flight._followingScroll;
+              final start = (scrolled ? anchor!.bounds : source).shift(-origin);
               final viewport = Offset.zero & MediaQuery.sizeOf(context);
               if (returning && target == null) return const SizedBox.shrink();
-              final sourceViewport = flight.sourceViewport?.shift(-origin);
+              final sourceViewport = anchor?.viewport?.shift(-origin);
               final end = target ?? start;
-              final first = _edgeContact(
-                start,
-                end,
-                sourceViewport ?? viewport,
-              );
+              // 返程中滑出视口时让封面随列表离开，不能再把它拉回屏幕边缘。
+              final first = scrolled
+                  ? start
+                  : _edgeContact(start, end, sourceViewport ?? viewport);
               final last = _edgeContact(end, start, viewport);
               final progress = flight._movement!.value;
               final rect = Rect.lerp(first, last, progress)!;

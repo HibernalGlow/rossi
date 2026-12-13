@@ -383,6 +383,77 @@ void main() {
     await checkFrame(landed: true);
   }
 
+  testWidgets('返回途中滚动嵌套书单，封面不被旧行裁切也不落后一帧', (tester) async {
+    final boundary = GlobalKey();
+    final vertical = ScrollController(), horizontal = ScrollController();
+    addTearDown(vertical.dispose);
+    addTearDown(horizontal.dispose);
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: _app(
+          home: ComicCoverSurface(
+            child: ListView(
+              controller: vertical,
+              children: [
+                const SizedBox(height: 300),
+                SizedBox(
+                  height: 180,
+                  child: ListView(
+                    controller: horizontal,
+                    scrollDirection: Axis.horizontal,
+                    children: [
+                      SizedBox(
+                        width: 800,
+                        child: _ListPage(holder: _FlightHolder()),
+                      ),
+                      const SizedBox(width: 800),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 800),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final scope = tester.element(find.byType(_ListPage));
+    pushFlight(scope);
+    await tester.pumpAndSettle();
+    Navigator.of(scope).pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 260));
+    await tester.pump(const Duration(milliseconds: 40));
+
+    Future<void> checkCover() async {
+      await tester.pump(const Duration(milliseconds: 16));
+      final card = tester.getRect(find.byKey(_cardKey));
+      final pixels = await readPixels(tester, boundary);
+      final x = card.center.dx.round();
+      expect(pixels(x, card.top.round() + 20), 0x00FF00FF);
+      expect(pixels(x, card.bottom.round() - 20), 0x00FF00FF);
+    }
+
+    vertical.jumpTo(120);
+    await checkCover();
+    horizontal.jumpTo(150);
+    await checkCover();
+    horizontal.jumpTo(0);
+    vertical.jumpTo(0);
+    await checkCover();
+    vertical.jumpTo(520);
+    await tester.pump(const Duration(milliseconds: 16));
+    final pixels = await readPixels(tester, boundary);
+    expect(pixels(250, 8), isNot(0x00FF00FF));
+    await tester.pumpAndSettle();
+    vertical.jumpTo(0);
+    await tester.pumpAndSettle();
+    expect(_foregroundCopies(tester), 1);
+    expect(_sourceOpacity(tester), 1);
+  });
+
   testWidgets('封面跨过横向书单上沿时覆盖栏目标题，左右仍裁切', (tester) async {
     final boundary = GlobalKey();
     const comic = ComicSimplifyEntryInfo(
