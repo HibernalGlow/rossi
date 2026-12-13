@@ -574,10 +574,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                         borderRadius: BorderRadius.circular(999),
                       ),
                       child: const SizedBox(
-                        width: 14,
-                        height: 14,
+                        width: 24,
+                        height: 24,
                         child: M3ELoadingIndicator(
-                          size: 20,
+                          size: 24,
                           color: Colors.white,
                         ),
                       ),

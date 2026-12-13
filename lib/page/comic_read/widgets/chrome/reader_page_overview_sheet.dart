@@ -10,16 +10,18 @@ import 'package:venire_design_system/venire_design_system.dart'
 import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/animated_frame_strip.dart';
+import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/workspace/widgets/cards/page_list_card.dart';
 
-/// 全部页面总览与快速跳转面板。
+/// 全部页面 / 动图完整内容总览与快速跳转面板。
 ///
-/// 直接复用 [ReaderSessionCoordinator] + [PageListCard] + `ReaderThumbnailService`
-/// 同一套后端与缩略图缓存，避免重复解码或重新计算页序；同时为移动端与桌面端提供
-/// 完整的网格/详情/列表视图、页码搜索与一键百分比快速跳转。
+/// 当当前阅读页为多帧动图（如 Pixiv Ugoira / GIF / APNG）时，自动切换为「动图完整内容」视图：
+/// 顶部展示动图元信息卡（格式、总图片/帧数、分辨率、总时长、平均帧率与文件大小），
+/// 下方按帧展示每一张分帧画面，支持搜索、百分比快跳与点击精准定位到指定帧。
 Future<void> showReaderPageOverviewSheet(
   BuildContext context, {
   ValueChanged<int>? onJumpToSlot,
@@ -74,10 +76,24 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
     super.dispose();
   }
 
-  void _jumpAndClose(int slot) {
+  AnimatedFrameSession? get _animatedSession {
+    final session = ReaderAnimatedFrameController.instance.activeSession;
+    return (session != null && session.frameCount > 1) ? session : null;
+  }
+
+  void _jumpAndClose(int index) {
+    final animated = _animatedSession;
+    if (animated != null) {
+      HapticFeedback.selectionClick();
+      animated.seekToFrame(index, pause: true);
+      if (mounted) {
+        Navigator.of(context).maybePop();
+      }
+      return;
+    }
     final coordinator = ReaderSessionCoordinator.instance;
     final maxSlot = coordinator.totalSlots > 0 ? coordinator.totalSlots - 1 : 0;
-    final clamped = slot.clamp(0, maxSlot);
+    final clamped = index.clamp(0, maxSlot);
     HapticFeedback.selectionClick();
     final callback = widget.onJumpToSlot;
     if (callback != null) {
@@ -91,11 +107,18 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
   }
 
   void _submitJumpInput() {
-    final coordinator = ReaderSessionCoordinator.instance;
     final raw = _controller.jumpPageController.text.trim();
-    final pageNumber = int.tryParse(raw);
-    if (pageNumber == null || coordinator.totalSlots <= 0) return;
-    _jumpAndClose(pageNumber - 1);
+    final number = int.tryParse(raw);
+    if (number == null) return;
+    final animated = _animatedSession;
+    if (animated != null) {
+      if (animated.frameCount <= 0) return;
+      _jumpAndClose(number - 1);
+      return;
+    }
+    final coordinator = ReaderSessionCoordinator.instance;
+    if (coordinator.totalSlots <= 0) return;
+    _jumpAndClose(number - 1);
   }
 
   @override
@@ -103,6 +126,7 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
     final coordinator = ReaderSessionCoordinator.instance;
+    final animatedCtrl = ReaderAnimatedFrameController.instance;
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -128,56 +152,33 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
               child: SafeArea(
                 top: false,
                 child: ListenableBuilder(
-                  listenable: Listenable.merge([coordinator, _controller]),
+                  listenable: Listenable.merge([
+                    coordinator,
+                    _controller,
+                    animatedCtrl,
+                  ]),
                   builder: (context, _) {
-                    final totalSlots = coordinator.totalSlots;
-                    final currentSlot = coordinator.currentSlot;
-                    final currentPage = totalSlots > 0
-                        ? (currentSlot + 1).clamp(1, totalSlots)
-                        : 0;
-
-                    return Column(
-                      children: [
-                        if (isCompact)
-                          Padding(
-                            padding: const EdgeInsets.only(top: 10, bottom: 2),
-                            child: Container(
-                              width: 36,
-                              height: 4,
-                              decoration: BoxDecoration(
-                                color: scheme.outlineVariant.withValues(
-                                  alpha: 0.7,
-                                ),
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                            ),
-                          ),
-                        _buildHeader(
+                    final animated = _animatedSession;
+                    if (animated != null) {
+                      return ListenableBuilder(
+                        listenable: animated,
+                        builder: (context, _) => _buildSheetBody(
                           context: context,
-                          currentPage: currentPage,
-                          totalSlots: totalSlots,
+                          scheme: scheme,
                           isCompact: isCompact,
+                          currentIndex: animated.currentFrameIndex,
+                          totalCount: animated.frameCount,
+                          animatedSession: animated,
                         ),
-                        _buildQuickBar(
-                          context: context,
-                          totalSlots: totalSlots,
-                          currentSlot: currentSlot,
-                        ),
-                        Expanded(
-                          child: Padding(
-                            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
-                            child: PageListCard(
-                              isExpanded: true,
-                              onToggle: () {},
-                              isStandalone: true,
-                              controller: _controller,
-                              showSearchToolbar: false,
-                              showJumpToolbar: false,
-                              onPageSelected: _jumpAndClose,
-                            ),
-                          ),
-                        ),
-                      ],
+                      );
+                    }
+                    return _buildSheetBody(
+                      context: context,
+                      scheme: scheme,
+                      isCompact: isCompact,
+                      currentIndex: coordinator.currentSlot,
+                      totalCount: coordinator.totalSlots,
+                      animatedSession: null,
                     );
                   },
                 ),
@@ -189,11 +190,74 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
     );
   }
 
+  Widget _buildSheetBody({
+    required BuildContext context,
+    required ColorScheme scheme,
+    required bool isCompact,
+    required int currentIndex,
+    required int totalCount,
+    required AnimatedFrameSession? animatedSession,
+  }) {
+    final currentDisplay = totalCount > 0
+        ? (currentIndex + 1).clamp(1, totalCount)
+        : 0;
+    final isAnimated = animatedSession != null;
+
+    return Column(
+      children: [
+        if (isCompact)
+          Padding(
+            padding: const EdgeInsets.only(top: 10, bottom: 2),
+            child: Container(
+              width: 36,
+              height: 4,
+              decoration: BoxDecoration(
+                color: scheme.outlineVariant.withValues(alpha: 0.7),
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ),
+          ),
+        _buildHeader(
+          context: context,
+          currentPage: currentDisplay,
+          totalSlots: totalCount,
+          isCompact: isCompact,
+          isAnimated: isAnimated,
+        ),
+        if (animatedSession != null)
+          AnimatedImageInfoCard(session: animatedSession),
+        _buildQuickBar(
+          context: context,
+          totalSlots: totalCount,
+          currentSlot: currentIndex,
+          isAnimated: isAnimated,
+        ),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(8, 0, 8, 8),
+            child: animatedSession != null
+                ? _buildAnimatedFramesBody(context, animatedSession)
+                : PageListCard(
+                    isExpanded: true,
+                    onToggle: () {},
+                    isStandalone: true,
+                    controller: _controller,
+                    showSearchToolbar: false,
+                    showJumpToolbar: false,
+                    onPageSelected: _jumpAndClose,
+                  ),
+          ),
+        ),
+      ],
+    );
+  }
+
   Widget _buildHeader({
     required BuildContext context,
     required int currentPage,
     required int totalSlots,
     required bool isCompact,
+    bool isAnimated = false,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -207,7 +271,7 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
               children: [
                 Flexible(
                   child: Text(
-                    '全部页面',
+                    isAnimated ? '动图完整内容' : '全部页面',
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: theme.textTheme.titleLarge?.copyWith(
@@ -227,7 +291,9 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     child: Text(
-                      '$currentPage / $totalSlots',
+                      isAnimated
+                          ? '$currentPage / $totalSlots 帧'
+                          : '$currentPage / $totalSlots',
                       style: theme.textTheme.labelMedium?.copyWith(
                         color: scheme.onSecondaryContainer,
                         fontWeight: FontWeight.w600,
@@ -303,6 +369,7 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
     required BuildContext context,
     required int totalSlots,
     required int currentSlot,
+    bool isAnimated = false,
   }) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
@@ -322,7 +389,7 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
                     controller: _controller.searchController,
                     style: theme.textTheme.bodyMedium,
                     decoration: InputDecoration(
-                      hintText: '筛选页码或文件名',
+                      hintText: isAnimated ? '筛选帧号（如 12）' : '筛选页码或文件名',
                       hintStyle: theme.textTheme.bodySmall?.copyWith(
                         color: scheme.onSurfaceVariant,
                       ),
@@ -352,7 +419,7 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
                     fontFeatures: const [FontFeature.tabularFigures()],
                   ),
                   decoration: InputDecoration(
-                    hintText: '页码',
+                    hintText: isAnimated ? '帧号' : '页码',
                     hintStyle: theme.textTheme.bodySmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                     ),
@@ -389,24 +456,27 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
               style: ConnectedButtonStyle.tonal,
               items: [
                 ConnectedButtonItem(
-                  label: const Text('首页'),
+                  label: Text(isAnimated ? '首帧' : '首页'),
                   selected: currentSlot == 0,
                   onPressed: () => _jumpAndClose(0),
                 ),
                 ConnectedButtonItem(
                   label: const Text('25%'),
-                  onPressed: () => _jumpAndClose(((totalSlots - 1) * 0.25).round()),
+                  onPressed: () =>
+                      _jumpAndClose(((totalSlots - 1) * 0.25).round()),
                 ),
                 ConnectedButtonItem(
                   label: const Text('50%'),
-                  onPressed: () => _jumpAndClose(((totalSlots - 1) * 0.5).round()),
+                  onPressed: () =>
+                      _jumpAndClose(((totalSlots - 1) * 0.5).round()),
                 ),
                 ConnectedButtonItem(
                   label: const Text('75%'),
-                  onPressed: () => _jumpAndClose(((totalSlots - 1) * 0.75).round()),
+                  onPressed: () =>
+                      _jumpAndClose(((totalSlots - 1) * 0.75).round()),
                 ),
                 ConnectedButtonItem(
-                  label: const Text('末页'),
+                  label: Text(isAnimated ? '末帧' : '末页'),
                   selected: currentSlot == totalSlots - 1,
                   onPressed: () => _jumpAndClose(totalSlots - 1),
                 ),
@@ -416,5 +486,156 @@ class _ReaderPageOverviewSheetState extends State<_ReaderPageOverviewSheet> {
         ],
       ),
     );
+  }
+
+  Widget _buildAnimatedFramesBody(
+    BuildContext context,
+    AnimatedFrameSession session,
+  ) {
+    final scheme = Theme.of(context).colorScheme;
+    final query = _controller.searchQuery.trim();
+    final frames = session.frames;
+    final filtered = <AnimatedFrameItem>[
+      for (final frame in frames)
+        if (query.isEmpty || '${frame.index + 1}'.contains(query)) frame,
+    ];
+    final currentIndex = session.currentFrameIndex;
+    final resolution = session.metadata?.resolutionLabel ?? '—';
+
+    switch (_controller.viewMode) {
+      case PageListViewMode.thumbnails:
+        return LayoutBuilder(
+          builder: (context, constraints) {
+            final columns = (constraints.maxWidth / 116).floor().clamp(3, 6);
+            return GridView.builder(
+              key: const ValueKey('reader-overview-animated-grid'),
+              padding: const EdgeInsets.all(8),
+              gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: columns,
+                childAspectRatio: 1.0,
+                crossAxisSpacing: 8,
+                mainAxisSpacing: 8,
+              ),
+              itemCount: filtered.length,
+              itemBuilder: (context, i) {
+                final frame = filtered[i];
+                final isActive = frame.index == currentIndex;
+                final radius = isActive ? 14.0 : 10.0;
+                return Material(
+                  color: scheme.surfaceContainer,
+                  borderRadius: BorderRadius.circular(radius),
+                  clipBehavior: Clip.antiAlias,
+                  child: InkWell(
+                    onTap: () => _jumpAndClose(frame.index),
+                    child: Container(
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(radius),
+                        border: Border.all(
+                          color: isActive
+                              ? scheme.primary
+                              : scheme.outlineVariant.withValues(alpha: 0.35),
+                          width: isActive ? 2.2 : 1.0,
+                        ),
+                      ),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(radius - 1.5),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            RawImage(image: frame.image, fit: BoxFit.cover),
+                            Positioned(
+                              bottom: 6,
+                              left: 6,
+                              right: 6,
+                              child: Center(
+                                child: Container(
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 7,
+                                    vertical: 2,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    color: isActive
+                                        ? scheme.primary
+                                        : Colors.black.withValues(alpha: 0.68),
+                                    borderRadius: BorderRadius.circular(999),
+                                  ),
+                                  child: Text(
+                                    '#${frame.index + 1} · ${frame.durationMs}ms',
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(
+                                      fontSize: 10,
+                                      fontWeight: isActive
+                                          ? FontWeight.w700
+                                          : FontWeight.w500,
+                                      color: isActive
+                                          ? scheme.onPrimary
+                                          : Colors.white,
+                                      fontFeatures: const [
+                                        FontFeature.tabularFigures(),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            );
+          },
+        );
+      case PageListViewMode.details:
+        return ListView.builder(
+          padding: const EdgeInsets.all(6),
+          itemCount: filtered.length,
+          itemBuilder: (context, i) {
+            final frame = filtered[i];
+            final isActive = frame.index == currentIndex;
+            return ListTile(
+              dense: true,
+              selected: isActive,
+              leading: SizedBox(
+                width: 48,
+                height: 48,
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(8),
+                  child: RawImage(image: frame.image, fit: BoxFit.cover),
+                ),
+              ),
+              title: Text('第 ${frame.index + 1} 帧'),
+              subtitle: Text('停留 ${frame.durationMs}ms · $resolution'),
+              trailing: isActive ? const Text('当前') : null,
+              onTap: () => _jumpAndClose(frame.index),
+            );
+          },
+        );
+      case PageListViewMode.list:
+        return ListView.builder(
+          padding: const EdgeInsets.all(6),
+          itemCount: filtered.length,
+          itemBuilder: (context, i) {
+            final frame = filtered[i];
+            final isActive = frame.index == currentIndex;
+            return ListTile(
+              dense: true,
+              selected: isActive,
+              title: Text('#${frame.index + 1}  ·  ${frame.durationMs}ms'),
+              trailing: isActive
+                  ? GlyphIcon(
+                      AppGlyphs.checkCircle,
+                      size: 15,
+                      color: scheme.primary,
+                    )
+                  : null,
+              onTap: () => _jumpAndClose(frame.index),
+            );
+          },
+        );
+    }
   }
 }

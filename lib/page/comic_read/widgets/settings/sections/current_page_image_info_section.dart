@@ -7,6 +7,7 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/current_page_image_info.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitives.dart';
+import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -160,6 +161,17 @@ class _CurrentPageImageInfoSectionState
           title: Text(t.reader.fileSize),
           trailing: Text('${facts!.bytes} B'),
         ),
+      if (ReaderAnimatedFrameController.instance.activeSession?.metadata
+          case final AnimatedImageMetadata meta) ...[
+        ListTile(
+          title: const Text('动图帧数 / 图片数'),
+          trailing: Text(meta.frameCountSummary),
+        ),
+        ListTile(
+          title: const Text('时长 / 帧率'),
+          trailing: Text('${meta.formattedDuration} · ${meta.formattedFps}'),
+        ),
+      ],
     ];
     if (presenter != null) {
       rows.add(

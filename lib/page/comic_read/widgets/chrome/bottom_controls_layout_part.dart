@@ -14,6 +14,10 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
     double height = 104,
   }) {
     final settings = context.read<GlobalSettingCubit>().state;
+    final animatedSession =
+        ReaderAnimatedFrameController.instance.activeSession;
+    final useAnimatedFrames =
+        animatedSession != null && animatedSession.frameCount > 1;
     return MediaQuery(
       data: MediaQuery.of(context).copyWith(
         disableAnimations:
@@ -21,20 +25,35 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
             settings.readSetting.noAnimation ||
             settings.eInkSetting.enabled,
       ),
-      child: BottomThumbnailStrip(
-        totalPages: totalPages,
-        currentSlot: currentSlot,
-        comicId: comicId,
-        from: from,
-        localSource: localSource,
-        docs: docs,
-        onSelectPage: onSelectPage,
-        rightToLeft: rightToLeft,
-        embedded: embedded,
-        height: height,
-        originalAspectRatio:
-            settings.readSetting.thumbnailStripOriginalAspectRatio,
-      ),
+      child: useAnimatedFrames
+          ? AnimatedFrameThumbnailStrip(
+              session: animatedSession,
+              height: height,
+              embedded: embedded,
+              originalAspectRatio:
+                  settings.readSetting.thumbnailStripOriginalAspectRatio,
+              onOpenOverview: () => showReaderPageOverviewSheet(
+                context,
+                onJumpToSlot: _jumpToSlot,
+                onSelectChapter: chapterRefs.length > 1
+                    ? _selectJumpChapter
+                    : null,
+              ),
+            )
+          : BottomThumbnailStrip(
+              totalPages: totalPages,
+              currentSlot: currentSlot,
+              comicId: comicId,
+              from: from,
+              localSource: localSource,
+              docs: docs,
+              onSelectPage: onSelectPage,
+              rightToLeft: rightToLeft,
+              embedded: embedded,
+              height: height,
+              originalAspectRatio:
+                  settings.readSetting.thumbnailStripOriginalAspectRatio,
+            ),
     );
   }
 
@@ -50,8 +69,33 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
     required bool rightToLeft,
     required double screenWidth,
   }) {
-    final showStrip = showThumbnailStrip && totalSlots > 1;
+    final animatedSession =
+        ReaderAnimatedFrameController.instance.activeSession;
+    final hasAnimatedFrames =
+        animatedSession != null && animatedSession.frameCount > 1;
+    final showProgressArea = totalSlots > 1 || hasAnimatedFrames;
+    final showStrip = showThumbnailStrip && showProgressArea;
     final isNarrowMobile = screenWidth < 600;
+    Widget buildSliderRow(bool embedded) {
+      if (totalSlots <= 1 && hasAnimatedFrames) {
+        return Row(
+          children: [
+            AnimatedFrameProgressBar(
+              session: animatedSession,
+              embedded: embedded,
+              onOpenOverview: () => showReaderPageOverviewSheet(
+                context,
+                onJumpToSlot: _jumpToSlot,
+                onSelectChapter: chapterRefs.length > 1
+                    ? _selectJumpChapter
+                    : null,
+              ),
+            ),
+          ],
+        );
+      }
+      return Row(children: [widget.sliderBuilder(embedded)]);
+    }
 
     return AnimatedSize(
       // 展开/收起时让面板「长出来」，而不是整块跳一下。
@@ -84,7 +128,7 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
               ),
             ),
           ),
-          if (totalSlots > 1) ...[
+          if (showProgressArea) ...[
             SizedBox(height: isNarrowMobile ? 8 : 12),
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 10),
@@ -152,11 +196,11 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
                                       .outlineVariant
                                       .withValues(alpha: 0.4),
                                 ),
-                                Row(children: [widget.sliderBuilder(true)]),
+                                buildSliderRow(true),
                               ],
                             ),
                           )
-                        : Row(children: [widget.sliderBuilder(false)]),
+                        : buildSliderRow(false),
                   ),
                 ),
               ),
@@ -181,7 +225,12 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
     // 紧凑横屏（宽 ≥600 且高 ≤600）里按钮与进度条被迫同排，玻璃没法只包住
     // 进度条那一半 —— 强行合并会把按钮也糊进面板。这里让缩略图条保持
     // 独立浮条，只有显隐状态跟着全局设置走。
-    final showStrip = showThumbnailStrip && totalSlots > 1;
+    final animatedSession =
+        ReaderAnimatedFrameController.instance.activeSession;
+    final hasAnimatedFrames =
+        animatedSession != null && animatedSession.frameCount > 1;
+    final showProgressArea = totalSlots > 1 || hasAnimatedFrames;
+    final showStrip = showThumbnailStrip && showProgressArea;
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -220,7 +269,7 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
               ),
               child: LayoutBuilder(
                 builder: (context, constraints) => Row(
-                  mainAxisAlignment: totalSlots > 1
+                  mainAxisAlignment: showProgressArea
                       ? MainAxisAlignment.start
                       : MainAxisAlignment.center,
                   children: [
@@ -228,7 +277,7 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
                       flex: 0,
                       child: ConstrainedBox(
                         constraints: BoxConstraints(
-                          maxWidth: totalSlots > 1
+                          maxWidth: showProgressArea
                               ? math.min(340, constraints.maxWidth * 0.52)
                               : constraints.maxWidth,
                         ),
@@ -239,9 +288,22 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
                         ),
                       ),
                     ),
-                    if (totalSlots > 1) ...[
+                    if (showProgressArea) ...[
                       const SizedBox(width: 10),
-                      widget.sliderBuilder(false),
+                      if (totalSlots <= 1 && hasAnimatedFrames)
+                        AnimatedFrameProgressBar(
+                          session: animatedSession,
+                          embedded: false,
+                          onOpenOverview: () => showReaderPageOverviewSheet(
+                            context,
+                            onJumpToSlot: _jumpToSlot,
+                            onSelectChapter: chapterRefs.length > 1
+                                ? _selectJumpChapter
+                                : null,
+                          ),
+                        )
+                      else
+                        widget.sliderBuilder(false),
                     ],
                   ],
                 ),

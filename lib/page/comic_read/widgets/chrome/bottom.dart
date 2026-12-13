@@ -26,10 +26,12 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:flutter/services.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/animated_frame_strip.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/bottom_thumbnail_strip.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_page_overview_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
+import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
@@ -146,17 +148,22 @@ class _BottomWidgetState extends State<BottomWidget> {
   @override
   Widget build(BuildContext context) {
     final scope = ReaderVideoControlsScope.of(context);
-    if (scope == null) return _buildBottomBar(context);
-    return ValueListenableBuilder<ReaderVideoControls?>(
-      valueListenable: scope.slot,
-      builder: (context, controls, _) => ListenableBuilder(
-        listenable: controls?.panelsOpen ?? scope.slot,
-        builder: (context, _) => _buildBottomBar(
-          context,
-          videoControls: controls?.isCurrent() == true ? controls : null,
-          integrateVideo: scope.enabled,
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: ReaderAnimatedFrameController.instance,
+      builder: (context, _) {
+        if (scope == null) return _buildBottomBar(context);
+        return ValueListenableBuilder<ReaderVideoControls?>(
+          valueListenable: scope.slot,
+          builder: (context, controls, _) => ListenableBuilder(
+            listenable: controls?.panelsOpen ?? scope.slot,
+            builder: (context, _) => _buildBottomBar(
+              context,
+              videoControls: controls?.isCurrent() == true ? controls : null,
+              integrateVideo: scope.enabled,
+            ),
+          ),
+        );
+      },
     );
   }
 
@@ -313,6 +320,10 @@ class _BottomWidgetState extends State<BottomWidget> {
     final externalBottomButtonSize =
         showExternalInBottomBar && screenWidth < 400 ? 40.0 : 44.0;
 
+    final hasAnimatedFrames =
+        ReaderAnimatedFrameController.instance.hasActiveAnimatedImage;
+    final canToggleThumbnails = totalSlots > 1 || hasAnimatedFrames;
+
     final rossiToolbar = BlocSelector<GlobalSettingCubit, GlobalSettingState, bool>(
       selector: (state) => state.readSetting.bottomBarPinned,
       builder: (context, bottomPinned) => ReaderBottomToolbar(
@@ -323,7 +334,7 @@ class _BottomWidgetState extends State<BottomWidget> {
         selectChapter: chapterRefs.isNotEmpty ? _selectJumpChapter : null,
         openSettings: _openSettingsPanel,
         goHome: () => popToRoot(context),
-        toggleThumbnails: totalSlots > 1
+        toggleThumbnails: canToggleThumbnails
             ? () => _setThumbnailStripVisible(!showThumbnailStrip)
             : null,
         togglePinned: () =>
@@ -331,7 +342,7 @@ class _BottomWidgetState extends State<BottomWidget> {
               (current) =>
                   current.copyWith(bottomBarPinned: !current.bottomBarPinned),
             ),
-        thumbnailsVisible: showThumbnailStrip && totalSlots > 1,
+        thumbnailsVisible: showThumbnailStrip && canToggleThumbnails,
         pinned: bottomPinned,
         hideChapterControls: hideChapterControls,
         compact: isNarrowMobile,

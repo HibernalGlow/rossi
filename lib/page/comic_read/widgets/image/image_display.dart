@@ -13,6 +13,7 @@ import 'package:zephyr/page/comic_read/method/image_header_size.dart';
 import 'package:zephyr/page/comic_read/model/page_split.dart';
 import 'package:zephyr/page/comic_read/model/page_trim.dart';
 import 'package:zephyr/page/setting/real_sr/service/upscaled_image_cache.dart';
+import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/reader/margin_fit_cache.dart';
 import 'package:zephyr/reader/auto_trim_settings.dart';
 import 'package:zephyr/reader/page_animation.dart';
@@ -100,6 +101,19 @@ class _ImageDisplayState extends State<ImageDisplay> {
   bool get _isAnimatedImage =>
       widget.isAnimated || animatedByExtensionName(widget.imagePath);
 
+  void _syncAnimatedFrameSession() {
+    if (_isAnimatedImage) {
+      unawaited(
+        ReaderAnimatedFrameController.instance.attachFile(
+          owner: this,
+          filePath: widget.imagePath,
+        ),
+      );
+    } else {
+      ReaderAnimatedFrameController.instance.detach(this);
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -109,6 +123,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
     AutoTrimSettings.options.addListener(_onTrimOptionsChanged);
     unawaited(AutoTrimSettings.load());
     _resolveImageMeta();
+    _syncAnimatedFrameSession();
     _startEinkDelayIfNeeded(context.readEffectiveReadSetting());
   }
 
@@ -117,7 +132,8 @@ class _ImageDisplayState extends State<ImageDisplay> {
     super.didUpdateWidget(oldWidget);
 
     if (widget.isColumn != oldWidget.isColumn ||
-        widget.imagePath != oldWidget.imagePath) {
+        widget.imagePath != oldWidget.imagePath ||
+        widget.isAnimated != oldWidget.isAnimated) {
       _stopListening();
       _imageRevision++;
       _rawWidth = null;
@@ -126,6 +142,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
       _trimRect = null;
       _trimRequestRevision = -1;
       _resolveImageMeta();
+      _syncAnimatedFrameSession();
     }
 
     if (widget.isColumn) {
@@ -367,6 +384,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
 
   @override
   void dispose() {
+    ReaderAnimatedFrameController.instance.detach(this);
     AutoTrimSettings.options.removeListener(_onTrimOptionsChanged);
     _replacementSubscription?.cancel();
     _stopListening();
@@ -449,7 +467,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
             child: SizedBox(
               width: 24,
               height: 24,
-              child: M3ELoadingIndicator(size: 20, color: progressColor),
+              child: M3ELoadingIndicator(size: 24, color: progressColor),
             ),
           );
         }
@@ -462,26 +480,56 @@ class _ImageDisplayState extends State<ImageDisplay> {
         final ImageProvider effectiveImage = _isAnimatedImage
             ? baseImage
             : ResizeImage.resizeIfNeeded(cacheWidth, null, baseImage);
+        final BoxFit resolvedFit = widget.slice.isHalf && paintSize != null
+            ? BoxFit.fill
+            : BoxFit.contain;
+        final Widget fallbackPage = _GaplessPageImage(
+          image: effectiveImage,
+          // 新页或文件修订必须重置首帧状态，不能沿用旧内容。
+          key: ValueKey((widget.imagePath, _imageRevision)),
+          width: width,
+          height: paintSize?.height,
+          // 真实尺寸尚未解析（或 paintSize 仍是 1:1.2 默认占位 / 刚切图）时，
+          // BoxFit.fill 会把图片压扁或拉长；常规页统一用 BoxFit.contain 保持原比例，
+          // 仅半页拆分沿用 BoxFit.fill（拆分只在真实尺寸到位后才触发）。
+          fit: resolvedFit,
+          alignment: widget.imageAlignment,
+          placeholder: loadingPlaceholder,
+          showEinkMask:
+              canUseEinkMask && isActiveRowImage && !_einkDelayFinished,
+          fadeIn: widget.fadeIn,
+        );
         final Widget page = Align(
           alignment: widget.imageAlignment,
-          child: _GaplessPageImage(
-            image: effectiveImage,
-            // 新页或文件修订必须重置首帧状态，不能沿用旧内容。
-            key: ValueKey((widget.imagePath, _imageRevision)),
-            width: width,
-            height: paintSize?.height,
-            // 真实尺寸尚未解析（或 paintSize 仍是 1:1.2 默认占位 / 刚切图）时，
-            // BoxFit.fill 会把图片压扁或拉长；常规页统一用 BoxFit.contain 保持原比例，
-            // 仅半页拆分沿用 BoxFit.fill（拆分只在真实尺寸到位后才触发）。
-            fit: widget.slice.isHalf && paintSize != null
-                ? BoxFit.fill
-                : BoxFit.contain,
-            alignment: widget.imageAlignment,
-            placeholder: loadingPlaceholder,
-            showEinkMask:
-                canUseEinkMask && isActiveRowImage && !_einkDelayFinished,
-            fadeIn: widget.fadeIn,
-          ),
+          child: !_isAnimatedImage
+              ? fallbackPage
+              : ListenableBuilder(
+                  listenable: ReaderAnimatedFrameController.instance,
+                  builder: (context, _) {
+                    final session =
+                        ReaderAnimatedFrameController.instance.activeSession;
+                    if (session == null ||
+                        !session.isReady ||
+                        session.sourcePath != widget.imagePath) {
+                      return fallbackPage;
+                    }
+                    return ListenableBuilder(
+                      listenable: session,
+                      builder: (context, _) {
+                        final frameImage = session.currentFrameImage;
+                        if (frameImage == null) return fallbackPage;
+                        return RawImage(
+                          key: const ValueKey('rossi_animated_frame_canvas'),
+                          image: frameImage,
+                          width: width,
+                          height: paintSize?.height,
+                          fit: resolvedFit,
+                          alignment: widget.imageAlignment,
+                        );
+                      },
+                    );
+                  },
+                ),
         );
 
         // 半页要在这里裁：这条路没有着色器，`Image` 自己没法只画半幅。
