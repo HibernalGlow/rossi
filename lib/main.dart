@@ -30,6 +30,7 @@ import 'package:worker_manager/worker_manager.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/theme_shape.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/util/theme/expressive_theme.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/util/theme/tweakcn_theme.dart';
@@ -616,6 +617,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
   _startupStage = '初始化字体';
   await FontProfileController.instance.init();
   await ExpressiveThemeController.instance.init();
+  await RossiSettingsUiController.instance.init();
   await AppIconController.instance.init(embeddedInVenire: embeddedInVenire);
 
   _startupStage = '初始化插件注册';

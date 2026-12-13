@@ -2,6 +2,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scroll_spy/scroll_spy.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_control_stage.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
@@ -134,6 +135,95 @@ class SettingPageShell extends StatelessWidget {
     }
 
     if (embedded) {
+      final detailScope = SettingDetailScope.maybeOf(context);
+      final isModernStage = detailScope?.isModernStage ?? false;
+      final resolvedPageId = pageId ?? detailScope?.pageId ?? title;
+
+      if (isModernStage) {
+        final extracted = RossiSettingsAutoStageExtractor.extract(
+          resolvedPageId,
+          child,
+        );
+        if (extracted != null) {
+          final livePreview = buildRossiLivePreviewForPage(
+            context,
+            pageId: resolvedPageId,
+            panels: extracted.panels,
+          );
+          return Scaffold(
+            backgroundColor: theme.colorScheme.surface,
+            appBar: AppBar(
+              automaticallyImplyLeading: false,
+              leading: detailScope?.onCompactBack == null
+                  ? null
+                  : IconButton(
+                      tooltip: MaterialLocalizations.of(
+                        context,
+                      ).backButtonTooltip,
+                      onPressed: detailScope!.onCompactBack,
+                      icon: const Icon(Icons.arrow_back_rounded),
+                    ),
+              backgroundColor: theme.colorScheme.surface,
+              toolbarHeight: 68,
+              title: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.headlineSmall?.copyWith(
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                  if (effectiveDescription != null &&
+                      effectiveDescription.isNotEmpty)
+                    Text(
+                      effectiveDescription,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: theme.textTheme.bodySmall?.copyWith(
+                        color: theme.colorScheme.onSurfaceVariant,
+                      ),
+                    ),
+                ],
+              ),
+              actions: actions,
+              centerTitle: false,
+              scrolledUnderElevation: 0,
+            ),
+            body: SafeArea(
+              top: false,
+              child: ListTileTheme(
+                data: ListTileThemeData(
+                  minTileHeight: 60,
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 4,
+                  ),
+                  titleTextStyle: theme.textTheme.titleMedium,
+                  subtitleTextStyle: theme.textTheme.bodyMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                  iconColor: theme.colorScheme.primary,
+                ),
+                child: SingleChildScrollView(
+                  key: ValueKey('rossi_modern_stage_scroll_$resolvedPageId'),
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 64),
+                  child: RossiSettingsControlStage(
+                    name: resolvedPageId,
+                    panels: extracted.panels,
+                    preview: livePreview,
+                    trailingWidgets: extracted.trailing,
+                  ),
+                ),
+              ),
+            ),
+          );
+        }
+      }
+
       return SettingScrollSpyScope(
         pageId: pageId,
         declaredSections: sections,
@@ -145,6 +235,15 @@ class SettingPageShell extends StatelessWidget {
               backgroundColor: theme.colorScheme.surface,
               appBar: AppBar(
                 automaticallyImplyLeading: false,
+                leading: detailScope?.onCompactBack == null
+                    ? null
+                    : IconButton(
+                        tooltip: MaterialLocalizations.of(
+                          context,
+                        ).backButtonTooltip,
+                        onPressed: detailScope!.onCompactBack,
+                        icon: const Icon(Icons.arrow_back_rounded),
+                      ),
                 backgroundColor: theme.colorScheme.surface,
                 toolbarHeight: 72,
                 title: Text(

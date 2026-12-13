@@ -5,8 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_modern_browser.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
@@ -57,15 +60,27 @@ class SettingDestinationGroup {
 
 /// 按设置实际可用宽度决定响应式形态（移动单栏 / 平板紧凑双栏 / 桌面宽双栏），
 /// 集成可折叠侧栏子树、基于 `scroll_spy` 的阅读位置同步与祖先路径自动展开搜索。
+///
+/// 与最新版 [RossiSettingsModernBrowser] 共存：
+/// 当 [useLegacyUi] 为 `false`（或跟随 [RossiSettingsUiController.instance]）且非 CalmUI 主题时，
+/// 渲染最新 Ptilo 同款 Bento 可折叠侧栏 + 实时连线/自由画布舞台；用户可随时一键切回老版经典 UI。
 class SettingBrowser extends StatefulWidget {
   const SettingBrowser({
     super.key,
     required this.groups,
     required this.summary,
+    this.useLegacyUi,
+    this.showBackButton = false,
+    this.onBack,
   });
 
   final List<SettingDestinationGroup> groups;
   final String summary;
+
+  /// 显式指定是否渲染老版经典设置 UI；为 `null` 时跟随 [RossiSettingsUiController.instance]。
+  final bool? useLegacyUi;
+  final bool showBackButton;
+  final VoidCallback? onBack;
 
   @override
   State<SettingBrowser> createState() => _SettingBrowserState();
@@ -171,6 +186,30 @@ class _SettingBrowserState extends State<SettingBrowser> {
 
   @override
   Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        RossiSettingsUiController.instance,
+        ExpressiveThemeController.instance,
+      ]),
+      builder: (context, _) {
+        final effectiveLegacy =
+            widget.useLegacyUi ??
+            RossiSettingsUiController.instance.useLegacySettingsUi;
+        if (!effectiveLegacy &&
+            !ExpressiveThemeController.instance.isCalmTheme) {
+          return RossiSettingsModernBrowser(
+            groups: widget.groups,
+            summary: widget.summary,
+            showBackButton: widget.showBackButton,
+            onBack: widget.onBack,
+          );
+        }
+        return _buildLegacyBrowser(context);
+      },
+    );
+  }
+
+  Widget _buildLegacyBrowser(BuildContext context) {
     final entries = widget.groups.expand((group) => group.entries).toList();
     final details = entries.where((entry) => entry.detailBuilder != null);
     final selected =

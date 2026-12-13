@@ -113,14 +113,28 @@ class SettingDetailScope extends InheritedWidget {
     this.pageId,
     this.declaredSections = const <SettingSectionSpec>[],
     this.bridge,
+    this.isModernStage = false,
+    this.onCompactBack,
   });
 
   final String? pageId;
   final List<SettingSectionSpec> declaredSections;
   final SettingDetailBridge? bridge;
 
+  /// 是否处于新版画布/连线设置舞台模式（`false` = 老版经典垂直列表模式）。
+  final bool isModernStage;
+
+  /// 窄屏下新版设置详情页的返回回调。
+  final VoidCallback? onCompactBack;
+
   static bool isEmbedded(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingDetailScope>() != null;
+
+  static bool isModernOf(BuildContext context) =>
+      context
+          .dependOnInheritedWidgetOfExactType<SettingDetailScope>()
+          ?.isModernStage ??
+      false;
 
   static SettingDetailScope? maybeOf(BuildContext context) =>
       context.dependOnInheritedWidgetOfExactType<SettingDetailScope>();
@@ -129,5 +143,7 @@ class SettingDetailScope extends InheritedWidget {
   bool updateShouldNotify(SettingDetailScope oldWidget) =>
       oldWidget.pageId != pageId ||
       !listEquals(oldWidget.declaredSections, declaredSections) ||
-      oldWidget.bridge != bridge;
+      oldWidget.bridge != bridge ||
+      oldWidget.isModernStage != isModernStage ||
+      oldWidget.onCompactBack != onCompactBack;
 }

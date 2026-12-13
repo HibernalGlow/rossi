@@ -8,6 +8,7 @@ import 'package:zephyr/page/setting/common/setting_entry_list.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
@@ -22,7 +23,13 @@ class _MemorySettings extends GlobalSettingCubit {
 }
 
 void main() {
-  tearDown(() => settingSectionJumpRequest.value = null);
+  setUp(() {
+    RossiSettingsUiController.instance.resetForTest(useLegacySettingsUi: true);
+  });
+  tearDown(() {
+    settingSectionJumpRequest.value = null;
+    RossiSettingsUiController.instance.resetForTest();
+  });
 
   Future<void> viewport(WidgetTester tester, Size size) async {
     tester.view.physicalSize = size;

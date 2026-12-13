@@ -9,9 +9,11 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/about/about.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
 import 'package:zephyr/page/setting/bookshelf/bookshelf_setting_page.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/page/setting/data_backup/data_backup_page.dart';
 import 'package:zephyr/page/setting/global/app_behavior_setting_page.dart';
 import 'package:zephyr/page/setting/global/appearance_setting_page.dart';
@@ -116,19 +118,56 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<GlobalSettingCubit>().state;
+    final isEn = Localizations.localeOf(context).languageCode == 'en';
 
-    return SettingPageShell(
-      title: t.settings.globalTitle,
-      // 一级页：下面就是双栏总览，不再挂一个大标题。
-      collapsingTitle: false,
-      maxWidth: 1440,
-      child: FutureBuilder<bool>(
-        future: _realSrAvailable,
-        builder: (context, snapshot) => SettingBrowser(
-          summary: '${_languageLabel(state)} · ${_themeLabel(state.themeMode)}',
-          groups: _destinationGroups(state, snapshot.data == true),
-        ),
-      ),
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        RossiSettingsUiController.instance,
+        ExpressiveThemeController.instance,
+      ]),
+      builder: (context, _) {
+        final useModernUi =
+            !RossiSettingsUiController.instance.useLegacySettingsUi &&
+            !ExpressiveThemeController.instance.isCalmTheme;
+
+        return FutureBuilder<bool>(
+          future: _realSrAvailable,
+          builder: (context, snapshot) {
+            final browser = SettingBrowser(
+              summary:
+                  '${_languageLabel(state)} · ${_themeLabel(state.themeMode)}',
+              groups: _destinationGroups(state, snapshot.data == true),
+              showBackButton: Navigator.of(context).canPop(),
+              onBack: () => Navigator.of(context).maybePop(),
+            );
+
+            if (useModernUi) {
+              return Scaffold(body: browser);
+            }
+
+            return SettingPageShell(
+              title: t.settings.globalTitle,
+              // 一级页：下面就是双栏总览，不再挂一个大标题。
+              collapsingTitle: false,
+              maxWidth: 1440,
+              actions: [
+                if (!ExpressiveThemeController.instance.isCalmTheme)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: FilledButton.tonalIcon(
+                      key: const ValueKey('rossi_settings_modern_toggle'),
+                      onPressed: () => RossiSettingsUiController.instance
+                          .setUseLegacySettingsUi(false),
+                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      label: Text(isEn ? 'New Canvas UI' : '新版画布'),
+                    ),
+                  ),
+              ],
+              child: browser,
+            );
+          },
+        );
+      },
     );
   }
 }
