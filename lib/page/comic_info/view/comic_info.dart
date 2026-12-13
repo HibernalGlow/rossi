@@ -293,11 +293,12 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
                             state.allInfo!,
                           );
                           // 已读集合由 bloc 订阅数据库变更维护，这里只消费。
-                          return _infoView(
+                          final body = _infoView(
                             state.allInfo!,
                             state.localCollected,
                             state.readChapterIds,
                           );
+                          return ComicCoverSurface(child: body);
                       }
                     },
                   ),
@@ -346,20 +347,18 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
           Widget buildReadFab() {
             return BlocBuilder<StringSelectCubit, String>(
               builder: (context, stringSelectDate) {
-                return ComicCoverObstacle(
-                  child: _ReadActionButton(
-                    hasHistory: stringSelectDate.isNotEmpty,
-                    activation: _contentOpacity,
-                    onPressed: status == GetComicInfoStatus.success
-                        ? () => goToComicRead(
-                            context,
-                            _comicId,
-                            widget.type,
-                            comicInfoDyn,
-                            widget.from,
-                          )
-                        : null,
-                  ),
+                return _ReadActionButton(
+                  hasHistory: stringSelectDate.isNotEmpty,
+                  activation: _contentOpacity,
+                  onPressed: status == GetComicInfoStatus.success
+                      ? () => goToComicRead(
+                          context,
+                          _comicId,
+                          widget.type,
+                          comicInfoDyn,
+                          widget.from,
+                        )
+                      : null,
                 );
               },
             );

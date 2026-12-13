@@ -16,8 +16,6 @@ import 'package:zephyr/page/plugin_home/view/plugin_home_tab_body.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_selector_dialog.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/widgets/comic_cover_transition.dart'
-    show ComicCoverObstacle;
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -285,19 +283,17 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
                                       ),
                                       curve: Curves.easeOut,
                                       opacity: _floatingPillVisible ? 1 : 0,
-                                      child: ComicCoverObstacle(
-                                        child: _FloatingPluginSwitcherPill(
-                                          pluginId: state.pluginId,
-                                          label: pluginLabel,
-                                          iconUrl: pluginMeta.iconUrl,
-                                          tooltip: widget.selectorTitle,
-                                          canQuickSwitch:
-                                              state.candidates.length > 1,
-                                          onTap: () =>
-                                              _openSelector(context, state),
-                                          onQuickSwitch: (delta) =>
-                                              _quickSwitchPlugin(state, delta),
-                                        ),
+                                      child: _FloatingPluginSwitcherPill(
+                                        pluginId: state.pluginId,
+                                        label: pluginLabel,
+                                        iconUrl: pluginMeta.iconUrl,
+                                        tooltip: widget.selectorTitle,
+                                        canQuickSwitch:
+                                            state.candidates.length > 1,
+                                        onTap: () =>
+                                            _openSelector(context, state),
+                                        onQuickSwitch: (delta) =>
+                                            _quickSwitchPlugin(state, delta),
                                       ),
                                     ),
                                   ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
@@ -428,7 +429,9 @@ class _ResultList extends ConsumerWidget {
       );
     }
 
-    return ListView(children: children).withWindowsWheel();
+    return ComicCoverSurface(
+      child: ListView(children: children).withWindowsWheel(),
+    );
   }
 
   String _sourceTitle(WidgetRef ref, String pluginId) {

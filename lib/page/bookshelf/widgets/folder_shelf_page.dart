@@ -8,6 +8,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
@@ -41,8 +42,6 @@ import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/widgets/comic_cover_transition.dart'
-    show ComicCoverObstacle;
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
@@ -568,9 +567,7 @@ class _FolderShelfPageContentState
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: _navVisible ? 1 : 0,
-              child: ComicCoverObstacle(
-                child: _buildNavMenuButton(context, state),
-              ),
+              child: _buildNavMenuButton(context, state),
             ),
           ),
         ),
@@ -588,9 +585,7 @@ class _FolderShelfPageContentState
             child: AnimatedOpacity(
               duration: const Duration(milliseconds: 160),
               opacity: pillHidden ? 0 : 1,
-              child: ComicCoverObstacle(
-                child: _buildBreadcrumbPill(context, state),
-              ),
+              child: _buildBreadcrumbPill(context, state),
             ),
           ),
         ),
@@ -914,7 +909,7 @@ class _FolderShelfPageContentState
                 }
                 return false;
               },
-              child: shelfList,
+              child: ComicCoverSurface(child: shelfList),
             );
             return RefreshIndicator(
               onRefresh: () async {

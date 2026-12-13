@@ -1,8 +1,14 @@
+import 'dart:ui' as ui;
+
+import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/page/mobile_tab_scaffold.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_cover_transition.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
 /// 飞行卡片会把自己的封面前景再叠一层：
@@ -110,9 +116,9 @@ class _ListPage extends StatelessWidget {
                       from: 'test',
                       width: 120,
                       height: 160,
-                      foreground: KeyedSubtree(
+                      foreground: ColoredBox(
                         key: _foregroundKey,
-                        child: SizedBox.expand(),
+                        color: Color(0xFF00FF00),
                       ),
                     ),
                   ),
@@ -177,6 +183,287 @@ class _DeepPage extends StatelessWidget {
 }
 
 void main() {
+  ComicCoverFlight pushFlight(BuildContext scope) {
+    final flight = CoverWidget.flightFrom(scope);
+    final navigator = Navigator.of(scope, rootNavigator: true);
+    // 透明详情路由排除平台转场颜色影响，只验证封面与真实前景的合成顺序。
+    navigator.push<void>(
+      PageRouteBuilder<void>(
+        opaque: false,
+        transitionDuration: const Duration(milliseconds: 400),
+        reverseTransitionDuration: const Duration(milliseconds: 400),
+        pageBuilder: (context, _, _) => ComicCoverTransition(
+          flight: flight,
+          child: Align(
+            alignment: Alignment.topLeft,
+            child: flight.destination(
+              context,
+              const SizedBox(width: 120, height: 160),
+            ),
+          ),
+        ),
+      ),
+    );
+    return flight;
+  }
+
+  Future<int Function(int, int)> readPixels(
+    WidgetTester tester,
+    GlobalKey boundary,
+  ) async {
+    final layer =
+        boundary.currentContext!.findRenderObject()! as RenderRepaintBoundary;
+    final pixels = await tester.runAsync(() async {
+      final image = await layer.toImage();
+      try {
+        return await image.toByteData(format: ui.ImageByteFormat.rawRgba);
+      } finally {
+        image.dispose();
+      }
+    });
+    int rgba(int x, int y) =>
+        pixels!.getUint32((y * layer.size.width.toInt() + x) * 4);
+    return rgba;
+  }
+
+  Future<void> checkLayers(
+    WidgetTester tester, {
+    required bool withBar,
+    bool switchTab = false,
+    bool delayPaint = false,
+    bool snapshot = false,
+  }) async {
+    final boundary = GlobalKey();
+    final paused = ValueNotifier(false);
+    addTearDown(paused.dispose);
+    final controller = SnapshotController();
+    addTearDown(controller.dispose);
+    final top = withBar ? 430.0 : 360.0;
+    final list = Stack(
+      fit: StackFit.expand,
+      children: [
+        ValueListenableBuilder<bool>(
+          valueListenable: paused,
+          builder: (_, hidden, child) =>
+              Opacity(opacity: hidden ? 0 : 1, child: child),
+          child: ComicCoverSurface(
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                _ListPage(holder: _FlightHolder(), topPadding: top),
+                // 模拟绘制顺序靠后的相邻卡片，飞行封面应越过它。
+                Positioned(
+                  left: 350,
+                  top: top - 15,
+                  width: 85,
+                  height: 10,
+                  child: const ColoredBox(color: Color(0xFF0000FF)),
+                ),
+              ],
+            ),
+          ),
+        ),
+        const Positioned(
+          left: 370,
+          top: 440,
+          width: 40,
+          height: 40,
+          child: IgnorePointer(
+            child: ClipOval(child: ColoredBox(color: Color(0xFFFF0000))),
+          ),
+        ),
+      ],
+    );
+    final index = ValueNotifier(0);
+    addTearDown(index.dispose);
+    final home = withBar
+        ? ValueListenableBuilder<int>(
+            valueListenable: index,
+            builder: (_, tab, _) => MobileTabScaffold(
+              index: tab,
+              exitOnBack: false,
+              onChanged: (next) => index.value = next,
+              items: const [
+                CalmNavItem(label: '首页', icon: Icons.home_outlined),
+                CalmNavItem(label: '书架', icon: Icons.menu_book_outlined),
+              ],
+              pages: [list, const SizedBox.shrink()],
+            ),
+          )
+        : list;
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: _app(
+          home: SnapshotWidget(
+            mode: SnapshotMode.permissive,
+            controller: controller,
+            child: home,
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final scope = tester.element(find.byType(_ListPage));
+    final original = tester.renderObject(find.byKey(_foregroundKey));
+    final navigator = Navigator.of(scope, rootNavigator: true);
+    controller.allowSnapshotting = snapshot;
+    final flight = pushFlight(scope);
+    Future<void> checkFrame({bool landed = false}) async {
+      final rgba = await readPixels(tester, boundary);
+      if (paused.value) {
+        // 原卡片仍可测量但没有绘制，浮层必须继续显示封面。
+        expect(flight.sourceBounds?.call(), isNotNull);
+        expect(rgba(365, 450) >> 24, lessThan(24));
+        expect((rgba(365, 450) >> 16) & 255, greaterThan(230));
+        return;
+      }
+      // 圆内仍是红色，圆角外仍能看到移动的绿色封面，不能按矩形挖空。
+      expect(rgba(390, 460), 0xFF0000FF);
+      expect(rgba(372, 442), 0x00FF00FF);
+      final source = find.byKey(_foregroundKey).first;
+      expect(tester.renderObject(source), same(original));
+      final moving = tester.getRect(source);
+      final y = top.toInt() - 10;
+      if (moving.top < y - 3) expect(rgba(380, y), 0x00FF00FF);
+      if (landed) {
+        expect(moving, flight.start);
+      } else {
+        expect(moving.left, lessThan(flight.start!.left));
+      }
+      if (withBar) {
+        // 胶囊上沿以内仍由浅色磨砂底栏合成，飞行卡片不应直接盖成绿色。
+        expect(moving.contains(const Offset(395, 540)), isTrue);
+        expect(rgba(395, 540) >> 24, greaterThan(120));
+      }
+    }
+
+    await tester.pump();
+    // Navigator 在首帧可能暂时将详情设为 offstage，此时原图仍须显示。
+    await checkFrame(landed: true);
+    await tester.pump(const Duration(milliseconds: 24));
+    await checkFrame();
+    await tester.pumpAndSettle();
+    controller.allowSnapshotting = false;
+    await tester.pump();
+    if (switchTab) {
+      index.value = 1;
+      await tester.pumpAndSettle();
+    }
+    paused.value = delayPaint;
+    controller.allowSnapshotting = snapshot;
+    navigator.pop();
+    await tester.pump();
+    if (switchTab) {
+      expect(flight.returnInvalidated, isTrue);
+      expect(flight.sourceBounds?.call(), isNull);
+      await tester.pumpAndSettle();
+      return;
+    }
+    expect(flight.returnInvalidated, isFalse);
+    // 详情尚未退场，不能提前交给列表。交接前后各推进一帧。
+    await tester.pump(const Duration(milliseconds: 150));
+    expect(_sourceOpacity(tester), 0);
+    await tester.pump(const Duration(milliseconds: 70));
+    await tester.pump(const Duration(milliseconds: 40));
+    await checkFrame();
+    if (delayPaint) {
+      await tester.pump(const Duration(milliseconds: 60));
+      await checkFrame();
+      paused.value = false;
+      await tester.pump(const Duration(milliseconds: 20));
+    }
+    // 落地前、结束帧和浮层清理后，原图都必须可见。
+    await tester.pump(Duration(milliseconds: delayPaint ? 40 : 120));
+    await checkFrame();
+    await tester.pump(const Duration(milliseconds: 20));
+    await checkFrame(landed: true);
+    controller.allowSnapshotting = false;
+    await tester.pumpAndSettle();
+    await checkFrame(landed: true);
+  }
+
+  testWidgets('封面跨过横向书单上沿时覆盖栏目标题，左右仍裁切', (tester) async {
+    final boundary = GlobalKey();
+    const comic = ComicSimplifyEntryInfo(
+      title: '测试漫画',
+      id: '1',
+      fileServer: 'https://example.com',
+      path: '/cover.jpg',
+      pictureType: PictureType.cover,
+      from: 'test',
+    );
+    await tester.pumpWidget(
+      RepaintBoundary(
+        key: boundary,
+        child: _app(
+          home: Scaffold(
+            backgroundColor: const Color(0xFFFF0000),
+            body: Stack(
+              fit: StackFit.expand,
+              children: [
+                Positioned(
+                  left: 20,
+                  top: 396,
+                  width: 260,
+                  child: ComicCoverSurface(
+                    child: ComicFixedSizeHorizontalList(
+                      itemWidth: 120,
+                      entries: [
+                        comic,
+                        comic.copyWith(id: '2'),
+                        comic.copyWith(id: '3'),
+                      ],
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+    await tester.pump();
+    final scope = tester.element(find.byType(ComicFixedSizeHorizontalList));
+    final navigator = Navigator.of(scope);
+    Future<void> checkRow({required bool moving}) async {
+      final rgba = await readPixels(tester, boundary);
+      // 红底模拟上方标题。横向溢出的第三张卡不能漏到右边。
+      expect(rgba(60, 385) == 0xFF0000FF, !moving);
+      expect(rgba(300, 450), 0xFF0000FF);
+    }
+
+    await checkRow(moving: false);
+    pushFlight(scope);
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 24));
+    await checkRow(moving: true);
+    await tester.pumpAndSettle();
+    navigator.pop();
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 220));
+    await tester.pump(const Duration(milliseconds: 40));
+    await checkRow(moving: true);
+    await tester.pumpAndSettle();
+    await checkRow(moving: false);
+  });
+
+  testWidgets('从标签页进出外层详情时，圆形前景和悬浮底栏仍正确遮挡封面', (tester) async {
+    await checkLayers(tester, withBar: true);
+  });
+
+  testWidgets('返回时列表已布局但尚未绘制，封面持续可见直到原卡片接手', (tester) async {
+    await checkLayers(tester, withBar: false, delayPaint: true);
+  });
+
+  testWidgets('页面启用快照时原卡片仍能实时绘制并落回悬浮底栏下方', (tester) async {
+    await checkLayers(tester, withBar: true, snapshot: true);
+  });
+
+  testWidgets('详情页下方的标签已切换时，不飞回被隐藏的卡片', (tester) async {
+    await checkLayers(tester, withBar: true, switchTab: true);
+  });
+
   testWidgets('普通进出详情页时封面飞回原卡片', (tester) async {
     final holder = _FlightHolder();
     await tester.pumpWidget(
@@ -205,9 +492,9 @@ void main() {
 
     await tester.tap(find.text('pop_detail'));
     await tester.pump();
-    await tester.pump(const Duration(milliseconds: 120));
+    await tester.pump(const Duration(milliseconds: 40));
 
-    // 正常退栈：飞行卡片在场，详情封面交给飞行卡片绘制。
+    // 刚开始退栈，尚未进入靠近列表的交接区间。
     expect(flight.returnInvalidated, isFalse);
     expect(_foregroundCopies(tester), baseline + 1);
     expect(_detailCoverOpacity(tester), 0);

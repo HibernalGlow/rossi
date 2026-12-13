@@ -1,91 +1,14 @@
 import 'dart:math' as math;
 
-import 'package:flutter/gestures.dart' show HitTestResult;
 import 'package:flutter/rendering.dart'
-    show PipelineOwner, RenderAbstractViewport, RenderProxyBox;
+    show
+        ContainerLayer,
+        PaintingContext,
+        RenderAbstractViewport,
+        RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/ui/ui.dart';
-
-typedef ComicCoverObstacleBounds = ({RRect start, RRect? Function() current});
-
-/// 标记浮在卡片列表上方的按钮。只在点开卡片时查询一次可见控件。
-class ComicCoverObstacle extends SingleChildRenderObjectWidget {
-  const ComicCoverObstacle({
-    super.key,
-    required super.child,
-    this.radius = 999,
-  });
-
-  final double radius;
-
-  @override
-  RenderProxyBox createRenderObject(BuildContext context) =>
-      RenderComicCoverObstacle(radius);
-
-  @override
-  void updateRenderObject(
-    BuildContext context,
-    covariant RenderComicCoverObstacle renderObject,
-  ) {
-    renderObject.radius = radius;
-  }
-
-  static List<ComicCoverObstacleBounds> visibleBounds(BuildContext context) {
-    final result = <ComicCoverObstacleBounds>[];
-    final view = View.of(context);
-    for (final box in RenderComicCoverObstacle._attachedBoxes) {
-      final bounds = box.globalBounds;
-      if (bounds == null) continue;
-      final hit = HitTestResult();
-      WidgetsBinding.instance.hitTestInView(
-        hit,
-        bounds.outerRect.center,
-        view.viewId,
-      );
-      if (hit.path.any((entry) => identical(entry.target, box))) {
-        final reference = WeakReference(box);
-        result.add((
-          start: bounds,
-          current: () => reference.target?.globalBounds,
-        ));
-      }
-    }
-    return result;
-  }
-}
-
-class RenderComicCoverObstacle extends RenderProxyBox {
-  RenderComicCoverObstacle(this.radius);
-  double radius;
-  static final _attachedBoxes = <RenderComicCoverObstacle>{};
-
-  RRect? get globalBounds {
-    if (!attached || !hasSize || size.isEmpty) return null;
-    final rect = MatrixUtils.transformRect(
-      getTransformTo(null),
-      Offset.zero & size,
-    );
-    if (!rect.isFinite || rect.isEmpty) return null;
-    final scaledRadius = radius * rect.shortestSide / size.shortestSide;
-    return RRect.fromRectAndRadius(
-      rect,
-      Radius.circular(scaledRadius),
-    ).scaleRadii();
-  }
-
-  @override
-  void attach(PipelineOwner owner) {
-    super.attach(owner);
-    _attachedBoxes.add(this);
-  }
-
-  @override
-  void detach() {
-    _attachedBoxes.remove(this);
-    super.detach();
-  }
-}
 
 /// 转场绑定点中的卡片。即使多处展示同一本漫画，返回也有独立的目标位置。
 class ComicCoverFlight {
@@ -99,7 +22,6 @@ class ComicCoverFlight {
     this.radius = 0,
     this.sourceViewport,
     this.sourceShadows,
-    this.sourceObstacles = const [],
     this.foreground,
     this.onDepart,
     this.onReturnInvalidated,
@@ -110,12 +32,12 @@ class ComicCoverFlight {
   final Future<ImageProvider?>? pendingImage;
   final Rect? start;
 
-  /// 卡片所在的列表路由。返程飞行只对「仍然存活且紧贴详情页下方」的它有效。
+  /// 卡片所在的列表路由。标签页有独立的 Navigator，详情可能由外层打开。
   final ModalRoute<dynamic>? sourceRoute;
+  ModalRoute<dynamic>? _tabHost;
   final Rect? Function()? sourceBounds;
   final Rect? sourceViewport;
   final List<BoxShadow>? sourceShadows;
-  final List<ComicCoverObstacleBounds> sourceObstacles;
   final Widget? foreground;
   final ValueChanged<ModalRoute<dynamic>>? onDepart;
 
@@ -131,6 +53,29 @@ class ComicCoverFlight {
 
   /// 返程飞行已被吊销。单向状态，一旦置位不再恢复。
   bool get returnInvalidated => _returnInvalidated;
+
+  bool _isSource(Route<dynamic>? route) =>
+      route != null &&
+      (identical(route, sourceRoute) || identical(route, _tabHost));
+
+  bool _canReturnTo(Route<dynamic>? previous) {
+    final source = sourceRoute;
+    if (previous == null || source == null || !source.isActive) {
+      return false;
+    }
+    if (identical(previous, source)) {
+      final navigator = _route?.navigator;
+      return navigator == null || source.navigator == navigator;
+    }
+    // 只允许回到打开详情时的同一个宿主页和仍可见的原标签页。
+    final tab = source.navigator;
+    return identical(previous, _tabHost) &&
+        previous.isActive &&
+        source.isCurrent &&
+        tab != null &&
+        tab.mounted &&
+        tab.context.findAncestorWidgetOfExactType<Offstage>()?.offstage != true;
+  }
 
   /// 深层跳转、跨层退栈或来源列表消失时吊销返程飞行：此后封面的反向动画
   /// 只是普通页面退场，既不再飞回原地，也不再隐藏源卡片。
@@ -155,6 +100,10 @@ class ComicCoverFlight {
       ComicCoverFlightObserver.unregister(previous, this);
     }
     _route = route;
+    final tab = sourceRoute?.navigator;
+    _tabHost = tab != null && tab.mounted && tab != route.navigator
+        ? ModalRoute.of(tab.context)
+        : null;
     final movement = CurvedAnimation(
       parent: animation,
       curve: _curve,
@@ -167,6 +116,46 @@ class ComicCoverFlight {
     });
     ComicCoverFlightObserver.register(route, this);
     onDepart?.call(route);
+  }
+
+  // 飞行前段仍由原卡片绘制，遵循列表原本的绘制顺序、裁剪、渐变和模糊。
+  // 两层共用同一帧的全局矩形。上层完全接手前保持底图实心，避免交叉淡化透底。
+  static const _lift = Interval(.125, .36, curve: Curves.easeInOut);
+  Rect? _sourceFrame;
+  Rect? _sourceClip;
+  bool _sourcePainted = false;
+
+  // 路由退场时列表可能已经有尺寸，但还没恢复绘制。先让底图在浮层下
+  // 画一帧，确认它接得住再交接。跳帧或列表尚未绘制时保留完整的飞行封面。
+  double _placeSource(Rect? frame, bool returning) {
+    final ready = _sourcePainted;
+    _sourcePainted = false;
+    final opacity = frame == null ? 1.0 : _liftOpacity;
+    _sourceFrame = opacity < 1 ? frame : null;
+    return returning && !ready ? 1.0 : opacity;
+  }
+
+  // 返程位移前快后慢。只按位移交接会在详情页仍遮住列表时就淡出浮层。
+  // 用路由时间限制交接进度，保持原来的运动轨迹，正反向共用同一可见性判断。
+  double get _liftOpacity {
+    final t = _route!.animation!.value;
+    return _lift.transform(math.max(_movement!.value, t * t));
+  }
+
+  static Widget source(ComicCoverFlight? flight, Widget child) {
+    final active =
+        flight != null &&
+            !flight.returnInvalidated &&
+            flight._route?.animation?.isDismissed == false
+        ? flight
+        : null;
+    // Navigator 预布局详情时会临时把路由动画设为已完成，此帧详情仍不可见。
+    final lifted =
+        active != null && !active._route!.offstage && active._liftOpacity == 1;
+    return _SourceMotion(
+      flight: flight,
+      child: Opacity(opacity: lifted ? 0 : 1, child: child),
+    );
   }
 
   final double radius;
@@ -265,6 +254,157 @@ class ComicCoverFlight {
   }
 }
 
+/// 列表内容绘制结束后再画移动中的封面。工具栏、浮动按钮和底栏仍在它上面。
+/// 空闲时只透传子树，不增加离屏缓冲，也不改变滚动、布局或点击范围。
+class ComicCoverSurface extends SingleChildRenderObjectWidget {
+  const ComicCoverSurface({super.key, required super.child});
+
+  @override
+  RenderProxyBox createRenderObject(BuildContext context) =>
+      _RenderCoverSurface();
+}
+
+class _RenderCoverSurface extends RenderProxyBox {
+  _RenderSourceMotion? deferred;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    super.paint(context, offset);
+    final source = deferred;
+    deferred = null;
+    if (source == null || !source.attached || source.surface != this) return;
+    source.paintAboveList(context, offset, this);
+  }
+}
+
+/// 保持卡片子树不变，避免落地时重建图片、边框和角标。
+class _SourceMotion extends SingleChildRenderObjectWidget {
+  const _SourceMotion({required this.flight, required super.child});
+
+  final ComicCoverFlight? flight;
+
+  @override
+  _RenderSourceMotion createRenderObject(BuildContext context) =>
+      _RenderSourceMotion(flight);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSourceMotion object) {
+    object.updateFlight(
+      flight,
+      flight == null
+          ? null
+          : context.findAncestorRenderObjectOfType<_RenderCoverSurface>(),
+    );
+  }
+}
+
+// material_ui 的淡入转场会缓存来源页首帧，此时封面可能正被隐藏。
+// 仅在有飞行卡片时让 SnapshotMode.permissive 回退到实时绘制。
+class _LiveCoverLayer extends ContainerLayer {
+  @override
+  bool supportsRasterization() => false;
+}
+
+class _RenderSourceMotion extends RenderProxyBox {
+  _RenderSourceMotion(this._flight);
+
+  ComicCoverFlight? _flight;
+  Matrix4? _transform;
+  _RenderCoverSurface? surface;
+
+  @override
+  bool get alwaysNeedsCompositing => _flight != null;
+
+  void updateFlight(ComicCoverFlight? flight, _RenderCoverSurface? host) {
+    if (flight == null && _flight == null) return;
+    // 卡片通常在独立的 RepaintBoundary 内，列表也需要在同一帧重绘。
+    if (surface != host) surface?.markNeedsPaint();
+    surface = host;
+    host?.markNeedsPaint();
+    final wasLive = alwaysNeedsCompositing;
+    _flight = flight;
+    if (wasLive != alwaysNeedsCompositing) markNeedsCompositingBitsUpdate();
+    // AnimatedBuilder 每帧更新，浮层在同一帧稍后才写入最新矩形。
+    markNeedsPaint();
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    _transform = null;
+    if (_flight == null) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer ??= _LiveCoverLayer();
+    context.pushLayer(layer!, _paintFrame, offset);
+  }
+
+  void _paintFrame(PaintingContext context, Offset offset) {
+    final frame = _flight?._sourceFrame;
+    if (frame == null) {
+      super.paint(context, offset);
+      return;
+    }
+    final box = MatrixUtils.transformRect(
+      getTransformTo(null),
+      Offset.zero & size,
+    );
+    if (box.isEmpty || !box.isFinite) {
+      super.paint(context, offset);
+      return;
+    }
+    final transform = Matrix4.identity()
+      ..translateByDouble(
+        (frame.left - box.left) * size.width / box.width,
+        (frame.top - box.top) * size.height / box.height,
+        0,
+        1,
+      )
+      ..scaleByDouble(frame.width / box.width, frame.height / box.height, 1, 1);
+    _transform = transform;
+    if (surface case final host?) {
+      host.deferred = this;
+      return;
+    }
+    context.pushTransform(needsCompositing, offset, transform, super.paint);
+    _flight!._sourcePainted = true;
+  }
+
+  // 每帧只画一次原来的图片和角标。坐标包含嵌套滚动、页面平移及缩放。
+  void paintAboveList(
+    PaintingContext context,
+    Offset offset,
+    _RenderCoverSurface host,
+  ) {
+    final flight = _flight;
+    final motion = _transform;
+    if (flight == null || motion == null || flight._sourceFrame == null) return;
+    final transform = getTransformTo(host)..multiply(motion);
+    void draw(PaintingContext context, Offset offset) {
+      context.pushTransform(true, offset, transform, super.paint);
+    }
+
+    final clip = flight._sourceClip;
+    if (clip == null) {
+      draw(context, offset);
+    } else {
+      final local = MatrixUtils.transformRect(
+        Matrix4.inverted(host.getTransformTo(null)),
+        clip,
+      );
+      context.pushClipRect(true, offset, local, draw);
+    }
+    flight._sourcePainted = true;
+  }
+
+  @override
+  void applyPaintTransform(RenderBox child, Matrix4 transform) {
+    super.applyPaintTransform(child, transform);
+    if (_transform case final motion?) transform.multiply(motion);
+  }
+}
+
 /// 统一追踪仍在等待返程的封面转场。
 ///
 /// 返程飞行只对「来源列表仍然存活且紧贴在详情页正下方」这一种情况成立：
@@ -310,27 +450,21 @@ class ComicCoverFlightObserver extends NavigatorObserver {
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
     for (final MapEntry(key: detail, value: flight) in _snapshot) {
-      if (identical(route, flight.sourceRoute)) {
+      if (flight._isSource(route)) {
         // 来源列表自己也在退栈（popUntil 会一次摘掉多层），返程无处可落。
         flight.invalidateReturn();
         continue;
       }
-      if (!identical(route, detail)) continue;
-      final source = flight.sourceRoute;
-      // 只有紧贴在详情页正下方、且仍然存活的来源页才允许飞回。
-      final adjacent =
-          source != null &&
-          identical(previousRoute, source) &&
-          source.isActive &&
-          (route.navigator == null || source.navigator == route.navigator);
-      if (!adjacent) flight.invalidateReturn();
+      if (identical(route, detail) && !flight._canReturnTo(previousRoute)) {
+        flight.invalidateReturn();
+      }
     }
   }
 
   @override
   void didRemove(Route<dynamic> route, Route<dynamic>? previousRoute) {
     for (final MapEntry(key: detail, value: flight) in _snapshot) {
-      if (identical(route, detail) || identical(route, flight.sourceRoute)) {
+      if (identical(route, detail) || flight._isSource(route)) {
         flight.invalidateReturn();
       }
     }
@@ -340,8 +474,7 @@ class ComicCoverFlightObserver extends NavigatorObserver {
   void didReplace({Route<dynamic>? newRoute, Route<dynamic>? oldRoute}) {
     if (oldRoute == null) return;
     for (final MapEntry(key: detail, value: flight) in _snapshot) {
-      if (identical(oldRoute, detail) ||
-          identical(oldRoute, flight.sourceRoute)) {
+      if (identical(oldRoute, detail) || flight._isSource(oldRoute)) {
         flight.invalidateReturn();
       }
     }
@@ -435,7 +568,12 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
             animation: animation,
             child: flight.preview,
             builder: (context, thumbnail) {
-              if (animation.isCompleted) return const SizedBox.shrink();
+              if (route.offstage ||
+                  animation.isCompleted ||
+                  animation.isDismissed) {
+                flight._placeSource(null, false);
+                return const SizedBox.shrink();
+              }
               final returning = animation.status == AnimationStatus.reverse;
               // 返程已吊销：完全交给普通页面退场动画，不再绘制飞行卡片。
               if (returning && flight.returnInvalidated) {
@@ -474,56 +612,54 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                   ? null
                   : _FlightClip.at(sourceViewport, start, rect, viewport);
               final radius = flight.radius + (16 - flight.radius) * progress;
-              final holes = [
-                for (final obstacle in flight.sourceObstacles)
-                  if (obstacle.current() case final bounds?)
-                    if ((returning ? bounds : obstacle.start).outerRect
-                            .overlaps(source) &&
-                        bounds.outerRect.shift(-origin).overlaps(rect))
-                      bounds.shift(-origin),
-              ];
-              final flyingCard = Stack(
-                children: [
-                  Positioned.fromRect(
-                    rect: rect,
-                    child: DecoratedBox(
-                      decoration: comicCoverFrame(
-                        context,
-                        radius: radius,
-                        progress: progress,
-                        sourceShadows: flight.sourceShadows,
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(radius),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            thumbnail!,
-                            if (flight.foreground case final foreground?)
-                              Opacity(
-                                opacity: 1 - progress,
-                                child: FittedBox(
-                                  fit: BoxFit.fill,
-                                  child: SizedBox.fromSize(
-                                    size: source.size,
-                                    child: foreground,
-                                  ),
-                                ),
+              // 没有真实来源卡片（手动坐标或列表已回收）时由浮层独立绘制。
+              final inPlace =
+                  flight.onDepart != null &&
+                  !flight.returnInvalidated &&
+                  (sourceViewport ?? viewport).overlaps(start);
+              final opacity = flight._placeSource(
+                inPlace ? rect.shift(origin) : null,
+                returning,
+              );
+              flight._sourceClip = clip?.bounds.shift(origin);
+              final flyingCard = Opacity(
+                opacity: opacity,
+                child: DecoratedBox(
+                  decoration: comicCoverFrame(
+                    context,
+                    radius: radius,
+                    progress: progress,
+                    sourceShadows: flight.sourceShadows,
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        thumbnail!,
+                        if (flight.foreground case final foreground?)
+                          Opacity(
+                            opacity: 1 - progress,
+                            child: FittedBox(
+                              fit: BoxFit.fill,
+                              child: SizedBox.fromSize(
+                                size: source.size,
+                                child: foreground,
                               ),
-                          ],
-                        ),
-                      ),
+                            ),
+                          ),
+                      ],
                     ),
                   ),
-                ],
+                ),
               );
               return ClipRect(
                 clipBehavior: clip == null ? Clip.none : Clip.hardEdge,
                 clipper: clip,
-                child: ClipPath(
-                  clipBehavior: holes.isEmpty ? Clip.none : Clip.antiAlias,
-                  clipper: _ObstacleClip(holes),
-                  child: flyingCard,
+                child: Stack(
+                  children: [
+                    Positioned.fromRect(rect: rect, child: flyingCard),
+                  ],
                 ),
               );
             },
@@ -578,25 +714,4 @@ class _FlightClip extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_FlightClip oldClipper) => oldClipper.bounds != bounds;
-}
-
-class _ObstacleClip extends CustomClipper<Path> {
-  const _ObstacleClip(this.holes);
-  final List<RRect> holes;
-
-  @override
-  Path getClip(Size size) {
-    var path = Path()..addRect(Offset.zero & size);
-    for (final hole in holes) {
-      path = Path.combine(
-        PathOperation.difference,
-        path,
-        Path()..addRRect(hole),
-      );
-    }
-    return path;
-  }
-
-  @override
-  bool shouldReclip(_ObstacleClip oldClipper) => true;
 }
