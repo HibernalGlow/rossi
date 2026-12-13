@@ -222,6 +222,7 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
             items: navItems,
             currentIndex: selectedIndex,
             fullHeight: true,
+            instant: eInkInstantRoutes,
             onChanged: (int index) {
               setState(() {
                 _selectedBaseIndex = visibleBaseIndexes[index];

@@ -1,6 +1,11 @@
+import 'dart:async';
+
+import 'package:flutter/gestures.dart'
+    show PointerDownEvent, PointerEvent, kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/components/calm_chips.dart';
 import 'package:zephyr/ui/components/calm_scroll.dart';
+import 'package:zephyr/ui/components/nav_frames.dart';
 import 'package:zephyr/ui/theme/calm_theme.dart';
 
 /// 五端统一导航项模型（手机底栏 / 平板 Rail / 桌面侧栏共用）。
@@ -69,12 +74,14 @@ class _BottomNavCell extends StatelessWidget {
     required this.active,
     required this.onTap,
     this.isRail = false,
+    this.iconBuilder,
   });
 
   final CalmNavItem item;
   final bool active;
   final VoidCallback onTap;
   final bool isRail;
+  final Widget Function(double size, Color color)? iconBuilder;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +93,7 @@ class _BottomNavCell extends StatelessWidget {
     final pillWidth = isMobileRail ? 58.0 : (isMobileBottom ? 56.0 : 46.0);
     final pillHeight = isMobileRail ? 34.0 : (isMobileBottom ? 32.0 : 26.0);
     final iconSize = isMobileRail ? 24.0 : (isMobileBottom ? 22.0 : 18.0);
+    final iconColor = active ? c.accent : c.text3;
     final labelFontSize = m.navLabel;
     final badgeFontSize = m.navBadge;
     final badgeHeight = m.isMobile ? 18.0 : 15.0;
@@ -119,11 +127,12 @@ class _BottomNavCell extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     alignment: Alignment.center,
-                    child: Icon(
-                      active ? (item.activeIcon ?? item.icon) : item.icon,
-                      size: iconSize,
-                      color: active ? c.accent : c.text3,
-                    ),
+                    child: iconBuilder?.call(iconSize, iconColor) ??
+                        Icon(
+                          active ? (item.activeIcon ?? item.icon) : item.icon,
+                          size: iconSize,
+                          color: iconColor,
+                        ),
                   ),
                   if (badge != null && badge > 0)
                     Positioned(
@@ -183,6 +192,127 @@ class _BottomNavCell extends StatelessWidget {
   }
 }
 
+/// 桌面主导航沿用原有胶囊和整行点击区域，按压只缩放图标。
+class _DesktopNavCell extends StatefulWidget {
+  const _DesktopNavCell({
+    super.key,
+    required this.item,
+    required this.active,
+    required this.instant,
+    required this.onTap,
+  });
+
+  final CalmNavItem item;
+  final bool active;
+  final bool instant;
+  final VoidCallback onTap;
+
+  @override
+  State<_DesktopNavCell> createState() => _DesktopNavCellState();
+}
+
+class _DesktopNavCellState extends State<_DesktopNavCell>
+    with SingleTickerProviderStateMixin {
+  late final _animation = AnimationController(
+    vsync: this,
+    duration: NavFrames.duration,
+    value: widget.active ? 1 : 0,
+  );
+  int? _pointer;
+  Timer? _timer;
+  bool _pressed = false;
+  bool _cancelled = false;
+  bool _handoff = false;
+
+  @override
+  void didUpdateWidget(_DesktopNavCell oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.instant || !widget.active) {
+      _animation.value = widget.active ? 1 : 0;
+    } else if (!oldWidget.active) {
+      _animation.forward(from: _handoff ? NavFrames.afterHold : 0);
+    }
+  }
+
+  void _down(PointerDownEvent event) {
+    if (event.buttons != kPrimaryButton || _pointer != null) return;
+    _pointer = event.pointer;
+    _cancelled = false;
+    _handoff = false;
+    if (widget.instant) return;
+    if (widget.active) {
+      setState(() => _pressed = true);
+    } else {
+      _timer = Timer(NavFrames.hold, () => setState(() => _pressed = true));
+    }
+  }
+
+  void _move(PointerEvent event) {
+    if (event.pointer != _pointer || _cancelled) return;
+    if (!(Offset.zero & context.size!).contains(event.localPosition)) {
+      _cancelled = true;
+      _timer?.cancel();
+      if (_pressed) setState(() => _pressed = false);
+    }
+  }
+
+  void _end(PointerEvent event, {bool cancel = false}) {
+    if (event.pointer != _pointer) return;
+    if (!cancel) _move(event);
+    _timer?.cancel();
+    _pointer = null;
+    _handoff = !cancel && !_cancelled && _pressed && !widget.active;
+    if (_pressed) setState(() => _pressed = false);
+    scheduleMicrotask(() {
+      if (_pointer == null) _cancelled = false;
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _animation.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final item = widget.item;
+    return Listener(
+      onPointerDown: _down,
+      onPointerMove: _move,
+      onPointerUp: _end,
+      onPointerCancel: (event) => _end(event, cancel: true),
+      child: _BottomNavCell(
+        item: item,
+        active: widget.active,
+        isRail: true,
+        onTap: () {
+          if (!_cancelled) widget.onTap();
+        },
+        iconBuilder: (size, color) => AnimatedScale(
+          scale: _pressed && !widget.instant ? .9 : 1,
+          duration: widget.instant || _handoff
+              ? Duration.zero
+              : Duration(milliseconds: _pressed ? 75 : 130),
+          curve: const Cubic(.22, .65, .28, 1),
+          child: RepaintBoundary(
+            child: NavFrameIcon(
+              icon: item.icon,
+              fallback: widget.active
+                  ? (item.activeIcon ?? item.icon)
+                  : item.icon,
+              animation: _animation,
+              size: size,
+              color: color,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 /// 左侧轻盈导航轨（桌面端 64px、平板/移动端 80px 宽）。
 ///
 /// [fullHeight] 为 true 时铺满宿主管高、只留右侧 1px 分割线（应用侧边栏）；
@@ -194,6 +324,7 @@ class CalmNavRail extends StatelessWidget {
     required this.currentIndex,
     required this.onChanged,
     this.fullHeight = false,
+    this.instant = false,
     this.footer,
     this.borderRadius,
   });
@@ -204,6 +335,7 @@ class CalmNavRail extends StatelessWidget {
 
   /// 铺满可用高度（占满左侧一列），而不是内容自适应的浮空卡片。
   final bool fullHeight;
+  final bool instant;
 
   /// 固定在底部的内容（如搜索按钮）。
   final Widget? footer;
@@ -217,6 +349,8 @@ class CalmNavRail extends StatelessWidget {
     final m = context.calmMetrics;
     final isMobile = m.isMobile;
     final railWidth = isMobile ? 80.0 : 64.0;
+    final desktop = !isMobile || CalmMetrics.isDesktopPlatform;
+    final reducedMotion = instant || MediaQuery.disableAnimationsOf(context);
     final verticalPadding = isMobile ? 12.0 : 8.0;
     final itemSpacing = isMobile ? 10.0 : 6.0;
     final radius =
@@ -229,12 +363,21 @@ class CalmNavRail extends StatelessWidget {
     final cells = <Widget>[
       for (var i = 0; i < items.length; i++) ...[
         if (i > 0) SizedBox(height: itemSpacing),
-        _BottomNavCell(
-          item: items[i],
-          active: i == currentIndex,
-          isRail: true,
-          onTap: () => onChanged(i),
-        ),
+        if (desktop && NavFrames.icons.contains(items[i].icon))
+          _DesktopNavCell(
+            key: ValueKey(items[i].icon),
+            item: items[i],
+            active: i == currentIndex,
+            instant: reducedMotion,
+            onTap: () => onChanged(i),
+          )
+        else
+          _BottomNavCell(
+            item: items[i],
+            active: i == currentIndex,
+            isRail: true,
+            onTap: () => onChanged(i),
+          ),
       ],
     ];
     final content = Column(

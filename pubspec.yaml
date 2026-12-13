@@ -157,6 +157,7 @@ flutter:
 
   # 资源文件配置
   assets:
+    - asset/nav.frames
     - path: asset/image/app_icon.ico
       platforms: [windows, linux, macos]
     - path: asset/image/app-icon.png

@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/mobile_nav_metrics.dart';
+import 'package:zephyr/page/mobile_nav_strip.dart';
 import 'package:zephyr/ui/ui.dart';
 
 class MobileTabScaffold extends StatefulWidget {
@@ -118,7 +119,7 @@ class _MobileTabScaffoldState extends State<MobileTabScaffold>
     final navInset = widget.useLegacyNavBar
         ? 0.0
         : mobileNavContentInset(context);
-    final duration = _instant ? Duration.zero : kTabScrollDuration;
+    final instant = _instant;
     final rtlSign = Directionality.maybeOf(context) == TextDirection.rtl
         ? -1.0
         : 1.0;
@@ -148,16 +149,17 @@ class _MobileTabScaffoldState extends State<MobileTabScaffold>
         // NavigationBar 的 _buildTabletLayout 负责，保持原样。
         bottomNavigationBar: MediaQuery.withNoTextScaling(
           child: widget.useLegacyNavBar
-              ? _LegacyBottomNavArea(
+              ? MobileNavStrip(
+                  legacy: true,
                   items: widget.items,
                   currentIndex: widget.index,
-                  duration: duration,
+                  instant: instant,
                   onTap: _select,
                 )
               : _FloatingBottomNavArea(
                   items: widget.items,
                   currentIndex: widget.index,
-                  duration: duration,
+                  instant: instant,
                   onTap: _select,
                 ),
         ),
@@ -214,13 +216,13 @@ class _FloatingBottomNavArea extends StatelessWidget {
   const _FloatingBottomNavArea({
     required this.items,
     required this.currentIndex,
-    required this.duration,
+    required this.instant,
     required this.onTap,
   });
 
   final List<CalmNavItem> items;
   final int currentIndex;
-  final Duration duration;
+  final bool instant;
   final ValueChanged<int> onTap;
 
   @override
@@ -228,10 +230,6 @@ class _FloatingBottomNavArea extends StatelessWidget {
     final c = context.calm;
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final outerRadius = BorderRadius.circular(kMobileNavBarHeight / 2);
-    final indicatorAlignX = items.length <= 1
-        ? 0.0
-        : 2 * currentIndex / (items.length - 1) - 1;
-
     return Stack(
       alignment: Alignment.bottomCenter,
       children: [
@@ -320,54 +318,11 @@ class _FloatingBottomNavArea extends StatelessWidget {
                                   padding: const EdgeInsets.all(4),
                                   child: SizedBox(
                                     height: kMobileNavBarHeight - 8,
-                                    child: Stack(
-                                      children: [
-                                        if (items.isNotEmpty)
-                                          IgnorePointer(
-                                            child: AnimatedAlign(
-                                              duration: duration,
-                                              curve: Curves.easeOutCubic,
-                                              alignment: AlignmentDirectional(
-                                                indicatorAlignX,
-                                                0,
-                                              ),
-                                              child: FractionallySizedBox(
-                                                widthFactor: 1 / items.length,
-                                                heightFactor: 1,
-                                                child: DecoratedBox(
-                                                  decoration: BoxDecoration(
-                                                    color: c.accent.withValues(
-                                                      alpha: isDark
-                                                          ? 0.22
-                                                          : 0.13,
-                                                    ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          999,
-                                                        ),
-                                                  ),
-                                                ),
-                                              ),
-                                            ),
-                                          ),
-                                        Row(
-                                          children: [
-                                            for (
-                                              var i = 0;
-                                              i < items.length;
-                                              i++
-                                            )
-                                              Expanded(
-                                                child: _FloatingNavCell(
-                                                  item: items[i],
-                                                  selected: i == currentIndex,
-                                                  duration: duration,
-                                                  onTap: () => onTap(i),
-                                                ),
-                                              ),
-                                          ],
-                                        ),
-                                      ],
+                                    child: MobileNavStrip(
+                                      items: items,
+                                      currentIndex: currentIndex,
+                                      instant: instant,
+                                      onTap: onTap,
                                     ),
                                   ),
                                 ),
@@ -384,190 +339,6 @@ class _FloatingBottomNavArea extends StatelessWidget {
           ),
         ),
       ],
-    );
-  }
-}
-
-class _FloatingNavCell extends StatelessWidget {
-  const _FloatingNavCell({
-    required this.item,
-    required this.selected,
-    required this.duration,
-    required this.onTap,
-  });
-
-  final CalmNavItem item;
-  final bool selected;
-  final Duration duration;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.calm;
-    final foregroundColor = selected ? c.accent : c.text;
-    final badge = item.badgeCount;
-    const labelFontSize = 11.5;
-    final labelStyle = DefaultTextStyle.of(context).style.merge(
-      TextStyle(
-        fontSize: labelFontSize,
-        fontWeight: FontWeight.w500,
-        color: foregroundColor,
-        height: 1.2,
-        leadingDistribution: TextLeadingDistribution.even,
-      ),
-    );
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: item.label,
-      child: GestureDetector(
-        behavior: HitTestBehavior.opaque,
-        onTap: onTap,
-        child: Center(
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 6),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                SizedBox(
-                  height: 24,
-                  child: Center(
-                    child: Stack(
-                      clipBehavior: Clip.none,
-                      children: [
-                        Icon(
-                          selected ? (item.activeIcon ?? item.icon) : item.icon,
-                          size: 23,
-                          color: foregroundColor,
-                        ),
-                        if (badge != null && badge > 0)
-                          Positioned(
-                            right: -8,
-                            top: -4,
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 16,
-                                minHeight: 16,
-                              ),
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: c.accent,
-                                borderRadius: BorderRadius.circular(999),
-                              ),
-                              alignment: Alignment.center,
-                              child: Text(
-                                badge > 99 ? '99+' : '$badge',
-                                style: TextStyle(
-                                  fontSize: 10,
-                                  fontWeight: FontWeight.w700,
-                                  color: c.accentFg,
-                                  height: 1.1,
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 2),
-                SizedBox(
-                  height: 15,
-                  child: Center(
-                    child: FittedBox(
-                      fit: BoxFit.scaleDown,
-                      child: AnimatedDefaultTextStyle(
-                        duration: duration,
-                        curve: Curves.easeOutCubic,
-                        style: labelStyle,
-                        child: Text(
-                          item.label,
-                          maxLines: 1,
-                          softWrap: false,
-                          textHeightBehavior: kCalmTextHeightBehavior,
-                          strutStyle: calmStrut(labelFontSize),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-/// 旧版移动端贴底导航栏（HEAD 原版：全宽贴底 + 顶部 4px 指示条 + BottomNavigationBar）。
-class _LegacyBottomNavArea extends StatelessWidget {
-  const _LegacyBottomNavArea({
-    required this.items,
-    required this.currentIndex,
-    required this.duration,
-    required this.onTap,
-  });
-
-  final List<CalmNavItem> items;
-  final int currentIndex;
-  final Duration duration;
-  final ValueChanged<int> onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.calm;
-    final indicatorAlignX = items.length <= 1
-        ? 0.0
-        : 2 * currentIndex / (items.length - 1) - 1;
-
-    return ColoredBox(
-      color: c.surface,
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          IgnorePointer(
-            child: AnimatedAlign(
-              duration: duration,
-              curve: Curves.ease,
-              heightFactor: 1,
-              alignment: AlignmentDirectional(indicatorAlignX, -1),
-              child: FractionallySizedBox(
-                widthFactor: 1 / items.length,
-                child: Container(
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: c.accent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              ),
-            ),
-          ),
-          BottomNavigationBar(
-            type: BottomNavigationBarType.fixed,
-            elevation: 0,
-            backgroundColor: c.surface,
-            selectedItemColor: c.accent,
-            unselectedItemColor: c.text3,
-            selectedFontSize: 12,
-            unselectedFontSize: 12,
-            currentIndex: currentIndex,
-            onTap: onTap,
-            items: [
-              for (final item in items)
-                BottomNavigationBarItem(
-                  icon: Icon(item.icon),
-                  activeIcon: Icon(item.activeIcon ?? item.icon),
-                  label: item.label,
-                ),
-            ],
-          ),
-        ],
-      ),
     );
   }
 }
