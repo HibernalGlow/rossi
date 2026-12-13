@@ -11,7 +11,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/ui/ui.dart';
 
-typedef CoverScrollAnchor = ({Rect bounds, Rect? viewport}) Function();
+typedef CoverScrollAnchor =
+    ({Rect bounds, Rect? viewport, double? listTop}) Function();
 
 /// 转场绑定点中的卡片。即使多处展示同一本漫画，返回也有独立的目标位置。
 class ComicCoverFlight {
@@ -165,6 +166,7 @@ class ComicCoverFlight {
   final double radius;
   final _pageKey = GlobalKey();
   final _targetKey = GlobalKey();
+  WeakReference<RenderAbstractViewport>? _detailBody;
 
   static Rect? bounds(BuildContext? context, {RenderObject? ancestor}) {
     if (context == null || !context.mounted) return null;
@@ -208,6 +210,7 @@ class ComicCoverFlight {
     return () {
       var offset = Offset.zero;
       Rect? viewport;
+      double? listTop;
       for (final (ref, initial, view) in positions.reversed) {
         if (view != null) {
           final current = view.shift(offset);
@@ -215,6 +218,10 @@ class ComicCoverFlight {
         }
         final position = ref.target;
         if (position == null || !position.hasPixels) continue;
+        if (view != null &&
+            axisDirectionToAxis(position.axisDirection) == Axis.vertical) {
+          listTop ??= view.top + offset.dy;
+        }
         final delta = initial - position.pixels;
         offset += switch (position.axisDirection) {
           AxisDirection.down => Offset(0, delta),
@@ -223,7 +230,7 @@ class ComicCoverFlight {
           AxisDirection.left => Offset(-delta, 0),
         };
       }
-      return (bounds: rect.shift(offset), viewport: viewport);
+      return (bounds: rect.shift(offset), viewport: viewport, listTop: listTop);
     };
   }
 
@@ -235,6 +242,8 @@ class ComicCoverFlight {
     if (element == null || page == null) return;
     final rect = bounds(element, ancestor: page);
     if (rect != null) _targetAnchor = scrollAnchor(element, rect);
+    final viewport = RenderAbstractViewport.maybeOf(element.findRenderObject());
+    if (viewport != null) _detailBody = WeakReference(viewport);
   }
 
   Widget destination(BuildContext context, Widget child) {
@@ -645,7 +654,20 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                 inPlace ? rect.shift(origin) : null,
                 returning,
               );
-              flight._sourceClip = clip?.bounds.shift(origin);
+              // 横向书单的标题可以跨越，列表内容区上方的固定顶栏不能跨越。
+              final top = returning ? anchor?.listTop : null;
+              final area = clip?.bounds ?? viewport;
+              final listArea = top != null && top - origin.dy > area.top
+                  ? Rect.fromLTRB(
+                      area.left,
+                      top - origin.dy,
+                      area.right,
+                      area.bottom,
+                    )
+                  : area;
+              flight._sourceClip = listArea == viewport
+                  ? null
+                  : listArea.shift(origin);
               final flyingCard = Opacity(
                 opacity: opacity,
                 child: DecoratedBox(
@@ -677,14 +699,25 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                   ),
                 ),
               );
+              final layer = Stack(
+                children: [Positioned.fromRect(rect: rect, child: flyingCard)],
+              );
+              if (returning) {
+                return ClipPath(
+                  clipBehavior: Clip.hardEdge,
+                  clipper: _ReturnClip(
+                    area,
+                    listArea,
+                    flight._detailBody?.target,
+                    origin,
+                  ),
+                  child: layer,
+                );
+              }
               return ClipRect(
                 clipBehavior: clip == null ? Clip.none : Clip.hardEdge,
                 clipper: clip,
-                child: Stack(
-                  children: [
-                    Positioned.fromRect(rect: rect, child: flyingCard),
-                  ],
-                ),
+                child: layer,
               );
             },
           ),
@@ -738,4 +771,43 @@ class _FlightClip extends CustomClipper<Rect> {
 
   @override
   bool shouldReclip(_FlightClip oldClipper) => oldClipper.bounds != bounds;
+}
+
+// iOS 横滑时两页同时可见。绘制时再取详情滚动区的位置，只在它实际覆盖的
+// 那段宽度内使用详情页的顶栏边界，露出的列表仍沿用自己的顶栏高度。
+class _ReturnClip extends CustomClipper<Path> {
+  const _ReturnClip(this.area, this.listArea, this.detail, this.origin);
+
+  final Rect area;
+  final Rect listArea;
+  final RenderAbstractViewport? detail;
+  final Offset origin;
+
+  @override
+  Path getClip(Size size) {
+    final path = Path();
+    final view = detail;
+    if (view == null || !view.attached) return path..addRect(listArea);
+    final body = MatrixUtils.transformRect(
+      view.getTransformTo(null),
+      view.paintBounds,
+    ).shift(-origin);
+    final left = math.max(area.left, body.left);
+    final right = math.min(area.right, body.right);
+    if (right <= left || body.top == listArea.top)
+      return path..addRect(listArea);
+    void add(double x, double y, double end) {
+      if (end > x && area.bottom > y) {
+        path.addRect(Rect.fromLTRB(x, y, end, area.bottom));
+      }
+    }
+
+    add(area.left, listArea.top, left);
+    add(left, math.max(area.top, body.top), right);
+    add(right, listArea.top, area.right);
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_ReturnClip oldClipper) => true;
 }
