@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
+import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
@@ -36,9 +37,12 @@ class ImageInformationCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final coordinator = ReaderSessionCoordinator.instance;
     final presenter = LocalReadSession.instance.presenter;
-    final listenable = presenter == null
-        ? coordinator
-        : Listenable.merge(<Listenable>[coordinator, presenter]);
+    final animatedCtrl = ReaderAnimatedFrameController.instance;
+    final listenable = Listenable.merge(<Listenable>[
+      coordinator,
+      animatedCtrl,
+      if (presenter != null) presenter,
+    ]);
 
     return ListenableBuilder(
       listenable: listenable,
@@ -103,6 +107,19 @@ class ImageInformationCard extends StatelessWidget {
     final displaySize = (stats != null && stats.width > 0 && stats.height > 0)
         ? '${stats.width}×${stats.height}'
         : null;
+    final animatedSession =
+        ReaderAnimatedFrameController.instance.activeSession;
+    final animatedMeta = animatedSession?.metadata;
+    final effectiveFormat = animatedMeta != null
+        ? animatedMeta.typeLabel
+        : (name == null ? '—' : formatInfoExt(name));
+    final effectiveSizeLabel = animatedMeta != null
+        ? animatedMeta.formattedFileSize
+        : formatInfoBytes(pageRef?.size);
+    final effectivePixelSize = animatedMeta != null
+        ? animatedMeta.resolutionLabel
+        : ((raster == null ? null : formatImageSize(raster.sourceSize)) ??
+              '—');
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -112,33 +129,52 @@ class ImageInformationCard extends StatelessWidget {
           minTileWidth: 104,
           children: [
             ExpressiveStatTile(
-              value: name == null ? '—' : formatInfoExt(name),
+              value: effectiveFormat,
               label: t.workspace.encodedFormat,
               icon: AppGlyphs.code,
               highlight: true,
             ),
+            if (animatedMeta != null)
+              ExpressiveStatTile(
+                value: '${animatedMeta.frameCount} 帧',
+                label: '动图分帧（${animatedMeta.frameCount} 张）',
+                icon: AppGlyphs.layers,
+                caption: '${animatedMeta.formattedDuration} · ${animatedMeta.formattedFps}',
+              ),
             ExpressiveStatTile(
-              value: formatInfoBytes(pageRef?.size),
+              value: effectiveSizeLabel,
               label: t.workspace.encodedSize,
               icon: AppGlyphs.compress,
             ),
             ExpressiveStatTile(
-              value:
-                  (raster == null
-                      ? null
-                      : formatImageSize(raster.sourceSize)) ??
-                  '—',
+              value: effectivePixelSize,
               label: t.workspace.pixelSize,
               icon: AppGlyphs.cropFree,
-              caption: raster == null
-                  ? t.workspace.imageHeaderUnmeasured
-                  : '超分后 ${formatImageSize(raster.enhancedSize) ?? '—'}',
+              caption: animatedMeta != null
+                  ? '当前第 ${(animatedSession?.currentFrameIndex ?? 0) + 1} 帧'
+                  : (raster == null
+                        ? t.workspace.imageHeaderUnmeasured
+                        : '超分后 ${formatImageSize(raster.enhancedSize) ?? '—'}'),
             ),
           ],
         ),
         const SizedBox(height: 12),
         InfoFacts(
           children: [
+            if (animatedMeta != null) ...[
+              InfoRow(
+                label: '动图帧数 / 图片数',
+                value: animatedMeta.frameCountSummary,
+                emphasis: true,
+                icon: AppGlyphs.layers,
+              ),
+              InfoRow(
+                label: '动图时长 / 帧率',
+                value:
+                    '${animatedMeta.formattedDuration} · ${animatedMeta.formattedFps}',
+                icon: AppGlyphs.speed,
+              ),
+            ],
             InfoRow(
               label: t.workspace.pageNumber,
               value: '${slot + 1} / ${coordinator.totalSlots}',
