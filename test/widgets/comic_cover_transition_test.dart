@@ -597,6 +597,60 @@ void main() {
     expect(_detailCoverOpacity(tester), 0);
   });
 
+  Future<List<_FlightHolder>> openChain(WidgetTester tester) async {
+    final holders = List.generate(3, (_) => _FlightHolder());
+    Widget card(int i) => _ListPage(
+      holder: holders[i],
+      detailActions: [
+        if (i + 1 < holders.length) SizedBox(height: 200, child: card(i + 1)),
+      ],
+    );
+    await tester.pumpWidget(_app(home: card(0)));
+    for (var i = 0; i < holders.length; i++) {
+      await tester.tap(find.byKey(_cardKey));
+      await tester.pumpAndSettle();
+    }
+    return holders;
+  }
+
+  testWidgets('连续打开推荐后逐层返回，快速连退也保留每层的封面动画', (tester) async {
+    final holders = await openChain(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    for (final holder in holders.reversed) {
+      final flight = holder.value!;
+      nav.pop();
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 60));
+      expect(flight.returnInvalidated, isFalse);
+      expect(flight.sourceBounds?.call(), isNotNull);
+      final detail = find.byWidgetPredicate(
+        (w) => w is _DetailPage && identical(w.flight, flight),
+      );
+      final cover = find.descendant(
+        of: detail,
+        matching: find.byKey(_detailCoverKey),
+      );
+      final opacity = find.ancestor(of: cover, matching: find.byType(Opacity));
+      expect(tester.widget<Opacity>(opacity.first).opacity, 0);
+      // 第一层完整退场，下一层还在移动时就再次返回。
+      if (holder == holders.last) await tester.pumpAndSettle();
+    }
+    await tester.pumpAndSettle();
+    expect(_foregroundCopies(tester), 1);
+    expect(_sourceOpacity(tester), 1);
+  });
+
+  testWidgets('从推荐详情一次退回列表，不补播中间详情的返回动画', (tester) async {
+    final holders = await openChain(tester);
+    final nav = tester.state<NavigatorState>(find.byType(Navigator));
+    nav.popUntil((r) => r.isFirst);
+    await tester.pumpAndSettle();
+    for (final holder in holders) {
+      expect(holder.value!.returnInvalidated, isTrue);
+    }
+    expect(_sourceOpacity(tester), 1);
+  });
+
   testWidgets('详情页压入业务页面后立即吊销返程飞行', (tester) async {
     final holder = _FlightHolder();
     await tester.pumpWidget(

@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/rendering.dart'
@@ -408,9 +409,12 @@ class _RenderSourceMotion extends RenderProxyBox {
 /// 统一追踪仍在等待返程的封面转场。
 ///
 /// 返程飞行只对「来源列表仍然存活且紧贴在详情页正下方」这一种情况成立：
-/// 详情页之上压入业务页面、来源页被移除或替换、跨层退栈都会让原位置失效，
+/// 详情页之上压入其他业务页面、来源页被移除或替换、跨层退栈都会让原位置失效，
 /// 此时必须吊销返程，否则封面会飞向早已不在栈里的坐标。
 class ComicCoverFlightObserver extends NavigatorObserver {
+  // 同步 popUntil 会在一次调用里连续弹出多层，不能让中间页补播返程。
+  Route<dynamic>? _justExposed;
+
   /// 详情页之上允许压入的路由。「点开封面看一眼大图再关掉」不算离开列表。
   static const passthroughRoutes = {'FullRouteImageRoute'};
 
@@ -440,15 +444,22 @@ class ComicCoverFlightObserver extends NavigatorObserver {
     // Dialog / BottomSheet / 菜单都是 PopupRoute，不属于离开详情页。
     if (route is! PageRoute<dynamic>) return;
     if (passthroughRoutes.contains(route.settings.name)) return;
-    for (final MapEntry(key: detail, value: flight) in _snapshot) {
-      if (identical(detail, route)) continue;
-      // 详情页正上方压入业务页面：返程目标已不再是紧邻的列表页。
-      if (identical(previousRoute, detail)) flight.invalidateReturn();
-    }
+    final parent = _flights[previousRoute];
+    if (parent == null) return;
+    // 从详情页点推荐进入下一本时，每一层仍有自己的来源卡片。
+    final name = route.settings.name;
+    if (name != null && name == previousRoute?.settings.name) return;
+    parent.invalidateReturn();
   }
 
   @override
   void didPop(Route<dynamic> route, Route<dynamic>? previousRoute) {
+    if (identical(route, _justExposed)) _flights[route]?.invalidateReturn();
+    _justExposed = null;
+    if (_flights.containsKey(previousRoute)) {
+      _justExposed = previousRoute;
+      scheduleMicrotask(() => _justExposed = null);
+    }
     for (final MapEntry(key: detail, value: flight) in _snapshot) {
       if (flight._isSource(route)) {
         // 来源列表自己也在退栈（popUntil 会一次摘掉多层），返程无处可落。
