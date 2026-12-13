@@ -97,6 +97,16 @@ class ComicCoverFlight {
 
   CurvedAnimation? _movement;
   static const _curve = Cubic(0.24, 0.16, 0.28, 1.0);
+  static final _reverseCurve = _curve.flipped;
+
+  // iOS 侧滑直接写控制器的值，拖动和取消时状态都可能是 forward。
+  // 整段手势沿同一条返程曲线往返，浮层、原卡片和详情图共用同一判断。
+  bool get _dragging => _route?.navigator?.userGestureInProgress ?? false;
+  bool get _returning =>
+      _dragging || _route?.animation?.status == AnimationStatus.reverse;
+  double get _progress => _dragging
+      ? _reverseCurve.transform(_route!.animation!.value)
+      : _movement!.value;
 
   void _attach(PageRoute<dynamic> route, Animation<double> animation) {
     if (_route == route) return;
@@ -111,7 +121,7 @@ class ComicCoverFlight {
     final movement = CurvedAnimation(
       parent: animation,
       curve: _curve,
-      reverseCurve: _curve.flipped,
+      reverseCurve: _reverseCurve,
     );
     _movement = movement;
     route.completed.then((_) {
@@ -144,7 +154,7 @@ class ComicCoverFlight {
   // 用路由时间限制交接进度，保持原来的运动轨迹，正反向共用同一可见性判断。
   double get _liftOpacity {
     final t = _route!.animation!.value;
-    return _lift.transform(math.max(_movement!.value, t * t));
+    return _lift.transform(math.max(_progress, t * t));
   }
 
   static Widget source(ComicCoverFlight? flight, Widget child) {
@@ -260,7 +270,7 @@ class ComicCoverFlight {
               animation.isCompleted ||
                   MediaQuery.disableAnimationsOf(context) ||
                   eInkInstantRoutes ||
-                  (animation.status == AnimationStatus.reverse &&
+                  (_returning &&
                       (returnInvalidated || sourceBounds?.call() == null))
               ? 1
               : 0,
@@ -601,7 +611,7 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                 flight._placeSource(null, false);
                 return const SizedBox.shrink();
               }
-              final returning = animation.status == AnimationStatus.reverse;
+              final returning = flight._returning;
               // 返程已吊销：完全交给普通页面退场动画，不再绘制飞行卡片。
               if (returning && flight.returnInvalidated) {
                 return const SizedBox.shrink();
@@ -639,7 +649,7 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
                   ? start
                   : _edgeContact(start, end, sourceViewport ?? viewport);
               final last = _edgeContact(end, start, viewport);
-              final progress = flight._movement!.value;
+              final progress = flight._progress;
               final rect = Rect.lerp(first, last, progress)!;
               final clip = sourceViewport == null
                   ? null
@@ -794,8 +804,9 @@ class _ReturnClip extends CustomClipper<Path> {
     ).shift(-origin);
     final left = math.max(area.left, body.left);
     final right = math.min(area.right, body.right);
-    if (right <= left || body.top == listArea.top)
+    if (right <= left || body.top == listArea.top) {
       return path..addRect(listArea);
+    }
     void add(double x, double y, double end) {
       if (end > x && area.bottom > y) {
         path.addRect(Rect.fromLTRB(x, y, end, area.bottom));

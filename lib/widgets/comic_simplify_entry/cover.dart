@@ -94,6 +94,12 @@ class CoverWidget extends StatefulWidget {
             if (current != null &&
                 current.mounted &&
                 identical(current._pictureInfo, picture)) {
+              // 侧滑首帧底页过渡层可能还没布局。用列表锚点，避免把页面视差计入落点。
+              if (anchor != null &&
+                  flight.detailRoute?.navigator?.userGestureInProgress ==
+                      true) {
+                return anchor().bounds;
+              }
               final measured = ComicCoverFlight.bounds(current.context);
               if (measured != null) return measured;
             }
