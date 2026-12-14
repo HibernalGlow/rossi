@@ -14,3 +14,4 @@ android/Breeze-key.keystore filter=git-crypt diff=git-crypt
 *.jpeg binary
 *.ico binary
 *.ttf binary
+*.frames binary
