@@ -1,6 +1,7 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/provider/comic_follow_provider.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
@@ -441,22 +442,24 @@ class _FollowList extends ConsumerWidget {
     return RefreshIndicator(
       onRefresh: () =>
           ref.read(comicFollowNotifierProvider.notifier).checkUpdates(),
-      child: ListView.separated(
-        physics: const AlwaysScrollableScrollPhysics(),
-        padding: const EdgeInsets.fromLTRB(16, 2, 16, 88),
-        itemCount: items.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 10),
-        itemBuilder: (context, index) {
-          final follow = items[index];
-          return _FollowCard(
-            key: ValueKey(follow.uniqueKey),
-            follow: follow,
-            history: state.historyFor(follow),
-            hasUnreadUpdate: state.hasUnreadUpdate(follow),
-            unreadChapterCount: state.unreadChapterCount(follow),
-          );
-        },
-      ).withWindowsWheel(),
+      child: ComicCoverSurface(
+        child: ListView.separated(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 2, 16, 88),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 10),
+          itemBuilder: (context, index) {
+            final follow = items[index];
+            return _FollowCard(
+              key: ValueKey(follow.uniqueKey),
+              follow: follow,
+              history: state.historyFor(follow),
+              hasUnreadUpdate: state.hasUnreadUpdate(follow),
+              unreadChapterCount: state.unreadChapterCount(follow),
+            );
+          },
+        ).withWindowsWheel(),
+      ),
     );
   }
 }
@@ -577,7 +580,6 @@ class _FollowCard extends ConsumerWidget {
           id: follow.comicId,
           pictureType: PictureType.cover,
           from: follow.source,
-          roundedCorner: false,
           width: _coverWidth,
           height: _coverHeight,
         ),

@@ -26,8 +26,6 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.da
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/widgets/comic_cover_transition.dart'
-    show ComicCoverObstacle;
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -204,100 +202,94 @@ class _SearchResultPageState extends ConsumerState<_SearchResultPage>
           ? null
           : SlideTransition(
               position: _slideAnimation,
-              child: ComicCoverObstacle(
-                radius: 18,
-                // 订阅入口要跟着 SearchSubscriptionCubit 热切换（订阅 / 取消订阅、
-                // 拉详情时的加载态），所以整颗 SpeedDial 一起重建。
-                child: Consumer(
-                  builder: (context, ref, _) => SpeedDial(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(18),
-                      side: BorderSide(color: c.borderStrong),
-                    ),
-                    buttonSize: const Size(56, 56),
-                    childrenButtonSize: const Size(56, 56),
-                    elevation: 3,
-                    backgroundColor: c.surface,
-                    foregroundColor: c.accent,
-                    icon: Icons.menu_rounded,
-                    activeIcon: Icons.close_rounded,
-                    useRotationAnimation: true,
-                    animationDuration: const Duration(milliseconds: 300),
-                    spacing: 12,
-                    spaceBetweenChildren: 8,
-                    children: [
-                      SpeedDialChild(
-                        child: const Icon(Icons.vertical_align_top_rounded),
-                        label: t.searchResult.returnToTop,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        backgroundColor: c.surface,
-                        foregroundColor: c.text,
-                        labelBackgroundColor: c.surface,
-                        labelStyle: TextStyle(fontSize: m.label, color: c.text),
-                        onTap: () {
-                          _scrollController.animateTo(
-                            0,
-                            duration: const Duration(milliseconds: 500),
-                            curve: Curves.easeInOut,
-                          );
-                        },
-                      ),
-                      SpeedDialChild(
-                        child: const Icon(Icons.shortcut_rounded),
-                        label: t.searchResult.jumpToPage,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
-                        ),
-                        backgroundColor: c.surface,
-                        foregroundColor: c.text,
-                        labelBackgroundColor: c.surface,
-                        labelStyle: TextStyle(fontSize: m.label, color: c.text),
-                        onTap: () async {
-                          final int? targetPage = await showNumberInputDialog(
-                            context: context,
-                            title: t.searchResult.jump,
-                            initialValue: searchEvent.page,
-                          );
-
-                          if (targetPage != null && context.mounted) {
-                            context.read<SearchBloc>().add(
-                              searchEvent.copyWith(
-                                page: targetPage,
-                                status: SearchStatus.initial,
-                              ),
-                            );
-                          }
-                        },
-                      ),
-                      // 搜索订阅：单个图源的结果页才有意义（聚合页没有唯一 source）。
-                      if (settingState.showSearchSubscription)
-                        _buildSubscriptionSpeedDialChild(
-                          context,
-                          ref.watch(searchSubscriptionNotifierProvider),
-                          c,
-                          m,
-                        ),
-                      // 无需插件声明，全插件可用。
-                      if (showSearchBookmark)
-                        SpeedDialChild(
-                          child: const Icon(Icons.bookmark_add_outlined),
-                          label: t.searchResult.bookmarkAdd,
-                          shape: RoundedRectangleBorder(
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          backgroundColor: c.surface,
-                          foregroundColor: c.accent,
-                          labelBackgroundColor: c.surface,
-                          labelStyle: TextStyle(
-                            fontSize: m.label,
-                            color: c.text,
-                          ),
-                          onTap: _startBookmarkPick,
-                        ),
-                    ],
+              // 订阅入口要跟着 SearchSubscriptionCubit 热切换（订阅 / 取消订阅、
+              // 拉详情时的加载态），所以整颗 SpeedDial 一起重建。
+              child: Consumer(
+                builder: (context, ref, _) => SpeedDial(
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(18),
+                    side: BorderSide(color: c.borderStrong),
                   ),
+                  buttonSize: const Size(56, 56),
+                  childrenButtonSize: const Size(56, 56),
+                  elevation: 3,
+                  backgroundColor: c.surface,
+                  foregroundColor: c.accent,
+                  icon: Icons.menu_rounded,
+                  activeIcon: Icons.close_rounded,
+                  useRotationAnimation: true,
+                  animationDuration: const Duration(milliseconds: 300),
+                  spacing: 12,
+                  spaceBetweenChildren: 8,
+                  children: [
+                    SpeedDialChild(
+                      child: const Icon(Icons.vertical_align_top_rounded),
+                      label: t.searchResult.returnToTop,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      backgroundColor: c.surface,
+                      foregroundColor: c.text,
+                      labelBackgroundColor: c.surface,
+                      labelStyle: TextStyle(fontSize: m.label, color: c.text),
+                      onTap: () {
+                        _scrollController.animateTo(
+                          0,
+                          duration: const Duration(milliseconds: 500),
+                          curve: Curves.easeInOut,
+                        );
+                      },
+                    ),
+                    SpeedDialChild(
+                      child: const Icon(Icons.shortcut_rounded),
+                      label: t.searchResult.jumpToPage,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(14),
+                      ),
+                      backgroundColor: c.surface,
+                      foregroundColor: c.text,
+                      labelBackgroundColor: c.surface,
+                      labelStyle: TextStyle(fontSize: m.label, color: c.text),
+                      onTap: () async {
+                        final int? targetPage = await showNumberInputDialog(
+                          context: context,
+                          title: t.searchResult.jump,
+                          initialValue: searchEvent.page,
+                        );
+
+                        if (targetPage != null && context.mounted) {
+                          context.read<SearchBloc>().add(
+                            searchEvent.copyWith(
+                              page: targetPage,
+                              status: SearchStatus.initial,
+                            ),
+                          );
+                        }
+                      },
+                    ),
+                    // 搜索订阅：单个图源的结果页才有意义（聚合页没有唯一 source）。
+                    if (settingState.showSearchSubscription)
+                      _buildSubscriptionSpeedDialChild(
+                        context,
+                        ref.watch(searchSubscriptionNotifierProvider),
+                        c,
+                        m,
+                      ),
+                    // 无需插件声明，全插件可用。
+                    if (showSearchBookmark)
+                      SpeedDialChild(
+                        child: const Icon(Icons.bookmark_add_outlined),
+                        label: t.searchResult.bookmarkAdd,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        backgroundColor: c.surface,
+                        foregroundColor: c.accent,
+                        labelBackgroundColor: c.surface,
+                        labelStyle: TextStyle(fontSize: m.label, color: c.text),
+                        onTap: _startBookmarkPick,
+                      ),
+                  ],
                 ),
               ),
             ),

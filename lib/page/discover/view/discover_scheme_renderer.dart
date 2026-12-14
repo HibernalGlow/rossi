@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/device/responsive.dart';
@@ -72,14 +73,16 @@ class DiscoverSchemeRenderer {
         }
         return false;
       },
-      child: ListView(
-        physics: physics ?? const AlwaysScrollableScrollPhysics(),
-        shrinkWrap: shrinkWrap,
-        padding: bottomPadding > 0
-            ? EdgeInsets.only(bottom: bottomPadding)
-            : null,
-        children: children,
-      ).withWindowsWheel(),
+      child: ComicCoverSurface(
+        child: ListView(
+          physics: physics ?? const AlwaysScrollableScrollPhysics(),
+          shrinkWrap: shrinkWrap,
+          padding: bottomPadding > 0
+              ? EdgeInsets.only(bottom: bottomPadding)
+              : null,
+          children: children,
+        ).withWindowsWheel(),
+      ),
     );
   }
 
@@ -222,6 +225,7 @@ class DiscoverSchemeRenderer {
                         path: coverPath,
                         id: title,
                         pictureType: PictureType.category,
+                        cornerRadius: 12,
                         from: from,
                         width: constraints.maxWidth,
                         height: constraints.maxHeight,

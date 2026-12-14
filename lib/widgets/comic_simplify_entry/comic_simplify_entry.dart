@@ -585,7 +585,7 @@ class _DetailedRowBody extends StatelessWidget {
                   id: info.id,
                   pictureType: info.pictureType,
                   from: info.from,
-                  roundedCorner: false,
+                  cornerRadius: 8,
                   width: 114,
                   height: 153,
                   foreground: Stack(

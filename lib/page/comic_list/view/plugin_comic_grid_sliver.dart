@@ -1,4 +1,5 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -123,6 +124,8 @@ class PluginComicGridSliver extends StatelessWidget {
           SliverToBoxAdapter(child: SizedBox(height: bottomPadding)),
       ],
     );
-    return controller == null ? view.withWindowsWheel() : view;
+    return ComicCoverSurface(
+      child: controller == null ? view.withWindowsWheel() : view,
+    );
   }
 }

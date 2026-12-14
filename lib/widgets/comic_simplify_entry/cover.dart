@@ -23,6 +23,7 @@ class CoverWidget extends StatefulWidget {
   final PictureType pictureType;
   final String from;
   final bool roundedCorner;
+  final double? cornerRadius;
   final bool showCardFrame;
   final bool selected;
   final double? width;
@@ -38,6 +39,7 @@ class CoverWidget extends StatefulWidget {
     required this.pictureType,
     required this.from,
     this.roundedCorner = true,
+    this.cornerRadius,
     this.showCardFrame = false,
     this.selected = false,
     this.width,
@@ -53,12 +55,14 @@ class CoverWidget extends StatefulWidget {
         final state = element.state as _CoverWidgetState;
         final image = state._imageProvider;
         final start = ComicCoverFlight.bounds(element);
-        final viewport =
-            ComicCoverFlight.viewportOf(element) ??
-            (Offset.zero & MediaQuery.sizeOf(element));
         final anchor = start == null
             ? null
-            : ComicCoverFlight.scrollAnchor(element, start);
+            : ComicCoverFlight.scrollAnchor(
+                element,
+                start,
+                trackViewport: true,
+              );
+        final screen = Offset.zero & MediaQuery.sizeOf(element);
         final picture = state._pictureInfo;
         final ref = WeakReference(state);
         final label = title.isEmpty ? state.widget.title ?? '' : title;
@@ -76,8 +80,7 @@ class CoverWidget extends StatefulWidget {
           foreground: state.widget.foreground == null
               ? null
               : InheritedTheme.captureAll(element, state.widget.foreground!),
-          sourceViewport: viewport,
-          sourceObstacles: ComicCoverObstacle.visibleBounds(element),
+          sourceAnchor: anchor,
           onDepart: (route) =>
               ref.target?._hideThumbnail(route, picture, flight),
           onReturnInvalidated: () => ref.target?._revealThumbnail(flight),
@@ -91,15 +94,22 @@ class CoverWidget extends StatefulWidget {
             if (current != null &&
                 current.mounted &&
                 identical(current._pictureInfo, picture)) {
+              // 侧滑首帧底页过渡层可能还没布局。用列表锚点，避免把页面视差计入落点。
+              if (anchor != null &&
+                  flight.detailRoute?.navigator?.userGestureInProgress ==
+                      true) {
+                return anchor().bounds;
+              }
               final measured = ComicCoverFlight.bounds(current.context);
               if (measured != null) return measured;
             }
             final estimated = anchor?.call();
-            return estimated != null && !viewport.overlaps(estimated)
-                ? estimated
-                : null;
+            if (estimated == null) return null;
+            final view = estimated.viewport ?? screen;
+            return view.overlaps(estimated.bounds) ? null : estimated.bounds;
           },
         );
+        if (flight.canFly) state._prepareFlight(flight);
         result = flight;
         return;
       }
@@ -129,7 +139,18 @@ class _CoverWidgetState extends State<CoverWidget> {
     _pendingImage = null;
   }
 
-  ModalRoute<dynamic>? _coverRoute;
+  ComicCoverFlight? _flight;
+  ModalRoute<dynamic>? get _coverRoute => _flight?.detailRoute;
+
+  // 必须赶在来源页第一次取快照前标记，等详情页首帧结束就晚了。
+  void _prepareFlight(ComicCoverFlight flight) {
+    setState(() => _flight = flight);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _flight == flight && flight.detailRoute == null) {
+        setState(() => _flight = null);
+      }
+    });
+  }
 
   void _hideThumbnail(
     ModalRoute<dynamic> route,
@@ -143,9 +164,9 @@ class _CoverWidgetState extends State<CoverWidget> {
           !identical(_pictureInfo, picture)) {
         return;
       }
-      setState(() => _coverRoute = route);
+      setState(() => _flight = flight);
       route.completed.then((_) {
-        if (mounted && _coverRoute == route) setState(() => _coverRoute = null);
+        if (mounted && _coverRoute == route) setState(() => _flight = null);
       });
     });
   }
@@ -158,7 +179,7 @@ class _CoverWidgetState extends State<CoverWidget> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted || !flight.returnInvalidated) return;
       if (!identical(_coverRoute, flight.detailRoute)) return;
-      setState(() => _coverRoute = null);
+      setState(() => _flight = null);
     });
   }
 
@@ -186,7 +207,7 @@ class _CoverWidgetState extends State<CoverWidget> {
       _pictureInfo = _buildPictureInfo();
       // 尺寸/图源变了，旧的解码图失效，重新拉图。
       _imageProvider = null;
-      _coverRoute = null;
+      _flight = null;
       _bloc.add(GetPicture(_pictureInfo));
     }
   }
@@ -212,7 +233,9 @@ class _CoverWidgetState extends State<CoverWidget> {
       ? buildComicCardShadow(context, selected: widget.selected)
       : null;
 
-  double get _radius => widget.roundedCorner ? kComicCardBorderRadius : 0.0;
+  double get _radius =>
+      widget.cornerRadius ??
+      (widget.roundedCorner ? kComicCardBorderRadius : 0.0);
 
   @override
   Widget build(BuildContext context) {
@@ -371,8 +394,7 @@ class _CoverWidgetState extends State<CoverWidget> {
       height: height,
       child: AnimatedBuilder(
         animation: animation,
-        builder: (_, child) =>
-            Opacity(opacity: animation.isDismissed ? 1 : 0, child: child),
+        builder: (_, child) => ComicCoverFlight.source(_flight, child!),
         child: card,
       ),
     );
