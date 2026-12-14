@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
 
 part 'comic_follow_state.freezed.dart';
 
@@ -27,14 +28,19 @@ abstract class ComicFollowState with _$ComicFollowState {
 
   int get updateCount => items.where(hasUnreadUpdate).length;
 
+  /// 筛选 + 搜索 + 排序后的可见列表。
+  ///
+  /// 搜索按标题 / 作者子串匹配，忽略大小写与繁简差异（与书架搜索同口径）：
+  /// 输入「進擊」也能命中「进击的巨人」。
   List<ComicFollow> visibleItems(String query) {
+    final keyword = normalizeSearchText(query);
     final result = items
         .where(
           (item) =>
               (filter == ComicFollowFilter.all || hasUnreadUpdate(item)) &&
-              (query.isEmpty ||
-                  item.title.toLowerCase().contains(query) ||
-                  item.creator.name.toLowerCase().contains(query)),
+              (keyword.isEmpty ||
+                  normalizeSearchText(item.title).contains(keyword) ||
+                  normalizeSearchText(item.creator.name).contains(keyword)),
         )
         .toList();
     result.sort(_compareItems);

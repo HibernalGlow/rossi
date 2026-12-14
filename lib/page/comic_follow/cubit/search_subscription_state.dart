@@ -1,5 +1,6 @@
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
 
 part 'search_subscription_state.freezed.dart';
 
@@ -61,8 +62,11 @@ abstract class SearchSubscriptionState with _$SearchSubscriptionState {
   }
 
   /// 筛选 + 搜索 + 排序后的可见列表。
+  ///
+  /// 搜索匹配忽略大小写与繁简差异（与书架搜索同口径），
+  /// 因此「關鍵詞」也能命中关键词、标题或插件名里的简体文本。
   List<SearchSubscription> visibleItems(String query) {
-    final keyword = query.trim().toLowerCase();
+    final keyword = normalizeSearchText(query);
     final result = items
         .where(
           (item) =>
@@ -77,7 +81,7 @@ abstract class SearchSubscriptionState with _$SearchSubscriptionState {
   }
 
   bool _matchesQuery(SearchSubscription item, String keyword) {
-    bool hit(String value) => value.toLowerCase().contains(keyword);
+    bool hit(String value) => normalizeSearchText(value).contains(keyword);
     return hit(item.keyword) ||
         hit(item.detectedFirstComicTitle) ||
         hit(item.lastFirstComicTitle) ||

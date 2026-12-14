@@ -127,7 +127,8 @@ class _BottomNavCell extends StatelessWidget {
                       borderRadius: BorderRadius.circular(999),
                     ),
                     alignment: Alignment.center,
-                    child: iconBuilder?.call(iconSize, iconColor) ??
+                    child:
+                        iconBuilder?.call(iconSize, iconColor) ??
                         Icon(
                           active ? (item.activeIcon ?? item.icon) : item.icon,
                           size: iconSize,

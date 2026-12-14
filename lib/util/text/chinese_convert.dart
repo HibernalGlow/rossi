@@ -13,10 +13,30 @@ String t2s(String text) {
   }
 }
 
+/// 列表搜索归一化结果的缓存：追更 / 订阅这类本地列表每次按键都会重新过滤，
+/// 同一条标题不该反复跨 FFI 转换。
+final Map<String, String> _searchNormalizeCache = {};
+
+/// 列表搜索用的归一化文本：忽略大小写，并做繁简无关转换（与书架搜索同口径）。
+///
+/// 固定转简体：搜索需要的是「繁简无关」而不是用户的显示偏好，
+/// 因此与 `globalSetting.chineseConvertMode` 无关。
+String normalizeSearchText(String text) {
+  final lower = text.trim().toLowerCase();
+  if (lower.isEmpty) return '';
+  final cached = _searchNormalizeCache[lower];
+  if (cached != null) return cached;
+  final converted = t2s(lower);
+  if (_searchNormalizeCache.length > 4000) _searchNormalizeCache.clear();
+  _searchNormalizeCache[lower] = converted;
+  return converted;
+}
+
 /// 显示层繁简转换缓存：底层走 Rust FFI（opencc），配置加载后转换本身快，
 /// 但跨语言调用仍有固定开销。列表滚动时同一标题每帧 build 都会调一次，
 /// 这里按「模式|原文」缓存，切换设置后自然 miss。
-/// 注意：t2s 不走这里——搜索/屏蔽词是低频调用，保持原样。
+/// 注意：t2s 不走这里——屏蔽词是低频调用；列表搜索走 [normalizeSearchText]，
+/// 用另一套缓存。
 final Map<String, String> _displayConvertCache = {};
 
 /// 按全局设置转换漫画文本用于显示;关闭时原样返回。

@@ -3,6 +3,10 @@ import 'dart:convert';
 import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 
+/// 书架搜索关键词归一化与 `buildComicSearchText` 使用同一个口径，
+/// 实现统一放在 `chinese_convert.dart`，这里仅转发以便书架调用点保持不变。
+export 'package:zephyr/util/text/chinese_convert.dart' show normalizeSearchText;
+
 /// 构建列表本地搜索用的归一化文本。
 ///
 /// 纯 Dart（`t2s` 走 Rust OpenCC，同步 FFI），可以在 compute isolate 内调用。
@@ -69,14 +73,4 @@ String _metadataText(dynamic value) {
     }
   }
   return buffer.toString();
-}
-
-String normalizeSearchText(String text) {
-  final lower = text.trim().toLowerCase();
-  if (lower.isEmpty) return '';
-  try {
-    return t2s(lower);
-  } catch (_) {
-    return lower;
-  }
 }

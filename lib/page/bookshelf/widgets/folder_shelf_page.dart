@@ -774,7 +774,7 @@ class _FolderShelfPageContentState
                 ? customGridColumns
                 : null;
             final hideFolders = state.hideFolders;
-            final keyword = _normalizeSearchText(
+            final keyword = normalizeSearchText(
               searchState.stateOf(state.mode).keyword,
             );
             // 搜索时只展示漫画；筛选里开了“不显示文件夹”也一起隐藏。
@@ -1227,16 +1227,6 @@ class _FolderShelfPageContentState
       ShelfPageMode.history => ComicEntryType.history,
       ShelfPageMode.download => ComicEntryType.download,
     };
-  }
-
-  static String _normalizeSearchText(String text) {
-    final lower = text.trim().toLowerCase();
-    if (lower.isEmpty) return '';
-    try {
-      return t2s(lower);
-    } catch (_) {
-      return lower;
-    }
   }
 
   void _showComicActions(
