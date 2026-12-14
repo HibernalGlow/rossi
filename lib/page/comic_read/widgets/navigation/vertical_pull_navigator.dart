@@ -75,15 +75,18 @@ class VerticalPullNavigator extends ConsumerWidget {
       onRefresh: havePrev ? onPrev : null,
       onLoad: haveNext ? onNext : null,
 
+      // 保持与 ClassicHeader/ClassicFooter 一致的 IndicatorPosition.above：
+      // 若设为 locator/custom，当 havePrev 与 haveNext 同时变为 false 时，
+      // EasyRefresh 会从 ClipPath(Stack) 退化为直接返回子组件，导致列表被卸载重挂载并重置滚动到 0。
       notRefreshHeader: const NotRefreshHeader(
         clamping: false,
         hitOver: true,
-        position: IndicatorPosition.locator,
+        position: IndicatorPosition.above,
       ),
       notLoadFooter: const NotLoadFooter(
         clamping: false,
         hitOver: true,
-        position: IndicatorPosition.locator,
+        position: IndicatorPosition.above,
       ),
 
       // 将 physics 传递给外部提供的子组件构建器
