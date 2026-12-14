@@ -33,7 +33,7 @@ void main() {
     ).isNotEmpty) {
       await (FontLoader(
             'VideoPreview',
-          )..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf')))
+          )..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf')))
           .load();
     }
   });

@@ -69,7 +69,7 @@ const _cjkFamily = 'PreviewCJK';
 
 Future<void> _loadCjk() async {
   final bytes = File(
-    'asset/fonts/LXGWWenKaiLite-Regular.ttf',
+    'packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf',
   ).readAsBytesSync();
   await ui.loadFontFromList(bytes, fontFamily: _cjkFamily);
   // 同理，`Icon(Icons.xxx)` 用的是 MaterialIcons 那一支，test 里不加载就全是方框。

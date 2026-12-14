@@ -7,6 +7,7 @@ import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/service/app_icon/app_icon_controller.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/config/global/global.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 // 常驻引用：native 句柄靠 Dart 对象的 Finalizer 释放，
 // Menu/MenuItem/Image 必须一直被引用，否则托盘菜单会被提前回收。
@@ -64,8 +65,8 @@ String _resolveTrayIconPath(RossiAppIconStyle style) {
   final expressive = style == RossiAppIconStyle.expressive;
   if (Platform.isWindows) {
     return expressive
-        ? 'asset/image/app_icon_expressive.ico'
-        : 'asset/image/app_icon.ico';
+        ? VenireAssets.appIconIcoExpressive
+        : VenireAssets.appIconIco;
   }
   if (Platform.isLinux && _runningInSandbox()) {
     // 沙箱里传的是图标名（由 panel 按名查找），只能指向打包时安装的那一个。
@@ -73,12 +74,12 @@ String _resolveTrayIconPath(RossiAppIconStyle style) {
   }
   if (Platform.isMacOS) {
     return expressive
-        ? 'asset/image/menu_bar_icon_expressive.png'
-        : 'asset/image/menu_bar_icon.png';
+        ? VenireAssets.menuBarIconExpressive
+        : VenireAssets.menuBarIcon;
   }
   return expressive
-      ? 'asset/image/app-icon-expressive.png'
-      : 'asset/image/app-icon.png';
+      ? VenireAssets.appIconPngExpressive
+      : VenireAssets.appIconPng;
 }
 
 Image? _loadTrayImage(String iconPath) {
@@ -129,7 +130,9 @@ Future<void> initSystemTray({
     }
     _trayIcon = trayIcon;
 
-    final iconPath = _resolveTrayIconPath(AppIconController.instance.systemIcon);
+    final iconPath = _resolveTrayIconPath(
+      AppIconController.instance.systemIcon,
+    );
     final image = _loadTrayImage(iconPath);
     if (image == null) {
       logger.w('Unable to load tray icon: $iconPath');

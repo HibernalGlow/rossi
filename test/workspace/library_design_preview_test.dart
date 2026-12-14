@@ -188,7 +188,7 @@ void main() {
       tester.view.devicePixelRatio = 1;
       addTearDown(tester.view.reset);
       final loader = FontLoader('PreviewChinese')
-        ..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf'));
+        ..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf'));
       await loader.load();
       final iconFont = FontLoader('MaterialIcons')
         ..addFont(rootBundle.load('fonts/MaterialIcons-Regular.otf'));

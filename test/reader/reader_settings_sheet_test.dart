@@ -139,7 +139,7 @@ void main() {
         .isNotEmpty) {
       await (FontLoader(
             'ReaderSettingsPreview',
-          )..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf')))
+          )..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf')))
           .load();
     }
     // 「画面」那一排里的媒体格式表会走 `VideoSettingsStore` → FRB。

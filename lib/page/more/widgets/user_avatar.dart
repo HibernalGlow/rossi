@@ -9,6 +9,8 @@ import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 
 import 'package:venire_design_system/icons.dart';
+import 'package:venire_assets/venire_assets.dart';
+
 /// 用户头像（CalmUI 版）：圆角描边环 + 柔和底色兜底，点击可看大图。
 class UserAvatar extends StatelessWidget {
   final PictureInfo pictureInfo;
@@ -40,7 +42,7 @@ class UserAvatar extends StatelessWidget {
                   child: _frame(
                     child: pictureInfo.url.contains('nopic-Male.gif')
                         ? Image.asset(
-                            'asset/image/assets/default_cover.png',
+                            VenireAssets.defaultCover,
                             fit: BoxFit.cover,
                           )
                         : Image.file(File(state.imagePath!), fit: BoxFit.cover),
@@ -50,7 +52,7 @@ class UserAvatar extends StatelessWidget {
                 if (state.result.toString().contains('404')) {
                   return _frame(
                     child: Image.asset(
-                      'asset/image/assets/default_cover.png',
+                      VenireAssets.defaultCover,
                       fit: BoxFit.cover,
                     ),
                   );
@@ -65,7 +67,11 @@ class UserAvatar extends StatelessWidget {
                             GetPicture(pictureInfo),
                           );
                         },
-                        child: GlyphIcon(AppGlyphs.refresh, size: context.calmMetrics.isMobile ? 24 : 20, color: c.text3),
+                        child: GlyphIcon(
+                          AppGlyphs.refresh,
+                          size: context.calmMetrics.isMobile ? 24 : 20,
+                          color: c.text3,
+                        ),
                       ),
                     ),
                   ),

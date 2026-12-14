@@ -4,6 +4,7 @@ import 'package:zephyr/page/comic_info/models/comic_info_action.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/creator_link_card.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 // 显示上传者信息
 class CreatorInfoWidget extends StatelessWidget {
@@ -38,7 +39,7 @@ class CreatorInfoWidget extends StatelessWidget {
               fallbackPluginId: from,
             )
           : null,
-      errorAssetPath: 'asset/image/assets/default_cover.png',
+      errorAssetPath: VenireAssets.defaultCover,
     );
   }
 }

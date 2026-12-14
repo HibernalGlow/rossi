@@ -9,6 +9,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 const _defaultFontPath =
     r'C:\Users\windy\Downloads\zip\03_NotoSerifCJK-TTF-VF\Variable\TTF\Subset\NotoSerifSC-VF.ttf';
@@ -245,7 +246,7 @@ class _ShowColorPageState extends State<ShowColorPage> {
                   child: Text(
                     'w$weight',
                     style: theme.textTheme.bodySmall?.copyWith(
-                      fontFamily: 'JetBrainsMonoNL-Regular',
+                      fontFamily: VenireAssets.fontFamilyJetBrainsMono,
                     ),
                   ),
                 ),

@@ -33,7 +33,7 @@ const _seed = Color(0xff8b4148);
 const _cjkFamily = 'PreviewCJK';
 
 Future<void> _loadCjk() async {
-  final bytes = File('asset/fonts/LXGWWenKaiLite-Regular.ttf').readAsBytesSync();
+  final bytes = File('../../flutter/packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf').readAsBytesSync();
   await ui.loadFontFromList(bytes, fontFamily: _cjkFamily);
 }
 

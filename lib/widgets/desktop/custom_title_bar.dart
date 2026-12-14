@@ -7,6 +7,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 /// 桌面自定义标题栏（仅桌面平台使用）：
 /// - 支持 Rossi [transparent] 浮层透明模式与 `appDisplayName`；
@@ -116,8 +117,8 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
                             RossiAppIconStyle.expressive;
                         return Image.asset(
                           expressive
-                              ? 'asset/image/app_icon_expressive.ico'
-                              : 'asset/image/app_icon.ico',
+                              ? VenireAssets.appIconIcoExpressive
+                              : VenireAssets.appIconIco,
                           width: 18,
                           height: 18,
                           fit: BoxFit.contain,

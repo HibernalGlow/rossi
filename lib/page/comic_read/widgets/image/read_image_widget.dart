@@ -44,6 +44,7 @@ import 'package:zephyr/video/view/rossi_reader_video_navigation.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 
+import 'package:venire_assets/venire_assets.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show M3ELoadingIndicator;
 
@@ -611,7 +612,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               case PictureLoadStatus.failure:
                 if (state.result.toString().contains('404')) {
                   return Image.asset(
-                    'asset/image/error_image/404.png',
+                    VenireAssets.error404,
                     fit: BoxFit.fill,
                   );
                 } else {
@@ -890,7 +891,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
       child: Text(
         displayIndex.toString(),
         style: TextStyle(
-          fontFamily: 'Pacifico-Regular',
+          fontFamily: VenireAssets.fontFamilyPacifico,
           color: foregroundColor,
           fontSize: 150,
         ),

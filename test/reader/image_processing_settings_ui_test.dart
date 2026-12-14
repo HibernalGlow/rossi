@@ -33,7 +33,7 @@ void main() {
       const previewPath = String.fromEnvironment('IMAGE_PROCESSING_PREVIEW');
       if (previewPath.isNotEmpty) {
         await tester.runAsync(() async {
-          final data = await File('asset/fonts/LXGWWenKaiLite-Regular.ttf')
+          final data = await File('../../flutter/packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf')
               .readAsBytes();
           final loader = FontLoader('ProcessingPreview');
           loader.addFont(Future.value(data.buffer.asByteData()));
@@ -100,7 +100,7 @@ void main() {
             'denoise_after',
           ])
             precacheImage(
-              AssetImage('asset/image/processing_examples/$name.png'),
+              AssetImage('packages/venire_assets/asset/image/processing_examples/$name.png'),
               context,
             ),
         ]);

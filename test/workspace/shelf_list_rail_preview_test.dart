@@ -28,7 +28,7 @@ Future<void> _pumpRail(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final font = FontLoader('PreviewChinese')
-    ..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf'));
+    ..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf'));
   await font.load();
   // 字体加载会经系统消息排一帧 relayout；先把它跑掉，避免测试结束时
   // 还挂着那个 transient callback（Flutter 3.50 会因此判失败）。

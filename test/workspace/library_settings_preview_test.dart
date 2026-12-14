@@ -33,7 +33,7 @@ void main() {
       addTearDown(tester.view.reset);
       SharedPreferences.setMockInitialValues({});
       final font = FontLoader('PreviewChinese')
-        ..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf'));
+        ..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf'));
       await font.load();
       final canvas = GlobalKey<LibraryEditorialCanvasState>();
       final boundary = GlobalKey();

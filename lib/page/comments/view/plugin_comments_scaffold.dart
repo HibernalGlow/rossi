@@ -15,6 +15,7 @@ import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 @RoutePage(name: 'PluginCommentsScaffoldRoute')
 class PluginCommentsScaffold extends StatefulWidget {
@@ -383,7 +384,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                 if (pictureInfo.url.contains('nopic-Male.gif')) {
                   return ClipOval(
                     child: Image.asset(
-                      'asset/image/assets/default_cover.png',
+                      VenireAssets.defaultCover,
                       width: size,
                       height: size,
                       fit: BoxFit.cover,
@@ -409,7 +410,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                 if (state.result.toString().contains('404')) {
                   return ClipOval(
                     child: Image.asset(
-                      'asset/image/assets/default_cover.png',
+                      VenireAssets.defaultCover,
                       width: size,
                       height: size,
                       fit: BoxFit.cover,

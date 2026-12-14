@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart' show FontLoader, rootBundle;
 
+import 'package:venire_assets/venire_assets.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
 import 'package:zephyr/src/rust/api/ocr.dart';
 
@@ -64,9 +65,7 @@ class TranslatedPageRenderer {
   static const fontFamily = 'LXGWWenKaiLite-Regular';
 
   /// 字体不进 `pubspec.yaml` 的 `fonts:` 段，而是当普通 asset 在首次回填时显式注册。
-  /// 原因见 [ensureFontLoaded]。
-  static const fontAsset = 'asset/fonts/LXGWWenKaiLite-Regular.ttf';
-
+  /// 原因见 [ensureFontLoaded]。资源键统一由 venire_assets 提供。
   static Future<void>? _fontLoaded;
 
   /// 把文楷注册进引擎，幂等。
@@ -76,7 +75,8 @@ class TranslatedPageRenderer {
   /// 验不出「是汉字」—— 而豆腐块恰好也是有墨的。显式注册让生产与测试走同一条路径，
   /// 测试才真的守得住这条回归。代价是首张成品页多一次字体加载（相对整页 ~14 s 可忽略）。
   static Future<void> ensureFontLoaded() => _fontLoaded ??= () async {
-    final loader = FontLoader(fontFamily)..addFont(rootBundle.load(fontAsset));
+    final loader = FontLoader(fontFamily)
+      ..addFont(rootBundle.load(VenireAssets.wenKaiFont));
     await loader.load();
   }();
 

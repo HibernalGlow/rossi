@@ -52,7 +52,7 @@ void main() {
   // 霞鹜文楷（与生产 TranslatedPageRenderer 同一条 FontLoader 路径）。
   const kPreviewFont = 'LXGWPreview';
   setUpAll(() async {
-    final bytes = File('asset/fonts/LXGWWenKaiLite-Regular.ttf').readAsBytesSync();
+    final bytes = File('../../flutter/packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf').readAsBytesSync();
     final data = ByteData.view(bytes.buffer, bytes.offsetInBytes, bytes.lengthInBytes);
     final loader = FontLoader(kPreviewFont)..addFont(Future.value(data));
     await loader.load();

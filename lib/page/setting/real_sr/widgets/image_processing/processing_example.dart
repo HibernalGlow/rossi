@@ -14,7 +14,9 @@ import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
+import 'package:venire_assets/venire_assets.dart';
 
 enum ProcessingExampleKind { autoTrim, denoise }
 
@@ -533,8 +535,9 @@ class _StaticExampleState extends State<_StaticExample> {
   void dispose() {
     for (final stage in ['before', 'after']) {
       unawaited(
-        AssetImage('asset/image/processing_examples/${kind.prefix}_$stage.png')
-            .evict(),
+        AssetImage(
+          VenireAssets.processingExample(kind.prefix, after: stage == 'after'),
+        ).evict(),
       );
     }
     super.dispose();
@@ -551,7 +554,7 @@ class _StaticExampleState extends State<_StaticExample> {
             child: AspectRatio(
               aspectRatio: kind == ProcessingExampleKind.autoTrim ? .8 : 1,
               child: Image.asset(
-                'asset/image/processing_examples/${kind.prefix}_${after ? 'after' : 'before'}.png',
+                VenireAssets.processingExample(kind.prefix, after: after),
                 fit: BoxFit.contain,
                 filterQuality: kind == ProcessingExampleKind.autoTrim
                     ? FilterQuality.medium

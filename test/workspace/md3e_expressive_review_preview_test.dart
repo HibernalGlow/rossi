@@ -25,7 +25,7 @@ const _cjkFamily = 'PreviewCJK';
 
 Future<void> _loadCjk() async {
   final bytes = File(
-    'asset/fonts/LXGWWenKaiLite-Regular.ttf',
+    'packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf',
   ).readAsBytesSync();
   await ui.loadFontFromList(bytes, fontFamily: _cjkFamily);
 }

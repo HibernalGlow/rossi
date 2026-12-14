@@ -11,6 +11,7 @@ import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 Future<void> initializeNotifications() async {
   if (isOhos) {
@@ -42,7 +43,7 @@ Future<void> initializeNotifications() async {
 
   final initializationSettingsLinux = LinuxInitializationSettings(
     defaultActionName: 'Open notification',
-    defaultIcon: AssetsLinuxIcon('asset/image/app-icon.png'),
+    defaultIcon: AssetsLinuxIcon(VenireAssets.appIconPng),
   );
 
   const initializationSettingsDarwin = DarwinInitializationSettings(

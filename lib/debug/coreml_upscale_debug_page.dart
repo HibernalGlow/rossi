@@ -12,7 +12,9 @@ import 'package:zephyr/util/coreml/coreml_model_loader.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/icons/icons.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
+import 'package:venire_assets/venire_assets.dart';
 
 @RoutePage()
 class CoreMLUpscaleDebugPage extends StatefulWidget {
@@ -24,7 +26,7 @@ class CoreMLUpscaleDebugPage extends StatefulWidget {
 
 class _CoreMLUpscaleDebugPageState extends State<CoreMLUpscaleDebugPage> {
   final TextEditingController _inputController = TextEditingController(
-    text: 'asset/image/error_image/404.png',
+    text: VenireAssets.error404,
   );
 
   late CoreMLModelFamily _selectedFamily;
@@ -228,9 +230,7 @@ class _CoreMLUpscaleDebugPageState extends State<CoreMLUpscaleDebugPage> {
           const SizedBox(height: 12),
           TextField(
             controller: _inputController,
-            decoration: InputDecoration(
-              labelText: t.realSr.coremlInputHint,
-            ),
+            decoration: InputDecoration(labelText: t.realSr.coremlInputHint),
             maxLines: 2,
           ),
           const SizedBox(height: 16),

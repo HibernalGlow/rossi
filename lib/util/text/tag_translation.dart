@@ -1,8 +1,8 @@
 import 'dart:convert';
-import 'dart:io' show gzip;
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart' show rootBundle;
+import 'package:venire_assets/venire_assets.dart';
 import 'package:zephyr/util/text/tag_text.dart';
 
 /// 宿主内置的 EhTagTranslation 字典：英文 tag ↔ 中文译名 双向查表。
@@ -37,9 +37,9 @@ class TagTranslation {
   }
 
   static Future<void> _load() async {
-    final data = await rootBundle.load('asset/tag_translation/etht.json.gz');
+    final data = await rootBundle.load(VenireAssets.tagTranslation);
     final decoded = jsonDecode(
-      utf8.decode(gzip.decode(data.buffer.asUint8List())),
+      utf8.decode(data.buffer.asUint8List()),
     ) as Map<String, dynamic>;
     final toChinese = <String, List<String>>{};
     final toEnglish = <String, List<String>>{};

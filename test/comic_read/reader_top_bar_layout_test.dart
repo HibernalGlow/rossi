@@ -139,7 +139,7 @@ void main() {
     if (const String.fromEnvironment('READER_TOP_BAR_PREVIEW_DIR').isNotEmpty) {
       await (FontLoader(
             'ReaderToolbarPreview',
-          )..addFont(rootBundle.load('asset/fonts/LXGWWenKaiLite-Regular.ttf')))
+          )..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf')))
           .load();
     }
   });

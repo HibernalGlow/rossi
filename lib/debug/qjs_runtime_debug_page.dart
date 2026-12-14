@@ -7,6 +7,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 @RoutePage()
 class QjsRuntimeDebugPage extends StatefulWidget {
@@ -154,7 +155,7 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
           SelectableText(
             _output.isEmpty ? t.settings.qjsRuntimeNoOutput : _output,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: 'JetBrainsMonoNL-Regular',
+              fontFamily: VenireAssets.fontFamilyJetBrainsMono,
               height: 1.5,
             ),
           ),

@@ -17,7 +17,7 @@ void main() {
           'denoise_after': const Size(128, 128),
         }.entries) {
           final data = await rootBundle.load(
-            'asset/image/processing_examples/${entry.key}.png',
+            'packages/venire_assets/asset/image/processing_examples/${entry.key}.png',
           );
           final codec = await ui.instantiateImageCodec(
             data.buffer.asUint8List(),
