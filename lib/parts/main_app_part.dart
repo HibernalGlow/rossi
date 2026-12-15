@@ -376,7 +376,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                             left: 0,
                             right: 0,
                             height: topInset,
-                            child: const VenireTitleBarDragArea(
+                            child: VenireTitleBarDragArea(
                               doubleTapEnabled: false,
                               child: SizedBox.expand(),
                             ),

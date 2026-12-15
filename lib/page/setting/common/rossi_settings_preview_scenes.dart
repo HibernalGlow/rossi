@@ -201,7 +201,7 @@ class _RossiSettingsScene extends StatelessWidget {
                 padding: const EdgeInsets.only(top: 4),
                 child: VenirePreviewTarget(
                   id: panel.id,
-                  child: _RossiSceneSettingRow(panel: panel),
+                  child: RossiSceneSettingRow(panel: panel),
                 ),
               ),
           ],
@@ -232,8 +232,8 @@ class _RossiSettingsScene extends StatelessWidget {
   };
 }
 
-class _RossiSceneSettingRow extends StatelessWidget {
-  const _RossiSceneSettingRow({required this.panel});
+class RossiSceneSettingRow extends StatelessWidget {
+  const RossiSceneSettingRow({required this.panel});
 
   final RossiSettingsScenePanel panel;
 

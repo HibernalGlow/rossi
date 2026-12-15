@@ -51,6 +51,7 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
   void initState() {
     super.initState();
     venireSettingSectionJumpRequest.addListener(_onJumpRequest);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _onJumpRequest());
   }
 
   @override
@@ -71,6 +72,7 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
     final request = venireSettingSectionJumpRequest.value;
     if (request?.pageId == widget.name &&
         widget.panels.any((panel) => panel.id == request!.sectionId)) {
+      venireSettingSectionJumpRequest.value = null;
       _open(request!.sectionId);
     }
   }
@@ -297,13 +299,12 @@ class RossiSettingsAutoStageExtractor {
     return labels.join(' · ');
   }
 
-  static String? _primaryLabel(Widget widget) {
-    if (widget is ListTile) return _plainText(widget.title);
-    if (widget is SwitchListTile) return _plainText(widget.title);
-    if (widget is CheckboxListTile) return _plainText(widget.title);
-    if (widget is RadioListTile<Object?>) return _plainText(widget.title);
+  static String? _primaryLabel(Widget? widget) {
+    if (widget == null) return null;
     if (widget is SettingGroup) return widget.title;
     if (widget is SettingSectionCard) return widget.title;
+    final titleLabel = _titleLabel(widget);
+    if (titleLabel != null) return titleLabel;
     if (widget is Padding) return _primaryLabel(widget.child);
     if (widget is Align) return _primaryLabel(widget.child);
     if (widget is Center) return _primaryLabel(widget.child);
@@ -330,6 +331,17 @@ class RossiSettingsAutoStageExtractor {
     return null;
   }
 
+  static String? _titleLabel(Widget widget) {
+    Object? title;
+    try {
+      title = (widget as dynamic).title as Object?;
+    } on NoSuchMethodError {
+      return null;
+    }
+    if (title is String) return title;
+    return title is Widget ? _plainText(title) : null;
+  }
+
   static String? _plainText(Widget? widget) {
     if (widget is Text) {
       return widget.data ?? widget.textSpan?.toPlainText();
@@ -338,7 +350,8 @@ class RossiSettingsAutoStageExtractor {
     return null;
   }
 
-  static List<Widget>? _extractChildren(Widget widget) {
+  static List<Widget>? _extractChildren(Widget? widget) {
+    if (widget == null) return null;
     if (widget is ListView) {
       final delegate = widget.childrenDelegate;
       if (delegate is SliverChildListDelegate) {
@@ -628,7 +641,7 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
           ))
             VenirePreviewTarget(
               id: panel.id,
-              child: _RossiSceneSettingRow(panel: panel),
+              child: RossiSceneSettingRow(panel: panel),
             ),
         ],
       ),

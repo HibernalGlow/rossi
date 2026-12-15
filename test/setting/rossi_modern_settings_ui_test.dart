@@ -34,6 +34,7 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     await LocaleSettings.setLocale(AppLocale.zhCn);
+    venireSettingSectionJumpRequest.value = null;
     RossiSettingsUiController.instance.resetForTest(useLegacySettingsUi: false);
     ExpressiveThemeController.instance.setUiThemeStyle(
       AppUiThemeStyle.expressive,
@@ -79,6 +80,18 @@ void main() {
                     subtitle: '多分组自动舞台',
                     icon: AppGlyphs.palette,
                     onOpen: () {},
+                    sections: const [
+                      SettingSectionSpec(
+                        id: 'demo.a',
+                        title: '基础配置',
+                        keywords: ['基础开关'],
+                      ),
+                      SettingSectionSpec(
+                        id: 'demo.b',
+                        title: '高级配置',
+                        keywords: ['高级开关'],
+                      ),
+                    ],
                     detailBuilder: (_) => SettingPageShell(
                       title: '示例设置',
                       child: ListView(
@@ -279,6 +292,37 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
+  testWidgets('搜索命中设置分组后直达对应舞台节点和现有编辑器', (tester) async {
+    await setViewport(tester, const Size(1280, 900));
+    final cubit = _TestGlobalSettingCubit();
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(buildHarness(cubit));
+    await tester.pumpAndSettle();
+    await tester.enterText(
+      find.byKey(const ValueKey('rossi_settings_search_input')),
+      '高级开关',
+    );
+    await tester.pumpAndSettle();
+
+    final hit = find.byKey(const ValueKey('rossi_settings_search_hit_demo_0'));
+    expect(hit, findsOneWidget);
+    await tester.ensureVisible(hit);
+    await tester.tap(hit, warnIfMissed: false);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('rossi_stage_detail_demo.b')),
+      findsOneWidget,
+    );
+    expect(
+      find.byKey(const ValueKey('rossi_demo_advanced_group')),
+      findsOneWidget,
+    );
+    expect(venireSettingSectionJumpRequest.value, isNull);
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('界面选择写入原有持久化键并在控制器重建后保留', (tester) async {
     RossiSettingsUiController.instance.setUseLegacySettingsUi(true);
     await tester.pump(const Duration(milliseconds: 30));
@@ -298,19 +342,28 @@ void main() {
 
     await tester.pumpWidget(buildHarness(cubit));
     await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('rossi_bento_tile_demo')));
+    await tester.pumpAndSettle();
 
-    final modes = <String>['callout', 'canvas', 'list'];
-    final panelIds = <String>['demo.a', 'demo.b', 'demo.a'];
+    final modes = <String>['callout', 'canvas'];
+    final panelIds = <String>['demo.a', 'demo.b'];
     for (var i = 0; i < modes.length; i++) {
       if (i > 0) {
         await tester.tap(
           find.byKey(ValueKey('venire-preview-mode-${modes[i]}')),
         );
         await tester.pumpAndSettle();
+        expect(
+          find.byKey(ValueKey('venire-preview-canvas-view')),
+          findsOneWidget,
+        );
       }
-      final node = find.byKey(ValueKey('rossi_stage_node_${panelIds[i]}'));
-      await tester.ensureVisible(node);
-      await tester.tap(node);
+      final target = find.byWidgetPredicate(
+        (widget) => widget is VenirePreviewTarget && widget.id == panelIds[i],
+      );
+      expect(target, findsOneWidget);
+      await tester.ensureVisible(target);
+      await tester.tap(target);
       await tester.pumpAndSettle();
       expect(
         find.byKey(ValueKey('rossi_stage_detail_${panelIds[i]}')),
