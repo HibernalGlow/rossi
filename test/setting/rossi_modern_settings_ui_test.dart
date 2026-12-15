@@ -12,7 +12,9 @@ import 'package:zephyr/page/setting/common/rossi_settings_modern_browser.dart';
 import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
+import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/global/notify_setting_page.dart';
 import 'package:zephyr/page/setting/global/global_setting.dart';
 import 'package:zephyr/page/setting/global/toast_setting_page.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
@@ -105,10 +107,8 @@ void main() {
                     subtitle: '版本信息',
                     icon: AppGlyphs.info,
                     onOpen: () {},
-                    detailBuilder: (_) => const SettingPageShell(
-                      title: '关于',
-                      child: SizedBox(),
-                    ),
+                    detailBuilder: (_) =>
+                        const SettingPageShell(title: '关于', child: SizedBox()),
                   ),
                 ],
               ),
@@ -186,10 +186,15 @@ void main() {
 
     // 默认处于新版画布 UI
     expect(find.byType(RossiSettingsModernBrowser), findsOneWidget);
-    expect(find.byKey(const ValueKey('rossi_settings_legacy_toggle')), findsOneWidget);
+    expect(
+      find.byKey(const ValueKey('rossi_settings_legacy_toggle')),
+      findsOneWidget,
+    );
 
     // 点击「经典 UI」一键回退到老版 UI
-    await tester.tap(find.byKey(const ValueKey('rossi_settings_legacy_toggle')));
+    await tester.tap(
+      find.byKey(const ValueKey('rossi_settings_legacy_toggle')),
+    );
     await tester.pumpAndSettle();
 
     expect(RossiSettingsUiController.instance.useLegacySettingsUi, isTrue);
@@ -255,7 +260,9 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(RossiSettingsModernBrowser), findsOneWidget);
 
-    await tester.tap(find.byKey(const ValueKey('rossi_settings_legacy_toggle')));
+    await tester.tap(
+      find.byKey(const ValueKey('rossi_settings_legacy_toggle')),
+    );
     await tester.pumpAndSettle();
     expect(RossiSettingsUiController.instance.useLegacySettingsUi, isTrue);
     expect(
@@ -263,7 +270,9 @@ void main() {
       findsOneWidget,
     );
 
-    await tester.tap(find.byKey(const ValueKey('rossi_settings_modern_toggle')));
+    await tester.tap(
+      find.byKey(const ValueKey('rossi_settings_modern_toggle')),
+    );
     await tester.pumpAndSettle();
     expect(RossiSettingsUiController.instance.useLegacySettingsUi, isFalse);
     expect(find.byType(RossiSettingsModernBrowser), findsOneWidget);
@@ -321,9 +330,51 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('Venire 工作区入口增减不会改变 Rossi Bento Hero 排列', (
-    tester,
-  ) async {
+  testWidgets('提示个性化预览反映真实开关状态并连接到唯一现有表单', (tester) async {
+    await setViewport(tester, const Size(1280, 900));
+    final cubit = _TestGlobalSettingCubit();
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(
+      BlocProvider<GlobalSettingCubit>.value(
+        value: cubit,
+        child: const MaterialApp(
+          home: SettingDetailScope(
+            pageId: 'notify',
+            isModernStage: true,
+            child: NotifySettingPage(),
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    expect(find.byType(RossiSettingsControlStage), findsOneWidget);
+    expect(find.byType(VenirePreviewStage), findsOneWidget);
+    expect(find.text(t.settings.notifySummaryAllOn), findsOneWidget);
+
+    cubit.updateNotifySetting((current) => current.copyWith(enabled: false));
+    await tester.pumpAndSettle();
+    expect(find.text(t.settings.notifySummaryMasterOff), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('venire-preview-mode-list')));
+    await tester.pumpAndSettle();
+    final firstNode = find.byKey(
+      const ValueKey('rossi_stage_node_notify.card_0'),
+    );
+    await tester.ensureVisible(firstNode);
+    await tester.tap(firstNode);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey('rossi_stage_detail_notify.card_0')),
+      findsOneWidget,
+    );
+    expect(find.text(t.settings.notifyMaster), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Venire 工作区入口增减不会改变 Rossi Bento Hero 排列', (tester) async {
     await setViewport(tester, const Size(400, 760));
 
     SettingDestination entry(String id, String title, Glyph icon) =>

@@ -4,6 +4,7 @@ import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/service/notify/notify_topic.dart';
 
 typedef RossiSettingsScenePanel = ({
   String id,
@@ -15,6 +16,7 @@ typedef RossiSettingsScenePanel = ({
 
 enum _RossiSceneKind {
   contextMenu,
+  notifications,
   reader,
   eink,
   files,
@@ -35,6 +37,7 @@ enum _RossiSceneKind {
 
 const _sceneByPageId = <String, _RossiSceneKind>{
   'contextMenu': _RossiSceneKind.contextMenu,
+  'notify': _RossiSceneKind.notifications,
   'reader': _RossiSceneKind.reader,
   'eink': _RossiSceneKind.eink,
   'files': _RossiSceneKind.files,
@@ -71,11 +74,7 @@ Widget? buildRossiSettingsPreviewScene(
     icon: panels.first.icon,
     framed: false,
     stagePadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
-    stage: _RossiSettingsScene(
-      kind: kind,
-      panels: panels,
-      state: state,
-    ),
+    stage: _RossiSettingsScene(kind: kind, panels: panels, state: state),
   );
 }
 
@@ -92,7 +91,8 @@ class _RossiSettingsScene extends StatelessWidget {
 
   String? get _status {
     if (kind == _RossiSceneKind.contextMenu) {
-      final count = state?.contextMenuSetting.scopes.values
+      final count =
+          state?.contextMenuSetting.scopes.values
               .where((layout) => !layout.isPristine)
               .length ??
           0;
@@ -105,14 +105,27 @@ class _RossiSettingsScene extends StatelessWidget {
       if (path == null) return null;
       return path.isEmpty ? t.settings.fileManagerHomePathEmpty : path;
     }
+    if (kind == _RossiSceneKind.notifications) {
+      final setting = state?.notifySetting;
+      if (setting == null) return null;
+      if (!setting.enabled) return t.settings.notifySummaryMasterOff;
+      final disabledCount = NotifyTopic.ambientTopics
+          .where((topic) => !topic.enabledIn(setting))
+          .length;
+      return disabledCount == 0
+          ? t.settings.notifySummaryAllOn
+          : t.settings.notifySummaryOffCount(count: disabledCount);
+    }
     final enabled = switch (kind) {
       _RossiSceneKind.eink => state?.eInkSetting.enabled,
-      _RossiSceneKind.network => state == null
-          ? null
-          : state!.dohSetting.enabled || state!.proxySetting.enabled,
-      _RossiSceneKind.cloud => state?.syncSetting.syncServiceType != null
-          ? state!.syncSetting.syncServiceType != SyncServiceType.none
-          : null,
+      _RossiSceneKind.network =>
+        state == null
+            ? null
+            : state!.dohSetting.enabled || state!.proxySetting.enabled,
+      _RossiSceneKind.cloud =>
+        state?.syncSetting.syncServiceType != null
+            ? state!.syncSetting.syncServiceType != SyncServiceType.none
+            : null,
       _RossiSceneKind.workspace => state?.startWithWorkspace,
       _RossiSceneKind.debug => state?.enableMemoryDebug,
       _ => null,
@@ -155,9 +168,8 @@ class _RossiSettingsScene extends StatelessWidget {
                   title,
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
-                  style: Theme.of(context).textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                  ),
+                  style: Theme.of(context).textTheme.titleSmall
+                      ?.copyWith(fontWeight: FontWeight.w700),
                 ),
               ),
               if (status != null)
@@ -200,6 +212,7 @@ class _RossiSettingsScene extends StatelessWidget {
 
   IconData get _sceneIcon => switch (kind) {
     _RossiSceneKind.contextMenu => Icons.touch_app_rounded,
+    _RossiSceneKind.notifications => Icons.notifications_active_rounded,
     _RossiSceneKind.reader => Icons.menu_book_rounded,
     _RossiSceneKind.eink => Icons.invert_colors_rounded,
     _RossiSceneKind.files => Icons.folder_open_rounded,
@@ -249,9 +262,8 @@ class _RossiSceneSettingRow extends StatelessWidget {
               panel.value,
               maxLines: 1,
               overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onSurfaceVariant,
-              ),
+              style: Theme.of(context).textTheme.labelSmall
+                  ?.copyWith(color: scheme.onSurfaceVariant),
             ),
           ],
           const SizedBox(width: 5),
@@ -283,20 +295,25 @@ class _RossiSceneIllustration extends StatelessWidget {
     ];
     final icons = panels.take(3).map((panel) => panel.icon).toList();
     final image = switch (kind) {
-      _RossiSceneKind.contextMenu => _contextActionPreview(context, tones, icons),
-      _RossiSceneKind.reader || _RossiSceneKind.eink =>
-        _readerPreview(context, tones),
+      _RossiSceneKind.contextMenu => _contextActionPreview(
+        context,
+        tones,
+        icons,
+      ),
+      _RossiSceneKind.notifications => _notificationPreview(context),
+      _RossiSceneKind.reader ||
+      _RossiSceneKind.eink => _readerPreview(context, tones),
       _RossiSceneKind.files => _fileListPreview(context, tones, icons),
       _RossiSceneKind.bookshelf => _cardShelfPreview(context, tones, icons),
-      _RossiSceneKind.storage || _RossiSceneKind.performance =>
-        _metricPreview(context, tones),
-      _RossiSceneKind.permissions || _RossiSceneKind.debug =>
-        _systemListPreview(context, tones, icons),
-      _RossiSceneKind.cloud || _RossiSceneKind.network =>
-        _connectionPreview(context, tones),
+      _RossiSceneKind.storage ||
+      _RossiSceneKind.performance => _metricPreview(context, tones),
+      _RossiSceneKind.permissions ||
+      _RossiSceneKind.debug => _systemListPreview(context, tones, icons),
+      _RossiSceneKind.cloud ||
+      _RossiSceneKind.network => _connectionPreview(context, tones),
       _RossiSceneKind.workspace => _workspacePreview(context, tones, icons),
-      _RossiSceneKind.behavior || _RossiSceneKind.moduleSwitcher =>
-        _launchPreview(context, tones, icons),
+      _RossiSceneKind.behavior ||
+      _RossiSceneKind.moduleSwitcher => _launchPreview(context, tones, icons),
       _RossiSceneKind.imageTools => _imageToolsPreview(context, tones),
       _RossiSceneKind.about => _aboutPreview(context, tones),
       _RossiSceneKind.generic => _systemListPreview(context, tones, icons),
@@ -305,10 +322,26 @@ class _RossiSceneIllustration extends StatelessWidget {
     if (kind == _RossiSceneKind.eink && (state?.eInkSetting.enabled ?? false)) {
       return ColorFiltered(
         colorFilter: const ColorFilter.matrix(<double>[
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0.2126, 0.7152, 0.0722, 0, 0,
-          0, 0, 0, 1, 0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0.2126,
+          0.7152,
+          0.0722,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          0,
         ]),
         child: image,
       );
@@ -320,19 +353,66 @@ class _RossiSceneIllustration extends StatelessWidget {
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Column(
-          children: [
-            for (var i = 0; i < 3; i++)
-              _PreviewLine(
-                icon: i < icons.length ? icons[i] : Icons.more_horiz_rounded,
-                tone: tones[i % tones.length],
-                selected: i == 0,
+  ) => _ScenePanel(
+    child: Column(
+      children: [
+        for (var i = 0; i < 3; i++)
+          _PreviewLine(
+            icon: i < icons.length ? icons[i] : Icons.more_horiz_rounded,
+            tone: tones[i % tones.length],
+            selected: i == 0,
+          ),
+      ],
+    ),
+  );
+
+  Widget _notificationPreview(BuildContext context) {
+    final setting = state?.notifySetting ?? const NotifySettingState();
+    final scheme = Theme.of(context).colorScheme;
+    return _ScenePanel(
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          for (final topic in NotifyTopic.ambientTopics.take(4))
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 4),
+              child: Row(
+                children: [
+                  Icon(
+                    topic.enabledIn(setting)
+                        ? Icons.notifications_active_rounded
+                        : Icons.notifications_off_rounded,
+                    size: 17,
+                    color: topic.enabledIn(setting)
+                        ? scheme.primary
+                        : scheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: Text(
+                      topic.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.labelMedium,
+                    ),
+                  ),
+                  Text(
+                    topic.enabledIn(setting)
+                        ? t.common.enabled
+                        : t.common.disabled,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                      color: topic.enabledIn(setting)
+                          ? scheme.primary
+                          : scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ],
               ),
-          ],
-        ),
-      );
+            ),
+        ],
+      ),
+    );
+  }
 
   Widget _readerPreview(BuildContext context, List<Color> tones) {
     final scheme = Theme.of(context).colorScheme;
@@ -405,49 +485,47 @@ class _RossiSceneIllustration extends StatelessWidget {
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Column(
-          children: [
-            for (var i = 0; i < 3; i++)
-              _PreviewLine(
-                icon: i < icons.length ? icons[i] : Icons.folder_rounded,
-                tone: tones[i % tones.length],
-                selected: i == 1,
-              ),
-          ],
-        ),
-      );
+  ) => _ScenePanel(
+    child: Column(
+      children: [
+        for (var i = 0; i < 3; i++)
+          _PreviewLine(
+            icon: i < icons.length ? icons[i] : Icons.folder_rounded,
+            tone: tones[i % tones.length],
+            selected: i == 1,
+          ),
+      ],
+    ),
+  );
 
   Widget _cardShelfPreview(
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Row(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 7),
-              Expanded(
-                child: AspectRatio(
-                  aspectRatio: 0.74,
-                  child: VenireSurfaceCard(
-                    variant: i == 1
-                        ? VenireSurfaceVariant.elevated
-                        : VenireSurfaceVariant.filled,
-                    padding: const EdgeInsets.all(8),
-                    child: Icon(
-                      i < icons.length ? icons[i] : Icons.menu_book_rounded,
-                      color: Theme.of(context).colorScheme.primary,
-                    ),
-                  ),
+  ) => _ScenePanel(
+    child: Row(
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 7),
+          Expanded(
+            child: AspectRatio(
+              aspectRatio: 0.74,
+              child: VenireSurfaceCard(
+                variant: i == 1
+                    ? VenireSurfaceVariant.elevated
+                    : VenireSurfaceVariant.filled,
+                padding: const EdgeInsets.all(8),
+                child: Icon(
+                  i < icons.length ? icons[i] : Icons.menu_book_rounded,
+                  color: Theme.of(context).colorScheme.primary,
                 ),
               ),
-            ],
-          ],
-        ),
-      );
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _metricPreview(BuildContext context, List<Color> tones) {
     final scheme = Theme.of(context).colorScheme;
@@ -463,7 +541,11 @@ class _RossiSceneIllustration extends StatelessWidget {
                   width: 28,
                   height: 28,
                   color: tones[i % tones.length],
-                  child: Icon(Icons.memory_rounded, size: 15, color: scheme.primary),
+                  child: Icon(
+                    Icons.memory_rounded,
+                    size: 15,
+                    color: scheme.primary,
+                  ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
@@ -488,18 +570,17 @@ class _RossiSceneIllustration extends StatelessWidget {
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Column(
-          children: [
-            for (var i = 0; i < 3; i++)
-              _PreviewLine(
-                icon: i < icons.length ? icons[i] : Icons.settings_rounded,
-                tone: tones[i % tones.length],
-              ),
-          ],
-        ),
-      );
+  ) => _ScenePanel(
+    child: Column(
+      children: [
+        for (var i = 0; i < 3; i++)
+          _PreviewLine(
+            icon: i < icons.length ? icons[i] : Icons.settings_rounded,
+            tone: tones[i % tones.length],
+          ),
+      ],
+    ),
+  );
 
   Widget _connectionPreview(BuildContext context, List<Color> tones) {
     final scheme = Theme.of(context).colorScheme;
@@ -521,76 +602,74 @@ class _RossiSceneIllustration extends StatelessWidget {
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 7),
-              Expanded(
-                child: Column(
-                  children: [
-                    _PreviewLine(
-                      icon: i < icons.length ? icons[i] : Icons.view_kanban_rounded,
-                      tone: tones[i % tones.length],
-                      dense: true,
-                    ),
-                    const SizedBox(height: 6),
-                    for (var j = 0; j < 2; j++)
-                      Padding(
-                        padding: const EdgeInsets.only(top: 4),
-                        child: VenireSurfaceCard(
-                          variant: VenireSurfaceVariant.filled,
-                          padding: const EdgeInsets.all(8),
-                          pressFeedback: false,
-                          child: SizedBox(
-                            width: double.infinity,
-                            height: 5,
-                            child: DecoratedBox(
-                              decoration: ShapeDecoration(
-                                color: Theme.of(context).colorScheme.outlineVariant,
-                                shape: VenireShapes.pillShape,
-                              ),
-                            ),
+  ) => _ScenePanel(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 7),
+          Expanded(
+            child: Column(
+              children: [
+                _PreviewLine(
+                  icon: i < icons.length ? icons[i] : Icons.view_kanban_rounded,
+                  tone: tones[i % tones.length],
+                  dense: true,
+                ),
+                const SizedBox(height: 6),
+                for (var j = 0; j < 2; j++)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 4),
+                    child: VenireSurfaceCard(
+                      variant: VenireSurfaceVariant.filled,
+                      padding: const EdgeInsets.all(8),
+                      pressFeedback: false,
+                      child: SizedBox(
+                        width: double.infinity,
+                        height: 5,
+                        child: DecoratedBox(
+                          decoration: ShapeDecoration(
+                            color: Theme.of(context).colorScheme.outlineVariant,
+                            shape: VenireShapes.pillShape,
                           ),
                         ),
                       ),
-                  ],
-                ),
-              ),
-            ],
-          ],
-        ),
-      );
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _launchPreview(
     BuildContext context,
     List<Color> tones,
     List<IconData> icons,
-  ) =>
-      _ScenePanel(
-        child: Row(
-          children: [
-            for (var i = 0; i < 3; i++) ...[
-              if (i > 0) const SizedBox(width: 8),
-              Expanded(
-                child: VenireSurfaceCard(
-                  variant: i == 0
-                      ? VenireSurfaceVariant.elevated
-                      : VenireSurfaceVariant.filled,
-                  padding: const EdgeInsets.symmetric(vertical: 14),
-                  pressFeedback: false,
-                  child: Icon(
-                    i < icons.length ? icons[i] : Icons.grid_view_rounded,
-                    color: Theme.of(context).colorScheme.primary,
-                  ),
-                ),
+  ) => _ScenePanel(
+    child: Row(
+      children: [
+        for (var i = 0; i < 3; i++) ...[
+          if (i > 0) const SizedBox(width: 8),
+          Expanded(
+            child: VenireSurfaceCard(
+              variant: i == 0
+                  ? VenireSurfaceVariant.elevated
+                  : VenireSurfaceVariant.filled,
+              padding: const EdgeInsets.symmetric(vertical: 14),
+              pressFeedback: false,
+              child: Icon(
+                i < icons.length ? icons[i] : Icons.grid_view_rounded,
+                color: Theme.of(context).colorScheme.primary,
               ),
-            ],
-          ],
-        ),
-      );
+            ),
+          ),
+        ],
+      ],
+    ),
+  );
 
   Widget _imageToolsPreview(BuildContext context, List<Color> tones) {
     final scheme = Theme.of(context).colorScheme;
@@ -615,7 +694,9 @@ class _RossiSceneIllustration extends StatelessWidget {
                             : M3EShapeKind.cookie9Sided,
                         color: tones[i],
                         child: Icon(
-                          i == 0 ? Icons.image_rounded : Icons.text_fields_rounded,
+                          i == 0
+                              ? Icons.image_rounded
+                              : Icons.text_fields_rounded,
                           color: scheme.primary,
                           size: 28,
                         ),

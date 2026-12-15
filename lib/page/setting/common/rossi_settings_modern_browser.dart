@@ -79,10 +79,7 @@ class _RossiSettingsModernBrowserState
     return ordered;
   }
 
-  void _selectDestination(
-    SettingDestination entry, {
-    required bool isCompact,
-  }) {
+  void _selectDestination(SettingDestination entry, {required bool isCompact}) {
     HapticFeedback.lightImpact();
     if (entry.detailBuilder == null) {
       entry.onOpen();
@@ -97,7 +94,9 @@ class _RossiSettingsModernBrowserState
     });
   }
 
-  List<VenireSettingSearchHit<SettingDestination>> _searchHits(String rawQuery) {
+  List<VenireSettingSearchHit<SettingDestination>> _searchHits(
+    String rawQuery,
+  ) {
     final normalized = rawQuery.trim().toLowerCase();
     if (normalized.isEmpty) return const [];
     final hits = <VenireSettingSearchHit<SettingDestination>>[];
@@ -231,7 +230,9 @@ class _RossiSettingsModernBrowserState
     final ordered = _orderedRailEntries(entries);
     final selectedIdx = selected == null
         ? 0
-        : ordered.indexWhere((e) => e.id == selected.id).clamp(0, ordered.length - 1);
+        : ordered
+              .indexWhere((e) => e.id == selected.id)
+              .clamp(0, ordered.length - 1);
 
     return VenireSidebar(
       key: const ValueKey('rossi_settings_collapsed_rail'),
@@ -255,7 +256,7 @@ class _RossiSettingsModernBrowserState
       toggleTooltip: t.settings.settingsExpandSidebar,
       onToggle: RossiSettingsUiController.instance.toggleSidebarCollapsed,
       onCustomize: () => _customizeSidebar(context, entries),
-      customizeLabel: isEn ? 'Customize order' : '自定义侧栏排序',
+      customizeLabel: t.settings.settingsSidebarOrderTitle,
       reduceMotion:
           eInkInstantRoutes || MediaQuery.disableAnimationsOf(context),
       actions: [
@@ -291,7 +292,8 @@ class _RossiSettingsModernBrowserState
               children: [
                 if (widget.showBackButton && widget.onBack != null) ...[
                   IconButton(
-                    tooltip: MaterialLocalizations.of(context).backButtonTooltip,
+                    tooltip: MaterialLocalizations.of(context)
+                        .backButtonTooltip,
                     onPressed: widget.onBack,
                     icon: const Icon(Icons.arrow_back_rounded),
                   ),
@@ -328,8 +330,9 @@ class _RossiSettingsModernBrowserState
                   IconButton(
                     key: const ValueKey('rossi_settings_bento_toggle'),
                     tooltip: t.settings.settingsCollapseSidebar,
-                    onPressed:
-                        RossiSettingsUiController.instance.toggleSidebarCollapsed,
+                    onPressed: RossiSettingsUiController
+                        .instance
+                        .toggleSidebarCollapsed,
                     icon: const Icon(Icons.menu_open_rounded, size: 20),
                   ),
               ],
@@ -425,94 +428,94 @@ class _RossiSettingsModernBrowserState
       child: ListenableBuilder(
         listenable: RossiSettingsUiController.instance,
         builder: (context, _) {
-        return LayoutBuilder(
-          builder: (context, constraints) {
-            final width = constraints.maxWidth;
-            final isCompact = width < 640 || selected == null;
-            final isTablet = !isCompact && width < 1080;
+          return LayoutBuilder(
+            builder: (context, constraints) {
+              final width = constraints.maxWidth;
+              final isCompact = width < 640 || selected == null;
+              final isTablet = !isCompact && width < 1080;
 
-            if (isCompact) {
-              return PopScope(
-                canPop: !_showDetailOnCompact,
-                onPopInvokedWithResult: (didPop, _) {
-                  if (!didPop && _showDetailOnCompact) {
-                    setState(() => _showDetailOnCompact = false);
-                  }
-                },
-                child: Material(
-                  key: const ValueKey('rossi_modern_settings_screen'),
-                  color: _showDetailOnCompact
-                      ? scheme.surface
-                      : scheme.surfaceContainerLow,
-                  child: _showDetailOnCompact && selected != null
-                      ? _buildDetailPane(
-                          context,
-                          details: details,
-                          selected: selected,
-                          onCompactBack: () =>
-                              setState(() => _showDetailOnCompact = false),
-                        )
-                      : _buildCategoryPane(
-                          context,
-                          isCompact: true,
-                          selectedId: selected?.id,
-                        ),
+              if (isCompact) {
+                return PopScope(
+                  canPop: !_showDetailOnCompact,
+                  onPopInvokedWithResult: (didPop, _) {
+                    if (!didPop && _showDetailOnCompact) {
+                      setState(() => _showDetailOnCompact = false);
+                    }
+                  },
+                  child: Material(
+                    key: const ValueKey('rossi_modern_settings_screen'),
+                    color: _showDetailOnCompact
+                        ? scheme.surface
+                        : scheme.surfaceContainerLow,
+                    child: _showDetailOnCompact && selected != null
+                        ? _buildDetailPane(
+                            context,
+                            details: details,
+                            selected: selected,
+                            onCompactBack: () =>
+                                setState(() => _showDetailOnCompact = false),
+                          )
+                        : _buildCategoryPane(
+                            context,
+                            isCompact: true,
+                            selectedId: selected?.id,
+                          ),
+                  ),
+                );
+              }
+
+              final collapsed =
+                  RossiSettingsUiController.instance.sidebarCollapsed;
+              final reduceMotion =
+                  eInkInstantRoutes || MediaQuery.disableAnimationsOf(context);
+
+              return Material(
+                key: const ValueKey('rossi_modern_settings_screen'),
+                color: scheme.surfaceContainerLow,
+                child: Row(
+                  children: [
+                    AnimatedContainer(
+                      key: const ValueKey('rossi_settings_category_pane'),
+                      duration: reduceMotion
+                          ? Duration.zero
+                          : const Duration(milliseconds: 280),
+                      curve: Curves.easeOutCubic,
+                      width: collapsed ? 76 : (isTablet ? 316 : 372),
+                      child: Material(
+                        color: scheme.surfaceContainerLow,
+                        clipBehavior: Clip.hardEdge,
+                        child: collapsed
+                            ? _buildCollapsedRail(
+                                context,
+                                entries: entries,
+                                selected: selected,
+                              )
+                            : OverflowBox(
+                                minWidth: isTablet ? 316 : 372,
+                                maxWidth: isTablet ? 316 : 372,
+                                alignment: AlignmentDirectional.topStart,
+                                child: _buildCategoryPane(
+                                  context,
+                                  isCompact: false,
+                                  selectedId: selected.id,
+                                ),
+                              ),
+                      ),
+                    ),
+                    Expanded(
+                      child: _buildDetailPane(
+                        context,
+                        details: details,
+                        selected: selected,
+                        onCompactBack: null,
+                      ),
+                    ),
+                  ],
                 ),
               );
-            }
-
-            final collapsed =
-                RossiSettingsUiController.instance.sidebarCollapsed;
-            final reduceMotion =
-                eInkInstantRoutes || MediaQuery.disableAnimationsOf(context);
-
-            return Material(
-              key: const ValueKey('rossi_modern_settings_screen'),
-              color: scheme.surfaceContainerLow,
-              child: Row(
-                children: [
-                  AnimatedContainer(
-                    key: const ValueKey('rossi_settings_category_pane'),
-                    duration: reduceMotion
-                        ? Duration.zero
-                        : const Duration(milliseconds: 280),
-                    curve: Curves.easeOutCubic,
-                    width: collapsed ? 76 : (isTablet ? 316 : 372),
-                    child: Material(
-                      color: scheme.surfaceContainerLow,
-                      clipBehavior: Clip.hardEdge,
-                      child: collapsed
-                          ? _buildCollapsedRail(
-                              context,
-                              entries: entries,
-                              selected: selected,
-                            )
-                          : OverflowBox(
-                              minWidth: isTablet ? 316 : 372,
-                              maxWidth: isTablet ? 316 : 372,
-                              alignment: AlignmentDirectional.topStart,
-                              child: _buildCategoryPane(
-                                context,
-                                isCompact: false,
-                                selectedId: selected.id,
-                              ),
-                            ),
-                    ),
-                  ),
-                  Expanded(
-                    child: _buildDetailPane(
-                      context,
-                      details: details,
-                      selected: selected,
-                      onCompactBack: null,
-                    ),
-                  ),
-                ],
-              ),
-            );
-          },
-        );
-      },
+            },
+          );
+        },
       ),
     );
   }

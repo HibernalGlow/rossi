@@ -91,22 +91,21 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
     });
   }
 
-  VenireLivePreviewStrings _localizedStrings() =>
-      VenireLivePreviewStrings(
-        show: t.common.enabled,
-        hidden: t.common.disabled,
-        close: t.settings.previewClose,
-        modeCallout: t.settings.previewModeCallout,
-        modeCanvas: t.settings.previewModeCanvas,
-        modeList: t.settings.previewModeList,
-        layerBreakdown: t.settings.previewLayerBreakdown,
-        resetView: t.settings.previewResetView,
-        shuffleShapes: t.settings.previewShuffleShapes,
-        editLayout: t.settings.previewEditLayout,
-        doneLayout: t.settings.previewDoneLayout,
-        resetLayout: t.settings.previewResetLayout,
-        stageWidgetTitle: t.settings.previewStageTitle,
-      );
+  VenireLivePreviewStrings _localizedStrings() => VenireLivePreviewStrings(
+    show: t.common.enabled,
+    hidden: t.common.disabled,
+    close: t.settings.previewClose,
+    modeCallout: t.settings.previewModeCallout,
+    modeCanvas: t.settings.previewModeCanvas,
+    modeList: t.settings.previewModeList,
+    layerBreakdown: t.settings.previewLayerBreakdown,
+    resetView: t.settings.previewResetView,
+    shuffleShapes: t.settings.previewShuffleShapes,
+    editLayout: t.settings.previewEditLayout,
+    doneLayout: t.settings.previewDoneLayout,
+    resetLayout: t.settings.previewResetLayout,
+    stageWidgetTitle: t.settings.previewStageTitle,
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -121,90 +120,92 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-        VenireSettingsLivePreview(
-          key: ValueKey('rossi_${widget.name}_live_preview'),
-          overflow: VenireLivePreviewOverflow.callout,
-          calloutCardWidth: 284,
-          minStageWidth: 320,
-          strings: strings,
-          items: [
-            for (final panel in panels)
-              VenireLivePreviewItem(
-                id: panel.id,
-                label: panel.title,
-                visible: true,
-                selfFramed: true,
-                onOpenEditor: () => _open(panel.id),
-                editorBuilder: (_) => VenireSettingsActionNode(
-                  key: ValueKey('rossi_stage_node_${panel.id}'),
-                  title: panel.title,
-                  icon: panel.icon,
-                  value: panel.value,
-                  selected: _active == panel.id,
-                  onOpen: () => _open(_active == panel.id ? null : panel.id),
+          VenireSettingsLivePreview(
+            key: ValueKey('rossi_${widget.name}_live_preview'),
+            overflow: VenireLivePreviewOverflow.callout,
+            calloutCardWidth: 284,
+            minStageWidth: 320,
+            strings: strings,
+            items: [
+              for (final panel in panels)
+                VenireLivePreviewItem(
+                  id: panel.id,
+                  label: panel.title,
+                  visible: true,
+                  selfFramed: true,
+                  onOpenEditor: () => _open(panel.id),
+                  editorBuilder: (_) => VenireSettingsActionNode(
+                    key: ValueKey('rossi_stage_node_${panel.id}'),
+                    title: panel.title,
+                    icon: panel.icon,
+                    value: panel.value,
+                    selected: _active == panel.id,
+                    onOpen: () => _open(_active == panel.id ? null : panel.id),
+                  ),
                 ),
-              ),
-          ],
-          stageBuilder: (context) =>
-              widget.preview ??
-              VenireSettingsFlow(
-                steps: [
-                  for (final p in panels)
-                    (
-                      id: p.id,
-                      icon: p.icon,
-                      label: p.value.isEmpty ? p.title : p.value,
-                    ),
-                ],
-              ),
-        ),
-        if (selected != null)
-          Center(
-            child: ConstrainedBox(
-              key: _detailKey,
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: M3ECard(
-                variant: M3ECardVariant.filled,
-                color: scheme.surfaceContainerLowest,
-                borderRadius: BorderRadius.circular(28),
-                elevation: 0,
-                padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
-                child: Column(
-                  key: ValueKey('rossi_stage_detail_${selected.id}'),
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ListTile(
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 4),
-                      leading: Icon(selected.icon, color: scheme.primary),
-                      title: Text(
-                        selected.title,
-                        style: Theme.of(context).textTheme.titleMedium
-                            ?.copyWith(fontWeight: FontWeight.w700),
+            ],
+            stageBuilder: (context) =>
+                widget.preview ??
+                VenireSettingsFlow(
+                  steps: [
+                    for (final p in panels)
+                      (
+                        id: p.id,
+                        icon: p.icon,
+                        label: p.value.isEmpty ? p.title : p.value,
                       ),
-                      trailing: IconButton.filledTonal(
-                        tooltip: strings.close,
-                        onPressed: () => _open(null),
-                        icon: const Icon(Icons.close_rounded),
-                      ),
-                    ),
-                    const SizedBox(height: 4),
-                    selected.child,
                   ],
                 ),
+          ),
+          if (selected != null)
+            Center(
+              child: ConstrainedBox(
+                key: _detailKey,
+                constraints: const BoxConstraints(maxWidth: 840),
+                child: M3ECard(
+                  variant: M3ECardVariant.filled,
+                  color: scheme.surfaceContainerLowest,
+                  borderRadius: BorderRadius.circular(28),
+                  elevation: 0,
+                  padding: const EdgeInsets.fromLTRB(16, 10, 16, 16),
+                  child: Column(
+                    key: ValueKey('rossi_stage_detail_${selected.id}'),
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      ListTile(
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 4,
+                        ),
+                        leading: Icon(selected.icon, color: scheme.primary),
+                        title: Text(
+                          selected.title,
+                          style: Theme.of(context).textTheme.titleMedium
+                              ?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                        trailing: IconButton.filledTonal(
+                          tooltip: strings.close,
+                          onPressed: () => _open(null),
+                          icon: const Icon(Icons.close_rounded),
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      selected.child,
+                    ],
+                  ),
+                ),
               ),
             ),
-          ),
-        if (widget.trailingWidgets.isNotEmpty)
-          Center(
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 840),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: widget.trailingWidgets,
+          if (widget.trailingWidgets.isNotEmpty)
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 840),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: widget.trailingWidgets,
+                ),
               ),
             ),
-          ),
-      ],
+        ],
       ),
     );
   }
@@ -464,9 +465,8 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
         if (panel != null) panel.id,
     };
 
-    Widget anchor(RossiStagePanel? panel, Widget child) => panel == null
-        ? child
-        : VenirePreviewTarget(id: panel.id, child: child);
+    Widget anchor(RossiStagePanel? panel, Widget child) =>
+        panel == null ? child : VenirePreviewTarget(id: panel.id, child: child);
 
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -482,16 +482,19 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
               child: Row(
                 children: [
-                  Icon(Icons.menu_book_rounded, size: 18, color: scheme.primary),
+                  Icon(
+                    Icons.menu_book_rounded,
+                    size: 18,
+                    color: scheme.primary,
+                  ),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
                       t.settings.globalTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                      ),
+                      style: Theme.of(context).textTheme.labelLarge
+                          ?.copyWith(fontWeight: FontWeight.w700),
                     ),
                   ),
                   VenireSurfaceCard(
@@ -654,95 +657,96 @@ class _RossiToastLivePreview extends StatelessWidget {
           variant: VenireSurfaceVariant.outlined,
           padding: const EdgeInsets.all(12),
           child: Stack(
-          children: [
-            Positioned.fill(
-              child: VenirePreviewTarget(
-                id: posId,
-                child: Align(
-                  alignment: Alignment.topLeft,
-                  child: Text(
-                    toast?.position.label ?? t.settings.toastStyle,
-                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      color: scheme.onSurfaceVariant,
-                      fontWeight: FontWeight.w700,
+            children: [
+              Positioned.fill(
+                child: VenirePreviewTarget(
+                  id: posId,
+                  child: Align(
+                    alignment: Alignment.topLeft,
+                    child: Text(
+                      toast?.position.label ?? t.settings.toastStyle,
+                      style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant,
+                        fontWeight: FontWeight.w700,
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-            Align(
-              alignment: Alignment.center,
-              child: VenirePreviewTarget(
-                id: styleId,
-                child: Opacity(
-                  opacity: ((toast?.opacityPercent ?? 95) / 100.0).clamp(
-                    0.3,
-                    1.0,
-                  ),
-                  child: VenireSurfaceCard(
-                    variant: VenireSurfaceVariant.tonal,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 10,
+              Align(
+                alignment: Alignment.center,
+                child: VenirePreviewTarget(
+                  id: styleId,
+                  child: Opacity(
+                    opacity: ((toast?.opacityPercent ?? 95) / 100.0).clamp(
+                      0.3,
+                      1.0,
                     ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      spacing: 6,
-                      children: [
-                        Row(
-                          mainAxisSize: MainAxisSize.min,
-                          spacing: 8,
-                          children: [
-                            if (toast?.showIcon ?? true)
-                              Icon(
-                                Icons.check_circle_rounded,
-                                size: 18,
-                                color: scheme.primary,
+                    child: VenireSurfaceCard(
+                      variant: VenireSurfaceVariant.tonal,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 10,
+                      ),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        spacing: 6,
+                        children: [
+                          Row(
+                            mainAxisSize: MainAxisSize.min,
+                            spacing: 8,
+                            children: [
+                              if (toast?.showIcon ?? true)
+                                Icon(
+                                  Icons.check_circle_rounded,
+                                  size: 18,
+                                  color: scheme.primary,
+                                ),
+                              Flexible(
+                                child: Text(
+                                  t.settings.toastStyle,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: Theme.of(context).textTheme.labelLarge
+                                      ?.copyWith(
+                                        color: scheme.onPrimaryContainer,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                ),
                               ),
-                            Flexible(
-                              child: Text(
-                                t.settings.toastStyle,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: Theme.of(context).textTheme.labelLarge
-                                    ?.copyWith(
-                                      color: scheme.onPrimaryContainer,
-                                      fontWeight: FontWeight.w700,
-                                    ),
-                              ),
-                            ),
-                            if (toast?.showCloseButton ?? true)
-                              Icon(
-                                Icons.close_rounded,
-                                size: 15,
-                                color: scheme.onPrimaryContainer,
-                              ),
-                          ],
-                        ),
-                        if (toast?.showProgressBar ?? true)
-                          VenirePreviewTarget(
-                            id: behaviorId,
-                            child: ClipRRect(
-                              borderRadius: BorderRadius.circular(99),
-                              child: LinearProgressIndicator(
-                                value: 0.65,
-                                minHeight: 4,
-                                backgroundColor: scheme.onPrimaryContainer
-                                    .withValues(alpha: 0.16),
-                                valueColor: AlwaysStoppedAnimation<Color>(
-                                  scheme.primary,
+                              if (toast?.showCloseButton ?? true)
+                                Icon(
+                                  Icons.close_rounded,
+                                  size: 15,
+                                  color: scheme.onPrimaryContainer,
+                                ),
+                            ],
+                          ),
+                          if (toast?.showProgressBar ?? true)
+                            VenirePreviewTarget(
+                              id: behaviorId,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(99),
+                                child: LinearProgressIndicator(
+                                  value: 0.65,
+                                  minHeight: 4,
+                                  backgroundColor: scheme.onPrimaryContainer
+                                      .withValues(alpha: 0.16),
+                                  valueColor: AlwaysStoppedAnimation<Color>(
+                                    scheme.primary,
+                                  ),
                                 ),
                               ),
                             ),
-                          ),
-                      ],
+                        ],
+                      ),
                     ),
                   ),
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );

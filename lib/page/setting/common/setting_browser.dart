@@ -62,8 +62,8 @@ class SettingDestinationGroup {
 /// 集成可折叠侧栏子树、基于 `scroll_spy` 的阅读位置同步与祖先路径自动展开搜索。
 ///
 /// 与最新版 [RossiSettingsModernBrowser] 共存：
-/// 当 [useLegacyUi] 为 `false`（或跟随 [RossiSettingsUiController.instance]）且非 CalmUI 主题时，
-/// 渲染最新 Ptilo 同款 Bento 可折叠侧栏 + 实时连线/自由画布舞台；用户可随时一键切回老版经典 UI。
+/// 当 [useLegacyUi] 为 `false`（或跟随 [RossiSettingsUiController.instance]）时，
+/// 渲染最新 Ptilo 同款 Bento 可折叠侧栏 + 实时连线/自由画布舞台；主题不影响界面选择，用户可随时一键切回老版经典 UI。
 class SettingBrowser extends StatefulWidget {
   const SettingBrowser({
     super.key,
