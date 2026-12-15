@@ -1,5 +1,6 @@
 // 本文件**刻意不 import Flutter**：它要能被 JSON 往返（持久化判据）与
 // `dart run` 直接断言。见 `workspace_layout_config.dart` 顶部的同一说明。
+import 'package:zephyr/workspace/model/workspace_edge_reveal_effect.dart';
 import 'package:zephyr/workspace/model/workspace_lane_interaction.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_reveal_zones.dart';
@@ -158,6 +159,9 @@ class WorkspaceInteractionSettings {
   /// 上下两条决定顶栏与阅读器底栏的唤出带摆在哪儿。
   final WorkspaceRevealZones revealZones;
 
+  /// 泳道边缘悬停唤出的视觉动效与点击立即切换配置。
+  final WorkspaceEdgeRevealEffect edgeRevealEffect;
+
   /// 面板页签条是否处于**排序模式**。默认关。
   ///
   /// 两种模式下页签条的手势**完全相反**，所以它必须是**一个显式档**：
@@ -223,6 +227,7 @@ class WorkspaceInteractionSettings {
     this.showTopChrome = false,
     this.showLaneWidthBadge = false,
     this.revealZones = WorkspaceRevealZones.defaults,
+    this.edgeRevealEffect = const WorkspaceEdgeRevealEffect(),
     this.panelTabSortMode = false,
     this.panelTabRightClickHide = true,
     this.laneInteractions = const {},
@@ -244,6 +249,7 @@ class WorkspaceInteractionSettings {
     bool? showTopChrome,
     bool? showLaneWidthBadge,
     WorkspaceRevealZones? revealZones,
+    WorkspaceEdgeRevealEffect? edgeRevealEffect,
     bool? panelTabSortMode,
     bool? panelTabRightClickHide,
     Map<String, WorkspaceLaneInteraction>? laneInteractions,
@@ -270,6 +276,7 @@ class WorkspaceInteractionSettings {
       showTopChrome: showTopChrome ?? this.showTopChrome,
       showLaneWidthBadge: showLaneWidthBadge ?? this.showLaneWidthBadge,
       revealZones: revealZones ?? this.revealZones,
+      edgeRevealEffect: edgeRevealEffect ?? this.edgeRevealEffect,
       panelTabSortMode: panelTabSortMode ?? this.panelTabSortMode,
       panelTabRightClickHide:
           panelTabRightClickHide ?? this.panelTabRightClickHide,
@@ -293,6 +300,7 @@ class WorkspaceInteractionSettings {
     'showTopChrome': showTopChrome,
     'showLaneWidthBadge': showLaneWidthBadge,
     'revealZones': revealZones.toJson(),
+    'edgeRevealEffect': edgeRevealEffect.toJson(),
     'panelTabSortMode': panelTabSortMode,
     'panelTabRightClickHide': panelTabRightClickHide,
     'laneInteractions': {
@@ -381,6 +389,9 @@ class WorkspaceInteractionSettings {
           ? json['showLaneWidthBadge']! as bool
           : fallback.showLaneWidthBadge,
       revealZones: WorkspaceRevealZones.fromJson(json['revealZones']),
+      edgeRevealEffect: WorkspaceEdgeRevealEffect.fromJson(
+        json['edgeRevealEffect'],
+      ),
       panelTabSortMode: json['panelTabSortMode'] is bool
           ? json['panelTabSortMode']! as bool
           : fallback.panelTabSortMode,
@@ -418,6 +429,7 @@ class WorkspaceInteractionSettings {
       other.showTopChrome == showTopChrome &&
       other.showLaneWidthBadge == showLaneWidthBadge &&
       other.revealZones == revealZones &&
+      other.edgeRevealEffect == edgeRevealEffect &&
       other.panelTabSortMode == panelTabSortMode &&
       other.panelTabRightClickHide == panelTabRightClickHide &&
       other.laneInteractions.length == laneInteractions.length &&
@@ -442,6 +454,7 @@ class WorkspaceInteractionSettings {
     showTopChrome,
     showLaneWidthBadge,
     revealZones,
+    edgeRevealEffect,
     panelTabSortMode,
     panelTabRightClickHide,
     Object.hashAllUnordered(
