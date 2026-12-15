@@ -76,6 +76,7 @@ abstract class FileManagerSettingState with _$FileManagerSettingState {
     @Default(false) bool newTabPenetration,
     @Default(false) bool newTabShowHidden,
     @Default(true) bool newTabShowChildNames,
+    @Default('') String actionSurfaceJson,
   }) = _FileManagerSettingState;
 
   factory FileManagerSettingState.fromJson(Map<String, dynamic> json) =>

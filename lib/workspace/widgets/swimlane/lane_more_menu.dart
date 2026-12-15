@@ -9,6 +9,8 @@ import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_panel_bar.dart';
 import 'package:zephyr/workspace/router/workspace_navigation_bridge.dart';
+import 'package:zephyr/workspace/widgets/chrome/workspace_swimlane_kanban_dialog.dart';
+import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_effect_sheet.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 /// 「常规宽度」输入框的判据锚点。
@@ -193,6 +195,12 @@ class LaneMenu {
         checked: state.interaction.panelTabSortMode,
         hint: t.workspace.editLongPressHints,
       ),
+      item(
+        value: 'customizeSwimlane',
+        glyph: AppGlyphs.dashboard,
+        label: t.settings.swimlanePanelKanban,
+        hint: '直接打开泳道与面板排序/显隐看板',
+      ),
       if (!paged) ...[
         item(
           value: 'solo',
@@ -296,7 +304,7 @@ class LaneMenu {
       // 栏头宽度徽标的总开关（默认关）。与「顶栏」同一节：
       // 两者都是「栏头 / 工作台那一层画什么」，不是某条泳道自己的记账 ——
       // 所以它出现在每一条泳道的菜单里，改的是同一个值。
-      if (!paged)
+      if (!paged) ...[
         item(
           value: 'widthBadge',
           glyph: AppGlyphs.resize,
@@ -306,6 +314,13 @@ class LaneMenu {
           checked: widthBadge,
           hint: t.workspace.theWidthBadgeNextToHeader,
         ),
+        item(
+          value: 'edgeRevealEffect',
+          glyph: AppGlyphs.sparkle,
+          label: t.settings.edgeRevealEffect,
+          hint: t.settings.edgeRevealEffectMenuHint,
+        ),
+      ],
       item(
         value: 'topChrome',
         glyph: chrome ? AppGlyphs.eye : AppGlyphs.eyeOff,
@@ -355,6 +370,8 @@ class LaneMenu {
         cubit.setInteraction(
           interaction.copyWith(panelTabSortMode: !interaction.panelTabSortMode),
         );
+      case 'customizeSwimlane':
+        showWorkspaceSwimlaneKanbanDialog(context, cubit);
       case 'barMode':
         cubit.setLanePanelBar(
           laneId,
@@ -380,6 +397,8 @@ class LaneMenu {
             showLaneWidthBadge: !badgeSettings.showLaneWidthBadge,
           ),
         );
+      case 'edgeRevealEffect':
+        showSwimlaneEdgeRevealEffectSheet(context, cubit: cubit);
       case 'topChrome':
         final interaction = cubit.state.interaction;
         cubit.setInteraction(

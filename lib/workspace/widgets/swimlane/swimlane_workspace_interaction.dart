@@ -46,6 +46,15 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
   /// 状态 emit 一遍，等于把「预备」做成「已经换了人」。
   String? _armedHoverLaneId;
 
+  /// 边缘悬停揭示动效的瞬态视觉状态（不进 cubit、不持久化）。
+  RevealEdge? _edgeIndicatorEdge;
+  String? _edgeIndicatorLaneId;
+  double? _edgeIndicatorPointerY;
+  bool _edgeIndicatorArmed = false;
+  double _edgeIndicatorProgress = 0.0;
+  bool _hoveringEdgeIndicator = false;
+  bool _pressingEdgeIndicator = false;
+
   @override
   void initState() {
     super.initState();
@@ -169,7 +178,6 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
       return;
     }
     final now = _nowMs;
-    final cubit = context.read<WorkspaceCubit>();
 
     final hoveredLane = _hoverDwell.takeDue(now);
     if (hoveredLane != null) {
@@ -180,20 +188,9 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
 
     final revealSide = _edgeDwell.takeDue(now);
     if (revealSide != null) {
-      if (cubit.state.interaction.revealFocusesLane) {
-        // 揭示即聚焦：交互交给被揭示的泳道，揭示这个**瞬态**当场结束。
-        // 不自己算落点 —— `activateLane` 会经 `BlocListener` 走 post-frame 的
-        // `_scheduleFocus`，那条路径用的是**聚焦**几何（最小移动 + 给 Reader
-        // 留一条缝），而不是揭示几何（整条推进视口、Reader 该挤多少挤多少）。
-        // 留着那条缝才谈得上「点一下回独占」，否则自动聚焦等于把独占弄丢。
-        _inputRouter.selectExplicitly(revealSide);
-        _activateVisually(revealSide);
-        if (_revealedLaneId != null) setState(() => _revealedLaneId = null);
-      } else {
-        // 契约的原味：揭示只是看清楚，不动激活泳道。
-        setState(() => _revealedLaneId = revealSide);
-        _applyOffset();
-      }
+      _commitEdgeReveal(revealSide);
+    } else {
+      _syncEdgeIndicator(now);
     }
 
     if (_restoreDwell.takeDue(now) != null) {
@@ -202,6 +199,101 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
     }
 
     _stopTickerIfIdle();
+  }
+
+  /// 执行边缘揭示 / 切换（驻留到点与直接点击动效共用同一落点）。
+  void _commitEdgeReveal(String revealSide) {
+    final cubit = context.read<WorkspaceCubit>();
+    _edgeDwell.cancel();
+    _restoreDwell.cancel();
+    _hoveringEdgeIndicator = false;
+    _pressingEdgeIndicator = false;
+    _clearEdgeIndicator(force: true);
+    if (cubit.state.interaction.revealFocusesLane) {
+      // 揭示即聚焦：交互交给被揭示的泳道，揭示这个**瞬态**当场结束。
+      // 不自己算落点 —— `activateLane` 会经 `BlocListener` 走 post-frame 的
+      // `_scheduleFocus`，那条路径用的是**聚焦**几何（最小移动 + 给 Reader
+      // 留一条缝），而不是揭示几何（整条推进视口、Reader 该挤多少挤多少）。
+      // 留着那条缝才谈得上「点一下回独占」，否则自动聚焦等于把独占弄丢。
+      _inputRouter.selectExplicitly(revealSide);
+      _activateVisually(revealSide);
+      if (_revealedLaneId != null) setState(() => _revealedLaneId = null);
+    } else {
+      // 契约的原味：揭示只是看清楚，不动激活泳道。
+      setState(() => _revealedLaneId = revealSide);
+      _applyOffset();
+    }
+  }
+
+  void _syncEdgeIndicator(int now) {
+    if (_edgeIndicatorLaneId == null) return;
+    if (!_edgeDwell.isPending) {
+      if (!_hoveringEdgeIndicator && !_pressingEdgeIndicator) {
+        _clearEdgeIndicator();
+      }
+      return;
+    }
+    final nextArmed = _edgeDwell.isArmed(now);
+    final nextProgress = _edgeDwell.progress(now);
+    if (nextArmed == _edgeIndicatorArmed &&
+        (nextProgress - _edgeIndicatorProgress).abs() < 0.015) {
+      return;
+    }
+    setState(() {
+      _edgeIndicatorArmed = nextArmed;
+      _edgeIndicatorProgress = nextProgress;
+    });
+  }
+
+  void _clearEdgeIndicator({bool force = false}) {
+    if (!force && _pressingEdgeIndicator) return;
+    if (_edgeIndicatorEdge == null &&
+        _edgeIndicatorLaneId == null &&
+        !_edgeIndicatorArmed &&
+        _edgeIndicatorProgress == 0.0) {
+      return;
+    }
+    setState(() {
+      _edgeIndicatorEdge = null;
+      _edgeIndicatorLaneId = null;
+      _edgeIndicatorPointerY = null;
+      _edgeIndicatorArmed = false;
+      _edgeIndicatorProgress = 0.0;
+    });
+  }
+
+  void _handleEdgeIndicatorHoverChanged(bool hovering) {
+    _hoveringEdgeIndicator = hovering;
+  }
+
+  void _handleEdgeIndicatorPointerDown() {
+    _pressingEdgeIndicator = true;
+  }
+
+  void _handleEdgeIndicatorPointerUpOrCancel() {
+    _pressingEdgeIndicator = false;
+  }
+
+  void _handleEdgeIndicatorTap() {
+    final target = _edgeIndicatorLaneId;
+    _pressingEdgeIndicator = false;
+    _hoveringEdgeIndicator = false;
+    if (target == null) return;
+    _commitEdgeReveal(target);
+  }
+
+  void _handleEdgeIndicatorCustomize() {
+    _edgeDwell.cancel();
+    _hoveringEdgeIndicator = false;
+    _pressingEdgeIndicator = false;
+    _clearEdgeIndicator(force: true);
+    _stopTickerIfIdle();
+    unawaited(
+      showSwimlaneEdgeRevealEffectSheet(
+        context,
+        cubit: context.read<WorkspaceCubit>(),
+      ),
+    );
   }
 
   /// 把「已经停住了」这件事翻译成边框上的预备态。
@@ -308,6 +400,7 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
     // 编辑、弹层、轮盘、滚轮序列及按下都显式保护，不能靠之前是否点过来推断。
     if (!soloArmed || _inputRouter.blocksAutomatic || _availableWidth <= 0) {
       _edgeDwell.cancel();
+      _clearEdgeIndicator();
       _maybeScheduleRestore(state);
       _stopTickerIfIdle();
       return;
@@ -334,17 +427,48 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
     if (candidate == LaneId.reader) candidate = null;
 
     if (candidate != null) {
+      final edge = candidate == LaneId.left
+          ? RevealEdge.left
+          : RevealEdge.right;
       _restoreDwell.cancel();
       _edgeDwell.enter(
         candidate,
-        nowMs: _nowMs,
+        nowMs: now,
         delayMs: state.interaction.edgeRevealDelayMs,
       );
+      final nextArmed = _edgeDwell.isArmed(now);
+      final nextProgress = _edgeDwell.progress(now);
+      final nextPointerY = _hoveringEdgeIndicator
+          ? (_edgeIndicatorPointerY ?? y)
+          : y;
+      if (_edgeIndicatorEdge != edge ||
+          _edgeIndicatorLaneId != candidate ||
+          _edgeIndicatorArmed != nextArmed ||
+          (_edgeIndicatorProgress - nextProgress).abs() >= 0.015 ||
+          (_edgeIndicatorPointerY == null ||
+              (_edgeIndicatorPointerY! - nextPointerY).abs() >= 1.5)) {
+        setState(() {
+          _edgeIndicatorEdge = edge;
+          _edgeIndicatorLaneId = candidate;
+          _edgeIndicatorPointerY = nextPointerY;
+          _edgeIndicatorArmed = nextArmed;
+          _edgeIndicatorProgress = nextProgress;
+        });
+      }
+      _ensureTicker();
+      return;
+    }
+
+    // 指针从窄贴边带滑到已弹出的动效指示器上准备点击：保持指示器静止在原地，
+    // 避免「一想点它就缩回去」的躲鼠标现象。
+    if (_hoveringEdgeIndicator && _edgeIndicatorLaneId != null) {
+      _syncEdgeIndicator(now);
       _ensureTicker();
       return;
     }
 
     _edgeDwell.cancel();
+    _clearEdgeIndicator();
     // 指针还在被揭示的那条泳道里 ⇒ 不是「离开」，别急着收回。
     if (_revealedLaneId != null && _hoveredLaneId != _revealedLaneId) {
       _maybeScheduleRestore(state);
@@ -355,6 +479,9 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
   void _handleStripExit() {
     _edgeDwell.cancel();
     _hoverDwell.cancel();
+    _hoveringEdgeIndicator = false;
+    _pressingEdgeIndicator = false;
+    _clearEdgeIndicator(force: true);
     if (_hoveredLaneId != null) _inputRouter.leave(_hoveredLaneId!);
     _hoveredLaneId = null;
     _clearHoverHighlight();
@@ -411,6 +538,7 @@ mixin _SwimlaneWorkspaceInteraction on State<SwimlaneWorkspace> {
     _edgeDwell.cancel();
     _restoreDwell.cancel();
     _clearHoverHighlight();
+    _clearEdgeIndicator();
     _stopTickerIfIdle();
   }
 

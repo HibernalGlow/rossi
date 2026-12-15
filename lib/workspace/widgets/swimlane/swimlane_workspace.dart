@@ -24,6 +24,7 @@ import 'package:zephyr/workspace/widgets/panels/panel_bar_positioner.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_host.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_column.dart';
+import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_effect_sheet.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_indicator.dart';
 import 'package:zephyr/workspace/widgets/swimlane/paged_swimlane_viewport.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -242,9 +243,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
                       // 它必须能越出泳道边界，而泳道自己的 `Stack` 是裁剪的
                       // （越界的子节点连指针事件都收不到）。
                       ..._buildFloatingPanelBars(context, state, geometry),
-                      if (_buildEdgeRevealOverlay(state, stripPadding)
-                          case final overlay?)
-                        overlay,
+                      ?_buildEdgeRevealOverlay(state, stripPadding),
                     ],
                   ),
                 ),
@@ -690,6 +689,7 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
       zoneRect: zoneRect,
       pointerY: localPointerY,
       onTap: _handleEdgeIndicatorTap,
+      onCustomize: _handleEdgeIndicatorCustomize,
       onHoverChanged: _handleEdgeIndicatorHoverChanged,
       onPointerDown: _handleEdgeIndicatorPointerDown,
       onPointerUpOrCancel: _handleEdgeIndicatorPointerUpOrCancel,

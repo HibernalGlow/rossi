@@ -31,13 +31,16 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/model/workspace_mode.dart';
 import 'package:zephyr/workspace/model/workspace_dwell.dart';
+import 'package:zephyr/workspace/model/workspace_edge_reveal_effect.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_column.dart';
+import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_indicator.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_workspace.dart';
 
 // ── 夹具 ────────────────────────────────────────────────────────────────────
@@ -103,9 +106,6 @@ Finder _probe(String laneId) => find.byKey(ValueKey<String>('probe-$laneId'));
 /// 把 finder 收进某条泳道（按栏头标题认 —— 标题是夹具自己给的，稳定）。
 Finder _laneScope(String title) =>
     find.ancestor(of: find.text(title), matching: find.byType(SwimlaneColumn));
-
-Finder _laneIcon(String title, IconData icon) =>
-    find.descendant(of: _laneScope(title), matching: find.byIcon(icon));
 
 /// 按 glyph 找（栏头图标 glyph 化之后的 finder）。
 Finder _laneGlyph(String title, Glyph glyph) => find.descendant(
@@ -836,6 +836,159 @@ void main() {
       tester.getCenter(_probe(LaneId.left)).dx,
       lessThan(0),
       reason: '左泳道整条在视口外 —— 触屏上那条判据要解决的就是这个状态',
+    );
+  });
+
+  // ── 8：边缘悬停动效反馈、自定义样式与点击立即切换 ──────────────────────────
+
+  testWidgetsOn(_pointerPlatform, '边缘悬停进入左唤出区即刻显示动效，直接点击立刻切换泳道', (
+    tester,
+  ) async {
+    final cubit = await _pumpSoloActiveReader(tester);
+    // 把驻留延时拉得很长，确保本次切换一定是由「直接点击动效」触发，而不是等到了点。
+    cubit.setInteraction(
+      cubit.state.interaction.copyWith(edgeRevealDelayMs: 3000),
+    );
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: const Offset(600, 450));
+    await tester.pump();
+    await gesture.moveTo(const Offset(3, 450));
+    await tester.pump(const Duration(milliseconds: 24));
+
+    final indicatorFinder = find.byType(SwimlaneEdgeRevealIndicator);
+    expect(indicatorFinder, findsOneWidget, reason: '进入边缘唤出区后必须立即出现动效反馈');
+    expect(cubit.state.activeLaneId, LaneId.reader, reason: '尚未到点且未点击时不应切换');
+
+    // 直接点击出现的边缘动效，不必等 3000ms。
+    await tester.tap(indicatorFinder);
+    await tester.pumpAndSettle();
+
+    expect(cubit.state.activeLaneId, LaneId.left, reason: '点击动效后应立刻切换到左泳道');
+    expect(
+      tester.getCenter(_probe(LaneId.left)).dx,
+      greaterThan(0),
+      reason: '左泳道应立刻滚入视口',
+    );
+    expect(indicatorFinder, findsNothing, reason: '切换完成后边缘动效浮层应自动收起');
+  });
+
+  testWidgetsOn(_pointerPlatform, '边缘悬停动效支持自定义样式（关闭后不显示动效，仍可静默驻留切换）', (
+    tester,
+  ) async {
+    final cubit = await _pumpSoloActiveReader(tester);
+    cubit.setInteraction(
+      cubit.state.interaction.copyWith(
+        edgeRevealEffect: const WorkspaceEdgeRevealEffect(
+          style: EdgeRevealEffectStyle.none,
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: const Offset(600, 450));
+    await tester.pump();
+    await gesture.moveTo(const Offset(3, 450));
+    await tester.pump(const Duration(milliseconds: 24));
+
+    expect(
+      find.byType(SwimlaneEdgeRevealIndicator),
+      findsNothing,
+      reason: '样式设为 none 时不应渲染动效浮层',
+    );
+
+    await _waitDwell(tester, cubit.state.interaction.edgeRevealDelayMs);
+    expect(cubit.state.activeLaneId, LaneId.left, reason: '关闭动效不影响静默驻留切换');
+  });
+
+  testWidgetsOn(_pointerPlatform, '边缘悬停动效切换为圆环/边条样式均可正常渲染并点击切换', (
+    tester,
+  ) async {
+    for (final style in const [
+      EdgeRevealEffectStyle.edgeBar,
+      EdgeRevealEffectStyle.ring,
+    ]) {
+      final cubit = await _pumpSoloActiveReader(tester);
+      cubit.setInteraction(
+        cubit.state.interaction.copyWith(
+          edgeRevealDelayMs: 3000,
+          edgeRevealEffect: WorkspaceEdgeRevealEffect(
+            style: style,
+            size: EdgeRevealEffectSize.compact,
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+
+      final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+      try {
+        await gesture.addPointer(location: const Offset(600, 450));
+        await tester.pump();
+        await gesture.moveTo(const Offset(1197, 450));
+        await tester.pump(const Duration(milliseconds: 24));
+
+        final indicatorFinder = find.byType(SwimlaneEdgeRevealIndicator);
+        expect(
+          indicatorFinder,
+          findsOneWidget,
+          reason: 'style=${style.name} 进入右边缘唤出区后应渲染指示器',
+        );
+
+        await tester.tap(indicatorFinder);
+        await tester.pumpAndSettle();
+
+        expect(
+          cubit.state.activeLaneId,
+          LaneId.right,
+          reason: 'style=${style.name} 点击指示器应立刻切换到右泳道',
+        );
+      } finally {
+        await gesture.removePointer();
+      }
+    }
+  });
+
+  testWidgetsOn(_pointerPlatform, '右键点击边缘动效直接打开局部自定义面板，修改样式实时生效', (
+    tester,
+  ) async {
+    final cubit = await _pumpSoloActiveReader(tester);
+    cubit.setInteraction(
+      cubit.state.interaction.copyWith(edgeRevealDelayMs: 3000),
+    );
+    await tester.pumpAndSettle();
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    addTearDown(gesture.removePointer);
+    await gesture.addPointer(location: const Offset(600, 450));
+    await tester.pump();
+    await gesture.moveTo(const Offset(3, 450));
+    await tester.pump(const Duration(milliseconds: 24));
+
+    final indicatorFinder = find.byType(SwimlaneEdgeRevealIndicator);
+    expect(indicatorFinder, findsOneWidget, reason: '前置：进入左边缘后指示器已出现');
+
+    // 右键直接唤起局部自定义面板，无需跳转到全局设置。
+    await tester.tap(indicatorFinder, buttons: kSecondaryMouseButton);
+    await tester.pumpAndSettle();
+
+    expect(
+      find.byKey(const ValueKey<String>('swimlane-edge-reveal-customizer-sheet')),
+      findsOneWidget,
+      reason: '右键边缘动效必须就地弹出自定义面板',
+    );
+
+    // 在局部面板中切换样式为「圆环」，实时写回 WorkspaceCubit。
+    await tester.tap(find.text(t.settings.edgeRevealEffectStyleRing));
+    await tester.pumpAndSettle();
+
+    expect(
+      cubit.state.interaction.edgeRevealEffect.style,
+      EdgeRevealEffectStyle.ring,
+      reason: '局部面板修改应立刻同步到当前工作台状态',
     );
   });
 }

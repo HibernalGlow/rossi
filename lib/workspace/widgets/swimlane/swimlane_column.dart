@@ -1,11 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_panel_bar.dart';
+import 'package:zephyr/workspace/widgets/chrome/workspace_swimlane_kanban_dialog.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_bar_positioner.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
 import 'package:zephyr/workspace/widgets/swimlane/lane_more_menu.dart';
@@ -274,6 +276,129 @@ class SwimlaneColumn extends StatelessWidget {
     double laneWidth,
   ) {
     final fit = _fitHeader(context, titleMounted, laneWidth);
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final isEmbeddedChrome = chrome != null && chrome.topInset > 0;
+    final editing = context.select<WorkspaceCubit, bool>(
+      (c) => c.state.interaction.panelTabSortMode,
+    );
+    final moreAnchorKey = GlobalKey();
+
+    final trailingItems = <ConnectedButtonItem>[
+      if (fit.showCustomize)
+        ConnectedButtonItem(
+          key: ValueKey<String>('rossi_lane_customize:$laneId'),
+          icon: const GlyphIcon(AppGlyphs.dashboard, size: 15),
+          label: Text(t.settings.swimlanePanelKanban),
+          tooltip: '${t.settings.swimlanePanelKanban}（直接自定义泳道与面板）',
+          onPressed: () => showWorkspaceSwimlaneKanbanDialog(
+            context,
+            context.read<WorkspaceCubit>(),
+          ),
+        ),
+      if (fit.showSolo)
+        ConnectedButtonItem(
+          key: ValueKey<String>('rossi_lane_solo:$laneId'),
+          icon: GlyphIcon(
+            AppGlyphs.target,
+            fill: isSolo ? 1.0 : 0.0,
+            size: 15,
+          ),
+          label: Text(isSolo ? t.workspace.exitSolo : t.workspace.soloThisLane),
+          tooltip: isSolo
+              ? t.workspace.exitSoloEn
+              : t.workspace.soloThisLaneEn,
+          selected: isSolo,
+          onPressed: onToggleSolo,
+        ),
+      if (fit.showCollapse)
+        ConnectedButtonItem(
+          key: ValueKey<String>('rossi_lane_collapse:$laneId'),
+          icon: const GlyphIcon(AppGlyphs.fold, size: 15),
+          label: Text(t.workspace.collapseToBar),
+          tooltip: t.workspace.collapseToBarEn,
+          onPressed: onToggleCollapse,
+        ),
+      if (fit.showMore)
+        ConnectedButtonItem(
+          key: moreAnchorKey,
+          icon: const GlyphIcon(AppGlyphs.more, size: 15),
+          label: const Text('更多'),
+          tooltip: editing
+              ? t.workspace.editingLayoutFinishInMenu
+              : t.workspace.laneMoreEditLayout,
+          selected: editing,
+          onPressed: () {
+            final box =
+                moreAnchorKey.currentContext?.findRenderObject() as RenderBox?;
+            final pos = box != null && box.hasSize
+                ? box.localToGlobal(Offset(0, box.size.height + 4))
+                : Offset.zero;
+            _laneMenu().show(context, pos);
+          },
+        ),
+    ];
+
+    Widget titleArea = _paged
+        ? Text(
+            titleOverride ?? config.title,
+            style: theme.textTheme.titleSmall?.copyWith(
+              fontWeight: FontWeight.bold,
+            ),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+          )
+        : Tooltip(
+            message: t.workspace.doubleTapResetLaneWidth,
+            child: InkWell(
+              onDoubleTap: onResetWidth,
+              child: Row(
+                children: [
+                  Flexible(
+                    child: Text(
+                      titleOverride ?? config.title,
+                      style: theme.textTheme.titleSmall?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  if (fit.showBadge) ...[
+                    const SizedBox(width: 6),
+                    SizedBox(
+                      width: _LaneChrome.badgeInner,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 6,
+                          vertical: 2,
+                        ),
+                        decoration: ShapeDecoration(
+                          color: theme.colorScheme.secondaryContainer,
+                          shape: const StadiumBorder(),
+                        ),
+                        child: Text(
+                          '${resolvedWidth.toInt()}px',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: theme.colorScheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w700,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          );
+    if (isEmbeddedChrome) {
+      titleArea = VenireTitleBarDragArea(
+        doubleTapEnabled: false,
+        child: titleArea,
+      );
+    }
 
     return Container(
       height: 48,
@@ -297,131 +422,32 @@ class SwimlaneColumn extends StatelessWidget {
           _buildLaneHandle(context, theme),
           const SizedBox(width: 6),
 
-          // 泳道标题（双击重置宽度）
-          //
-          // 标题文本本身是 `Flexible`（省略号），所以栏头一挤它先缩水，不用判什么；
-          // 徽标却是**硬**的 —— 留 0 宽它照样要 62.5，于是整行溢出（黄黑斜纹）。
-          // 因此这一颗由 [_fitHeader] 决定画不画。
-          Expanded(
-            child: _paged
-                ? Text(
-                    titleOverride ?? config.title,
-                    style: theme.textTheme.titleSmall?.copyWith(
-                      fontWeight: FontWeight.bold,
-                    ),
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  )
-                : Tooltip(
-                    message: t.workspace.doubleTapResetLaneWidth,
-                    child: InkWell(
-                      onDoubleTap: onResetWidth,
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: Text(
-                              titleOverride ?? config.title,
-                              style: theme.textTheme.titleSmall?.copyWith(
-                                fontWeight: FontWeight.bold,
-                              ),
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                          if (fit.showBadge) ...[
-                            const SizedBox(width: 6),
-                            // 宽度徽标是**定宽**的：栏头的让位判断要的是硬数，
-                            // 而这一颗的宽跟着字号与字体走（`labelSmall` + 项目自带字体，
-                            // 数字差不多一个字一个全角宽）。早先按「实测 62.5」记一笔，
-                            // 字体口径一换就少算了 5px，表现为 440px 的泳道整行溢出。
-                            // 定宽之后剩下的只是「四位数会不会省略号」，而那不再影响版式。
-                            SizedBox(
-                              width: _LaneChrome.badgeInner,
-                              child: Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 6,
-                                  vertical: 2,
-                                ),
-                                decoration: ShapeDecoration(
-                                  color: theme.colorScheme.secondaryContainer,
-                                  shape: const StadiumBorder(),
-                                ),
-                                child: Text(
-                                  '${resolvedWidth.toInt()}px',
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  textAlign: TextAlign.center,
-                                  style: theme.textTheme.labelSmall?.copyWith(
-                                    color:
-                                        theme.colorScheme.onSecondaryContainer,
-                                    fontWeight: FontWeight.w700,
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-          ),
+          // 泳道标题（双击重置宽度；内嵌标题栏模式下可拖拽移动窗口）
+          Expanded(child: titleArea),
 
           ...headerActions,
 
-          // 挂进栏头的面板切换工具栏（`pinned + dock: top`，本项目默认形态）
-          //
-          // **刻意不传 `bounds` / `laneBounds`**：它们是「自己摆放自己」用的，
-          // 而 `PanelBarPositioner` 是 LayoutBuilder + CustomSingleChildLayout，
-          // 会**撑满**给它的约束。它在这里是**内联**在栏头 Row 里由 Row 摆放的
-          // （`bounds == null` 正是 `PanelTabStrip` 为「不参与摆放」留的那一档），
-          // 而且 `showHandle: false` 意味着它此刻根本没有拖动把手 ——
-          // 传进去只会把版式撑坏。
-          //
-          // 「不参与摆放」不等于「按内容取宽」：视口在主轴上**总是铺满**给它的宽度，
-          // 所以这里传的 `maxWidth` 就是它**实际能占**的那一段 ——
-          // 由 [_fitHeader] 按「面板图标必须完整」算出来，而不是一个凭空的封顶值。
+          // 挂进栏头的面板切换工具栏（ConnectedButtonGroup）
           if (titleMounted && panelSide != null) ...[
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
             PanelTabStrip(
               side: panelSide!,
               showHandle: false,
               maxWidth: fit.stripMaxWidth,
             ),
-            const SizedBox(width: 4),
+            const SizedBox(width: 6),
           ],
 
-          // Solo 独占按钮。开/关同一颗 target 符号：状态由颜色与是否点亮表达，
-          // 不再是两颗近似符号换来换去（与菜单里那一项同一个口径）。
-          if (fit.showSolo)
-            IconButton(
-              icon: GlyphIcon(
-                AppGlyphs.target,
-                size: 20,
-                color: isSolo
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.onSurfaceVariant,
-              ),
-              tooltip: isSolo
-                  ? t.workspace.exitSoloEn
-                  : t.workspace.soloThisLaneEn,
-              onPressed: onToggleSolo,
-              visualDensity: VisualDensity.compact,
+          // 右侧动作区统一为 MD3E ConnectedButtonGroup（泳道自定义 / 独占 / 折叠 / 更多）
+          if (trailingItems.isNotEmpty)
+            ConnectedButtonGroup(
+              size: ConnectedButtonSize.xs,
+              style: ConnectedButtonStyle.tonal,
+              displayMode: ConnectedButtonDisplayMode.iconOnly,
+              height: 30,
+              spacing: 2,
+              items: trailingItems,
             ),
-          // 折叠泳道按钮
-          if (fit.showCollapse)
-            IconButton(
-              icon: const GlyphIcon(AppGlyphs.fold, size: 18),
-              tooltip: t.workspace.collapseToBarEn,
-              onPressed: onToggleCollapse,
-              visualDensity: VisualDensity.compact,
-            ),
-          // 这条泳道其余的动作（独占 / 宽度 / 面板栏摆放 / 折叠）。
-          // 默认形态下面板栏就挂在这一行里、没有拖动把手，
-          // 所以「把它挪走」只有这个菜单做得到 —— 见 `LaneMenu`。
-          //
-          // 它是三颗按钮里最后让位的那一颗（独占与折叠都在这份菜单里，
-          // 而菜单本身还有右键栏头这一条退路，见 [_withLaneContextMenu]）。
-          if (fit.showMore) LaneMoreMenu(menu: _laneMenu()),
         ],
       ),
     );
@@ -477,17 +503,17 @@ class SwimlaneColumn extends StatelessWidget {
 
     if (stripNeed > 0) rest -= _LaneChrome.stripGaps + stripNeed;
 
-    // 越晚让位的越先要 —— 所以「更多」排在最前面领位置。
+    // 越晚让位的越先要 —— 「更多」与「直接自定义泳道」优先保留。
     final showMore = _paged || rest >= _LaneChrome.moreButton;
     if (showMore) rest -= _LaneChrome.moreButton;
+    final showCustomize = rest >= _LaneChrome.customizeButton;
+    if (showCustomize) rest -= _LaneChrome.customizeButton;
     final showCollapse = !_paged && rest >= _LaneChrome.collapseButton;
     if (showCollapse) rest -= _LaneChrome.collapseButton;
     final showSolo = !_paged && rest >= _LaneChrome.soloButton;
     if (showSolo) rest -= _LaneChrome.soloButton;
 
     // 宽度徽标默认**不画**（`WorkspaceInteractionSettings.showLaneWidthBadge`）。
-    // 关掉时连预算都不占：那 `badge + 6` 是**还给**标题与页签条的，
-    // 而不是留一段空档 —— 这也是这一项敢默认关的前提。
     final badgeEnabled = context.select<WorkspaceCubit, bool>(
       (c) => c.state.interaction.showLaneWidthBadge,
     );
@@ -500,6 +526,7 @@ class SwimlaneColumn extends StatelessWidget {
         double.infinity,
       ),
       showBadge: showBadge,
+      showCustomize: showCustomize,
       showSolo: showSolo,
       showCollapse: showCollapse,
       showMore: showMore,
@@ -712,17 +739,18 @@ class _LaneChrome {
   /// 泳道多态图标座（28dp）与它后面那道留白（6dp）。
   static const double handle = 28 + 6;
 
-  /// 页签条左右各 4 的留白。
-  static const double stripGaps = 4 + 4;
+  /// 页签条左右各 6 的留白。
+  static const double stripGaps = 6 + 6;
 
-  /// 一颗 `IconButton(visualDensity: compact)`。
+  /// 一颗 `IconButton(visualDensity: compact)`（供外部 headerActions 估算）。
   static const double iconButton = 40;
 
-  static const double soloButton = iconButton;
-  static const double collapseButton = iconButton;
-
-  /// 「更多」：4+4 内边距 + 16 的图标（见 `LaneMoreMenu`）。
-  static const double moreButton = 24;
+  /// ConnectedButtonGroup (xs, height 30, iconOnly) 单段宽 + 2px 间距。
+  static const double connectedSegment = 34;
+  static const double customizeButton = connectedSegment;
+  static const double soloButton = connectedSegment;
+  static const double collapseButton = connectedSegment;
+  static const double moreButton = 32;
 
   /// 宽度徽标：它是**定宽**的（`badgeInner`，见 `_buildHeader` 里那段说明），
   /// 所以这笔账是死的 —— 加上它与标题之间那道 6。
@@ -735,6 +763,7 @@ class _LaneHeaderFit {
   const _LaneHeaderFit({
     required this.stripMaxWidth,
     required this.showBadge,
+    required this.showCustomize,
     required this.showSolo,
     required this.showCollapse,
     required this.showMore,
@@ -744,6 +773,7 @@ class _LaneHeaderFit {
   final double stripMaxWidth;
 
   final bool showBadge;
+  final bool showCustomize;
   final bool showSolo;
   final bool showCollapse;
   final bool showMore;

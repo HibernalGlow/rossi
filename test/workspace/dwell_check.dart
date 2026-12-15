@@ -29,6 +29,7 @@ void main() {
   _sweepNeverFires();
   _armedIsTheSettleBoundary();
   _nonPositiveDelayBecomesOneMillisecond();
+  _progressTracksDwellAfterSettle();
 
   print('dwell_check: $_passed checks passed');
 }
@@ -212,4 +213,24 @@ void _nonPositiveDelayBecomesOneMillisecond() {
     check('delay=$delay 时静置窗口里尚未到点', !dwell.isDue(settle));
     check('delay=$delay 时 settle+1ms 到点', dwell.isDue(settle + 1));
   }
+}
+
+/// 进度条口径：静置期恒为 0，静够后按 `delayMs` 线性走到 1，抑制/空闲时归 0。
+void _progressTracksDwellAfterSettle() {
+  const settle = WorkspaceDwell.settleMs;
+  final dwell = WorkspaceDwell();
+  check('空闲时进度为 0', dwell.progress(0) == 0.0);
+
+  dwell.enter('left', nowMs: 100, delayMs: 200);
+  check('刚进入时进度为 0', dwell.progress(100) == 0.0);
+  check('静置窗口内进度为 0', dwell.progress(100 + settle) == 0.0);
+  check(
+    '走过一半延时时进度为 0.5',
+    (dwell.progress(100 + settle + 100) - 0.5).abs() < 1e-9,
+  );
+  check('到点时进度为 1.0', dwell.progress(100 + settle + 200) == 1.0);
+  check('超过到点仍夹在 1.0', dwell.progress(9999) == 1.0);
+
+  dwell.setSuppressed(true);
+  check('抑制期间进度归 0', dwell.progress(100 + settle + 100) == 0.0);
 }

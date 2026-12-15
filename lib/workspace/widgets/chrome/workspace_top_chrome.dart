@@ -1,7 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/cubit/workspace_state.dart';
+import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_mode.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/model/workspace_reveal_zones.dart';
@@ -9,6 +12,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
+import 'package:zephyr/workspace/widgets/chrome/workspace_swimlane_kanban_dialog.dart';
 
 /// 工作台顶栏的**两种形态** —— 区别不在长相，在**它占不占地方**。
 ///
@@ -17,30 +21,13 @@ import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 enum WorkspaceTopChromeMode {
   /// **有指针的平台（桌面）**：悬停揭示。内容从顶上铺满，顶栏叠在内容之上、
   /// 默认不可见也不吃鼠标，鼠标贴到窗口最顶端才淡入。
-  ///
-  /// 桌面端这么做是有原因的：泳道模式下每条泳道已经自带栏头，工作台再压一条
-  /// **常驻**顶栏就是第二层顶栏（上面还叠着 macOS / Windows 原生标题栏）。
   reveal,
 
   /// **没有指针的平台（触摸屏）**：常驻。顶栏在**正常流**里占一行，
   /// 内容从它下面开始。
-  ///
-  /// 触摸屏上 `reveal` 等于**没有出口**：`MouseRegion` 永远不触发，
-  /// 而工作台这一整页没有系统返回按钮
-  /// （`Esc` 只在键盘上存在）。所以那边必须常驻。
   persistent;
 
   /// 按平台给出形态。
-  ///
-  /// 用 `defaultTargetPlatform` 而不是 `dart:io` 的 `Platform.isMacOS`：
-  /// 它是 Flutter 对「这个平台是什么」的正式回答（web 也走这一套 ——
-  /// `defaultTargetPlatform` 在浏览器里按宿主系统给答案，手机浏览器 ⇒ 常驻、
-  /// 桌面浏览器 ⇒ 揭示），而且判据能用 `debugDefaultTargetPlatformOverride`
-  /// 把两种形态都跑一遍，`Platform` 在测试里改不动。
-  ///
-  /// 映射本身交给 [WorkspacePointerMode.forTargetPlatform] —— 「有没有指针」这件事
-  /// 在工作台里不止顶栏一处要问（还有泳道的边缘揭示与切换轨），两处各写一遍
-  /// `switch` 迟早会在某个平台上分叉。
   static WorkspaceTopChromeMode forTargetPlatform(TargetPlatform platform) {
     return switch (WorkspacePointerMode.forTargetPlatform(platform)) {
       WorkspacePointerMode.hover => WorkspaceTopChromeMode.reveal,
@@ -51,18 +38,10 @@ enum WorkspaceTopChromeMode {
 
 /// 工作台顶栏**本体**（两种形态共用同一份内容）。
 ///
-/// 放的是工作台级别的事：退出 / 当前书名 / 关闭当前漫画 / 切换模式 / 重置布局。
-/// 泳道那些事（折叠 / 次序 / 独占 / 宽度）在**泳道栏头**里，不在这儿。
-///
-/// [mode] 只改三件事：
-/// - 揭示形态**叠在内容之上**，需要投影把两层分开；常驻形态下面本来就是内容，
-///   一条分隔线足够 —— 凭空一条影子反而像「有东西盖着」；
-/// - 常驻形态要给**状态栏**让位，而且内边距要加在容器**自己**身上：
-///   这样它的底色会铺到状态栏下面。把 `SafeArea` 套在整列外面就不行，
-///   状态栏那一条会露出 `Scaffold` 的底色，与顶栏之间出现一道色差；
-/// - 揭示形态恒为 [barHeight]（桌面端 `MediaQuery.padding` 为 0），
-///   常驻形态总高 = [barHeight] + 状态栏内边距。
-class WorkspaceTopChrome extends StatelessWidget {
+/// 统一接入 Venire 顶部自定义工作区组件（[VenireAdaptiveSegmentedTabs] +
+/// [VenireCustomizableActionGroup] + [showVenireTopWorkspaceCustomizer]），
+/// 全部采用 [ConnectedButtonGroup]，并支持一键直达「泳道与面板看板」自定义弹窗。
+class WorkspaceTopChrome extends StatefulWidget {
   const WorkspaceTopChrome({
     super.key,
     required this.mode,
@@ -71,51 +50,227 @@ class WorkspaceTopChrome extends StatelessWidget {
     required this.onResetLayout,
   });
 
-  /// 形态。刻意**不给默认值**：调用方一定知道自己在哪个平台上，
-  /// 猜错的表现是「触摸屏上没有出口」——那正是这个参数存在的理由。
   final WorkspaceTopChromeMode mode;
   final bool pagedOnTouch;
-
-  /// 退出工作台（回到进入前的页面）。
   final VoidCallback onExit;
-
-  /// 重置布局。
-  ///
-  /// 由宿主传入而不是直接调 `cubit.resetLayout`：重置不只是「状态回默认」，
-  /// 还要把**磁盘上的那份快照**一并作废 —— 否则重启之后它会被旧快照覆盖回来，
-  /// 用户看到的是「重置了，但重启又变回去了」。而磁盘那一层在工作台页面上，
-  /// 不在这个顶栏里。
   final VoidCallback onResetLayout;
 
   /// 顶栏那一行的高度（**不含**常驻形态的状态栏内边距）。
   /// 与泳道栏头同高 —— 揭示时正好接管那一行。
   static const double barHeight = 46;
 
-  /// 触发带高度。**必须矮**：顶栏一出现就盖住泳道栏头，
-  /// 触发带太高会让「操作泳道栏头」时顶栏反复闪现。只对 [WorkspaceTopChromeMode.reveal] 有意义。
+  /// 触发带高度。只对 [WorkspaceTopChromeMode.reveal] 有意义。
   static const double triggerHeight = 10;
+
+  @override
+  State<WorkspaceTopChrome> createState() => _WorkspaceTopChromeState();
+}
+
+class _WorkspaceTopChromeState extends State<WorkspaceTopChrome> {
+  @override
+  void initState() {
+    super.initState();
+    RossiTopWorkspaceConfigStore.instance.ensureLoaded();
+  }
+
+  String _laneTitle(WorkspaceState state, String laneId) {
+    final configured = state.layout.lanes[laneId]?.title;
+    if (configured != null && configured.isNotEmpty) return configured;
+    return switch (laneId) {
+      LaneId.left => t.settings.leftLane,
+      LaneId.reader => '阅读器',
+      LaneId.right => t.settings.rightLane,
+      _ => laneId,
+    };
+  }
+
+  Glyph _laneGlyph(String laneId) => switch (laneId) {
+    LaneId.left => AppGlyphs.book,
+    LaneId.reader => AppGlyphs.columnsThree,
+    LaneId.right => AppGlyphs.compass,
+    _ => AppGlyphs.layoutTabs,
+  };
+
+  List<VenireTopWorkspaceTabOption<String>> _buildLaneTabs(
+    WorkspaceState state,
+  ) {
+    return [
+      for (final laneId in state.layout.laneOrder)
+        if (state.layout.lanes.containsKey(laneId))
+          VenireTopWorkspaceTabOption<String>(
+            key: ValueKey<String>('rossi_top_lane_tab:$laneId'),
+            value: laneId,
+            label: _laneTitle(state, laneId),
+            tooltip: _laneTitle(state, laneId),
+            iconBuilder: (selected) => GlyphIcon(
+              _laneGlyph(laneId),
+              fill: selected ? 1.0 : 0.0,
+              size: 15,
+            ),
+          ),
+    ];
+  }
+
+  List<VenireTopWorkspaceActionSpec> _buildActionSpecs(
+    BuildContext context,
+    WorkspaceCubit cubit,
+    WorkspaceState state,
+  ) {
+    final isSwimlane = state.mode == WorkspaceMode.swimlane;
+    final target = state.readerTarget;
+    final interaction = state.interaction;
+    final activeLaneId = state.activeLaneId ?? LaneId.reader;
+    final isSoloActive = state.layout.soloLaneId == activeLaneId;
+
+    return [
+      VenireTopWorkspaceActionSpec(
+        id: 'swimlaneKanban',
+        key: const ValueKey<String>('rossi_top_action:swimlaneKanban'),
+        label: t.settings.swimlanePanelKanban,
+        tooltip: t.settings.swimlanePanelKanban,
+        icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
+        onPressed: () => showWorkspaceSwimlaneKanbanDialog(context, cubit),
+        defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+      ),
+      VenireTopWorkspaceActionSpec(
+        id: 'panelSortMode',
+        key: const ValueKey<String>('rossi_top_action:panelSortMode'),
+        label: interaction.panelTabSortMode
+            ? t.workspace.finishEditing
+            : t.workspace.editLayout,
+        tooltip: interaction.panelTabSortMode
+            ? t.workspace.finishEditing
+            : t.workspace.editLayout,
+        icon: const GlyphIcon(AppGlyphs.sort, size: 16),
+        selected: interaction.panelTabSortMode,
+        onPressed: () => cubit.setInteraction(
+          interaction.copyWith(panelTabSortMode: !interaction.panelTabSortMode),
+        ),
+        defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+      ),
+      if (!widget.pagedOnTouch)
+        VenireTopWorkspaceActionSpec(
+          id: 'toggleMode',
+          key: const ValueKey<String>('rossi_top_action:toggleMode'),
+          label: isSwimlane
+              ? t.workspace.switchToWorkhole
+              : t.workspace.switchToSwimlane,
+          tooltip: isSwimlane
+              ? t.workspace.switchToWorkhole
+              : t.workspace.switchToSwimlane,
+          icon: GlyphIcon(
+            isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
+            size: 16,
+          ),
+          onPressed: cubit.toggleMode,
+          defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+        ),
+      if (target != null)
+        VenireTopWorkspaceActionSpec(
+          id: 'closeReader',
+          key: const ValueKey<String>('rossi_top_action:closeReader'),
+          label: t.workspace.closeCurrentComicFull,
+          tooltip: t.workspace.closeCurrentComicFull,
+          icon: const GlyphIcon(AppGlyphs.close, size: 16),
+          onPressed: cubit.closeReader,
+          defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+        ),
+      VenireTopWorkspaceActionSpec(
+        id: 'resetLayout',
+        key: const ValueKey<String>('rossi_top_action:resetLayout'),
+        label: t.workspace.resetLayoutHint,
+        tooltip: t.workspace.resetLayoutHint,
+        icon: const GlyphIcon(AppGlyphs.reset, size: 16),
+        onPressed: widget.onResetLayout,
+        defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+      ),
+      if (!widget.pagedOnTouch && isSwimlane)
+        VenireTopWorkspaceActionSpec(
+          id: 'soloActiveLane',
+          key: const ValueKey<String>('rossi_top_action:soloActiveLane'),
+          label: isSoloActive
+              ? t.workspace.exitSolo
+              : t.workspace.soloThisLane,
+          tooltip: isSoloActive
+              ? t.workspace.exitSolo
+              : t.workspace.soloThisLane,
+          icon: const GlyphIcon(AppGlyphs.target, size: 16),
+          selected: isSoloActive,
+          onPressed: () => cubit.toggleSoloLane(activeLaneId),
+          defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
+        ),
+      if (!widget.pagedOnTouch)
+        VenireTopWorkspaceActionSpec(
+          id: 'widthBadge',
+          key: const ValueKey<String>('rossi_top_action:widthBadge'),
+          label: interaction.showLaneWidthBadge
+              ? t.workspace.hideLaneWidthBadge
+              : t.contextMenu.widthBadge,
+          tooltip: t.contextMenu.widthBadge,
+          icon: const GlyphIcon(AppGlyphs.resize, size: 16),
+          selected: interaction.showLaneWidthBadge,
+          onPressed: () => cubit.setInteraction(
+            interaction.copyWith(
+              showLaneWidthBadge: !interaction.showLaneWidthBadge,
+            ),
+          ),
+          defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
+        ),
+      if (!widget.pagedOnTouch)
+        VenireTopWorkspaceActionSpec(
+          id: 'hoverFocus',
+          key: const ValueKey<String>('rossi_top_action:hoverFocus'),
+          label: '悬停激活泳道',
+          tooltip: '悬停激活泳道',
+          icon: const GlyphIcon(AppGlyphs.compass, size: 16),
+          selected: interaction.hoverFocusEnabled,
+          onPressed: () => cubit.setInteraction(
+            interaction.copyWith(
+              hoverFocusEnabled: !interaction.hoverFocusEnabled,
+            ),
+          ),
+          defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
+        ),
+    ];
+  }
+
+  Future<void> _openTopWorkspaceCustomizer(
+    BuildContext context,
+    WorkspaceCubit cubit,
+    WorkspaceState state,
+  ) async {
+    final store = RossiTopWorkspaceConfigStore.instance;
+    final laneTabs = !widget.pagedOnTouch && state.mode == WorkspaceMode.swimlane
+        ? _buildLaneTabs(state)
+        : null;
+    final updated = await showVenireTopWorkspaceCustomizer<String>(
+      context,
+      title: 'Rossi 工作台',
+      initialConfig: store.config,
+      actionSpecs: _buildActionSpecs(context, cubit, state),
+      tabs: laneTabs,
+      initialSelectedTab: state.activeLaneId ?? LaneId.reader,
+      supportsInlineSearch: false,
+    );
+    if (updated != null) {
+      await store.update(updated);
+    }
+  }
 
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final floating = mode == WorkspaceTopChromeMode.reveal;
+    final floating = widget.mode == WorkspaceTopChromeMode.reveal;
 
-    // 常驻形态给状态栏让位。揭示形态是浮在**桌面**窗口上的，
-    // 而桌面端 `MediaQuery.padding` 本来就是 0，不用特判。
+    // 常驻形态给状态栏让位。揭示形态是浮在桌面窗口上的。
     final topInset = floating ? 0.0 : MediaQuery.paddingOf(context).top;
 
-    // 总高**精确**等于 `barHeight + 状态栏内边距`。这一层 `SizedBox` 不是装饰：
-    // `BoxDecoration` 的边框会占掉内容盒的 1px（`Container` 把边框宽度算进自己的
-    // 内边距），只写 `padding` + `decoration` 的话总高会变成 47 —— 判据量的就是
-    // 这一圈矩形（「内容正好从顶栏下面开始」），差 1px 在界面上看不出来，
-    // 只有判据抓得住。
+    // 总高精确等于 barHeight + topInset（满足布局几何判据）。
     return SizedBox(
-      height: barHeight + topInset,
+      height: WorkspaceTopChrome.barHeight + topInset,
       child: Container(
         padding: EdgeInsets.only(top: topInset),
         decoration: BoxDecoration(
-          // 不透明：揭示形态正好叠在泳道栏头那一行上，
-          // 采用 MD3E surfaceContainerLow 色彩分层而非扁平纯底。
           color: theme.colorScheme.surfaceContainerLow,
           border: Border(
             bottom: BorderSide(
@@ -132,8 +287,11 @@ class WorkspaceTopChrome extends StatelessWidget {
                 ]
               : null,
         ),
-        child: BlocBuilder<WorkspaceCubit, WorkspaceState>(
-          builder: (context, state) => _buildRow(context, state),
+        child: ListenableBuilder(
+          listenable: RossiTopWorkspaceConfigStore.instance,
+          builder: (context, _) => BlocBuilder<WorkspaceCubit, WorkspaceState>(
+            builder: (context, state) => _buildRow(context, state),
+          ),
         ),
       ),
     );
@@ -142,98 +300,117 @@ class WorkspaceTopChrome extends StatelessWidget {
   Widget _buildRow(BuildContext context, WorkspaceState state) {
     final theme = Theme.of(context);
     final cubit = context.read<WorkspaceCubit>();
+    final config = RossiTopWorkspaceConfigStore.instance.config;
     final isSwimlane = state.mode == WorkspaceMode.swimlane;
     final target = state.readerTarget;
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final isEmbedded = chrome != null && chrome.topInset > 0;
+    final laneTabs = !widget.pagedOnTouch && isSwimlane
+        ? _buildLaneTabs(state)
+        : const <VenireTopWorkspaceTabOption<String>>[];
+    final selectedLane = state.layout.lanes.containsKey(state.activeLaneId)
+        ? state.activeLaneId!
+        : (laneTabs.isNotEmpty ? laneTabs.first.value : LaneId.reader);
+    final actionSpecs = _buildActionSpecs(context, cubit, state);
 
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 8),
-      child: Row(
-        children: [
-          IconButton(
-            icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
-            tooltip: t.workspace.exitWorkspaceHint,
-            visualDensity: VisualDensity.compact,
-            onPressed: onExit,
-          ),
-          const SizedBox(width: 6),
-          const ExpressiveShapeBadge(
-            icon: AppGlyphs.gridPlus,
-            seed: 42,
-            role: ExpressiveShapeRole.heroDecor,
-            size: 28,
-            glyphSize: 15,
-            tone: ExpressiveTone.primary,
-          ),
-          const SizedBox(width: 8),
-          Text(
-            '工作台',
-            style: theme.textTheme.titleSmall?.copyWith(
-              fontWeight: FontWeight.w800,
+    Widget spacer = const SizedBox.expand();
+    if (isEmbedded) {
+      spacer = const VenireTitleBarDragArea(
+        doubleTapEnabled: false,
+        child: SizedBox.expand(),
+      );
+    }
+
+    return GestureDetector(
+      behavior: HitTestBehavior.translucent,
+      onLongPress: () => _openTopWorkspaceCustomizer(context, cubit, state),
+      onSecondaryTap: () => _openTopWorkspaceCustomizer(context, cubit, state),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8),
+        child: Row(
+          children: [
+            IconButton(
+              icon: const GlyphIcon(AppGlyphs.arrowBack, size: 18),
+              tooltip: t.workspace.exitWorkspaceHint,
+              visualDensity: VisualDensity.compact,
+              onPressed: widget.onExit,
             ),
-          ),
-          const SizedBox(width: 8),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 3),
-            decoration: ShapeDecoration(
-              color: theme.colorScheme.secondaryContainer,
-              shape: const StadiumBorder(),
+            const SizedBox(width: 4),
+            const ExpressiveShapeBadge(
+              icon: AppGlyphs.gridPlus,
+              seed: 42,
+              role: ExpressiveShapeRole.heroDecor,
+              size: 26,
+              glyphSize: 14,
+              tone: ExpressiveTone.primary,
             ),
-            child: Text(
-              pagedOnTouch
-                  ? context.t.settings.startupViewSwimlane
-                  : isSwimlane
-                  ? t.workspace.multiColumnLanes
-                  : t.workspace.immersiveWorkhole,
-              style: theme.textTheme.labelSmall?.copyWith(
-                color: theme.colorScheme.onSecondaryContainer,
-                fontWeight: FontWeight.w700,
+            const SizedBox(width: 8),
+            Text(
+              '工作台',
+              style: theme.textTheme.titleSmall?.copyWith(
+                fontWeight: FontWeight.w800,
               ),
             ),
-          ),
-
-          // 当前在读哪一本 —— 泳道模式有栏头显示书名，四边栏模式只剩这里。
-          if (target != null) ...[
-            const SizedBox(width: 10),
-            Flexible(
-              child: Text(
-                '· ${target.displayTitle}',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  color: theme.colorScheme.onSurfaceVariant,
+            if (laneTabs.isNotEmpty) ...[
+              const SizedBox(width: 8),
+              VenireAdaptiveSegmentedTabs<String>(
+                options: laneTabs,
+                selected: selectedLane,
+                mode: config.tabDisplayMode,
+                size: ConnectedButtonSize.xs,
+                height: 30,
+                spacing: 2,
+                onChanged: cubit.activateLane,
+              ),
+            ] else ...[
+              const SizedBox(width: 8),
+              Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 10,
+                  vertical: 3,
+                ),
+                decoration: ShapeDecoration(
+                  color: theme.colorScheme.secondaryContainer,
+                  shape: const StadiumBorder(),
+                ),
+                child: Text(
+                  widget.pagedOnTouch
+                      ? context.t.settings.startupViewSwimlane
+                      : t.workspace.immersiveWorkhole,
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: theme.colorScheme.onSecondaryContainer,
+                    fontWeight: FontWeight.w700,
+                  ),
                 ),
               ),
+            ],
+            if (target != null) ...[
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
+                  '· ${target.displayTitle}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: theme.textTheme.labelMedium?.copyWith(
+                    color: theme.colorScheme.onSurfaceVariant,
+                  ),
+                ),
+              ),
+            ],
+            Expanded(child: spacer),
+            VenireCustomizableActionGroup(
+              specs: actionSpecs,
+              rules: config.actions,
+              displayMode: config.actionDisplayMode,
+              size: ConnectedButtonSize.xs,
+              height: 30,
+              spacing: 2,
+              autoOverflow: false,
+              onOpenCustomize: () =>
+                  _openTopWorkspaceCustomizer(context, cubit, state),
             ),
           ],
-
-          const Spacer(),
-
-          if (target != null)
-            IconButton(
-              icon: const GlyphIcon(AppGlyphs.close, size: 18),
-              tooltip: t.workspace.closeCurrentComicFull,
-              visualDensity: VisualDensity.compact,
-              onPressed: cubit.closeReader,
-            ),
-          if (!pagedOnTouch)
-            IconButton(
-              icon: GlyphIcon(
-                isSwimlane ? AppGlyphs.columnsTwo : AppGlyphs.columnsThree,
-                size: 18,
-              ),
-              tooltip: isSwimlane
-                  ? t.workspace.switchToWorkhole
-                  : t.workspace.switchToSwimlane,
-              visualDensity: VisualDensity.compact,
-              onPressed: cubit.toggleMode,
-            ),
-          IconButton(
-            icon: const GlyphIcon(AppGlyphs.reset, size: 18),
-            tooltip: t.workspace.resetLayoutHint,
-            visualDensity: VisualDensity.compact,
-            onPressed: onResetLayout,
-          ),
-        ],
+        ),
       ),
     );
   }

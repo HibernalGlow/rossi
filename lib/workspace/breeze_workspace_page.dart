@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/cubit/workspace_state.dart';
 import 'package:zephyr/config/router/router.gr.dart';
@@ -358,6 +359,11 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
           final chromeVisible =
               state.interaction.showTopChrome && !state.isReaderFullscreen;
 
+          final windowChrome = VenireWindowChromeScope.maybeOf(context);
+          final chromeTopInset = windowChrome?.topInset ?? 0.0;
+          final fusedTitleBar = windowChrome?.contentUnderTitleBar ?? false;
+          final transparentTitleBar = !fusedTitleBar && chromeTopInset > 0;
+
           // 内容从顶上铺满：没有 appBar，也没有额外的一行内边距。
           final content = AnimatedSwitcher(
             duration: const Duration(milliseconds: 250),
@@ -369,6 +375,27 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
                   )
                 : const ControlledEdgeShell(key: ValueKey('edges')),
           );
+
+          final mainArea = chromeMode == WorkspaceTopChromeMode.persistent &&
+                  chromeVisible
+              ? Column(
+                  children: [
+                    WorkspaceTopChrome(
+                      mode: chromeMode,
+                      pagedOnTouch: pagedOnTouch,
+                      onExit: _exitWorkspace,
+                      onResetLayout: _resetLayout,
+                    ),
+                    Expanded(child: SafeArea(top: false, child: content)),
+                  ],
+                )
+              : SafeArea(
+                  top: !state.isReaderFullscreen,
+                  minimum: fusedTitleBar && !state.isReaderFullscreen
+                      ? EdgeInsets.only(top: chromeTopInset)
+                      : EdgeInsets.zero,
+                  child: content,
+                );
 
           return Scaffold(
             body: CallbackShortcuts(
@@ -388,35 +415,32 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
                 child: Stack(
                   children: [
                     Positioned.fill(
-                      child:
-                          chromeMode == WorkspaceTopChromeMode.persistent &&
-                              chromeVisible
-                          // 常驻形态：顶栏在**正常流**里，内容从它下面开始 ——
-                          // 这条路上不存在「顶栏盖住内容」那一档（那是揭示形态
-                          // 才有的取舍）。内容因此不再自带顶部安全区：
-                          // 顶栏已经连同状态栏一起把那一截吃掉了。
+                      child: transparentTitleBar && !state.isReaderFullscreen
                           ? Column(
                               children: [
-                                WorkspaceTopChrome(
-                                  mode: chromeMode,
-                                  pagedOnTouch: pagedOnTouch,
-                                  onExit: _exitWorkspace,
-                                  onResetLayout: _resetLayout,
+                                VenireTrafficLightsSpacer(
+                                  height: chromeTopInset,
                                 ),
-                                Expanded(
-                                  child: SafeArea(top: false, child: content),
-                                ),
+                                Expanded(child: mainArea),
                               ],
                             )
-                          // 顶栏这一轮**不在**（揭示形态 / 全屏铺满 / 开关关着）：
-                          // 内容从窗口最顶端开始铺满。`SafeArea` 只为移动端兜底
-                          // （桌面端 `MediaQuery.padding` 本来就是 0，这里不会内缩，
-                          // 所以不留空档）—— 顶栏被关掉时状态栏那一截正是靠它让出来的。
-                          : SafeArea(
-                              top: !state.isReaderFullscreen,
-                              child: content,
-                            ),
+                          : mainArea,
                     ),
+
+                    // 内嵌标题栏时，顶部保留原生拖拽热区，不遮挡按钮点击。
+                    if (fusedTitleBar &&
+                        chromeTopInset > 0 &&
+                        !state.isReaderFullscreen)
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        height: chromeTopInset,
+                        child: const VenireTitleBarDragArea(
+                          doubleTapEnabled: false,
+                          child: SizedBox.expand(),
+                        ),
+                      ),
 
                     // 揭示形态的顶栏：叠在内容上层，默认不可见（不占高度、不吃鼠标）。
                     // 全屏铺满时隐藏顶栏，避免划过顶边时弹出遮挡。

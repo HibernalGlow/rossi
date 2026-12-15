@@ -22,6 +22,7 @@ class SwimlaneEdgeRevealOverlay extends StatelessWidget {
     required this.zoneRect,
     this.pointerY,
     this.onTap,
+    this.onCustomize,
     this.onHoverChanged,
     this.onPointerDown,
     this.onPointerUpOrCancel,
@@ -36,6 +37,7 @@ class SwimlaneEdgeRevealOverlay extends StatelessWidget {
   final Rect zoneRect;
   final double? pointerY;
   final VoidCallback? onTap;
+  final VoidCallback? onCustomize;
   final ValueChanged<bool>? onHoverChanged;
   final VoidCallback? onPointerDown;
   final VoidCallback? onPointerUpOrCancel;
@@ -60,10 +62,9 @@ class SwimlaneEdgeRevealOverlay extends StatelessWidget {
       ),
     );
     final centerY = rawCenterY.clamp(minCenterY, maxCenterY).toDouble();
-    final top = (centerY - indicatorHeight / 2).clamp(
-      0.0,
-      math.max(0.0, viewportSize.height - indicatorHeight),
-    );
+    final top = (centerY - indicatorHeight / 2)
+        .clamp(0.0, math.max(0.0, viewportSize.height - indicatorHeight))
+        .toDouble();
 
     final edgeInset = switch (effect.style) {
       EdgeRevealEffectStyle.edgeBar => 4.0,
@@ -84,6 +85,7 @@ class SwimlaneEdgeRevealOverlay extends StatelessWidget {
         progress: progress,
         maxBarHeight: math.max(56.0, zoneRect.height - 16),
         onTap: effect.clickToSwitch ? onTap : null,
+        onCustomize: onCustomize,
         onHoverChanged: onHoverChanged,
         onPointerDown: onPointerDown,
         onPointerUpOrCancel: onPointerUpOrCancel,
@@ -137,6 +139,7 @@ class SwimlaneEdgeRevealIndicator extends StatefulWidget {
     required this.progress,
     this.maxBarHeight = 164,
     this.onTap,
+    this.onCustomize,
     this.onHoverChanged,
     this.onPointerDown,
     this.onPointerUpOrCancel,
@@ -149,6 +152,7 @@ class SwimlaneEdgeRevealIndicator extends StatefulWidget {
   final double progress;
   final double maxBarHeight;
   final VoidCallback? onTap;
+  final VoidCallback? onCustomize;
   final ValueChanged<bool>? onHoverChanged;
   final VoidCallback? onPointerDown;
   final VoidCallback? onPointerUpOrCancel;
@@ -211,7 +215,7 @@ class _SwimlaneEdgeRevealIndicatorState
       child: AnimatedOpacity(
         opacity: reducedMotion || _entered ? 1.0 : 0.0,
         duration: duration,
-        curve: VenireMotion.fastEffectsCurve,
+        curve: VenireMotion.fastSpatialCurve,
         child: body,
       ),
     );
@@ -242,6 +246,7 @@ class _SwimlaneEdgeRevealIndicatorState
             key: ValueKey<String>('edge-reveal-trigger-${widget.edge.name}'),
             behavior: HitTestBehavior.opaque,
             onTap: widget.onTap,
+            onSecondaryTap: widget.onCustomize,
             child: animated,
           ),
         ),

@@ -23,6 +23,7 @@
 import 'dart:convert';
 
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
+import 'package:zephyr/workspace/model/workspace_edge_reveal_effect.dart';
 import 'package:zephyr/workspace/model/workspace_interaction_settings.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
@@ -181,6 +182,13 @@ void _fullCustomStateRoundTrip() {
       // 等于没测到这一项（`_sameJson` 比的是整份 JSON，但逐项断言得有个真值）。
       showLaneWidthBadge: true,
       revealZones: _richZones,
+      edgeRevealEffect: WorkspaceEdgeRevealEffect(
+        style: EdgeRevealEffectStyle.ring,
+        size: EdgeRevealEffectSize.large,
+        followPointerY: false,
+        showLabel: false,
+        clickToSwitch: false,
+      ),
     ),
   );
 
@@ -231,6 +239,17 @@ void _fullCustomStateRoundTrip() {
     '四条唤出区整体保住（含 0.1 的百分比精度）',
     restored.interaction.revealZones == _richZones,
     '${restored.interaction.revealZones.toJson()}',
+  );
+  check(
+    '边缘悬停动效配置整体保住',
+    restored.interaction.edgeRevealEffect ==
+        const WorkspaceEdgeRevealEffect(
+          style: EdgeRevealEffectStyle.ring,
+          size: EdgeRevealEffectSize.large,
+          followPointerY: false,
+          showLabel: false,
+          clickToSwitch: false,
+        ),
   );
   check('被收起的面板保住了', restored.board.panelLayout('shelf')!.visible == false);
   check(
@@ -371,6 +390,13 @@ void _badInteractionFieldsFallBackPerField() {
       'autoSoloOnFocus': 'yes',
       'showLaneNavigatorInSolo': true,
       'revealZones': '不是对象',
+      'edgeRevealEffect': <String, Object?>{
+        'style': 'unknown_style',
+        'size': 'giant',
+        'followPointerY': 'yes',
+        'showLabel': false,
+        'clickToSwitch': 123,
+      },
     },
   });
 
@@ -422,6 +448,11 @@ void _badInteractionFieldsFallBackPerField() {
     '唤出区整块不是对象时回默认，且不牵连别的项',
     snapshot.interaction.revealZones == WorkspaceRevealZones.defaults &&
         snapshot.interaction.edgeRevealRestoreDelayMs == 640,
+  );
+  check(
+    '边缘动效坏掉的字段逐项退回默认，合法的 showLabel=false 保留',
+    snapshot.interaction.edgeRevealEffect ==
+        const WorkspaceEdgeRevealEffect(showLabel: false),
   );
 }
 

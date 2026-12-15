@@ -388,6 +388,33 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
     );
   }
 
+  /// 自由调整卡片宽度跨度与任意像素高度（dp）。
+  void resizeCardFreeInPanel(
+    String cardId,
+    int widthSpan,
+    int heightSpan,
+    double customHeightDp,
+  ) {
+    final card = WorkspaceCardRegistry.I.find(cardId);
+    if (card == null) return;
+    final effective = WorkspaceCardRegistry.I.effectiveLayout(
+      card,
+      state.board,
+    );
+    emit(
+      state.copyWith(
+        board: state.board.resizeCardFree(
+          cardId: cardId,
+          panelId: effective.panelId,
+          order: effective.order,
+          widthSpan: widthSpan,
+          heightSpan: heightSpan,
+          customHeightDp: customHeightDp,
+        ),
+      ),
+    );
+  }
+
   /// 恢复卡片的默认全宽与自适应高度（清除手动 heightSpan 覆盖）。
   void resetCardAutoHeight(String cardId) {
     final card = WorkspaceCardRegistry.I.find(cardId);

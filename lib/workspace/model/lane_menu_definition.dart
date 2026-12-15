@@ -14,6 +14,7 @@ ContextMenuDefinition buildLaneMenuDefinition({
   scope: 'lane',
   entries: <ContextMenuEntryDefinition>[
     ContextMenuEntryDefinition(id: 'lane.panelEditMode'),
+    ContextMenuEntryDefinition(id: 'lane.customizeSwimlane'),
     ContextMenuEntryDefinition(id: 'lane.solo', available: !paged),
     ContextMenuEntryDefinition(id: 'lane.collapse', available: !paged),
     ContextMenuEntryDefinition(
@@ -30,6 +31,11 @@ ContextMenuDefinition buildLaneMenuDefinition({
     ),
     ContextMenuEntryDefinition(
       id: 'lane.widthBadge',
+      group: 2,
+      available: !paged,
+    ),
+    ContextMenuEntryDefinition(
+      id: 'lane.edgeRevealEffect',
       group: 2,
       available: !paged,
     ),

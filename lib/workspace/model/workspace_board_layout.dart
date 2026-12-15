@@ -78,6 +78,9 @@ class CardLayout {
   final int? widthSpan;
   final int? heightSpan;
 
+  /// 自由拉伸后的任意像素高度（dp）；非空时优先于整数 [heightSpan]。
+  final double? customHeightDp;
+
   const CardLayout({
     required this.panelId,
     required this.visible,
@@ -85,6 +88,7 @@ class CardLayout {
     this.expanded = true,
     this.widthSpan,
     this.heightSpan,
+    this.customHeightDp,
   });
 
   CardLayout copyWith({
@@ -94,6 +98,8 @@ class CardLayout {
     bool? expanded,
     int? widthSpan,
     int? heightSpan,
+    double? customHeightDp,
+    bool clearCustomHeightDp = false,
   }) {
     return CardLayout(
       panelId: panelId ?? this.panelId,
@@ -102,6 +108,9 @@ class CardLayout {
       expanded: expanded ?? this.expanded,
       widthSpan: widthSpan ?? this.widthSpan,
       heightSpan: heightSpan ?? this.heightSpan,
+      customHeightDp: clearCustomHeightDp
+          ? null
+          : (customHeightDp ?? this.customHeightDp),
     );
   }
 
@@ -113,15 +122,23 @@ class CardLayout {
       other.order == order &&
       other.expanded == expanded &&
       other.widthSpan == widthSpan &&
-      other.heightSpan == heightSpan;
+      other.heightSpan == heightSpan &&
+      other.customHeightDp == customHeightDp;
 
   @override
-  int get hashCode =>
-      Object.hash(panelId, visible, order, expanded, widthSpan, heightSpan);
+  int get hashCode => Object.hash(
+    panelId,
+    visible,
+    order,
+    expanded,
+    widthSpan,
+    heightSpan,
+    customHeightDp,
+  );
 
   @override
   String toString() =>
-      'CardLayout(panelId: $panelId, visible: $visible, order: $order, expanded: $expanded, widthSpan: $widthSpan, heightSpan: $heightSpan)';
+      'CardLayout(panelId: $panelId, visible: $visible, order: $order, expanded: $expanded, widthSpan: $widthSpan, heightSpan: $heightSpan, customHeightDp: $customHeightDp)';
 }
 
 /// 面板 + 卡片布局的**完整记账**。
@@ -369,7 +386,7 @@ class WorkspaceBoardLayout {
     );
   }
 
-  /// 调整卡片的尺寸跨度 (widthSpan, heightSpan)。
+  /// 调整卡片的尺寸跨度 (widthSpan, heightSpan)，并清除自由高度覆盖。
   WorkspaceBoardLayout resizeCard({
     required String cardId,
     required String panelId,
@@ -381,11 +398,39 @@ class WorkspaceBoardLayout {
       cardId,
       (cards[cardId] ??
               CardLayout(panelId: panelId, visible: true, order: order))
-          .copyWith(widthSpan: widthSpan, heightSpan: heightSpan),
+          .copyWith(
+            widthSpan: widthSpan,
+            heightSpan: heightSpan,
+            clearCustomHeightDp: true,
+          ),
     );
   }
 
-  /// 将卡片恢复为默认全宽且清除手动高度跨度覆盖（用于自适应撑满高度或紧凑高度组件）。
+  /// 自由调整卡片宽度跨度与任意像素高度（dp，12dp 步进吸附）。
+  WorkspaceBoardLayout resizeCardFree({
+    required String cardId,
+    required String panelId,
+    required int order,
+    required int widthSpan,
+    required int heightSpan,
+    required double customHeightDp,
+  }) {
+    final clampedHeight = customHeightDp.isFinite
+        ? customHeightDp.clamp(72.0, 960.0).toDouble()
+        : null;
+    return withCard(
+      cardId,
+      (cards[cardId] ??
+              CardLayout(panelId: panelId, visible: true, order: order))
+          .copyWith(
+            widthSpan: widthSpan,
+            heightSpan: heightSpan,
+            customHeightDp: clampedHeight,
+          ),
+    );
+  }
+
+  /// 将卡片恢复为默认全宽且清除手动高度跨度及自由高度覆盖（用于自适应撑满高度或紧凑高度组件）。
   WorkspaceBoardLayout resetCardAutoHeight({
     required String cardId,
     required String panelId,
@@ -404,6 +449,7 @@ class WorkspaceBoardLayout {
         expanded: current.expanded,
         widthSpan: defaultWidthSpan,
         heightSpan: null,
+        customHeightDp: null,
       ),
     );
   }
@@ -447,6 +493,8 @@ class WorkspaceBoardLayout {
           if (entry.value.widthSpan != null) 'widthSpan': entry.value.widthSpan,
           if (entry.value.heightSpan != null)
             'heightSpan': entry.value.heightSpan,
+          if (entry.value.customHeightDp != null)
+            'customHeightDp': entry.value.customHeightDp,
         },
     },
   };
@@ -485,6 +533,7 @@ class WorkspaceBoardLayout {
         final expanded = value['expanded'];
         final widthSpan = value['widthSpan'];
         final heightSpan = value['heightSpan'];
+        final customHeightDp = value['customHeightDp'];
         if (panelId is! String || visible is! bool || order is! int) continue;
         cards[key] = CardLayout(
           panelId: panelId,
@@ -493,6 +542,9 @@ class WorkspaceBoardLayout {
           expanded: expanded is bool ? expanded : true,
           widthSpan: widthSpan is int ? widthSpan : null,
           heightSpan: heightSpan is int ? heightSpan : null,
+          customHeightDp: customHeightDp is num
+              ? customHeightDp.toDouble()
+              : null,
         );
       }
     }
