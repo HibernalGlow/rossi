@@ -23,6 +23,7 @@ class ShelfLoadTask {
     required this.sort,
     required this.sources,
     this.hideFolders = false,
+    this.foldersOnly = false,
     this.offset = 0,
     this.limit = 2000,
   });
@@ -35,6 +36,9 @@ class ShelfLoadTask {
 
   /// 平铺模式：不列文件夹，漫画跨文件夹混排（等价于“关闭文件夹功能”）。
   final bool hideFolders;
+
+  /// 只更新文件夹计数与封面，保留书架已经加载的漫画分页。
+  final bool foldersOnly;
 
   /// 主列表（链接/历史）的起始行偏移。
   final int offset;
@@ -177,6 +181,18 @@ Future<ShelfLoadResult> loadShelfInIsolate(
       }
       folderCovers = covers;
     }
+  }
+
+  if (task.foldersOnly) {
+    return ShelfLoadResult(
+      folders: folders,
+      folderComicCounts: folderComicCounts,
+      folderCovers: folderCovers,
+      comics: const [],
+      searchTexts: const {},
+      nextOffset: 0,
+      hasMore: false,
+    );
   }
 
   // ComicLink.folderSyncId 存的是文件夹 syncId，而 currentPath 是显示路径，

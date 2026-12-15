@@ -234,6 +234,31 @@ class ComicLinkService {
 
   // ==================== 批量操作 ====================
 
+  /// 解散同级文件夹。先建立父目录链接，确保下载/收藏始终至少有一个引用。
+  static Future<void> dissolveFolders(
+    Set<String> paths,
+    ComicFolderType type,
+  ) async {
+    for (final path in paths) {
+      if (path.isEmpty) continue;
+      final parent = path.substring(0, path.lastIndexOf('/'));
+      if (parent.isNotEmpty &&
+          await ComicFolderService.folderSyncIdByPath(parent, type) == null) {
+        continue;
+      }
+      final id = await ComicFolderService.folderSyncIdByPath(path, type);
+      if (id == null) continue;
+      final links = await database.links.listActiveByFolder(id, type.name);
+      await batchMoveComics(
+        links.map((link) => link.comicUniqueKey).toSet(),
+        path,
+        parent,
+        type,
+      );
+      await ComicFolderService.dissolveEmptyParent(path, type);
+    }
+  }
+
   /// 批量移动漫画到目标路径。目标位置已存在则跳过。
   static Future<void> batchMoveComics(
     Set<String> comicUniqueKeys,

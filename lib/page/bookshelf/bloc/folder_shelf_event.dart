@@ -30,10 +30,18 @@ sealed class FolderShelfEvent with _$FolderShelfEvent {
       FolderShelfToggleFolderSelection;
   const factory FolderShelfEvent.toggleComicSelection(String comicUniqueKey) =
       FolderShelfToggleComicSelection;
+  const factory FolderShelfEvent.selectRange(
+    Set<String> folders,
+    Set<String> comics,
+  ) = FolderShelfSelectRange;
+  const factory FolderShelfEvent.dissolveFolders(Set<String> paths) =
+      FolderShelfDissolveFolders;
   const factory FolderShelfEvent.selectAll() = FolderShelfSelectAll;
   const factory FolderShelfEvent.moveSelected(
     Set<String> targetPaths, {
     Set<String>? sourceFolderPaths,
+    Set<String>? sourceComicKeys,
+    String? createFolderName,
   }) = FolderShelfMoveSelected;
   const factory FolderShelfEvent.copySelected(Set<String> targetPaths) =
       FolderShelfCopySelected;

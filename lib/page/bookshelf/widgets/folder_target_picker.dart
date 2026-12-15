@@ -1,5 +1,11 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/global_setting.dart'
+    show eInkInstantRoutes;
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/bookshelf/bloc/folder_shelf_state.dart';
+import 'package:zephyr/page/bookshelf/method/shelf_load_isolate.dart';
+import 'package:zephyr/page/bookshelf/widgets/create_folder_dialog.dart';
+import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
@@ -24,11 +30,15 @@ Future<Set<String>?> showFolderTargetPicker(
   String? title,
   String? currentSyncId,
   bool sortAscending = false,
+  FolderShelfState? shelf,
+  List<ComicFolder>? availableFolders,
 }) async {
-  final folders = await ComicFolderService.listAllFolders(
-    type,
-    sortAscending: sortAscending,
-  );
+  final folders =
+      availableFolders ??
+      await ComicFolderService.listAllFolders(
+        type,
+        sortAscending: sortAscending,
+      );
   if (!context.mounted) return null;
   final syncIdMap = <String, ComicFolder>{
     for (final folder in folders) folder.syncId: folder,
@@ -53,6 +63,7 @@ Future<Set<String>?> showFolderTargetPicker(
     maxWidth: 460,
     bodyBuilder: (dialogContext) => _FolderTargetPickerBody(
       type: type,
+      shelf: shelf,
       initialFolders: folders,
       initialSyncIdMap: syncIdMap,
       initialPathMap: pathMap,
@@ -90,6 +101,7 @@ Future<Set<String>?> showFolderTargetPicker(
 class _FolderTargetPickerBody extends StatefulWidget {
   const _FolderTargetPickerBody({
     required this.type,
+    required this.shelf,
     required this.initialFolders,
     required this.initialSyncIdMap,
     required this.initialPathMap,
@@ -103,6 +115,7 @@ class _FolderTargetPickerBody extends StatefulWidget {
   });
 
   final ComicFolderType type;
+  final FolderShelfState? shelf;
   final List<ComicFolder> initialFolders;
   final Map<String, ComicFolder> initialSyncIdMap;
   final Map<String, String> initialPathMap;
@@ -119,10 +132,37 @@ class _FolderTargetPickerBody extends StatefulWidget {
       _FolderTargetPickerBodyState();
 }
 
-class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
+class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody>
+    with SingleTickerProviderStateMixin {
+  late final _reveal = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 120),
+    value: 1,
+  );
+  late final _opacity = _reveal.drive(CurveTween(curve: Curves.easeOut));
+
   late List<ComicFolder> _folders = widget.initialFolders;
   late Map<String, ComicFolder> _syncIdMap = widget.initialSyncIdMap;
   late Map<String, String> _pathMap = widget.initialPathMap;
+
+  String _path = kComicFolderRootPath;
+  final _previews = <String, Future<ShelfLoadResult>>{};
+
+  @override
+  void dispose() {
+    if (widget.shelf != null) _reveal.dispose();
+    super.dispose();
+  }
+
+  void _openPath(String path) {
+    if (path == _path) return;
+    setState(() => _path = path);
+    if (eInkInstantRoutes || MediaQuery.disableAnimationsOf(context)) {
+      _reveal.value = 1;
+    } else {
+      _reveal.forward(from: 0);
+    }
+  }
 
   /// 展开状态按路径存：新建文件夹后路径集合会重建，用路径做 key 才不会丢。
   late final Set<String> _expandedPaths = _initialExpandedPaths();
@@ -180,7 +220,12 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
 
   /// 在 [parentPath] 下新建文件夹；成功后展开父级并选中新文件夹。
   Future<void> _createFolder(String parentPath) async {
-    final name = await _askFolderName(context);
+    final name = (await showCreateFolderDialog(
+      context,
+      siblingNames: _folders
+          .where((f) => _parentPathOf(_pathMap[f.syncId]!) == parentPath)
+          .map((f) => f.name),
+    ))?.name;
     if (name == null || name.trim().isEmpty) return;
     try {
       final folder = await ComicFolderService.createFolder(
@@ -208,7 +253,9 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
 
   @override
   Widget build(BuildContext context) {
-    final forest = buildFolderForest(_folders);
+    final forest = widget.shelf == null
+        ? buildFolderForest(_folders)
+        : const <FolderNode>[];
     return ValueListenableBuilder<Set<String>>(
       valueListenable: widget.selected,
       builder: (context, selectedPaths, _) {
@@ -239,31 +286,136 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
               padding: const EdgeInsets.symmetric(vertical: 4),
               child: CalmDivider(),
             ),
-            for (final node in forest)
-              buildFolderTreeTile(
-                context: context,
-                node: node,
-                pathMap: _pathMap,
-                expandedPaths: _expandedPaths,
-                forbiddenSyncIds: widget.disabledSyncIds,
-                selectedPaths: selectedPaths,
-                singleSelect: !widget.multiSelect,
-                currentSyncId: widget.currentSyncId,
-                onToggleExpand: (path) => setState(() {
-                  if (_expandedPaths.contains(path)) {
-                    _expandedPaths.remove(path);
-                  } else {
-                    _expandedPaths.add(path);
-                  }
-                }),
-                onSelect: _togglePath,
-                onCreateSubfolder: widget.allowCreateFolder
-                    ? _createSubfolder
-                    : null,
-              ),
+            if (widget.shelf case final shelf?)
+              FadeTransition(
+                opacity: _opacity,
+                child: _previewGrid(shelf, selectedPaths),
+              )
+            else
+              for (final node in forest)
+                buildFolderTreeTile(
+                  context: context,
+                  node: node,
+                  pathMap: _pathMap,
+                  expandedPaths: _expandedPaths,
+                  forbiddenSyncIds: widget.disabledSyncIds,
+                  selectedPaths: selectedPaths,
+                  singleSelect: !widget.multiSelect,
+                  currentSyncId: widget.currentSyncId,
+                  onToggleExpand: (path) => setState(() {
+                    if (_expandedPaths.contains(path)) {
+                      _expandedPaths.remove(path);
+                    } else {
+                      _expandedPaths.add(path);
+                    }
+                  }),
+                  onSelect: _togglePath,
+                  onCreateSubfolder: widget.allowCreateFolder
+                      ? _createSubfolder
+                      : null,
+                ),
           ],
         );
       },
+    );
+  }
+
+  // 移动和复制按层级展示真实卡片。计数、自动封面和手动封面复用书架的批量查询。
+  Widget _previewGrid(FolderShelfState shelf, Set<String> selected) {
+    final parts = _path.split('/').skip(1).toList();
+    final children = _folders
+        .where((f) => _parentPathOf(_pathMap[f.syncId]!) == _path)
+        .toList();
+    final parents = {for (final f in _folders) f.parentSyncId};
+    if (children.isEmpty && parts.isEmpty) return const SizedBox.shrink();
+    final useCurrent =
+        shelf.currentPath == _path &&
+        !shelf.hideFolders &&
+        (shelf.search?.keyword.trim().isEmpty ?? true);
+    final future = useCurrent
+        ? null
+        : _previews.putIfAbsent(_path, () {
+            final task = ShelfLoadTask(
+              mode: shelf.mode.name,
+              currentPath: _path,
+              keyword: '',
+              sort: widget.sortAscending ? 'da' : 'dd',
+              sources: shelf.search?.sources ?? const [],
+              foldersOnly: true,
+            );
+            return database.runInIsolateWithDb(
+              (db) => loadShelfInIsolate(db, task),
+            );
+          });
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (parts.isNotEmpty)
+          CalmBreadcrumb(
+            segments: [t.common.root, ...parts],
+            onTapSegment: (index) =>
+                _openPath(index == 0 ? '' : '/${parts.take(index).join('/')}'),
+          ),
+        if (children.isNotEmpty)
+          SizedBox(
+            height: (MediaQuery.sizeOf(context).height * .44)
+                .clamp(160.0, 400.0)
+                .toDouble(),
+            child: FutureBuilder<ShelfLoadResult>(
+              key: ValueKey(_path),
+              future: future,
+              builder: (context, snapshot) => GridView.builder(
+                primary: false,
+                padding: const EdgeInsets.all(8),
+                gridDelegate: const SliverGridDelegateWithMaxCrossAxisExtent(
+                  maxCrossAxisExtent: 154,
+                  childAspectRatio: .75,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 12,
+                ),
+                itemCount: children.length,
+                itemBuilder: (context, index) {
+                  final folder = children[index];
+                  final id = folder.syncId;
+                  final path = _pathMap[id]!;
+                  final forbidden = widget.disabledSyncIds.contains(id);
+                  final disabled = forbidden || id == widget.currentSyncId;
+                  return Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Opacity(
+                        opacity: disabled ? .45 : 1,
+                        child: FolderShelfItem(
+                          folder: folder,
+                          comicCount: useCurrent
+                              ? shelf.folderComicCounts[path]
+                              : snapshot.data?.folderComicCounts[path],
+                          coverInfo: useCurrent
+                              ? shelf.folderCovers[path]
+                              : snapshot.data?.folderCovers[path],
+                          selectionMode: !disabled,
+                          isSelected: selected.contains(path),
+                          onTap: disabled ? null : () => _togglePath(path),
+                        ),
+                      ),
+                      if (parents.contains(id) && !forbidden)
+                        Positioned(
+                          top: 4,
+                          left: 4,
+                          child: CalmIconButton(
+                            size: 32,
+                            icon: Icons.chevron_right_rounded,
+                            tooltip: path,
+                            onPressed: () => _openPath(path),
+                          ),
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
+          ),
+      ],
     );
   }
 
@@ -274,39 +426,6 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
     }
     _createFolder(parentPath);
   }
-}
-
-Future<String?> _askFolderName(BuildContext context) {
-  final controller = TextEditingController();
-  return showCalmDialog<String>(
-    context,
-    title: t.bookshelf.createFolder,
-    icon: Icons.create_new_folder_outlined,
-    bodyBuilder: (dialogContext) => CalmTextField(
-      controller: controller,
-      hintText: t.bookshelf.folderName,
-      prefixIcon: Icons.folder_outlined,
-      onSubmitted: (text) {
-        final value = text.trim();
-        if (value.isNotEmpty) Navigator.of(dialogContext).pop(value);
-      },
-    ),
-    actionsBuilder: (dialogContext) => [
-      CalmButton(
-        label: t.common.cancel,
-        variant: CalmButtonVariant.ghost,
-        onPressed: () => Navigator.of(dialogContext).pop(),
-      ),
-      CalmButton(
-        label: t.common.ok,
-        variant: CalmButtonVariant.primary,
-        onPressed: () {
-          final text = controller.text.trim();
-          if (text.isNotEmpty) Navigator.of(dialogContext).pop(text);
-        },
-      ),
-    ],
-  ).whenComplete(controller.dispose);
 }
 
 class _RootTargetTile extends StatelessWidget {

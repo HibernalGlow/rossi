@@ -168,7 +168,7 @@ pub fn list_active_by_folder(
 ///
 /// `all_folders` 为 true 时不限制目录（搜索）；否则 `folder_sync_id` 为空
 /// 表示根目录。`vd`/`va` 按观看时间排序（LEFT JOIN 历史表，未观看的条目恒在
-/// 已观看之后），其余按 `createdAt`。
+/// 已观看之后）。按漫画本身的收藏/下载时间和记录 ID 排序，移动或解散目录不改变顺序。
 pub fn list_shelf_links(
     handle: i64,
     type_data: &str,
@@ -198,30 +198,32 @@ pub fn list_shelf_links(
         }
     }
     let mut joins = String::new();
-    let mut order = format!("l.\"createdAt\" {dir}, l.\"id\" {dir}");
-    if by_view_time {
+    // 目录关联会在移动、复制或解散时重建。关联时间仍供自动封面使用，
+    // 书架排序和同毫秒内的次序则取自漫画本体。失效链接保留原有分页语义。
+    let item_order = if let Some(table) = comic_table(type_data) {
+        joins.push_str(&format!(
+            " LEFT JOIN {table} AS m ON m.\"uniqueKey\"=l.\"comicUniqueKey\""
+        ));
+        let time = if type_data == TYPE_DOWNLOAD {
+            "downloadedAt"
+        } else {
+            "createdAt"
+        };
+        format!(
+            "COALESCE(m.\"{time}\", l.\"createdAt\") {dir}, COALESCE(m.\"id\", l.\"id\") {dir}, l.\"id\" {dir}"
+        )
+    } else {
+        format!("l.\"createdAt\" {dir}, l.\"id\" {dir}")
+    };
+    let order = if by_view_time {
         joins.push_str(
             " LEFT JOIN \"UnifiedComicHistory\" AS h \
              ON h.\"uniqueKey\"=l.\"comicUniqueKey\" AND h.\"deleted\"=0",
         );
-        let mut item_time = "l.\"createdAt\"".to_string();
-        if type_data == TYPE_FAVORITE {
-            joins.push_str(
-                " LEFT JOIN \"UnifiedComicFavorite\" AS f \
-                 ON f.\"uniqueKey\"=l.\"comicUniqueKey\"",
-            );
-            item_time = "COALESCE(f.\"createdAt\", l.\"createdAt\")".to_string();
-        } else if type_data == TYPE_DOWNLOAD {
-            joins.push_str(
-                " LEFT JOIN \"UnifiedComicDownload\" AS d \
-                 ON d.\"uniqueKey\"=l.\"comicUniqueKey\"",
-            );
-            item_time = "COALESCE(d.\"downloadedAt\", l.\"createdAt\")".to_string();
-        }
-        order = format!(
-            "(h.\"lastReadAt\" IS NULL) ASC, h.\"lastReadAt\" {dir}, {item_time} {dir}, l.\"id\" {dir}"
-        );
-    }
+        format!("(h.\"lastReadAt\" IS NULL) ASC, h.\"lastReadAt\" {dir}, {item_order}")
+    } else {
+        item_order
+    };
     params.push(Value::from(limit));
     params.push(Value::from(offset));
     repos::select_models(
@@ -276,8 +278,8 @@ pub fn count_active_by_folder(
 
 /// 每个文件夹下最新加入的未删除漫画链接，用于文件夹自动封面。
 ///
-/// 返回 `folderSyncId -> comicUniqueKey`，排序与书架默认排序一致
-/// （`createdAt DESC, id DESC`），保证同时间写入时结果稳定。
+/// 返回 `folderSyncId -> comicUniqueKey`。按链接加入时间和 ID 倒序选择封面，
+/// 与书架按漫画收藏或下载时间的排序相互独立。
 pub fn latest_comic_key_by_folder(
     handle: i64,
     type_data: &str,

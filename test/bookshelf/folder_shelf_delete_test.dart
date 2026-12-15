@@ -196,48 +196,44 @@ void main() {
     expect(bloc.state.error, isNull);
   });
 
-  test('移动选中漫画到文件夹后，根目录消失且子目录可见', () async {
-    await _seedFavorite('c1');
-    await ComicLinkService.addComic('test:c1', null, ComicFolderType.favorite);
-    await ComicFolderService.createFolder('', 'A', ComicFolderType.favorite);
-    final syncA = await ComicFolderService.folderSyncIdByPath(
-      '/A',
-      ComicFolderType.favorite,
-    );
+  for (final copy in [false, true]) {
+    test('${copy ? '复制' : '移动'}后一次更新目标计数、根目录和分页位置', () async {
+      const type = ComicFolderType.favorite;
+      await _seedFavorite('c1');
+      await ComicLinkService.addComic('test:c1', null, type);
+      await ComicFolderService.createFolder('', 'A', type);
+      final bloc = FolderShelfBloc(mode: ShelfPageMode.favorite);
+      addTearDown(bloc.close);
+      bloc.add(const FolderShelfLoadRequested());
+      await _waitFor(() => bloc.state.comics.length == 1, 'root comic loaded');
+      final initial = bloc.state;
+      bloc.add(const FolderShelfToggleComicSelection('test:c1'));
+      await _waitFor(() => bloc.state.selectionMode, 'comic selected');
 
-    final bloc = FolderShelfBloc(mode: ShelfPageMode.favorite);
-    addTearDown(bloc.close);
-    bloc.add(const FolderShelfLoadRequested());
-    await _waitFor(() => bloc.state.comics.length == 1, 'root comic loaded');
-
-    bloc.add(const FolderShelfToggleComicSelection('test:c1'));
-    await _waitFor(
-      () => bloc.state.selectedComicKeys.contains('test:c1'),
-      'comic selected',
-    );
-
-    bloc.add(const FolderShelfMoveSelected(<String>{'/A'}));
-    await _waitDb(() async {
-      final inside = await database.links.listActiveByFolder(
-        syncA,
-        ComicFolderType.favorite.name,
+      // 首次通知即为最终列表，不能先清空选择再触发整页加载。
+      final updated = bloc.stream.first;
+      bloc.add(
+        copy
+            ? const FolderShelfCopySelected({'/A'})
+            : const FolderShelfMoveSelected({'/A'}),
       );
-      final root = await database.links.listActiveByFolder(
-        null,
-        ComicFolderType.favorite.name,
-      );
-      return inside.length == 1 && root.isEmpty;
-    }, 'comic moved into /A');
-    await _waitFor(
-      () =>
-          !bloc.state.selectionMode &&
-          !bloc.state.isLoading &&
-          bloc.state.comics.isEmpty,
-      'root reloaded',
-    );
+      final state = await updated;
+      expect(state.error, isNull);
+      expect(state.isLoading, isFalse);
+      expect(state.selectionMode, isFalse);
+      expect(state.folderComicCounts['/A'], 1);
+      expect(state.nextOffset, copy ? initial.nextOffset : 0);
+      expect(state.comics, copy ? initial.comics : isEmpty);
+      final root = await ComicLinkService.listLinks('', type);
+      expect(root, hasLength(copy ? 1 : 0));
+      expect(await ComicLinkService.listLinks('/A', type), hasLength(1));
 
-    bloc.add(const FolderShelfEnterFolder('/A'));
-    await _waitFor(() => bloc.state.comics.length == 1, 'comic visible in /A');
-    expect(bloc.state.error, isNull);
-  });
+      bloc.add(const FolderShelfEnterFolder('/A'));
+      await _waitFor(
+        () => !bloc.state.isLoading && bloc.state.currentPath == '/A',
+        'entered /A',
+      );
+      expect(bloc.state.comics.single.id, 'c1');
+    });
+  }
 }

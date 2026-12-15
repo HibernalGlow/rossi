@@ -249,8 +249,10 @@ class DetailColumnsSliver extends StatelessWidget {
     required this.columns,
     required this.itemCount,
     required this.itemBuilder,
+    this.findItemIndexCallback,
   });
 
+  final int? Function(Key key)? findItemIndexCallback;
   final int columns;
   final int itemCount;
   final Widget Function(BuildContext context, int index) itemBuilder;
@@ -261,6 +263,7 @@ class DetailColumnsSliver extends StatelessWidget {
       return SliverList.separated(
         itemCount: itemCount,
         itemBuilder: itemBuilder,
+        findItemIndexCallback: findItemIndexCallback,
         separatorBuilder: (context, index) =>
             const SizedBox(height: kDetailRowSpacing),
       );
@@ -273,6 +276,14 @@ class DetailColumnsSliver extends StatelessWidget {
             flex: 1,
             sliver: SliverList.separated(
               itemCount: detailColumnItemCount(itemCount, columns, c),
+              findItemIndexCallback: findItemIndexCallback == null
+                  ? null
+                  : (key) {
+                      final index = findItemIndexCallback!(key);
+                      return index != null && index % columns == c
+                          ? index ~/ columns
+                          : null;
+                    },
               itemBuilder: (context, row) =>
                   itemBuilder(context, row * columns + c),
               separatorBuilder: (context, index) =>

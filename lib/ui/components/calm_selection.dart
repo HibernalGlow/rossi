@@ -30,6 +30,7 @@ class CalmSelectionBadge extends StatelessWidget {
         duration: const Duration(milliseconds: 160),
         curve: Curves.easeOutCubic,
         child: AnimatedContainer(
+          alignment: Alignment.center,
           duration: const Duration(milliseconds: 160),
           curve: Curves.easeOutCubic,
           width: size ?? (m.isMobile ? 32 : 28),
@@ -43,12 +44,20 @@ class CalmSelectionBadge extends StatelessWidget {
             ),
             boxShadow: c.shadowSm,
           ),
-          child: AnimatedSwitcher(
+          // 快速回拖可能在淡出结束前再次选中。保留两层图标，不累积相同的键。
+          child: AnimatedCrossFade(
             duration: const Duration(milliseconds: 160),
-            child: Icon(
-              selected ? Icons.check_rounded : Icons.radio_button_unchecked,
-              key: ValueKey(selected),
-              color: selected ? c.accentFg : c.text3,
+            crossFadeState: selected
+                ? CrossFadeState.showSecond
+                : CrossFadeState.showFirst,
+            firstChild: Icon(
+              Icons.radio_button_unchecked,
+              color: c.text3,
+              size: m.isMobile ? 20 : 17,
+            ),
+            secondChild: Icon(
+              Icons.check_rounded,
+              color: c.accentFg,
               size: m.isMobile ? 20 : 17,
             ),
           ),

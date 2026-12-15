@@ -85,6 +85,10 @@ void main() {
         normalInfo: normalInfo,
         targetPaths: {p1},
       );
+      final original = (await database.favorites.getByKey('test:c2'))!;
+      await database.downloads.put(
+        createTestDownload('test:c2')..titleOverride = 'custom',
+      );
       await setLocalComicFavoriteFolders(
         from: from,
         normalInfo: normalInfo,
@@ -95,6 +99,8 @@ void main() {
       final stored = await database.favorites.getByKey('test:c2');
       expect(stored, isNotNull);
       expect(stored!.deleted, isFalse);
+      expect(stored.title, original.title);
+      expect(stored.updatedAt, original.updatedAt);
       expect(
         await localComicFavoriteFolderPaths(from: from, comicId: comicId),
         {p2},

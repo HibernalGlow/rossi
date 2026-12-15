@@ -318,6 +318,12 @@ class _CalmTextFieldState extends State<CalmTextField> {
         ? 20.0
         : (m.mode == CalmLayoutMode.tablet ? 18.0 : 15.0);
     final shortcutFontSize = m.isMobile ? 11.0 : 9.5;
+    final inputStyle = TextStyle(
+      fontSize: m.bodyLarge,
+      height: 1.2,
+      leadingDistribution: TextLeadingDistribution.even,
+      color: c.text,
+    );
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -357,18 +363,13 @@ class _CalmTextFieldState extends State<CalmTextField> {
                   keyboardType: widget.keyboardType,
                   onChanged: widget.onChanged,
                   onSubmitted: widget.onSubmitted,
-                  style: TextStyle(
-                    fontSize: m.bodyLarge,
-                    color: c.text,
-                    height: 1.2,
-                  ),
-                  decoration: InputDecoration(
-                    isDense: true,
-                    border: InputBorder.none,
-                    contentPadding: EdgeInsets.zero,
+                  textAlignVertical: TextAlignVertical.center,
+                  strutStyle: calmStrut(m.bodyLarge),
+                  style: inputStyle,
+                  decoration: InputDecoration.collapsed(
                     hintText: widget.hintText,
-                    hintStyle: TextStyle(fontSize: m.bodyLarge, color: c.text3),
-                  ),
+                    hintStyle: inputStyle.copyWith(color: c.text3),
+                  ).copyWith(visualDensity: VisualDensity.standard),
                 ),
               ),
               if (widget.obscureText)

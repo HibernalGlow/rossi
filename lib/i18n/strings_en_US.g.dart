@@ -656,6 +656,11 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String get deselectAll => 'Deselect all';
 	@override String get renameFolder => 'Rename folder';
 	@override String get createFolder => 'Create folder';
+	@override String get folderActions => 'Folder';
+	@override String get dissolveFolders => 'Dissolve folders';
+	@override String get dissolveDescription => 'Dissolve the selected folders?';
+	@override String get pendingItems => 'Pending items';
+	@override String get addItems => 'Add items';
 	@override String get multiSelect => 'Multi-select';
 	@override String get copyTo => 'Copy to';
 	@override String get batchExport => 'Batch export';
@@ -2550,6 +2555,11 @@ extension on TranslationsEnUs {
 			'bookshelf.deselectAll' => 'Deselect all',
 			'bookshelf.renameFolder' => 'Rename folder',
 			'bookshelf.createFolder' => 'Create folder',
+			'bookshelf.folderActions' => 'Folder',
+			'bookshelf.dissolveFolders' => 'Dissolve folders',
+			'bookshelf.dissolveDescription' => 'Dissolve the selected folders?',
+			'bookshelf.pendingItems' => 'Pending items',
+			'bookshelf.addItems' => 'Add items',
 			'bookshelf.multiSelect' => 'Multi-select',
 			'bookshelf.copyTo' => 'Copy to',
 			'bookshelf.batchExport' => 'Batch export',
@@ -3045,13 +3055,13 @@ extension on TranslationsEnUs {
 			'cache.title' => 'Cache settings',
 			'cache.currentCache' => 'Current cache',
 			'cache.clearCache' => 'Clear cache',
+			_ => null,
+		} ?? switch (path) {
 			'cache.clearCacheConfirm' => 'Are you sure you want to clear all cache files? This action cannot be undone.',
 			'cache.cleared' => 'Cache cleared',
 			'cache.clearFailed' => 'Clear failed',
 			'cache.cacheSize' => 'Cache size',
 			'cache.recalculate' => 'Recalculate',
-			_ => null,
-		} ?? switch (path) {
 			'cache.manualClear' => 'Manual clear cache',
 			'cache.manualClearSubtitle' => 'Delete all cache files immediately',
 			'cache.clear' => 'Clear',
@@ -3559,13 +3569,13 @@ extension on TranslationsEnUs {
 			'download.statusDownloadProgress' => ({required Object percent}) => 'Current chapter download progress: ${percent}%',
 			'download.statusDownloadProgressComplete' => 'Current chapter download progress: 100%',
 			'download.statusComicProgress' => ({required Object completedChapters, required Object totalChapters, required Object currentChapterCompletedImages, required Object currentChapterTotalImages}) => 'Comic progress: ${completedChapters}/${totalChapters} chapters, current chapter: ${currentChapterCompletedImages}/${currentChapterTotalImages} pages',
+			_ => null,
+		} ?? switch (path) {
 			'download.statusComicProgressChaptersOnly' => ({required Object completedChapters, required Object totalChapters}) => 'Comic progress: ${completedChapters}/${totalChapters} chapters',
 			'download.statusStartDownload' => 'Start downloading...',
 			'download.statusWaiting' => 'Waiting',
 			'download.statusCancelling' => 'Cancelling...',
 			'download.toastDownloadComplete' => ({required Object comicName}) => '${comicName} download complete',
-			_ => null,
-		} ?? switch (path) {
 			'download.toastDownloadFailed' => ({required Object comicName, required Object error}) => '${comicName} download failed ${error}',
 			'download.toastTaskAlreadyExists' => ({required Object comicName}) => '${comicName} task already exists',
 			'download.downloadChapters' => 'Download chapters',

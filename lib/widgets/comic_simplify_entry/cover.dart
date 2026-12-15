@@ -14,6 +14,21 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/util/io/local_image.dart';
 
+/// 仅在书架重排期间把可见缩略图交给新卡片（如跨列移动、漫画成为文件夹封面）。
+/// 严格按图源和路径匹配，不保留全局图片缓存。
+class CoverThumbnailScope extends InheritedWidget {
+  const CoverThumbnailScope({
+    super.key,
+    required this.images,
+    required super.child,
+  });
+
+  final Map<PictureInfo, ImageProvider> images;
+
+  @override
+  bool updateShouldNotify(CoverThumbnailScope oldWidget) => false;
+}
+
 class CoverWidget extends StatefulWidget {
   final String? title;
   final Widget? foreground;
@@ -45,6 +60,32 @@ class CoverWidget extends StatefulWidget {
     this.width,
     this.height,
   });
+
+  /// 书架批量操作只复用已解码的图片，不注册详情页的路由和返程监听。
+  static ({Rect bounds, PictureInfo picture, ImageProvider? image})? snapshot(
+    BuildContext card,
+  ) {
+    ({Rect bounds, PictureInfo picture, ImageProvider? image})? result;
+    void visit(Element element) {
+      if (result != null) return;
+      if (element is StatefulElement && element.state is _CoverWidgetState) {
+        final bounds = ComicCoverFlight.bounds(element);
+        if (bounds != null) {
+          final state = element.state as _CoverWidgetState;
+          result = (
+            bounds: bounds,
+            picture: state._pictureInfo,
+            image: state._imageProvider,
+          );
+        }
+        return;
+      }
+      element.visitChildren(visit);
+    }
+
+    card.visitChildElements(visit);
+    return result;
+  }
 
   /// 点击时只查当前卡片的封面，避免与其它列表中相同漫画的缩略图混淆。
   static ComicCoverFlight flightFrom(BuildContext card, {String title = ''}) {
@@ -128,6 +169,7 @@ class _CoverWidgetState extends State<CoverWidget> {
   late PictureInfo _pictureInfo;
   late PictureBloc _bloc;
   ImageProvider? _imageProvider;
+  ImageProvider? _placeholder;
   String? _imageProviderPath;
   Completer<ImageProvider?>? _pendingImage;
 
@@ -186,7 +228,14 @@ class _CoverWidgetState extends State<CoverWidget> {
   @override
   void initState() {
     super.initState();
+    _loadPicture();
+  }
+
+  void _loadPicture() {
     _pictureInfo = _buildPictureInfo();
+    _placeholder = context
+        .getInheritedWidgetOfExactType<CoverThumbnailScope>()
+        ?.images[_pictureInfo];
     // Bloc 由 State 持有：build 里只引用，不创建。
     // 以前写在 BlocProvider.create 闭包里，每次 build 都会 new 一个 Bloc
     // 并 add 一次 GetPicture（实例被丢弃但 IO 已发出），纯浪费。
@@ -200,15 +249,18 @@ class _CoverWidgetState extends State<CoverWidget> {
         oldWidget.path != widget.path ||
         oldWidget.id != widget.id ||
         oldWidget.pictureType != widget.pictureType ||
-        oldWidget.from != widget.from ||
-        oldWidget.width != widget.width ||
-        oldWidget.height != widget.height) {
+        oldWidget.from != widget.from) {
       _resolveThumbnail(null);
-      _pictureInfo = _buildPictureInfo();
-      // 尺寸/图源变了，旧的解码图失效，重新拉图。
+      // 切换图源时不要把旧 Bloc 最后一帧的成功状态当成新图。
+      _bloc.close();
       _imageProvider = null;
+      _imageProviderPath = null;
       _flight = null;
-      _bloc.add(GetPicture(_pictureInfo));
+      _loadPicture();
+    } else if (oldWidget.width != widget.width ||
+        oldWidget.height != widget.height) {
+      // 尺寸变化只调整解码分辨率，保留加载成功态，避免闪回占位图。
+      _imageProvider = null;
     }
   }
 
@@ -247,6 +299,33 @@ class _CoverWidgetState extends State<CoverWidget> {
     final c = context.calm;
     final m = context.calmMetrics;
     final radius = _radius;
+    // 可见缩略图和最终图片共用同一个绘制节点，新尺寸解码好再换帧。
+    Widget buildImage(ImageProvider provider) => RepaintBoundary(
+      key: ValueKey(_pictureInfo),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(radius),
+        child: ColoredBox(
+          color: c.surface2,
+          child: Image(
+            image: provider,
+            gaplessPlayback: true,
+            excludeFromSemantics: true,
+            fit: BoxFit.cover,
+            width: width,
+            height: height,
+            errorBuilder: (_, error, stackTrace) {
+              logger.d(
+                '图片解码失败: ${_imageProviderPath ?? widget.path}',
+                error: error,
+                stackTrace: stackTrace,
+              );
+              return const ComicCoverPreview();
+            },
+          ),
+        ),
+      ),
+    );
+
     final image = BlocProvider.value(
       value: _bloc,
       child: BlocBuilder<PictureBloc, PictureLoadState>(
@@ -258,6 +337,7 @@ class _CoverWidgetState extends State<CoverWidget> {
         builder: (context, state) {
           switch (state.status) {
             case PictureLoadStatus.initial:
+              if (_placeholder != null) return buildImage(_placeholder!);
               // 占位保持静态（不用骨架动画/转圈）：墨水屏模式下反复重绘
               // 会留下残影，静态微图标在所有平台都不会持续驱动刷新。
               return ClipRRect(
@@ -266,7 +346,7 @@ class _CoverWidgetState extends State<CoverWidget> {
               );
             case PictureLoadStatus.success:
               // image 对象缓存：选中切换等无关 rebuild 不 new provider，
-              // DecorationImage 相等就不重新 resolve，封面不闪。
+              // 同一图源调整尺寸时由 gaplessPlayback 保留上一帧。
               // 只按目标框等比缩放，保持原图宽高比；再由 BoxFit.cover
               // 裁切。exact 会把封面强行拉成目标框比例（挤压变形）。
               if (_imageProvider == null ||
@@ -280,31 +360,9 @@ class _CoverWidgetState extends State<CoverWidget> {
                   policy: ResizeImagePolicy.fit,
                 );
               }
+              _placeholder = null;
               _resolveThumbnail(_imageProvider);
-              return RepaintBoundary(
-                // 用解析后的绝对文件路径做 key：路径一变，图片元素强制
-                // 重建，不依赖 Flutter 复用旧 State。
-                key: ValueKey(state.imagePath),
-                child: Container(
-                  width: width,
-                  height: height,
-                  decoration: BoxDecoration(
-                    color: c.surface2,
-                    borderRadius: BorderRadius.circular(radius),
-                    image: DecorationImage(
-                      fit: BoxFit.cover,
-                      image: _imageProvider!,
-                      onError: (error, stackTrace) {
-                        logger.d(
-                          '图片解码失败: ${state.imagePath}',
-                          error: error,
-                          stackTrace: stackTrace,
-                        );
-                      },
-                    ),
-                  ),
-                ),
-              );
+              return buildImage(_imageProvider!);
             case PictureLoadStatus.failure:
               if (state.result.toString().contains('404')) {
                 return ClipRRect(
