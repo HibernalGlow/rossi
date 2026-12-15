@@ -76,6 +76,8 @@ Future<String> _ensureLocalFavoriteRecord({
   final now = DateTime.now().toUtc();
   final unified = await database.favorites.getByKey(key);
 
+  if (unified != null && !unified.deleted) return key;
+
   final downloadRows = await database.downloads.getShelfByKeys([key]);
   final download = downloadRows.isEmpty ? null : downloadRows.first;
   final titleOverride = download != null && !download.deleted
@@ -88,17 +90,6 @@ Future<String> _ensureLocalFavoriteRecord({
       ? download!.title
       : comicInfo.title;
   final effectiveCover = coverOverride ?? _normalizedCover(comicInfo.cover);
-
-  if (unified != null && unified.deleted == false) {
-    if (titleOverride.isNotEmpty || coverOverride != null) {
-      unified
-        ..title = effectiveTitle
-        ..cover = effectiveCover
-        ..updatedAt = now;
-      await database.favorites.put(unified);
-    }
-    return key;
-  }
 
   final createdAt = unified?.createdAt ?? now;
 

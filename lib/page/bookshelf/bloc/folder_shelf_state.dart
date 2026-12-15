@@ -49,13 +49,10 @@ abstract class FolderShelfState with _$FolderShelfState {
   int get selectedCount =>
       selectedFolderPaths.length + selectedComicKeys.length;
 
-  String get breadcrumbTitle {
-    if (currentPath.isEmpty) {
-      return _modeLabel(mode);
-    }
-    final parts = currentPath.split('/')..removeWhere((e) => e.isEmpty);
-    return '${_modeLabel(mode)} > ${parts.join(' > ')}';
-  }
+  List<String> get breadcrumbSegments => [
+    _modeLabel(mode),
+    ...currentPath.split('/').where((part) => part.isNotEmpty),
+  ];
 
   static String _modeLabel(ShelfPageMode mode) {
     return switch (mode) {

@@ -1705,6 +1705,21 @@ class Translations$bookshelf$zh_CN {
 	/// zh-CN: '新建收藏夹'
 	String get createFolder => '新建收藏夹';
 
+	/// zh-CN: '文件夹'
+	String get folderActions => '文件夹';
+
+	/// zh-CN: '解散文件夹'
+	String get dissolveFolders => '解散文件夹';
+
+	/// zh-CN: '确认解散文件夹？'
+	String get dissolveDescription => '确认解散文件夹？';
+
+	/// zh-CN: '待添加项目'
+	String get pendingItems => '待添加项目';
+
+	/// zh-CN: '添加项目'
+	String get addItems => '添加项目';
+
 	/// zh-CN: '多选'
 	String get multiSelect => '多选';
 
@@ -5725,6 +5740,11 @@ extension on Translations {
 			'bookshelf.deselectAll' => '取消全选',
 			'bookshelf.renameFolder' => '重命名收藏夹',
 			'bookshelf.createFolder' => '新建收藏夹',
+			'bookshelf.folderActions' => '文件夹',
+			'bookshelf.dissolveFolders' => '解散文件夹',
+			'bookshelf.dissolveDescription' => '确认解散文件夹？',
+			'bookshelf.pendingItems' => '待添加项目',
+			'bookshelf.addItems' => '添加项目',
 			'bookshelf.multiSelect' => '多选',
 			'bookshelf.copyTo' => '复制到',
 			'bookshelf.batchExport' => '批量导出',
@@ -6221,13 +6241,13 @@ extension on Translations {
 			'comments.anonymous' => '匿名用户',
 			'cache.title' => '缓存设置',
 			'cache.currentCache' => '当前缓存',
+			_ => null,
+		} ?? switch (path) {
 			'cache.clearCache' => '清理缓存',
 			'cache.clearCacheConfirm' => '确定要清理所有缓存文件吗？此操作不可撤销。',
 			'cache.cleared' => '缓存已清理',
 			'cache.clearFailed' => '清理失败',
 			'cache.cacheSize' => '缓存大小',
-			_ => null,
-		} ?? switch (path) {
 			'cache.recalculate' => '重新计算',
 			'cache.manualClear' => '手动清理缓存',
 			'cache.manualClearSubtitle' => '立即删除所有缓存文件',
@@ -6735,13 +6755,13 @@ extension on Translations {
 			'download.statusFetchingChapterInfoProgress' => ({required Object completed, required Object total, required Object percent}) => '获取章节信息中... (${completed}/${total}, ${percent}%)',
 			'download.statusDownloadProgress' => ({required Object percent}) => '当前章节下载进度: ${percent}%',
 			'download.statusDownloadProgressComplete' => '当前章节下载进度: 100%',
+			_ => null,
+		} ?? switch (path) {
 			'download.statusComicProgress' => ({required Object completedChapters, required Object totalChapters, required Object currentChapterCompletedImages, required Object currentChapterTotalImages}) => '漫画进度: ${completedChapters}/${totalChapters} 章，当前章节: ${currentChapterCompletedImages}/${currentChapterTotalImages} 页',
 			'download.statusComicProgressChaptersOnly' => ({required Object completedChapters, required Object totalChapters}) => '漫画进度: ${completedChapters}/${totalChapters} 章',
 			'download.statusStartDownload' => '开始下载...',
 			'download.statusWaiting' => '等待中',
 			'download.statusCancelling' => '取消中...',
-			_ => null,
-		} ?? switch (path) {
 			'download.toastDownloadComplete' => ({required Object comicName}) => '${comicName} 下载完成',
 			'download.toastDownloadFailed' => ({required Object comicName, required Object error}) => '${comicName} 下载失败 ${error}',
 			'download.toastTaskAlreadyExists' => ({required Object comicName}) => '${comicName} 任务已存在',

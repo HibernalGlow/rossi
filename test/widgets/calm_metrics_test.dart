@@ -22,6 +22,36 @@ void main() {
     );
   }
 
+  testWidgets('单行输入在不同屏幕和文字缩放下保持垂直居中', (tester) async {
+    addTearDown(tester.view.reset);
+    tester.view.devicePixelRatio = 1;
+    for (final size in const [
+      Size(360, 720),
+      Size(900, 1200),
+      Size(1440, 900),
+    ]) {
+      tester.view.physicalSize = size;
+      tester.view.display.size = size;
+      tester.view.display.devicePixelRatio = 1;
+      for (final scale in [1.0, 1.5]) {
+        await tester.pumpWidget(
+          wrapApp(
+            size: size,
+            textScaler: TextScaler.linear(scale),
+            child: const Center(child: CalmTextField(hintText: '文件夹')),
+          ),
+        );
+        await tester.enterText(find.byType(EditableText), '文件夹 Abc');
+        await tester.pumpAndSettle();
+        expect(
+          tester.getCenter(find.byType(EditableText)).dy,
+          closeTo(tester.getCenter(find.byType(CalmTextField)).dy, 1),
+        );
+        expect(tester.takeException(), isNull);
+      }
+    }
+  });
+
   group('CalmMetrics layout mode resolution (by system display)', () {
     testWidgets(
       'desktop stays desktop on a normal monitor even when the app window is resized narrow',

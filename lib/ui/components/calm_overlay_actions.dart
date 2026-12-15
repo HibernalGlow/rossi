@@ -16,6 +16,7 @@ class CalmPopupMenuEntry<T> {
     required String this.label,
     this.icon,
     this.shortcut,
+    this.onDrag,
     this.danger = false,
   }) : isDivider = false;
 
@@ -24,6 +25,7 @@ class CalmPopupMenuEntry<T> {
       label = null,
       icon = null,
       shortcut = null,
+      onDrag = null,
       danger = false,
       isDivider = true;
 
@@ -33,6 +35,9 @@ class CalmPopupMenuEntry<T> {
   final String? shortcut;
   final bool danger;
   final bool isDivider;
+
+  /// 拖动菜单项时传递全局坐标，结束或取消时传 null。
+  final ValueChanged<Offset?>? onDrag;
 }
 
 double _estimateMenuHeight<T>(
@@ -501,6 +506,21 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
     }
   }
 
+  bool _dragging = false;
+
+  // 菜单退场后继续持有本次手势，直到松手再移除 OverlayEntry。
+  void _drag(ValueChanged<Offset?> update, Offset? position) {
+    if (position == null) {
+      if (!_dragging) return;
+      _dragging = false;
+      unawaited(dismiss());
+    } else if (!_dragging) {
+      _dragging = true;
+      _motion.controller.reverse();
+    }
+    update(position);
+  }
+
   void _handleSelect(T value) {
     if (_closing) return;
     widget.onSelected(value);
@@ -560,6 +580,10 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
                               )
                             else
                               _MenuActionRow(
+                                onDrag: entry.onDrag == null
+                                    ? null
+                                    : (position) =>
+                                          _drag(entry.onDrag!, position),
                                 label: entry.label!,
                                 icon: entry.icon,
                                 shortcut: entry.shortcut,
@@ -584,6 +608,7 @@ class _CalmMenuPopupOverlayState<T> extends State<_CalmMenuPopupOverlay<T>>
 
 class _MenuActionRow extends StatefulWidget {
   const _MenuActionRow({
+    this.onDrag,
     required this.label,
     required this.danger,
     required this.calm,
@@ -600,6 +625,7 @@ class _MenuActionRow extends StatefulWidget {
   final CalmColors calm;
   final CalmMetrics metrics;
   final VoidCallback onTap;
+  final ValueChanged<Offset?>? onDrag;
 
   @override
   State<_MenuActionRow> createState() => _MenuActionRowState();
@@ -627,6 +653,14 @@ class _MenuActionRowState extends State<_MenuActionRow> {
       onExit: (_) => setState(() => _hovered = false),
       child: GestureDetector(
         onTap: widget.onTap,
+        onPanStart: widget.onDrag == null
+            ? null
+            : (d) => widget.onDrag!(d.globalPosition),
+        onPanUpdate: widget.onDrag == null
+            ? null
+            : (d) => widget.onDrag!(d.globalPosition),
+        onPanEnd: widget.onDrag == null ? null : (_) => widget.onDrag!(null),
+        onPanCancel: widget.onDrag == null ? null : () => widget.onDrag!(null),
         child: Container(
           constraints: BoxConstraints(minHeight: m.menuRowHeight),
           padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),

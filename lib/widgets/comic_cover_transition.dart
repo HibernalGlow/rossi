@@ -653,7 +653,7 @@ class _ComicCoverTransitionState extends State<ComicCoverTransition> {
               final rect = Rect.lerp(first, last, progress)!;
               final clip = sourceViewport == null
                   ? null
-                  : _FlightClip.at(sourceViewport, start, rect, viewport);
+                  : CoverFlightClip.at(sourceViewport, start, rect, viewport);
               final radius = flight.radius + (16 - flight.radius) * progress;
               // 没有真实来源卡片（手动坐标或列表已回收）时由浮层独立绘制。
               final inPlace =
@@ -754,13 +754,13 @@ Rect _edgeContact(Rect from, Rect to, Rect view) {
   return Rect.lerp(from, to, t.clamp(0.0, 1.0))!;
 }
 
-class _FlightClip extends CustomClipper<Rect> {
-  const _FlightClip(this.bounds);
+class CoverFlightClip extends CustomClipper<Rect> {
+  const CoverFlightClip(this.bounds);
 
   final Rect bounds;
 
   /// 只有首帧被挡的那条边参与交接。移出后解除裁切，返回时按相同边界恢复。
-  static _FlightClip? at(Rect view, Rect start, Rect card, Rect overlay) {
+  static CoverFlightClip? at(Rect view, Rect start, Rect card, Rect overlay) {
     final bounds = Rect.fromLTRB(
       start.left < view.left && card.left < view.left
           ? view.left
@@ -773,14 +773,14 @@ class _FlightClip extends CustomClipper<Rect> {
           ? view.bottom
           : overlay.bottom,
     );
-    return bounds == overlay ? null : _FlightClip(bounds);
+    return bounds == overlay ? null : CoverFlightClip(bounds);
   }
 
   @override
   Rect getClip(Size size) => bounds;
 
   @override
-  bool shouldReclip(_FlightClip oldClipper) => oldClipper.bounds != bounds;
+  bool shouldReclip(CoverFlightClip oldClipper) => oldClipper.bounds != bounds;
 }
 
 // iOS 横滑时两页同时可见。绘制时再取详情滚动区的位置，只在它实际覆盖的

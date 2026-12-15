@@ -1,9 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart'
     show buildComicCardShadow, kComicCardBorderRadius;
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
@@ -18,6 +16,7 @@ class FolderShelfItem extends StatelessWidget {
     super.key,
     required this.folder,
     this.onTap,
+    this.coverKey,
     this.onLongPress,
     this.onSecondaryTapDown,
     this.selectionMode = false,
@@ -29,6 +28,7 @@ class FolderShelfItem extends StatelessWidget {
 
   final ComicFolder folder;
   final VoidCallback? onTap;
+  final Key? coverKey;
   final GestureLongPressStartCallback? onLongPress;
   final GestureTapDownCallback? onSecondaryTapDown;
   final bool selectionMode;
@@ -97,6 +97,7 @@ class FolderShelfItem extends StatelessWidget {
                   // 封面区实际尺寸由信息条高度反推，交给 LayoutBuilder 精确下发：
                   // 传大尺寸会让封面按错误目标框解码并被裁掉一截。
                   child: LayoutBuilder(
+                    key: coverKey,
                     builder: (context, coverConstraints) {
                       final coverWidth = coverConstraints.maxWidth;
                       final coverHeight = coverConstraints.maxHeight;
@@ -154,41 +155,10 @@ class FolderShelfItem extends StatelessWidget {
                           Positioned(
                             top: 6,
                             right: 6,
-                            child: AnimatedScale(
-                              scale: selectionMode ? 1.0 : 0.0,
-                              duration: const Duration(milliseconds: 180),
-                              curve: Curves.easeOutCubic,
-                              child: AnimatedOpacity(
-                                opacity: selectionMode ? 1.0 : 0.0,
-                                duration: const Duration(milliseconds: 180),
-                                curve: Curves.easeOutCubic,
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  width: 26,
-                                  height: 26,
-                                  decoration: BoxDecoration(
-                                    color: isSelected ? c.accent : c.surface,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: c.surface,
-                                      width: 2,
-                                    ),
-                                    boxShadow: c.shadowSm,
-                                  ),
-                                  child: AnimatedSwitcher(
-                                    duration: const Duration(milliseconds: 180),
-                                    child: Icon(
-                                      isSelected
-                                          ? Icons.check_rounded
-                                          : Icons
-                                                .radio_button_unchecked_rounded,
-                                      key: ValueKey(isSelected),
-                                      color: isSelected ? c.accentFg : c.text3,
-                                      size: m.isMobile ? 20 : 17,
-                                    ),
-                                  ),
-                                ),
-                              ),
+                            child: CalmSelectionBadge(
+                              visible: selectionMode,
+                              selected: isSelected,
+                              size: 26,
                             ),
                           ),
                         ],
@@ -206,7 +176,7 @@ class FolderShelfItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        folder.name.let(convertChineseForDisplay),
+                        folder.name,
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textHeightBehavior: kCalmTextHeightBehavior,
@@ -249,7 +219,7 @@ class FolderShelfItem extends StatelessWidget {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Tooltip(
-        message: folder.name.let(convertChineseForDisplay),
+        message: folder.name,
         waitDuration: const Duration(milliseconds: 500),
         child: Center(
           child: ConstrainedBox(
@@ -284,6 +254,7 @@ class FolderShelfItem extends StatelessWidget {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: SizedBox(
+                        key: coverKey,
                         width: 42,
                         height: 56,
                         child: coverInfo == null
@@ -314,7 +285,7 @@ class FolderShelfItem extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            folder.name.let(convertChineseForDisplay),
+                            folder.name,
                             textHeightBehavior: kCalmTextHeightBehavior,
                             strutStyle: calmStrut(m.bodyLarge),
                             style: TextStyle(
@@ -383,33 +354,11 @@ class FolderShelfItem extends StatelessWidget {
                               );
                             },
                         child: selectionMode
-                            ? AnimatedContainer(
+                            ? CalmSelectionBadge(
                                 key: const ValueKey('badge'),
-                                duration: const Duration(milliseconds: 160),
-                                curve: Curves.easeOutCubic,
-                                width: 28,
-                                height: 28,
-                                decoration: BoxDecoration(
-                                  color: isSelected ? c.accent : c.surface,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? c.accent
-                                        : c.borderStrong,
-                                    width: 2,
-                                  ),
-                                ),
-                                child: AnimatedSwitcher(
-                                  duration: const Duration(milliseconds: 160),
-                                  child: Icon(
-                                    isSelected
-                                        ? Icons.check_rounded
-                                        : Icons.radio_button_unchecked_rounded,
-                                    key: ValueKey(isSelected),
-                                    color: isSelected ? c.accentFg : c.text3,
-                                    size: m.isMobile ? 20 : 18,
-                                  ),
-                                ),
+                                visible: true,
+                                selected: isSelected,
+                                size: 28,
                               )
                             : Icon(
                                 key: const ValueKey('arrow'),

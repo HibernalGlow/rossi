@@ -22,6 +22,29 @@ void main() {
   tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
   tearDown(TestDatabaseHelper.cleanComicFolderBoxes);
 
+  for (final type in [ComicFolderType.favorite, ComicFolderType.download]) {
+    test('${type.name} 解散时合并重复链接，保留子目录并避开重名', () async {
+      for (final name in ['A', 'B', 'C']) {
+        await ComicFolderService.createFolder('', name, type);
+      }
+      final child = await ComicFolderService.createFolder('/A', 'C', type);
+      final nested = await ComicFolderService.createFolder('/A/C', 'D', type);
+      await ComicLinkService.addComic('src:1', '/A', type);
+      await ComicLinkService.addComic('src:1', '/B', type);
+      await ComicLinkService.addComic('src:2', '/A/C/D', type);
+      await ComicLinkService.dissolveFolders({'/A', '/B'}, type);
+      expect(await ComicFolderService.listChildFolders('', type), hasLength(2));
+      final moved = await ComicFolderService.folderSyncIdByPath('/C (2)', type);
+      expect(moved, child.syncId);
+      expect(await _path(nested), '/C (2)/D');
+      final root = await ComicLinkService.listLinks('', type);
+      final deep = await ComicLinkService.listLinks('/C (2)/D', type);
+      expect(root.single.comicUniqueKey, 'src:1');
+      expect(deep.single.comicUniqueKey, 'src:2');
+      expect(await ComicLinkService.listAllLinks(type), hasLength(2));
+    });
+  }
+
   group('ComicFolderService', () {
     test('createFolder creates folder at root', () async {
       final folder = await ComicFolderService.createFolder(

@@ -14,9 +14,32 @@ import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_page.dart';
 import 'package:zephyr/page/mobile_tab_scaffold.dart';
 import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
 import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';
+
+/// 记录 Flow 交给渲染层的实际顺序和透明度，避免只检查组件树顺序。
+class _FlightPaintLog implements FlowPaintingContext {
+  _FlightPaintLog(this.size, this.sizes);
+
+  @override
+  final Size size;
+  final List<Size> sizes;
+  final layers = <int, double>{};
+
+  @override
+  int get childCount => sizes.length;
+
+  @override
+  Size getChildSize(int i) => sizes[i];
+
+  @override
+  void paintChild(int i, {Matrix4? transform, double opacity = 1}) {
+    layers[i] = opacity;
+  }
+}
 
 /// 书架文件夹返回：进子文件夹后按系统返回逐级回退，到根放行。
 ///
@@ -201,6 +224,34 @@ void main() {
     }
   }
 
+  testWidgets('长路径自动滚动到当前文件夹', (tester) async {
+    const child = 'current > folder';
+    final parent = List.filled(80, 'W').join();
+    await tester.runAsync(() async {
+      const type = ComicFolderType.favorite;
+      await ComicFolderService.createFolder('', parent, type);
+      await ComicFolderService.createFolder('/$parent', child, type);
+    });
+    await pumpShelf(tester);
+    for (final name in [parent, child]) {
+      await waitForItemText(tester, name);
+      await tester.tap(itemText(name));
+    }
+    await waitForShelfPath(tester, (path) => path == '/$parent/$child');
+    await tester.pumpAndSettle();
+    final label = find.descendant(
+      of: find.byType(CalmBreadcrumb),
+      matching: find.text(child),
+    );
+    final viewport = find
+        .ancestor(of: label, matching: find.byType(SingleChildScrollView))
+        .first;
+    final visible = tester.getRect(viewport);
+    final target = tester.getRect(label);
+    expect(target.left, greaterThanOrEqualTo(visible.left - 1));
+    expect(target.right, closeTo(visible.right, 1));
+  });
+
   testWidgets('进两级文件夹后返回逐级回退，到根放行', (tester) async {
     await tester.runAsync(() async {
       final parent = await ComicFolderService.createFolder(
@@ -372,6 +423,246 @@ void main() {
     await tester.pump(const Duration(seconds: 5));
   });
 
+  for (final mode in [ShelfPageMode.favorite, ShelfPageMode.history]) {
+    testWidgets('${mode.name} 从多选按钮拖选、回拖和滑动反选', (tester) async {
+      final history = mode == ShelfPageMode.history;
+      await tester.runAsync(() async {
+        if (!history) return seedFolders(ComicFolderType.favorite, 3);
+        for (var i = 0; i < 12; i++) {
+          await database.histories.put(
+            createTestHistory('test:h$i')..comicId = 'h$i',
+          );
+        }
+      });
+      await pumpShelf(tester, mode: mode);
+      final cards = history
+          ? find.byType(ComicSimplifyEntry)
+          : find.byType(FolderShelfItem);
+      await waitFor(tester, cards, '等待书架卡片');
+      final first = tester.getCenter(cards.first);
+      final second = tester.getCenter(cards.at(1));
+      final bloc = shelfBlocOf(tester);
+      final press = await tester.startGesture(first);
+      await tester.pump(const Duration(milliseconds: 600));
+      await tester.pumpAndSettle();
+      await press.moveTo(second);
+      await press.up();
+      await tester.pump();
+      expect(bloc.state.selectionMode, isFalse);
+
+      final button = find.text(t.bookshelf.multiSelect).hitTestable().last;
+      final drag = await tester.startGesture(tester.getCenter(button));
+      await drag.moveTo(second);
+      await tester.pump();
+      expect(bloc.state.selectedCount, 2);
+      await drag.moveTo(first);
+      await tester.pump();
+      expect(bloc.state.selectedCount, 1);
+      await drag.moveTo(second);
+      await drag.up();
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedCount, 2);
+      await tester.dragFrom(first, second - first);
+      await tester.pumpAndSettle();
+      expect(bloc.state.selectedCount, 0);
+
+      if (history) {
+        final nextRow = cards
+            .evaluate()
+            .map((e) => tester.getCenter(find.byWidget(e.widget)))
+            .firstWhere((p) => p.dy > first.dy + 10);
+        await tester.dragFrom(
+          tester.getTopRight(cards.first) + const Offset(-20, 20),
+          Offset(0, nextRow.dy - first.dy),
+        );
+        await tester.pumpAndSettle();
+        expect(bloc.state.selectedCount, greaterThan(2));
+        await tester.pump(const Duration(seconds: 5));
+      }
+    });
+  }
+
+  Future<void> tapAndSettle(WidgetTester tester, Finder target) async {
+    await tester.tap(target);
+    await tester.pumpAndSettle();
+  }
+
+  Future<void> selectFirstFolder(WidgetTester tester) async {
+    await tester.runAsync(() => seedFolders(ComicFolderType.favorite, 2));
+    await pumpShelf(tester);
+    await waitForItemText(tester, 'f00');
+    await tester.longPress(itemText('f00'));
+    await tester.pumpAndSettle();
+    await tapAndSettle(
+      tester,
+      find.text(t.bookshelf.multiSelect).hitTestable(),
+    );
+    expect(shelfBlocOf(tester).state.selectedFolderPaths, {'/f00'});
+  }
+
+  Future<void> openFolderAction(WidgetTester tester, String label) async {
+    await tapAndSettle(
+      tester,
+      find.byIcon(Icons.folder_outlined).hitTestable(),
+    );
+    await tapAndSettle(tester, find.text(label).hitTestable());
+  }
+
+  testWidgets('多选创建时从首帧起按写入顺序叠放，飞行不改变封面布局尺寸', (tester) async {
+    const keys = {'test:a', 'test:b', 'test:c'};
+    await tester.runAsync(() async {
+      for (final key in keys) {
+        await database.favorites.put(
+          createTestFavorite(key)..comicId = key.split(':').last,
+        );
+        await ComicLinkService.addComic(key, null, ComicFolderType.favorite);
+      }
+    });
+    await pumpShelf(tester);
+    final covers = find.byType(CoverWidget);
+    await waitFor(tester, covers, '等待漫画加载');
+    final bloc = shelfBlocOf(tester);
+    bloc.add(const FolderShelfSelectRange({}, keys));
+    await tester.pumpAndSettle();
+    final starts = [for (var i = 0; i < 3; i++) tester.getCenter(covers.at(i))];
+    final top = bloc.state.comics.first.id;
+    await openFolderAction(tester, t.bookshelf.newFolder);
+    await tester.tap(find.text(t.common.ok).hitTestable());
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 500));
+    final overlay = find.byType(Flow);
+    await waitFor(tester, overlay, '等待飞行首帧');
+    final layers = tester.widget<Flow>(overlay).children;
+    expect(layers, hasLength(3));
+    for (var i = 0; i < layers.length; i++) {
+      final center = tester.getCenter(find.byWidget(layers[i]));
+      expect((center - starts.reversed.elementAt(i)).distance, lessThan(.01));
+    }
+    final sizes = [
+      for (final layer in layers) tester.getSize(find.byWidget(layer)),
+    ];
+
+    await tester.pump();
+    for (var ms = 0; ms <= 240; ms += 10) {
+      if (ms > 0) await tester.pump(const Duration(milliseconds: 10));
+      final log = _FlightPaintLog(tester.getSize(overlay), sizes);
+      tester.widget<Flow>(overlay).delegate.paintChildren(log);
+      final drawn = log.layers;
+      expect(drawn.keys, orderedEquals(drawn.keys.toList()..sort()));
+      expect(drawn.keys.last, 2);
+      if (drawn.length > 1) expect(drawn[2], 1);
+      if (ms == 0) expect(drawn.keys, orderedEquals([0, 1, 2]));
+      if (ms == 240) expect(drawn.keys, orderedEquals([2]));
+    }
+    expect(layers.map((layer) => tester.getSize(find.byWidget(layer))), sizes);
+    await tester.pumpAndSettle();
+    expect(overlay, findsNothing);
+    expect(bloc.state.folderCovers.values.single.id, top);
+  });
+
+  testWidgets('仅点叉号移除待添加项，补选后创建并保留子目录', (tester) async {
+    await selectFirstFolder(tester);
+    await openFolderAction(tester, t.bookshelf.newFolder);
+    expect(itemText(t.bookshelf.folderActions), findsOneWidget);
+    await tester.enterText(find.byType(EditableText), 'group');
+    await tester.pump();
+    expect(itemText('group'), findsOneWidget);
+    expect(
+      tester.getBottomLeft(itemText('group')).dy,
+      lessThan(tester.getTopLeft(find.byType(EditableText)).dy),
+    );
+    expect(find.byIcon(Icons.add_rounded).hitTestable(), findsNothing);
+    final pending = find.byTooltip('f00').hitTestable();
+    await tapAndSettle(tester, pending.last);
+    expect(pending, findsOneWidget);
+    await tapAndSettle(
+      tester,
+      find.descendant(of: pending, matching: find.byIcon(Icons.close)),
+    );
+    expect(pending, findsNothing);
+    await tapAndSettle(
+      tester,
+      find.byTooltip(t.bookshelf.addItems).hitTestable(),
+    );
+    for (final name in ['f00', 'f01']) {
+      await tapAndSettle(tester, find.byTooltip(name).hitTestable().last);
+    }
+    await tapAndSettle(tester, find.text(t.common.ok).hitTestable());
+    await waitForItemText(tester, 'group');
+    await tester.pumpAndSettle();
+    expect(shelfBlocOf(tester).state.selectionMode, isFalse);
+    await tester.runAsync(() async {
+      for (final folder in ['f00', 'f01']) {
+        expect(
+          await ComicFolderService.folderSyncIdByPath(
+            '/group/$folder/inner',
+            ComicFolderType.favorite,
+          ),
+          isNotNull,
+        );
+      }
+    });
+  });
+
+  testWidgets('移动目标进入和返回时淡入，取消不改变选择', (tester) async {
+    await selectFirstFolder(tester);
+    await openFolderAction(tester, t.bookshelf.moveTo);
+    await waitFor(tester, find.byTooltip('/f01'), '等待目标卡片');
+    await tester.pumpAndSettle();
+    expect(itemText('f01').hitTestable(), findsOneWidget);
+    await tester.tap(find.byTooltip('/f01'));
+    await tester.pump();
+    final breadcrumb = find.byType(CalmBreadcrumb);
+    final fade = find.ancestor(
+      of: breadcrumb,
+      matching: find.byType(FadeTransition),
+    );
+    final opacity = tester.widget<FadeTransition>(fade.first).opacity;
+    expect(find.byTooltip('/f01'), findsNothing);
+    expect(opacity.value, 0);
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(opacity.value, inExclusiveRange(0, 1));
+    await tester.pump(const Duration(milliseconds: 60));
+    expect(opacity.value, 1);
+    expect(itemText('inner').hitTestable(), findsOneWidget);
+    await tester.tap(
+      find.descendant(of: breadcrumb, matching: find.text(t.common.root)),
+    );
+    await tester.pump();
+    expect(opacity.value, 0);
+    await tester.pumpAndSettle();
+    expect(opacity.value, 1);
+    expect(find.byTooltip('/f01'), findsOneWidget);
+    await tester.tap(find.text(t.common.cancel).hitTestable());
+    await tester.pumpAndSettle();
+    expect(shelfBlocOf(tester).state.selectedFolderPaths, {'/f00'});
+  });
+
+  testWidgets('普通创建留空自动避开同名文件夹', (tester) async {
+    await tester.runAsync(() async {
+      for (final name in ['文件夹', '文件夹 (2)']) {
+        await ComicFolderService.createFolder(
+          '',
+          name,
+          ComicFolderType.favorite,
+        );
+      }
+    });
+    await pumpShelf(tester);
+    await waitForItemText(tester, '文件夹');
+    await tapAndSettle(tester, find.text(t.common.more));
+    await tapAndSettle(tester, find.text(t.bookshelf.newFolder).hitTestable());
+    final changes = <FolderShelfState>[];
+    final subscription = shelfBlocOf(tester).stream.listen(changes.add);
+    addTearDown(subscription.cancel);
+    expect(itemText('文件夹 (3)'), findsOneWidget);
+    expect(find.byTooltip(t.bookshelf.addItems), findsNothing);
+    await tapAndSettle(tester, find.text(t.common.ok).hitTestable());
+    await waitForItemText(tester, '文件夹 (3)');
+    await tester.pumpAndSettle();
+    expect(changes.any((state) => state.isLoading), isFalse);
+  });
+
   testWidgets('空文件夹可关闭多选并返回上一级', (tester) async {
     await tester.runAsync(
       () => ComicFolderService.createFolder(
@@ -458,7 +749,8 @@ void main() {
 
     final barRect = tester.getRect(find.byType(CalmBatchActionBar));
     // 操作条必须整体停在底栏胶囊（图标所在区域）之上。
-    final navIconTop = tester.getTopLeft(find.byIcon(Icons.circle)).dy;
+    // 浮动导航用同位置的底层和裁切前景绘制图标。
+    final navIconTop = tester.getTopLeft(find.byIcon(Icons.circle).first).dy;
     expect(barRect.bottom, lessThan(navIconTop));
     await tester.pump(const Duration(seconds: 5));
   });

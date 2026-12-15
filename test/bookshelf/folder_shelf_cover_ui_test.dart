@@ -6,6 +6,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/page/bookshelf/bloc/folder_shelf_bloc.dart';
 import 'package:zephyr/page/bookshelf/cubit/bookshelf_search_cubit.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
@@ -105,6 +106,30 @@ void main() {
     );
     expect(find.text('CoverFolder'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('插入文件夹后补位的漫画沿用原封面状态', (tester) async {
+    const type = ComicFolderType.favorite;
+    await tester.runAsync(() async {
+      final comic = createTestFavorite('test:reflow')..comicId = 'reflow';
+      await database.favorites.put(comic);
+      await ComicLinkService.addComic(comic.uniqueKey, null, type);
+    });
+    await pumpShelf(tester);
+    final cover = find.byType(CoverWidget);
+    await waitFor(tester, () => cover.evaluate().isNotEmpty, description: '封面');
+    final original = tester.state(cover);
+    final origin = tester.getTopLeft(cover);
+    final bloc = tester.element(cover).read<FolderShelfBloc>();
+    bloc.add(const FolderShelfCreateFolder('Before'));
+    await waitFor(
+      tester,
+      () => find.text('Before').evaluate().isNotEmpty,
+      description: '新文件夹',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(cover), isNot(origin));
+    expect(tester.state(cover), same(original));
   });
 
   testWidgets('筛选的隐藏文件夹开关立即生效并平铺文件夹内漫画', (tester) async {
