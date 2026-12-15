@@ -165,3 +165,9 @@ ref/
 /test/fixtures/manual_import/
 
 .tmp/
+
+# build_runner 生成物：由 `dart run build_runner build` 现生成，不入库。
+# 源文件（@freezed / @JsonSerializable / @injectable 注解所在 .dart）才入库。
+*.g.dart
+*.freezed.dart
+*.gr.dart
