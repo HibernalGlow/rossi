@@ -30,8 +30,6 @@ LibraryViewMode fileManagerLibraryMode(FileManagerViewMode mode) {
     FileManagerViewMode.details => LibraryViewMode.details,
     FileManagerViewMode.coverGrid => LibraryViewMode.coverGrid,
     FileManagerViewMode.mosaicGrid => LibraryViewMode.mosaicGrid,
-    FileManagerViewMode.masonry => LibraryViewMode.masonry,
-    FileManagerViewMode.stream => LibraryViewMode.stream,
   };
 }
 

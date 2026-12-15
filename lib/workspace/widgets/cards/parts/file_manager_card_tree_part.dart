@@ -102,6 +102,8 @@ extension _FileManagerCardTreePart on _FileManagerCardState {
       LibraryViewMode.mosaicList => 92.0,
       LibraryViewMode.coverGrid => 180.0,
       LibraryViewMode.mosaicGrid => 130.0,
+      LibraryViewMode.masonry => 180.0,
+      LibraryViewMode.stream => 130.0,
     };
     final tree = _tree;
     final hierarchy = FileManagerHierarchyView(
