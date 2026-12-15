@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:math' show max, min;
+import 'dart:ui' as ui;
 
 import 'package:collection/collection.dart';
 import 'package:file_selector/file_selector.dart';
@@ -148,17 +149,18 @@ class _FolderShelfPageContentState
     with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
   final _cells = <_ShelfCellState>{};
   final _viewport = GlobalKey();
+  final _bodyBoundary = GlobalKey();
   final _drag = GlobalKey<ShelfDragSelectionState<_ShelfId>>();
   late final _motion = _ShelfMotion(this);
   final _breadcrumbs = ScrollController(keepScrollOffset: false);
   late final _pathMotion = AnimationController(
     vsync: this,
     value: 1,
-    duration: const Duration(milliseconds: 195),
-    reverseDuration: const Duration(milliseconds: 95),
+    duration: const Duration(milliseconds: 220),
   );
   double _pathDirection = 1;
   bool _changingPath = false;
+  ui.Image? _pathSnapshot;
   final _menuComic = ValueNotifier<String?>(null);
 
   @override
@@ -199,6 +201,7 @@ class _FolderShelfPageContentState
   void initState() {
     super.initState();
     _lastPath = context.read<FolderShelfBloc>().state.currentPath;
+    _pathMotion.addStatusListener(_handlePathMotionStatus);
     if (_isDesktop) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     }
@@ -210,7 +213,11 @@ class _FolderShelfPageContentState
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     }
     _breadcrumbs.dispose();
+    _pathMotion.removeStatusListener(_handlePathMotionStatus);
     _pathMotion.dispose();
+    final snapshot = _pathSnapshot;
+    _pathSnapshot = null;
+    snapshot?.dispose();
     _menuComic.dispose();
     _motion.dispose();
     _removeBackEntry();
@@ -220,6 +227,50 @@ class _FolderShelfPageContentState
     _scrollControllers.clear();
     _savedScrollOffsets.clear();
     super.dispose();
+  }
+
+  void _handlePathMotionStatus(AnimationStatus status) {
+    if (status == AnimationStatus.completed) {
+      _clearPathSnapshot();
+    }
+  }
+
+  void _releasePathSnapshot(ui.Image? image) {
+    if (image == null) return;
+    if (mounted) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => image.dispose());
+    } else {
+      image.dispose();
+    }
+  }
+
+  void _clearPathSnapshot() {
+    final image = _pathSnapshot;
+    if (image == null) return;
+    _pathSnapshot = null;
+    if (mounted) setState(() {});
+    _releasePathSnapshot(image);
+  }
+
+  void _capturePathSnapshot() {
+    final previous = _pathSnapshot;
+    _pathSnapshot = null;
+    _releasePathSnapshot(previous);
+    final boundaryContext = _bodyBoundary.currentContext;
+    if (boundaryContext == null) return;
+    final renderObject = boundaryContext.findRenderObject();
+    if (renderObject is! RenderRepaintBoundary ||
+        !renderObject.hasSize ||
+        renderObject.size.isEmpty ||
+        renderObject.debugNeedsPaint) {
+      return;
+    }
+    try {
+      final dpr = MediaQuery.devicePixelRatioOf(context).clamp(1.0, 2.0);
+      _pathSnapshot = renderObject.toImageSync(pixelRatio: dpr);
+    } catch (_) {
+      _pathSnapshot = null;
+    }
   }
 
   static bool get _isDesktop =>
@@ -380,7 +431,8 @@ class _FolderShelfPageContentState
           showErrorToast(error);
         }
         if (state.currentPath != _lastPath || _changingPath) {
-          final animate = !MediaQuery.disableAnimationsOf(context);
+          final animate =
+              !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context);
           if (state.isLoading) {
             _revealCurrentFolder(state.currentPath, animate: animate);
             _setNavVisible(true);
@@ -388,16 +440,23 @@ class _FolderShelfPageContentState
             _pathDirection = _isAncestorPath(state.currentPath, _lastPath ?? '')
                 ? -1
                 : 1;
-            if (animate) _pathMotion.reverse();
+            if (animate) {
+              _capturePathSnapshot();
+            } else {
+              _clearPathSnapshot();
+            }
           } else {
             _changingPath = false;
-            if (state.currentPath != _lastPath) {
+            final pathChanged = state.currentPath != _lastPath;
+            if (pathChanged) {
               _handleFolderPathChanged(state.currentPath);
             }
-            if (animate) {
+            if (animate && pathChanged) {
               _pathMotion.forward(from: 0);
             } else {
               _pathMotion.value = 1;
+              _clearPathSnapshot();
+              if (mounted) setState(() {});
             }
           }
         }
@@ -421,33 +480,92 @@ class _FolderShelfPageContentState
                           (state) => state.bookshelf.customGridColumns,
                         ),
                       );
-                      return AnimatedBuilder(
-                        animation: _pathMotion,
-                        child: _buildBody(
-                          context,
-                          customGridColumns: customGridColumns,
-                        ),
-                        builder: (context, child) {
-                          final progress = Curves.easeOutCubic.transform(
-                            _pathMotion.value,
-                          );
-                          final direction = _changingPath
-                              ? -_pathDirection
-                              : _pathDirection;
-                          return IgnorePointer(
-                            ignoring: _changingPath,
-                            child: Opacity(
-                              opacity: progress,
+                      return ClipRect(
+                        child: AnimatedBuilder(
+                          animation: _pathMotion,
+                          child: RepaintBoundary(
+                            key: _bodyBoundary,
+                            child: _buildBody(
+                              context,
+                              customGridColumns: customGridColumns,
+                            ),
+                          ),
+                          builder: (context, child) {
+                            if (_changingPath) {
+                              return IgnorePointer(
+                                ignoring: true,
+                                child: child!,
+                              );
+                            }
+                            final raw = _pathMotion.value;
+                            final snapshot = _pathSnapshot;
+                            if (raw >= 1.0 && snapshot == null) {
+                              return child!;
+                            }
+                            final t = Curves.easeOutCubic.transform(raw);
+                            final fadeIn = const Interval(
+                              0.0,
+                              0.85,
+                              curve: Curves.easeOut,
+                            ).transform(raw);
+                            final fadeOut =
+                                1.0 -
+                                const Interval(
+                                  0.0,
+                                  0.75,
+                                  curve: Curves.easeOut,
+                                ).transform(raw);
+                            final entering = _pathDirection > 0;
+                            final incoming = Transform.translate(
+                              offset: Offset(
+                                entering ? 48.0 * (1 - t) : -36.0 * (1 - t),
+                                0,
+                              ),
+                              child: Transform.scale(
+                                scale: entering ? 1.0 : 0.98 + 0.02 * t,
+                                child: Opacity(
+                                  opacity: fadeIn,
+                                  child: entering && snapshot != null
+                                      ? ColoredBox(
+                                          color: context.calm.bg,
+                                          child: child!,
+                                        )
+                                      : child!,
+                                ),
+                              ),
+                            );
+                            if (snapshot == null) {
+                              return incoming;
+                            }
+                            final outgoing = IgnorePointer(
                               child: Transform.translate(
                                 offset: Offset(
-                                  32 * direction * (1 - progress),
+                                  entering ? -48.0 * t : 56.0 * t,
                                   0,
                                 ),
-                                child: child,
+                                child: Transform.scale(
+                                  scale: entering ? 1.0 - 0.03 * t : 1.0,
+                                  child: Opacity(
+                                    opacity: fadeOut,
+                                    child: ColoredBox(
+                                      color: context.calm.bg,
+                                      child: RawImage(
+                                        image: snapshot,
+                                        fit: BoxFit.fill,
+                                      ),
+                                    ),
+                                  ),
+                                ),
                               ),
-                            ),
-                          );
-                        },
+                            );
+                            return Stack(
+                              fit: StackFit.expand,
+                              children: entering
+                                  ? [outgoing, incoming]
+                                  : [incoming, outgoing],
+                            );
+                          },
+                        ),
                       );
                     },
                   ),
