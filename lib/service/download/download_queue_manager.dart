@@ -18,6 +18,7 @@ import 'package:zephyr/service/download/download_task_order.dart';
 import 'package:zephyr/service/download/download_task_pin_store.dart';
 import 'package:zephyr/service/download/download_task_scheduler.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
+import 'package:zephyr/service/download/rossi_shared_download_site_bridge.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
 
 import 'package:zephyr/util/error/error_filter.dart';
@@ -903,6 +904,7 @@ class DownloadQueueManager {
 
   Future<void> watchTasks({Duration startupResumeDelay = Duration.zero}) async {
     stopWatchingTasks();
+    RossiSharedDownloadSiteBridge.instance.attach();
 
     final startupTasks = (await database.downloadTasks.listIncomplete())
         .where((task) => !task.isDownloading)

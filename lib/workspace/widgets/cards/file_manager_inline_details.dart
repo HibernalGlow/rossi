@@ -1,13 +1,17 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
+import 'package:venire_bento_detail/venire_bento_detail.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
-import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_tile.dart';
-import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireDivider;
-
+/// 文件管理器展墙原地展开：
+/// 底层统一复用 `venire_bento_detail` 的 [VenireBentoDetailSurface]（inline 模式），
+/// 顶部 Hero Bento 卡承载路径、统计胶囊与文件操作，下方目录浏览器 Bento 卡承载树快照与缩略图切换。
 /// 树行是核心快照，展开箭头与正文打开分开；不保存第二份目录展开状态。
 class FileManagerInlineDetails extends StatefulWidget {
   const FileManagerInlineDetails({
@@ -47,6 +51,7 @@ class FileManagerInlineDetails extends StatefulWidget {
 
 class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
   bool _thumbnails = false;
+
   @override
   Widget build(BuildContext context) {
     final entry = widget.entry;
@@ -64,37 +69,52 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
       }
     }
     final theme = Theme.of(context);
-    return Material(
-      color: theme.colorScheme.surfaceContainerHigh,
-      borderRadius: BorderRadius.circular(28),
-      clipBehavior: Clip.antiAlias,
-      child: Padding(
-        padding: const EdgeInsets.all(16),
+    final scheme = theme.colorScheme;
+
+    return VenireBentoDetailSurface(
+      mode: VenireBentoDetailMode.inline,
+      headerLeading: Container(
+        width: 34,
+        height: 34,
+        decoration: BoxDecoration(
+          color: entry.isDir
+              ? scheme.primaryContainer
+              : scheme.secondaryContainer,
+          borderRadius: BorderRadius.circular(10),
+        ),
+        alignment: Alignment.center,
+        child: GlyphIcon(
+          entry.isDir ? AppGlyphs.folder : AppGlyphs.article,
+          size: 18,
+          color: entry.isDir
+              ? scheme.onPrimaryContainer
+              : scheme.onSecondaryContainer,
+        ),
+      ),
+      title: entry.name,
+      headerTrailing: [
+        if (widget.statisticsLabel != null)
+          DetailMiniPill(
+            label: widget.statisticsLabel!,
+            highlighted: true,
+          ),
+      ],
+      onClose: widget.onClose,
+      closeTooltip: t.workspace.collapseInformation,
+      showBottomCollapse: false,
+      heroModule: DetailBentoSurface(
+        variant: DetailBentoVariant.hero,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
+          mainAxisSize: MainAxisSize.min,
           children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text(entry.name, style: theme.textTheme.titleLarge),
-                ),
-                IconButton(
-                  tooltip: t.workspace.collapseInformation,
-                  onPressed: widget.onClose,
-                  icon: const GlyphIcon(AppGlyphs.close),
-                ),
-              ],
-            ),
-            SelectableText(entry.path, style: theme.textTheme.bodySmall),
-            if (widget.statisticsLabel != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(
-                  widget.statisticsLabel!,
-                  style: theme.textTheme.labelLarge,
-                ),
+            SelectableText(
+              entry.path,
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
               ),
-            const SizedBox(height: 12),
+            ),
+            const SizedBox(height: 10),
             Wrap(
               spacing: 8,
               runSpacing: 8,
@@ -120,7 +140,7 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                   FilledButton.tonalIcon(
                     onPressed: widget.onDelete,
                     style: FilledButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
+                      foregroundColor: scheme.error,
                     ),
                     icon: const GlyphIcon(AppGlyphs.delete),
                     label: Text(
@@ -133,167 +153,194 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                   TextButton.icon(
                     onPressed: widget.onDeletePermanently,
                     style: TextButton.styleFrom(
-                      foregroundColor: theme.colorScheme.error,
+                      foregroundColor: scheme.error,
                     ),
                     icon: const GlyphIcon(AppGlyphs.delete),
                     label: Text(t.workspace.deleteForever),
                   ),
-                if (entry.isDir) ...[
-                  FilterChip(
-                    label: Text(t.workspace.internalThumbnails),
-                    selected: _thumbnails,
-                    onSelected: (v) => setState(() => _thumbnails = v),
-                  ),
-                  if (parent != null)
-                    TextButton.icon(
-                      onPressed: () => widget.onToggle(entry.path),
-                      icon: MorphingGlyph(
-                        on: parent.expanded,
-                        glyph: AppGlyphs.chevronDown,
-                        turns: 0.5,
-                      ),
-                      label: Text(
-                        parent.expanded
-                            ? t.workspace.collapseChildren
-                            : t.workspace.expandChildren,
-                      ),
-                    ),
-                ],
               ],
             ),
-            if (entry.isDir) ...[
-              const VenireDivider(height: 24),
-              if (tree == null ||
-                  (parent == null && tree.hasPending) ||
-                  (parent?.loading ?? false))
-                const Padding(
-                  padding: EdgeInsets.all(16),
-                  child: Center(child: M3ELoadingIndicator()),
-                ),
-              if (tree != null && parent == null && !tree.hasPending)
-                Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text(t.workspace.folderNotInSnapshot),
-                ),
-              if (parent?.error case final error?)
-                Text(error, style: TextStyle(color: theme.colorScheme.error)),
-              if (parent != null &&
-                  parent.expanded &&
-                  !parent.loading &&
-                  children.isEmpty &&
-                  parent.error == null)
-                Padding(
-                  padding: EdgeInsets.all(12),
-                  child: Text(t.workspace.folderNoChildren),
-                ),
-              if (children.isNotEmpty)
-                SizedBox(
-                  height: (children.length * (_thumbnails ? 180.0 : 52.0))
-                      .clamp(80.0, 380.0),
-                  child: _thumbnails
-                      ? GridView.builder(
-                          primary: false,
-                          gridDelegate:
-                              const SliverGridDelegateWithMaxCrossAxisExtent(
-                                maxCrossAxisExtent: 200,
-                                mainAxisExtent: 240,
-                                crossAxisSpacing: 8,
-                                mainAxisSpacing: 8,
-                              ),
-                          itemCount: children.length,
-                          itemBuilder: (context, i) {
-                            final row = children[i];
-                            final tile = LibraryEditorialTile(
-                              entry: widget.rowBuilder(row.entry!),
-                              onTap: () => widget.onOpen(row.entry!),
-                              onInfo: row.mayHaveChildren
-                                  ? () => widget.onToggle(row.path)
-                                  : null,
-                            );
-                            return widget.childRowWrapper?.call(
-                                  context,
-                                  row.entry!,
-                                  tile,
-                                ) ??
-                                tile;
-                          },
-                        )
-                      : ListView.builder(
-                          primary: false,
-                          itemCount: children.length,
-                          itemBuilder: (context, i) {
-                            final row = children[i];
-                            final item = Padding(
-                              padding: EdgeInsets.only(
-                                left: ((row.depth - parent!.depth - 1) * 16.0)
-                                    .clamp(0.0, 96.0),
-                              ),
-                              child: Row(
-                                children: [
-                                  SizedBox(
-                                    width: 48,
-                                    child: row.loading
-                                        ? const Padding(
-                                            padding: EdgeInsets.all(16),
-                                            child: M3ELoadingIndicator(size: 20),
-                                          )
-                                        : row.mayHaveChildren
-                                        ? IconButton(
-                                            tooltip: row.expanded
-                                                ? t.workspace.collapseSubfolders
-                                                : t.workspace.expandSubfolders,
-                                            onPressed: () =>
-                                                widget.onToggle(row.path),
-                                            // 展开 = 同一颗 chevronForward 转 90°
-                                            // （朝右 → 朝上，所以是 -0.25）。
-                                            icon: MorphingGlyph(
-                                              on: row.expanded,
-                                              glyph: AppGlyphs.chevronForward,
-                                              turns: -0.25,
-                                            ),
-                                          )
-                                        : GlyphIcon(
-                                            row.entry!.isDir
-                                                ? AppGlyphs.folder
-                                                : AppGlyphs.article,
-                                            size: 20,
-                                          ),
-                                  ),
-                                  Expanded(
-                                    child: ListTile(
-                                      dense: true,
-                                      title: Text(
-                                        row.name,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      subtitle: row.error == null
-                                          ? null
-                                          : Text(
-                                              row.error!,
-                                              style: TextStyle(
-                                                color: theme.colorScheme.error,
-                                              ),
-                                            ),
-                                      onTap: () => widget.onOpen(row.entry!),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            );
-                            return widget.childRowWrapper?.call(
-                                  context,
-                                  row.entry!,
-                                  item,
-                                ) ??
-                                item;
-                          },
-                        ),
-                ),
-            ],
           ],
         ),
       ),
+      fullWidthModules: [
+        if (entry.isDir)
+          VenireBentoDetailModuleCard(
+            variant: DetailBentoVariant.extension,
+            title: entry.name,
+            countText: children.isNotEmpty ? '${children.length}' : null,
+            trailing: [
+              DetailMiniPill(
+                label: t.workspace.internalThumbnails,
+                leadingIcon: _thumbnails
+                    ? Icons.grid_view_rounded
+                    : Icons.view_list_rounded,
+                highlighted: _thumbnails,
+                onTap: () => setState(() => _thumbnails = !_thumbnails),
+              ),
+              if (parent != null)
+                DetailMiniPill(
+                  label: parent.expanded
+                      ? t.workspace.collapseChildren
+                      : t.workspace.expandChildren,
+                  trailingIcon: parent.expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  highlighted: parent.expanded,
+                  onTap: () => widget.onToggle(entry.path),
+                ),
+            ],
+            child: _buildDirectoryBody(context, theme, tree, parent, children),
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDirectoryBody(
+    BuildContext context,
+    ThemeData theme,
+    FileManagerTreeSnapshot? tree,
+    FileManagerTreeRow? parent,
+    List<FileManagerTreeRow> children,
+  ) {
+    final loading =
+        tree == null ||
+        (parent == null && tree.hasPending) ||
+        (parent?.loading ?? false);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (loading)
+          const Padding(
+            padding: EdgeInsets.all(16),
+            child: Center(child: M3ELoadingIndicator()),
+          ),
+        if (tree != null && parent == null && !tree.hasPending)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(t.workspace.folderNotInSnapshot),
+          ),
+        if (parent?.error case final error?)
+          Text(error, style: TextStyle(color: theme.colorScheme.error)),
+        if (parent != null &&
+            parent.expanded &&
+            !parent.loading &&
+            children.isEmpty &&
+            parent.error == null)
+          Padding(
+            padding: const EdgeInsets.all(12),
+            child: Text(t.workspace.folderNoChildren),
+          ),
+        if (children.isNotEmpty)
+          SizedBox(
+            height: (children.length * (_thumbnails ? 180.0 : 52.0)).clamp(
+              80.0,
+              380.0,
+            ),
+            child: _thumbnails
+                ? GridView.builder(
+                    primary: false,
+                    gridDelegate:
+                        const SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: 200,
+                          mainAxisExtent: 240,
+                          crossAxisSpacing: 8,
+                          mainAxisSpacing: 8,
+                        ),
+                    itemCount: children.length,
+                    itemBuilder: (context, i) {
+                      final row = children[i];
+                      final tile = LibraryEditorialTile(
+                        entry: widget.rowBuilder(row.entry!),
+                        onTap: () => widget.onOpen(row.entry!),
+                        onInfo: row.mayHaveChildren
+                            ? () => widget.onToggle(row.path)
+                            : null,
+                      );
+                      return widget.childRowWrapper?.call(
+                            context,
+                            row.entry!,
+                            tile,
+                          ) ??
+                          tile;
+                    },
+                  )
+                : ListView.builder(
+                    primary: false,
+                    itemCount: children.length,
+                    itemBuilder: (context, i) {
+                      final row = children[i];
+                      final item = Padding(
+                        padding: EdgeInsets.only(
+                          left: ((row.depth - parent!.depth - 1) * 16.0).clamp(
+                            0.0,
+                            96.0,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            SizedBox(
+                              width: 48,
+                              child: row.loading
+                                  ? const Padding(
+                                      padding: EdgeInsets.all(16),
+                                      child: M3ELoadingIndicator(size: 20),
+                                    )
+                                  : row.mayHaveChildren
+                                  ? IconButton(
+                                      tooltip: row.expanded
+                                          ? t.workspace.collapseSubfolders
+                                          : t.workspace.expandSubfolders,
+                                      onPressed: () =>
+                                          widget.onToggle(row.path),
+                                      // 展开 = 同一颗 chevronForward 转 90°
+                                      // （朝右 → 朝上，所以是 -0.25）。
+                                      icon: MorphingGlyph(
+                                        on: row.expanded,
+                                        glyph: AppGlyphs.chevronForward,
+                                        turns: -0.25,
+                                      ),
+                                    )
+                                  : GlyphIcon(
+                                      row.entry!.isDir
+                                          ? AppGlyphs.folder
+                                          : AppGlyphs.article,
+                                      size: 20,
+                                    ),
+                            ),
+                            Expanded(
+                              child: ListTile(
+                                dense: true,
+                                title: Text(
+                                  row.name,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                                subtitle: row.error == null
+                                    ? null
+                                    : Text(
+                                        row.error!,
+                                        style: TextStyle(
+                                          color: theme.colorScheme.error,
+                                        ),
+                                      ),
+                                onTap: () => widget.onOpen(row.entry!),
+                              ),
+                            ),
+                          ],
+                        ),
+                      );
+                      return widget.childRowWrapper?.call(
+                            context,
+                            row.entry!,
+                            item,
+                          ) ??
+                          item;
+                    },
+                  ),
+          ),
+      ],
     );
   }
 }

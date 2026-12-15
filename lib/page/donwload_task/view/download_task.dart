@@ -1,7 +1,19 @@
+import 'dart:async';
+
 import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        ConnectedButtonDisplayMode,
+        ConnectedButtonGroup,
+        ConnectedButtonItem,
+        ConnectedButtonOption,
+        ConnectedButtonSize,
+        ConnectedButtonStyle,
+        M3ELoadingIndicator;
+import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/donwload_task/bloc/dowload_task_bloc.dart';
 import 'package:zephyr/page/donwload_task/models/download_queue_overview.dart';
@@ -14,11 +26,12 @@ import 'package:zephyr/page/donwload_task/widgets/download_task_tiles.dart';
 import 'package:zephyr/page/donwload_task/widgets/offline_comic_section.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
+import 'package:zephyr/service/download/rossi_shared_download_site_bridge.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/icons/icons.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+enum _DownloadSiteScope { all, rossi, external }
 
 @RoutePage()
 class DownloadTaskPage extends StatelessWidget {
@@ -45,12 +58,40 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
   final Stream<List<UnifiedComicDownload>> _offlineStream =
       watchOfflineComics();
 
+  StreamSubscription<void>? _sharedSitesSub;
+
+  /// 站点范围：全部站点 / Rossi 漫画 / Ptilo & 外站。
+  _DownloadSiteScope _siteScope = _DownloadSiteScope.all;
+
   /// 状态筛选是「先只看哪一类」的临时视角，不写盘：它跟着这次来找什么，
   /// 下次进页默认还是全看。
   DownloadTaskViewFilter _filter = DownloadTaskViewFilter.all;
 
   /// 「先看哪一本」是同一档临时视角，同样不写盘。null = 不按漫画筛。
   String? _selectedComicId;
+
+  @override
+  void initState() {
+    super.initState();
+    _sharedSitesSub = SharedDownloadSiteRegistry.instance.onChanged.listen((_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _sharedSitesSub?.cancel();
+    super.dispose();
+  }
+
+  List<SharedDownloadSiteTask> _externalSiteTasks() {
+    final out = <SharedDownloadSiteTask>[];
+    for (final provider in SharedDownloadSiteRegistry.instance.providers) {
+      if (provider.siteId == RossiSharedDownloadSiteBridge.kSiteId) continue;
+      out.addAll(provider.tasks);
+    }
+    return out;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -68,19 +109,19 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
           body: state.when(
             initial: () => const Center(child: M3ELoadingIndicator()),
             loaded: (tasks, pendingCount) {
+              final externalTasks = _externalSiteTasks();
+              final showRossi = _siteScope != _DownloadSiteScope.external;
+              final showExternal = _siteScope != _DownloadSiteScope.rossi;
+
               final overview = summarizeDownloadQueue(tasks);
               final comics = downloadTasksGroupedByComic([
                 for (final task in tasks)
                   (comicId: task.comicId, comicName: task.comicName),
               ]);
-              // 选中的那本整批下完或被删掉后就不在这份清单里了，此时自动回到「全部」：
-              // 留着一个选中的空范围，屏幕上就只剩一句「当前筛选没有任务」。
               final selectedComicId =
                   comics.any((group) => group.comicId == _selectedComicId)
                   ? _selectedComicId
                   : null;
-              // 筛选只改「看得见哪些行」，不改标题栏那三颗批量动作的作用域 ——
-              // 那几颗的文案是「全部」，筛完偷偷缩成一小撮会让它说出假话。
               final visibleTasks = tasks
                   .where(
                     (task) =>
@@ -101,8 +142,6 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
               final pendingTasks = visibleTasks
                   .where((t) => !t.isDownloading)
                   .toList();
-              // 失败的行单独立区：它等的是「重试」而不是「再等等」，混在等待区里
-              // 批量重试没有落点，也看不出这一批还有多少章要重跑。
               final failedTasks = pendingTasks
                   .where((t) => downloadTaskStateCode(t) == 'failed')
                   .toList();
@@ -152,8 +191,18 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                   final offlineRecords = snapshot.data ?? const [];
                   return CustomScrollView(
                     slivers: [
-                      const SliverToBoxAdapter(child: DownloadSettingsCard()),
-                      if (tasks.isNotEmpty)
+                      SliverToBoxAdapter(
+                        child: _SiteScopeHeaderBar(
+                          scope: _siteScope,
+                          rossiCount: tasks.length,
+                          externalCount: externalTasks.length,
+                          onChanged: (next) =>
+                              setState(() => _siteScope = next),
+                        ),
+                      ),
+                      if (showRossi)
+                        const SliverToBoxAdapter(child: DownloadSettingsCard()),
+                      if (showRossi && tasks.isNotEmpty)
                         SliverToBoxAdapter(
                           child: DownloadQueueControlBar(
                             overview: overview,
@@ -166,7 +215,9 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                                 setState(() => _selectedComicId = next),
                           ),
                         ),
-                      if (tasks.isNotEmpty && visibleTasks.isEmpty)
+                      if (showRossi &&
+                          tasks.isNotEmpty &&
+                          visibleTasks.isEmpty)
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
@@ -179,7 +230,9 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                             ),
                           ),
                         ),
-                      if (tasks.isEmpty)
+                      if (showRossi &&
+                          tasks.isEmpty &&
+                          (!showExternal || externalTasks.isEmpty))
                         SliverToBoxAdapter(
                           child: Padding(
                             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
@@ -192,53 +245,65 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                             ),
                           ),
                         ),
-                      ...taskSection(
-                        header: _TaskSectionHeader(
-                          title: t.download.downloading,
-                          color: Colors.blue,
-                        ),
-                        rows: downloadingTasks,
-                        withRetry: false,
-                      ),
-                      ...taskSection(
-                        header: _TaskSectionHeader(
-                          title: t.download.failedTasks(
-                            count: failedTasks.length,
+                      if (showRossi) ...[
+                        ...taskSection(
+                          header: _TaskSectionHeader(
+                            title: t.download.downloading,
+                            color: Colors.blue,
                           ),
-                          color: errorColor,
-                          trailing: TextButton.icon(
-                            onPressed: DownloadQueueManager
-                                .instance
-                                .retryAllFailedTasks,
-                            icon: GlyphIcon(
-                              AppGlyphs.refresh,
-                              size: 16,
-                              color: errorColor,
+                          rows: downloadingTasks,
+                          withRetry: false,
+                        ),
+                        ...taskSection(
+                          header: _TaskSectionHeader(
+                            title: t.download.failedTasks(
+                              count: failedTasks.length,
                             ),
-                            label: Text(
-                              t.download.retryFailedParts,
-                              style: TextStyle(fontSize: 13, color: errorColor),
+                            color: errorColor,
+                            trailing: TextButton.icon(
+                              onPressed: DownloadQueueManager
+                                  .instance
+                                  .retryAllFailedTasks,
+                              icon: GlyphIcon(
+                                AppGlyphs.refresh,
+                                size: 16,
+                                color: errorColor,
+                              ),
+                              label: Text(
+                                t.download.retryFailedParts,
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  color: errorColor,
+                                ),
+                              ),
                             ),
                           ),
+                          rows: failedTasks,
+                          withRetry: true,
                         ),
-                        rows: failedTasks,
-                        withRetry: true,
-                      ),
-                      ...taskSection(
-                        header: _TaskSectionHeader(
-                          // 这一格是「不是失败的那些未下载行」，暂停的行平时也归在这里；
-                          // 用户明确筛到「已暂停」时再叫「等待中」就是说谎了。
-                          title: _filter == DownloadTaskViewFilter.paused
-                              ? t.download.pausedTasks(
-                                  count: waitingTasks.length,
-                                )
-                              : t.download.pending(count: waitingTasks.length),
-                          color: Colors.grey,
+                        ...taskSection(
+                          header: _TaskSectionHeader(
+                            title: _filter == DownloadTaskViewFilter.paused
+                                ? t.download.pausedTasks(
+                                    count: waitingTasks.length,
+                                  )
+                                : t.download.pending(
+                                    count: waitingTasks.length,
+                                  ),
+                            color: Colors.grey,
+                          ),
+                          rows: waitingTasks,
+                          withRetry: false,
                         ),
-                        rows: waitingTasks,
-                        withRetry: false,
+                      ],
+                      if (showExternal) ..._externalSiteSlivers(
+                        context,
+                        externalTasks,
+                        standaloneEmptyHint:
+                            _siteScope == _DownloadSiteScope.external,
                       ),
-                      ...offlineComicSlivers(context, offlineRecords),
+                      if (showRossi)
+                        ...offlineComicSlivers(context, offlineRecords),
                     ],
                   );
                 },
@@ -247,6 +312,236 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
           ),
         );
       },
+    );
+  }
+}
+
+class _SiteScopeHeaderBar extends StatelessWidget {
+  const _SiteScopeHeaderBar({
+    required this.scope,
+    required this.rossiCount,
+    required this.externalCount,
+    required this.onChanged,
+  });
+
+  final _DownloadSiteScope scope;
+  final int rossiCount;
+  final int externalCount;
+  final ValueChanged<_DownloadSiteScope> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final total = rossiCount + externalCount;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
+      child: ConnectedButtonGroup.singleSelect<_DownloadSiteScope>(
+        size: ConnectedButtonSize.xs,
+        style: ConnectedButtonStyle.tonal,
+        height: 32,
+        spacing: 2,
+        selected: scope,
+        onChanged: onChanged,
+        options: [
+          ConnectedButtonOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.all,
+            label: Text('全部站点 ($total)'),
+            icon: const GlyphIcon(AppGlyphs.globe, size: 14),
+          ),
+          ConnectedButtonOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.rossi,
+            label: Text('Rossi 漫画 ($rossiCount)'),
+            icon: const GlyphIcon(AppGlyphs.book, size: 14),
+          ),
+          ConnectedButtonOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.external,
+            label: Text('Ptilo & 外站 ($externalCount)'),
+            icon: const GlyphIcon(AppGlyphs.download, size: 14),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+List<Widget> _externalSiteSlivers(
+  BuildContext context,
+  List<SharedDownloadSiteTask> tasks, {
+  required bool standaloneEmptyHint,
+}) {
+  final scheme = Theme.of(context).colorScheme;
+  if (tasks.isEmpty) {
+    if (!standaloneEmptyHint) return const <Widget>[];
+    return [
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 20, 16, 12),
+          child: Text(
+            '暂无 Ptilo / 外站下载任务，在 Ptilo 中发起的下载会实时同步到此。',
+            style: TextStyle(color: scheme.onSurfaceVariant, fontSize: 13),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  return [
+    SliverToBoxAdapter(
+      child: _TaskSectionHeader(
+        title: 'Ptilo & 外站下载 (${tasks.length})',
+        color: scheme.primary,
+      ),
+    ),
+    SliverList(
+      delegate: SliverChildBuilderDelegate((context, index) {
+        final task = tasks[index];
+        return _SharedExternalDownloadTile(
+          key: ValueKey<String>(task.taskId),
+          task: task,
+        );
+      }, childCount: tasks.length),
+    ),
+  ];
+}
+
+class _SharedExternalDownloadTile extends StatelessWidget {
+  const _SharedExternalDownloadTile({super.key, required this.task});
+
+  final SharedDownloadSiteTask task;
+
+  String _statusLabel(String status) => switch (status) {
+    'downloading' => '下载中',
+    'queued' => '排队中',
+    'paused' => '已暂停',
+    'completed' => '已完成',
+    'failed' => '失败',
+    'cancelled' => '已取消',
+    _ => status,
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final isPaused = task.status == 'paused';
+    final isFinished =
+        task.status == 'completed' || task.status == 'cancelled';
+    final isFailed = task.status == 'failed';
+    final progress = task.progress.clamp(0.0, 1.0);
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: scheme.surfaceContainerLow,
+          borderRadius: BorderRadius.circular(14),
+          border: Border.all(
+            color: scheme.outlineVariant.withValues(alpha: 0.35),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 7,
+                    vertical: 2,
+                  ),
+                  decoration: ShapeDecoration(
+                    color: scheme.secondaryContainer,
+                    shape: const StadiumBorder(),
+                  ),
+                  child: Text(
+                    task.siteDisplayName,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSecondaryContainer,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    task.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.bodyMedium?.copyWith(
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  _statusLabel(task.status),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: isFailed ? scheme.error : scheme.onSurfaceVariant,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                ConnectedButtonGroup(
+                  size: ConnectedButtonSize.xs,
+                  style: ConnectedButtonStyle.tonal,
+                  displayMode: ConnectedButtonDisplayMode.iconOnly,
+                  height: 28,
+                  spacing: 2,
+                  items: [
+                    if (!isFinished && !isFailed)
+                      ConnectedButtonItem(
+                        icon: GlyphIcon(
+                          isPaused ? AppGlyphs.play : AppGlyphs.pause,
+                          size: 14,
+                        ),
+                        tooltip: isPaused ? '恢复' : '暂停',
+                        onPressed: () => SharedDownloadSiteRegistry.instance
+                            .togglePauseTask(task.taskId),
+                      ),
+                    if (isFailed)
+                      ConnectedButtonItem(
+                        icon: const GlyphIcon(AppGlyphs.refresh, size: 14),
+                        tooltip: '重试',
+                        onPressed: () => SharedDownloadSiteRegistry.instance
+                            .retryTask(task.taskId),
+                      ),
+                    ConnectedButtonItem(
+                      icon: GlyphIcon(
+                        AppGlyphs.close,
+                        size: 14,
+                        color: scheme.error,
+                      ),
+                      tooltip: '取消 / 移除',
+                      onPressed: () => SharedDownloadSiteRegistry.instance
+                          .cancelTask(task.taskId),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+            if (task.status == 'downloading' || task.status == 'queued') ...[
+              const SizedBox(height: 8),
+              LinearProgressIndicator(
+                value: progress > 0 ? progress : null,
+                borderRadius: BorderRadius.circular(999),
+              ),
+            ],
+            if (isFailed &&
+                task.errorMessage != null &&
+                task.errorMessage!.trim().isNotEmpty) ...[
+              const SizedBox(height: 6),
+              Text(
+                task.errorMessage!,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                style: theme.textTheme.bodySmall?.copyWith(
+                  color: scheme.error,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
     );
   }
 }

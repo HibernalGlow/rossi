@@ -1,6 +1,7 @@
 //! 文件管理器的对外数据结构：FRB 快照、页签、条目与目录树投影。
 
 use crate::api::local::LocalRootLocation;
+use rossi_local_core::file_manager::ViewMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileManagerInternalItemsMode {
@@ -16,6 +17,36 @@ pub enum FileManagerViewMode {
     Details,
     CoverGrid,
     MosaicGrid,
+    Masonry,
+    Stream,
+}
+
+impl FileManagerViewMode {
+    pub(crate) fn into_core(self) -> ViewMode {
+        match self {
+            Self::Compact => ViewMode::Compact,
+            Self::CoverList => ViewMode::CoverList,
+            Self::MosaicList => ViewMode::MosaicList,
+            Self::Details => ViewMode::Details,
+            Self::CoverGrid => ViewMode::CoverGrid,
+            Self::MosaicGrid => ViewMode::MosaicGrid,
+            Self::Masonry => ViewMode::Masonry,
+            Self::Stream => ViewMode::Stream,
+        }
+    }
+
+    pub(crate) fn from_core(mode: ViewMode) -> Self {
+        match mode {
+            ViewMode::Compact => Self::Compact,
+            ViewMode::CoverList => Self::CoverList,
+            ViewMode::MosaicList => Self::MosaicList,
+            ViewMode::Details => Self::Details,
+            ViewMode::CoverGrid => Self::CoverGrid,
+            ViewMode::MosaicGrid => Self::MosaicGrid,
+            ViewMode::Masonry => Self::Masonry,
+            ViewMode::Stream => Self::Stream,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -237,4 +268,25 @@ pub struct FileManagerTreeSnapshot {
     pub rows: Vec<FileManagerTreeRow>,
     /// 仍有目录在枚举中。UI 据此决定要不要隔一会儿再问一次。
     pub has_pending: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::FileManagerViewMode;
+
+    #[test]
+    fn file_manager_view_mode_bridge_mapping_round_trips() {
+        for mode in [
+            FileManagerViewMode::Compact,
+            FileManagerViewMode::CoverList,
+            FileManagerViewMode::MosaicList,
+            FileManagerViewMode::Details,
+            FileManagerViewMode::CoverGrid,
+            FileManagerViewMode::MosaicGrid,
+            FileManagerViewMode::Masonry,
+            FileManagerViewMode::Stream,
+        ] {
+            assert_eq!(FileManagerViewMode::from_core(mode.into_core()), mode);
+        }
+    }
 }

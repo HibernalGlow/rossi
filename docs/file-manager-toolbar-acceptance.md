@@ -1,7 +1,7 @@
 # 文件管理器工具栏（导航摊开 + MD3 收敛）实机验收判据
 
 > 范围：`lib/workspace/widgets/cards/file_manager_toolbar.dart`、`file_manager_navigation_pad.dart`、
-> `file_manager_card.dart` 的 `_buildToolbar`。口径记在 [file-manager-parity.md](file-manager-parity.md)
+> `file_manager_card.dart` 的动作组与 `parts/file_manager_card_action_surface_part.dart`。口径记在 [file-manager-parity.md](file-manager-parity.md)
 > 的「导航（五向）」与「工具栏 MD3 口径」两行。
 > 本文件只回答一件事 —— **怎么判定一条真的通了**。
 
@@ -43,7 +43,27 @@
 
 | # | 判据 | 通过标准 |
 |---|---|---|
-| G1 | 面包屑行尾那颗「路径操作」 | **仍是紧凑档**（它坐在文本行里，本轮刻意没跟着放大）；点开能收起/展开目录列、编辑路径 |
+| G1 | 面包屑及行尾「路径操作」 | 面包屑与工具栏按同一自定义顺序显示；路径操作仍可编辑路径，页签操作在原入口可用 |
 | G2 | 视图模式 / 排序 / 更多三颗菜单 | 弹层位置跟着 40 的触发键走，不偏到上一行；菜单项文案与勾的位置不变 |
 | G3 | 移动端（无指针） | 掌形与摊开两态都能用；主页菜单靠长按可达 |
 | G4 | 独立面板（设置里打开文件管理器） | 同样按宽度摊开，不因为 `isStandalone` 那条可滚动外壳而恒定摊开或恒定收起 |
+
+## 4. 共用动作表面与布局模式（2026-12-15 新增）
+
+| # | 判据 | 通过标准 |
+|---|---|---|
+| C1 | 打开文件管理器自定义面板 | 导航、面包屑、视图、排序、筛选与浏览偏好均出现在同一动作列表；顺序及显示/更多/隐藏规则立即反映到实际动作组 |
+| C2 | 将面包屑收入「更多」 | 菜单仍可编辑路径；单页签且能力允许时可新建页签、恢复最近关闭页签 |
+| C3 | 将导航收入「更多」 | 后退、前进、上一级、刷新及主页返回/设置/清除仍可用，禁用状态与当前快照一致 |
+| C4 | 保存并重启 | `actionSurfaceJson` 经设置序列化往返后保留用户顺序和位置；旧配置与无效 JSON 使用安全默认配置 |
+| C5 | 切换内容视图 | 网格、瀑布流、信息流使用同一份 Rust 已排序条目及同一条目构建器；切换模式不改变条目顺序 |
+| C6 | 检查移动端和真实窗口 | 窄宽度下定制入口和更多菜单可达，路径不会遮住动作；手机无指针交互完整；桌面/手机真实滚动与截图对账均有记录 |
+
+## 5. 本轮验证状态
+
+- `flutter test test/venire_top_workspace_rule_editor_test.dart test/venire_customizable_action_surface_test.dart test/venire_masonry_grid_test.dart`：11 项通过。
+- `cd rust && cargo test -p rossi_local_core file_manager`：47 项通过。
+- `cd rust && cargo test -p windcore file_manager`：未通过，编译在 `rquickjs` 报 `can't find crate for rquickjs_macro`。
+- `flutter_rust_bridge_codegen generate`：同样在 `cargo expand` 编译阶段受 `rquickjs_macro` 错误阻塞，FRB Dart 枚举仍待生成。
+- `flutter test test/workspace/file_manager_toolbar_customization_test.dart`：未能编译。当前工作树缺少多个 Rossi 生成文件，包括 router 与 ObjectBox/JSON 生成输出，且出现其他并行源码编译错误。
+- 没有采集 Rossi 实际窗口截图，也没有进行手机触摸检查。C1–C6 尚未完成实机验收，相关视觉与交互结论均为 Needs Verification。

@@ -1250,19 +1250,24 @@ fn temporary_sort_keeps_the_locked_directory_sort() {
 }
 
 #[test]
-fn every_view_setting_is_captured_and_round_trips_without_loss() {
+fn file_manager_every_view_setting_is_captured_and_round_trips_without_loss() {
     let dir = tempdir().unwrap();
     let books = dir.path().join("books");
     fs::create_dir(&books).unwrap();
     let mut state = FileManagerState::new(Some(books.clone())).unwrap();
     let key = crate::settings_db::view_state_key(&books);
 
-    // 六种视图模式里挑三种只存在于文件管理器的：经 reader 那套两档映射往返
-    // 会被塌成「详细信息」，这里必须逐字记住。
+    // 文件管理器视图模式经 reader 那套两档映射往返会塌成「详细信息」，
+    // 所有模式都必须逐字记住。
     for mode in [
+        ViewMode::CoverGrid,
+        ViewMode::Compact,
         ViewMode::CoverList,
         ViewMode::MosaicList,
+        ViewMode::Details,
         ViewMode::MosaicGrid,
+        ViewMode::Masonry,
+        ViewMode::Stream,
     ] {
         state.set_view_mode(mode);
         assert_eq!(state.view_states()[&key].view_mode, mode);
@@ -1283,7 +1288,7 @@ fn every_view_setting_is_captured_and_round_trips_without_loss() {
     // 换个会话把它 hydrate 回来：视图、筛选、隐藏项与目录优先都要还原。
     let mut restored = FileManagerState::new(Some(books.clone())).unwrap();
     restored.hydrate_view_states(state.view_states().clone());
-    assert_eq!(restored.settings().view_mode, ViewMode::MosaicGrid);
+    assert_eq!(restored.settings().view_mode, ViewMode::Stream);
     assert_eq!(restored.settings().entry_filter, EntryFilter::Images);
     assert!(!restored.settings().directories_first);
     assert!(restored.settings().show_hidden_files);

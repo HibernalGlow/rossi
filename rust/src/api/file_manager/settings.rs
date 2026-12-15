@@ -2,9 +2,7 @@
 
 use anyhow::Error;
 use flutter_rust_bridge::frb;
-use rossi_local_core::{
-    EntryFilter, InternalItemsMode, LayoutMode, SortField, SortOrder, ViewMode,
-};
+use rossi_local_core::{EntryFilter, InternalItemsMode, LayoutMode, SortField, SortOrder};
 
 use super::types::{
     FileManagerEntryFilter, FileManagerInternalItemsMode, FileManagerLayoutMode,
@@ -67,14 +65,7 @@ pub async fn file_manager_set_view_mode(
     mode: FileManagerViewMode,
 ) -> Result<FileManagerSnapshot, Error> {
     with_session(id, move |state| {
-        state.set_view_mode(match mode {
-            FileManagerViewMode::Compact => ViewMode::Compact,
-            FileManagerViewMode::CoverList => ViewMode::CoverList,
-            FileManagerViewMode::MosaicList => ViewMode::MosaicList,
-            FileManagerViewMode::Details => ViewMode::Details,
-            FileManagerViewMode::CoverGrid => ViewMode::CoverGrid,
-            FileManagerViewMode::MosaicGrid => ViewMode::MosaicGrid,
-        });
+        state.set_view_mode(mode.into_core());
         snapshot_for(id, state)
     })
     .await
@@ -212,14 +203,7 @@ pub(super) fn configure_new_tab_options(
     options: FileManagerNewTabOptions,
 ) {
     let mut defaults = rossi_local_core::file_manager::FileManagerSettings::default();
-    defaults.view_mode = match options.view_mode {
-        FileManagerViewMode::Compact => ViewMode::Compact,
-        FileManagerViewMode::CoverList => ViewMode::CoverList,
-        FileManagerViewMode::MosaicList => ViewMode::MosaicList,
-        FileManagerViewMode::Details => ViewMode::Details,
-        FileManagerViewMode::CoverGrid => ViewMode::CoverGrid,
-        FileManagerViewMode::MosaicGrid => ViewMode::MosaicGrid,
-    };
+    defaults.view_mode = options.view_mode.into_core();
     defaults.layout_mode = match options.layout_mode {
         FileManagerLayoutMode::Content => LayoutMode::Content,
         FileManagerLayoutMode::Tree => LayoutMode::Tree,

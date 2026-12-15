@@ -30,6 +30,10 @@ pub enum ViewMode {
     Details,
     CoverGrid,
     MosaicGrid,
+    /// 变高卡片的自适应瀑布流。
+    Masonry,
+    /// 保留原条目顺序的单列信息流。
+    Stream,
 }
 
 /// 页签内容布局负责目录关系的呈现，独立于控制每张条目卡片外观的 `ViewMode`。

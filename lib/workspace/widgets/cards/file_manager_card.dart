@@ -41,7 +41,17 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_presenta
 import 'package:zephyr/workspace/service/library_file_statistics.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_inline_details.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show M3ELoadingIndicator, M3EProgressIndicator, VenireMoreMenuButton, VenireMoreMenuItem;
+    show
+        ConnectedButtonSize,
+        M3ELoadingIndicator,
+        M3EProgressIndicator,
+        VenireMoreMenuButton,
+        VenireMoreMenuItem,
+        VenireCustomizableActionGroup,
+        VenireTopWorkspaceActionSpec,
+        VenireTopWorkspaceConfig,
+        VenireTopWorkspaceItemPlacement,
+        showVenireTopWorkspaceCustomizer;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
@@ -68,7 +78,7 @@ part 'parts/file_manager_card_tree_part.dart';
 part 'parts/file_manager_card_search_part.dart';
 part 'parts/file_manager_card_file_ops_part.dart';
 part 'parts/file_manager_card_open_part.dart';
-part 'parts/file_manager_card_toolbar_part.dart';
+part 'parts/file_manager_card_action_surface_part.dart';
 part 'parts/file_manager_card_view_part.dart';
 part 'parts/file_manager_card_editorial_part.dart';
 
@@ -429,8 +439,6 @@ class _FileManagerCardState extends State<FileManagerCard> {
             const SizedBox(height: 6),
           ],
           _buildToolbar(context, snapshot),
-          const SizedBox(height: 6),
-          _buildBreadcrumbs(context, snapshot),
           const SizedBox(height: 6),
           ExpressiveReveal(
             visible: _searchExpanded || snapshot.searchQuery.isNotEmpty,

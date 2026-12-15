@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart' hide Page;
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/donwload_task/widgets/download_task_tiles.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
@@ -8,8 +8,7 @@ import 'package:zephyr/widgets/popup_panel.dart';
 
 /// 下载任务页标题栏的批量操作：全部开始 / 全部暂停 / 全部取消。
 ///
-/// 可点状态从当前任务列表算：列表由 ObjectBox 监听刷新，点完之后按钮自己会
-/// 变灰或亮起，所以不再补「操作成功」的 toast。
+/// 统一使用 Venire MD3E [ConnectedButtonGroup]。
 class DownloadBatchActions extends StatelessWidget {
   const DownloadBatchActions({super.key, required this.tasks});
 
@@ -17,40 +16,58 @@ class DownloadBatchActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // payload 读不出来的旧行不在暂停/恢复的可达范围内，别让按钮假装能管它们。
     final stateCodes = tasks.map(downloadTaskStateCode).nonNulls.toList();
+    final canStartAll = stateCodes.contains('paused');
+    final canPauseAll = stateCodes.any((code) => code != 'paused');
+    final canCancelAll = tasks.isNotEmpty;
 
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        IconButton(
-          tooltip: t.download.startAll,
-          visualDensity: VisualDensity.compact,
-          icon: const GlyphIcon(AppGlyphs.play),
-          onPressed: stateCodes.contains('paused')
-              ? DownloadQueueManager.instance.resumeAllTasks
-              : null,
-        ),
-        IconButton(
-          tooltip: t.download.pauseAll,
-          visualDensity: VisualDensity.compact,
-          icon: const GlyphIcon(AppGlyphs.pause),
-          onPressed: stateCodes.any((code) => code != 'paused')
-              ? DownloadQueueManager.instance.pauseAllTasks
-              : null,
-        ),
-        IconButton(
-          tooltip: t.download.cancelAll,
-          visualDensity: VisualDensity.compact,
-          icon: GlyphIcon(
-            AppGlyphs.stopCircle,
-            color: Theme.of(context).colorScheme.error,
+    return Padding(
+      padding: const EdgeInsets.only(right: 8),
+      child: ConnectedButtonGroup(
+        size: ConnectedButtonSize.xs,
+        style: ConnectedButtonStyle.tonal,
+        displayMode: ConnectedButtonDisplayMode.iconOnly,
+        height: 32,
+        spacing: 2,
+        items: [
+          ConnectedButtonItem(
+            key: const ValueKey<String>('rossi_dl_batch_start'),
+            label: Text(t.download.startAll),
+            tooltip: t.download.startAll,
+            icon: const GlyphIcon(AppGlyphs.play, size: 16),
+            enabled: canStartAll,
+            onPressed: canStartAll
+                ? DownloadQueueManager.instance.resumeAllTasks
+                : null,
           ),
-          onPressed: tasks.isEmpty
-              ? null
-              : () => _confirmCancelAll(context, tasks.length),
-        ),
-      ],
+          ConnectedButtonItem(
+            key: const ValueKey<String>('rossi_dl_batch_pause'),
+            label: Text(t.download.pauseAll),
+            tooltip: t.download.pauseAll,
+            icon: const GlyphIcon(AppGlyphs.pause, size: 16),
+            enabled: canPauseAll,
+            onPressed: canPauseAll
+                ? DownloadQueueManager.instance.pauseAllTasks
+                : null,
+          ),
+          ConnectedButtonItem(
+            key: const ValueKey<String>('rossi_dl_batch_cancel'),
+            label: Text(t.download.cancelAll),
+            tooltip: t.download.cancelAll,
+            icon: GlyphIcon(
+              AppGlyphs.stopCircle,
+              size: 16,
+              color: canCancelAll
+                  ? Theme.of(context).colorScheme.error
+                  : null,
+            ),
+            enabled: canCancelAll,
+            onPressed: canCancelAll
+                ? () => _confirmCancelAll(context, tasks.length)
+                : null,
+          ),
+        ],
+      ),
     );
   }
 

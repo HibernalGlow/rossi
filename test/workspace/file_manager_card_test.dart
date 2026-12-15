@@ -66,6 +66,29 @@ void main() {
   _searchTests(() => api);
   _entryTabTests(() => api, () => settings);
 
+  testWidgets('网格、瀑布流与信息流使用同一条目序列', (tester) async {
+    for (final mode in [
+      FileManagerViewMode.coverGrid,
+      FileManagerViewMode.masonry,
+      FileManagerViewMode.stream,
+    ]) {
+      api.snapshot = _snapshot(
+        viewMode: mode,
+        entries: [_entry('first.cbz'), _entry('second.cbz')],
+      );
+      await _pumpCard(tester, width: 700);
+      final first = tester.getRect(find.text('first.cbz').first);
+      final second = tester.getRect(find.text('second.cbz').first);
+      if (mode == FileManagerViewMode.stream) {
+        expect(second.top, greaterThan(first.top), reason: mode.name);
+      } else {
+        expect(second.left, greaterThan(first.left), reason: mode.name);
+      }
+      expect(tester.takeException(), isNull, reason: mode.name);
+      await tester.pumpWidget(const SizedBox.shrink());
+    }
+  });
+
   for (final width in [260.0, 340.0, 700.0]) {
     for (final mode in FileManagerViewMode.values) {
       testWidgets('Material 祖先与 $width 宽度 $mode 含多条子文件名不报错', (tester) async {

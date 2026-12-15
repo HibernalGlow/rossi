@@ -19,9 +19,10 @@
 | 搜索历史 | `settings.db` 的 `file_manager_search_history`，按最近使用去重、裁剪到 20 条 | 搜索框展开时以词条形式显示前 8 条，点一下再搜；可清空。防抖那一路不进历史 |
 | 类型筛选 | 文件夹、归档、图片、视频、音频 | 类型菜单；基础枚举仍只包含 mImageViewer 识别的媒体与目录 |
 | 排序 | 名称、类型、大小；升降序；文件夹优先 | 排序菜单；名称比较直接使用 mImageViewer `filename_sort::SortNameKey` |
+| 工具栏与面包屑定制 | Rossi `FileManagerSettingState.actionSurfaceJson` 保存共用的动作规则 | 导航、路径、视图、排序与浏览偏好可在同一自定义面板调整顺序及显示/更多/隐藏；旧配置与无效 JSON 有默认回退测试，Rossi 测试当前受缺失生成文件阻塞 |
 | 隐藏项开关 | 调用 mImageViewer `fs_entry::should_hide_fs_entry`；列表、子文件名、穿透使用同一策略 | 浏览设置；内部元数据目录与 AppleDouble 仍不显示 |
 | 穿透与子文件名 | 唯一目录链/归档、媒体目录、深度和循环保护；显示一个/全部子项 | 单击打开；文件夹按钮强制进入；**会穿透的文件夹行**双击也强制进入（核心把判决投影成条目的 `penetratable`，UI 只给这些行挂双击识别器，因为挂上就意味着单击要等满双击窗口；搜索结果页签的条目判不出来，一律不挂）；尚无 Neo 内联分支抽屉与完整终点策略 |
-| 列表和网格 | Rust 保持模式 | Flutter 布局；网格内长子项列表可滚动 |
+| 网格、瀑布流与信息流 | Rust 每页签保存模式；快照提供同一份已排序条目 | Flutter 复用公共自适应 Sliver 与现有条目构建器；FRB 新枚举生成和 Rossi UI 验收仍待完成 |
 | 归档双击 | 调用 `file_manager_open_archive` 验证并返回来源路径 | 双击一次只发送一个打开动作；单击沿用已有打开行为 |
 | 无效目录操作回滚 | 会话在动作与快照都成功后才提交 | 错误保留当前可操作快照；初始化读取失败重试复用原会话 |
 | 文件树面板 | `FolderPaneState`、懒展开与 RAII 取消扫描、扁平行投影、游标键盘导航、激活路径同步 | 工具栏「文件树」开关；`file_manager_tree_snapshot` / `_toggle` 两个入口，行点击跳转、箭头展开。**游标键盘导航仍未接**（上游靠每帧驱动，这里改由「每次动作后同步一次 + 有待收时 80ms 后再问一次」驱动）|
@@ -69,6 +70,15 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
 多条子文件名、搜索转发、页签操作、按钮能力、会话重试和单击/双击互斥，
 以及面包屑/目录列点击转发、窄卡片路径编辑和错误恢复。
 这不替代五个平台的实际运行验证，也不验证未接通的 Reader 格式。
+
+## 2026-12-15：动作表面与新布局进度
+
+- 文件管理器工具栏与面包屑现在由同一个 `VenireCustomizableActionGroup` 渲染，编辑器预览与实际规则采用同一顺序。路径被收入「更多」时，回退入口包含路径编辑，以及单页签状态下的新建和恢复最近关闭页签。
+- 导航被收入「更多」时保留后退、前进、上一级、刷新和主页的返回/设置/清除动作。低频浏览开关默认收入统一的更多动作表面，可由用户重新排布。
+- Rust `ViewMode` 已加入 `Masonry` 和 `Stream`，本目录状态序列化测试已覆盖两项。Dart FRB 输出仍是旧枚举，不能视为端到端完成。
+- 已通过 `cd rust && cargo test -p rossi_local_core file_manager`（47 项）。Venire 公共动作表面、规则编辑器和布局聚焦测试共 11 项通过。
+- `cd rust && cargo test -p windcore file_manager` 与 `flutter_rust_bridge_codegen generate` 均在 `rquickjs` 编译时报 `can't find crate for rquickjs_macro`。`flutter test test/workspace/file_manager_toolbar_customization_test.dart` 也未能编译，当前工作树缺少 Rossi router、ObjectBox 和多项序列化生成文件，并报告其他并行源码错误。
+- 未启动 Rossi 实际窗口，未验证移动端，也未采集原版/当前配对截图。排序复用、真实窗口排布、触摸交互和视觉等价仍为 Needs Verification。
 
 2026-09-19 本机验证结果：
 

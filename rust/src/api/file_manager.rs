@@ -311,14 +311,7 @@ fn snapshot_for(id: u64, state: &mut FileManagerState) -> Result<FileManagerSnap
             InternalItemsMode::All => FileManagerInternalItemsMode::All,
         },
         max_depth: settings.max_depth as u8,
-        view_mode: match settings.view_mode {
-            ViewMode::Compact => FileManagerViewMode::Compact,
-            ViewMode::CoverList => FileManagerViewMode::CoverList,
-            ViewMode::MosaicList => FileManagerViewMode::MosaicList,
-            ViewMode::Details => FileManagerViewMode::Details,
-            ViewMode::CoverGrid => FileManagerViewMode::CoverGrid,
-            ViewMode::MosaicGrid => FileManagerViewMode::MosaicGrid,
-        },
+        view_mode: FileManagerViewMode::from_core(settings.view_mode),
         layout_mode: match settings.layout_mode {
             LayoutMode::Content => FileManagerLayoutMode::Content,
             LayoutMode::Tree => FileManagerLayoutMode::Tree,
