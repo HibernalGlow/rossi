@@ -127,4 +127,15 @@ class WorkspaceDwell {
   /// 还剩多少毫秒到点（没在计时返回 `null`）。只用于让判据看清中间状态。
   int? remainingMs(int nowMs) =>
       _pendingId == null ? null : math.max(0, _deadlineMs - nowMs);
+
+  /// 驻留计数段的归一化进度（`0.0..1.0`），供边缘揭示指示器驱动动画。
+  ///
+  /// - 未在计时、被抑制或尚在静置窗口（`nowMs <= _armedMs`）时返回 `0.0`；
+  /// - 静够 [settleMs] 之后按 `(nowMs - _armedMs) / _delayMs` 线性推进至 `1.0`。
+  double progress(int nowMs) {
+    if (_suppressed || _pendingId == null || _delayMs <= 0) return 0.0;
+    if (nowMs <= _armedMs) return 0.0;
+    if (nowMs >= _deadlineMs) return 1.0;
+    return (nowMs - _armedMs) / _delayMs;
+  }
 }
