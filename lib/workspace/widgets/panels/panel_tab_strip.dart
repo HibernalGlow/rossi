@@ -164,11 +164,9 @@ class PanelTabStrip extends StatefulWidget {
     final tabs = registry.panelsForSide(side, board).length;
     if (tabs == 0) return 0;
 
-    final width =
-        stripHPadding * 2 +
-        (sortMode
-            ? tabStride * tabs + trailingSlotWidth
-            : (tabSize + tabHPadding * 2) * tabs);
+    final width = sortMode
+        ? stripHPadding * 2 + tabStride * tabs + trailingSlotWidth
+        : (32.0 * tabs + 2.0 * (tabs - 1) + 4.0);
     // 向上取整：栏头拿它判「装不装得下」，宁可提前一档让位，
     // 也不要差半个像素把最后一个图标裁掉。
     return width.ceilToDouble();
@@ -307,37 +305,47 @@ class _PanelTabStripState extends State<PanelTabStrip> {
           if (_foreignHover) setState(() => _foreignHover = false);
         },
         builder: (context, candidate, rejected) {
+          final bareConnectedInline =
+              !sortMode && !widget.floating && !widget.showHandle;
           final body = AnimatedContainer(
             duration: const Duration(milliseconds: 120),
-            padding: const EdgeInsets.symmetric(
-              horizontal: PanelTabStrip.stripHPadding,
-              vertical: 2,
-            ),
-            decoration: BoxDecoration(
-              color: _foreignHover
-                  ? theme.colorScheme.primaryContainer.withValues(alpha: 0.65)
-                  : widget.floating
-                  ? theme.colorScheme.surfaceContainerHigh
-                  : theme.colorScheme.surfaceContainerHigh.withValues(
-                      alpha: 0.85,
+            padding: bareConnectedInline && !_foreignHover
+                ? EdgeInsets.zero
+                : const EdgeInsets.symmetric(
+                    horizontal: PanelTabStrip.stripHPadding,
+                    vertical: 2,
+                  ),
+            decoration: bareConnectedInline && !_foreignHover
+                ? null
+                : BoxDecoration(
+                    color: _foreignHover
+                        ? theme.colorScheme.primaryContainer.withValues(
+                            alpha: 0.65,
+                          )
+                        : widget.floating
+                        ? theme.colorScheme.surfaceContainerHigh
+                        : theme.colorScheme.surfaceContainerHigh.withValues(
+                            alpha: 0.85,
+                          ),
+                    borderRadius: BorderRadius.circular(999),
+                    border: Border.all(
+                      color: _foreignHover
+                          ? theme.colorScheme.primary
+                          : theme.colorScheme.outlineVariant.withValues(
+                              alpha: 0.35,
+                            ),
+                      width: _foreignHover ? 1.2 : 0.5,
                     ),
-              borderRadius: BorderRadius.circular(999),
-              border: Border.all(
-                color: _foreignHover
-                    ? theme.colorScheme.primary
-                    : theme.colorScheme.outlineVariant.withValues(alpha: 0.35),
-                width: _foreignHover ? 1.2 : 0.5,
-              ),
-              boxShadow: widget.floating
-                  ? [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 14,
-                        offset: const Offset(0, 4),
-                      ),
-                    ]
-                  : null,
-            ),
+                    boxShadow: widget.floating
+                        ? [
+                            BoxShadow(
+                              color: Colors.black.withValues(alpha: 0.22),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ]
+                        : null,
+                  ),
             child: widget.vertical
                 ? Column(mainAxisSize: MainAxisSize.min, children: children)
                 : Row(mainAxisSize: MainAxisSize.min, children: children),

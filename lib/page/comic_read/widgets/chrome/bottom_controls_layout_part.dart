@@ -387,12 +387,14 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
           constraints: BoxConstraints(
             maxWidth: isWideLayout ? maxWidth : double.infinity,
           ),
-          child: Material(
+          child: M3ECard(
             key: const ValueKey('reader-video-bottom-bar'),
+            variant: M3ECardVariant.filled,
             color: context.theme.colorScheme.surfaceContainerLow,
             elevation: 3,
             borderRadius: BorderRadius.circular(28),
             clipBehavior: Clip.antiAlias,
+            padding: EdgeInsets.zero,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [

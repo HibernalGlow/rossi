@@ -18,7 +18,8 @@ import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/card_header_actions.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_control_kit.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
-import 'package:zephyr/workspace/widgets/grid/card_layout_scope.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart'
+    show CardLayoutScope, HiddenCardEntry;
 import 'package:zephyr/workspace/widgets/library_view/shelf_menu_button.dart';
 
 /// 通用可折叠卡片组件外壳（支持泳道与边栏中 100% 复用）

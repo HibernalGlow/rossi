@@ -53,6 +53,8 @@ class LibraryEntry {
       LibraryViewMode.mosaicList,
       LibraryViewMode.coverGrid,
       LibraryViewMode.mosaicGrid,
+      LibraryViewMode.masonry,
+      LibraryViewMode.stream,
     },
     this.subLines = const [],
     this.detailCells = const [],

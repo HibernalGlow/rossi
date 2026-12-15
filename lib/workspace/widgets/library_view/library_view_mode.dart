@@ -12,6 +12,8 @@ enum LibraryViewMode {
   details,
   coverGrid,
   mosaicGrid,
+  masonry,
+  stream,
 }
 
 extension LibraryViewModeX on LibraryViewMode {
@@ -31,6 +33,10 @@ extension LibraryViewModeX on LibraryViewMode {
         return t.workspace.coverGrid;
       case LibraryViewMode.mosaicGrid:
         return t.workspace.freeThumbnails;
+      case LibraryViewMode.masonry:
+        return t.workspace.masonry;
+      case LibraryViewMode.stream:
+        return t.workspace.stream;
     }
   }
 
@@ -51,6 +57,10 @@ extension LibraryViewModeX on LibraryViewMode {
         return AppGlyphs.dashboard;
       case LibraryViewMode.mosaicGrid:
         return AppGlyphs.photos;
+      case LibraryViewMode.masonry:
+        return AppGlyphs.dashboard;
+      case LibraryViewMode.stream:
+        return AppGlyphs.layoutList;
     }
   }
 }

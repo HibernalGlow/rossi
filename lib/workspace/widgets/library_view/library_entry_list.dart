@@ -11,7 +11,12 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_f
 import 'package:zephyr/workspace/widgets/library_view/shelf_timeline_view.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator, VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        M3ELoadingIndicator,
+        VenireDivider,
+        VenireAdaptiveContentSliver,
+        VenireFeedLayoutMode;
 
 /// 六档视图的宿主。对应 neoview 的 `ReaderLibraryList`：
 /// 只负责「按当前视图模式把行排出来 + 边框 + 忙遮罩 + 空态」，
@@ -160,6 +165,57 @@ class LibraryEntryList extends StatelessWidget {
     ValueChanged<LibraryEntry> onCoverTap,
   ) {
     if (entries.isEmpty) return _buildEmpty(context);
+    if (mode == LibraryViewMode.masonry || mode == LibraryViewMode.stream) {
+      return CustomScrollView(
+        shrinkWrap: shrinkWrap,
+        physics: shrinkWrap ? const NeverScrollableScrollPhysics() : null,
+        slivers: [
+          SliverPadding(
+            padding: const EdgeInsets.all(6),
+            sliver: VenireAdaptiveContentSliver<LibraryEntry>(
+              items: entries,
+              layoutMode: mode == LibraryViewMode.masonry
+                  ? VenireFeedLayoutMode.masonry
+                  : VenireFeedLayoutMode.stream,
+              mainAxisSpacing: 8,
+              crossAxisSpacing: 8,
+              gridChildAspectRatio: 0.78,
+              itemBuilder: (context, entry, index) {
+                final cardMode = mode == LibraryViewMode.stream
+                    ? LibraryViewMode.coverList
+                    : LibraryViewMode.coverGrid;
+                final tile = LibraryEntrySurface(
+                  key: ValueKey('${mode.name}:${entry.key}'),
+                  mode: cardMode,
+                  entry: entry,
+                  wrapTitle: wrapTitle,
+                  onTap: enabled ? () => onCoverTap(entry) : null,
+                  onLongPress: enabled ? entry.onLongPress : null,
+                  onDoubleTap: enabled && (canDoubleTap?.call(entry) ?? false)
+                      ? () => onDoubleTap?.call(entry)
+                      : null,
+                );
+                final expanded = expandedDetails[entry.key];
+                final card = mode == LibraryViewMode.masonry
+                    ? AspectRatio(
+                        aspectRatio: (entry.mediaAspectRatio ?? 0.72).clamp(
+                          0.55,
+                          1.55,
+                        ),
+                        child: tile,
+                      )
+                    : tile;
+                final content = Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [card, if (expanded != null) expanded],
+                );
+                return wrapRow?.call(context, entry, content) ?? content;
+              },
+            ),
+          ),
+        ],
+      );
+    }
     final geometry = LibraryViewLayout.list(mode);
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -290,6 +346,51 @@ class LibraryEntryList extends StatelessWidget {
   Widget _buildView(BuildContext context) {
     if (mode == LibraryViewMode.details) return _buildDetails(context);
     final geometry = LibraryViewLayout.list(mode);
+    if (mode == LibraryViewMode.masonry || mode == LibraryViewMode.stream) {
+      return CustomScrollView(
+        primary: false,
+        slivers: [
+          SliverPadding(
+            padding: geometry.padding,
+            sliver: VenireAdaptiveContentSliver<LibraryEntry>(
+              items: entries,
+              layoutMode: mode == LibraryViewMode.masonry
+                  ? VenireFeedLayoutMode.masonry
+                  : VenireFeedLayoutMode.stream,
+              mainAxisSpacing: geometry.mainAxisSpacing,
+              crossAxisSpacing: geometry.crossAxisSpacing,
+              gridChildAspectRatio: 0.78,
+              itemBuilder: (context, entry, _) {
+                final cardMode = mode == LibraryViewMode.stream
+                    ? LibraryViewMode.coverList
+                    : LibraryViewMode.coverGrid;
+                final row = LibraryEntrySurface(
+                  key: ValueKey('${mode.name}:${entry.key}'),
+                  mode: cardMode,
+                  entry: entry,
+                  onTap: enabled ? () => onTap(entry) : null,
+                  onLongPress: enabled ? entry.onLongPress : null,
+                  onDoubleTap: enabled && (canDoubleTap?.call(entry) ?? false)
+                      ? () => onDoubleTap?.call(entry)
+                      : null,
+                  wrapTitle: wrapTitle,
+                );
+                final card = mode == LibraryViewMode.masonry
+                    ? AspectRatio(
+                        aspectRatio: (entry.mediaAspectRatio ?? 0.72).clamp(
+                          0.55,
+                          1.55,
+                        ),
+                        child: row,
+                      )
+                    : row;
+                return wrapRow?.call(context, entry, card) ?? card;
+              },
+            ),
+          ),
+        ],
+      );
+    }
     if (!geometry.isGrid) return _buildListView(context, geometry);
     return _buildGridView(context, geometry);
   }
@@ -355,7 +456,8 @@ class LibraryEntryList extends StatelessWidget {
                     child: ListView.separated(
                       primary: false,
                       itemCount: entries.length,
-                      separatorBuilder: (_, _) => const VenireDivider(height: 1),
+                      separatorBuilder: (_, _) =>
+                          const VenireDivider(height: 1),
                       itemBuilder: _row,
                     ),
                   ),

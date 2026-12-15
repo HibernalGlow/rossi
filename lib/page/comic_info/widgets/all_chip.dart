@@ -2,6 +2,8 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_bento_detail/venire_bento_detail.dart'
+    show VenireDetailTagChip, VenireDetailTagTone;
 import 'package:venire_design_system/venire_design_system.dart' show VenireAdaptiveSheet;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -333,33 +335,19 @@ class _AllChipItemState extends State<AllChipItem> {
   Widget build(BuildContext context) {
     final scheme = context.theme.colorScheme;
     if (widget.expressive) {
-      return Tooltip(
-        message: widget.label,
-        triggerMode: TooltipTriggerMode.manual,
-        child: GestureDetector(
-          onLongPress: widget.onLongPress,
-          child: ActionChip(
-            label: Text(
-              widget.label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-            ),
-            avatar: widget.isFavorite
-                ? const GlyphIcon(AppGlyphs.heart, size: 18)
-                : widget.isFavoriteTag
-                ? const Text('#')
-                : null,
-            backgroundColor: widget.isFavorite
-                ? scheme.secondaryContainer
-                : widget.isFavoriteTag
-                ? scheme.tertiaryContainer
-                : scheme.surfaceContainerLow,
-            shape: const StadiumBorder(),
-            side: BorderSide.none,
-            materialTapTargetSize: MaterialTapTargetSize.padded,
-            onPressed: widget.onTap,
-          ),
-        ),
+      final tone = widget.isFavorite
+          ? VenireDetailTagTone.accent
+          : widget.isFavoriteTag
+          ? VenireDetailTagTone.favorite
+          : VenireDetailTagTone.normal;
+      return VenireDetailTagChip(
+        label: widget.label,
+        tone: tone,
+        leadingIcon: widget.isFavorite ? Icons.favorite_rounded : null,
+        prefixText: widget.isFavorite ? null : '#',
+        tooltip: widget.label,
+        onTap: widget.onTap,
+        onLongPress: widget.onLongPress,
       );
     }
     final primary = scheme.primary;

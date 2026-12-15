@@ -107,6 +107,14 @@ class LibraryViewLayout {
           mainAxisSpacing: 5,
           padding: EdgeInsets.all(6),
         );
+      case LibraryViewMode.masonry:
+      case LibraryViewMode.stream:
+        return const LibraryListGeometry(
+          isGrid: false,
+          padding: EdgeInsets.all(6),
+          crossAxisSpacing: 8,
+          mainAxisSpacing: 8,
+        );
     }
   }
 
@@ -140,6 +148,8 @@ class LibraryViewLayout {
         );
       case LibraryViewMode.coverGrid:
       case LibraryViewMode.mosaicGrid:
+      case LibraryViewMode.masonry:
+      case LibraryViewMode.stream:
         return const LibraryThumbGeometry(
           null,
           BorderRadius.all(Radius.zero),
@@ -156,6 +166,8 @@ class LibraryViewLayout {
       case LibraryViewMode.coverGrid:
         return 46;
       case LibraryViewMode.mosaicGrid:
+      case LibraryViewMode.masonry:
+      case LibraryViewMode.stream:
         return 22;
       default:
         return 0;
@@ -175,6 +187,8 @@ class LibraryViewLayout {
         return 12;
       case LibraryViewMode.coverList:
       case LibraryViewMode.mosaicGrid:
+      case LibraryViewMode.masonry:
+      case LibraryViewMode.stream:
         return 18;
     }
   }

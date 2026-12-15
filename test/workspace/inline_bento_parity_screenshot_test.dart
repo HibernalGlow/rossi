@@ -6,7 +6,6 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/page/comic_info/widgets/all_chip.dart';
 import 'package:zephyr/page/comic_info/widgets/comic_inline_details_surface.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_inline_details.dart';
@@ -105,6 +104,30 @@ FileManagerTreeRow _fmRow(
   isActive: false,
 );
 
+Widget _legacyTagChip(
+  ColorScheme scheme,
+  String label, {
+  bool isFavorite = false,
+  bool isFavoriteTag = false,
+}) {
+  return ActionChip(
+    label: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis),
+    avatar: isFavorite
+        ? const Icon(Icons.favorite_rounded, size: 16)
+        : isFavoriteTag
+        ? const Text('#')
+        : null,
+    backgroundColor: isFavorite
+        ? scheme.secondaryContainer
+        : isFavoriteTag
+        ? scheme.tertiaryContainer
+        : scheme.surfaceContainerLow,
+    shape: const StadiumBorder(),
+    side: BorderSide.none,
+    onPressed: () {},
+  );
+}
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
 
@@ -121,17 +144,18 @@ void main() {
 
     final boundaryKey = GlobalKey();
     final theme = _buildTheme();
+    final scheme = theme.colorScheme;
 
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: theme,
         home: Scaffold(
-          backgroundColor: theme.colorScheme.surface,
+          backgroundColor: scheme.surface,
           body: RepaintBoundary(
             key: boundaryKey,
             child: Container(
-              color: theme.colorScheme.surface,
+              color: scheme.surface,
               padding: const EdgeInsets.all(20),
               child: SingleChildScrollView(
                 child: ComicInlineDetailsSurface(
@@ -142,17 +166,17 @@ void main() {
                     children: [
                       FilledButton.icon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.openBook),
+                        icon: const Icon(Icons.menu_book_rounded),
                         label: const Text('继续阅读 · 第 12 话'),
                       ),
                       FilledButton.tonalIcon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.cloudDownload),
+                        icon: const Icon(Icons.cloud_download_outlined),
                         label: const Text('下载'),
                       ),
                       FilledButton.tonalIcon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.star),
+                        icon: const Icon(Icons.star_rounded),
                         label: const Text('已收藏'),
                       ),
                     ],
@@ -163,17 +187,17 @@ void main() {
                     children: [
                       TextButton.icon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.bell),
+                        icon: const Icon(Icons.notifications_none_rounded),
                         label: const Text('追更'),
                       ),
                       TextButton.icon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.refresh),
+                        icon: const Icon(Icons.refresh_rounded),
                         label: const Text('刷新信息'),
                       ),
                       TextButton.icon(
                         onPressed: () {},
-                        icon: const GlyphIcon(AppGlyphs.cloud),
+                        icon: const Icon(Icons.cloud_outlined),
                         label: const Text('云端收藏'),
                       ),
                     ],
@@ -184,7 +208,7 @@ void main() {
                       Text(
                         '标签',
                         style: theme.textTheme.labelLarge?.copyWith(
-                          color: theme.colorScheme.onSurfaceVariant,
+                          color: scheme.onSurfaceVariant,
                         ),
                       ),
                       const SizedBox(height: 8),
@@ -192,38 +216,11 @@ void main() {
                         spacing: 6,
                         runSpacing: 6,
                         children: [
-                          AllChipItem(
-                            label: '白面鸮',
-                            isFavorite: true,
-                            expressive: true,
-                            onTap: () {},
-                            onLongPress: () {},
-                          ),
-                          AllChipItem(
-                            label: '明日方舟',
-                            isFavoriteTag: true,
-                            expressive: true,
-                            onTap: () {},
-                            onLongPress: () {},
-                          ),
-                          AllChipItem(
-                            label: '全彩画集',
-                            expressive: true,
-                            onTap: () {},
-                            onLongPress: () {},
-                          ),
-                          AllChipItem(
-                            label: '单行本',
-                            expressive: true,
-                            onTap: () {},
-                            onLongPress: () {},
-                          ),
-                          AllChipItem(
-                            label: 'C105',
-                            expressive: true,
-                            onTap: () {},
-                            onLongPress: () {},
-                          ),
+                          _legacyTagChip(scheme, '白面鸮', isFavorite: true),
+                          _legacyTagChip(scheme, '明日方舟', isFavoriteTag: true),
+                          _legacyTagChip(scheme, '全彩画集'),
+                          _legacyTagChip(scheme, '单行本'),
+                          _legacyTagChip(scheme, 'C105'),
                         ],
                       ),
                     ],
@@ -239,8 +236,8 @@ void main() {
                       decoration: BoxDecoration(
                         gradient: LinearGradient(
                           colors: [
-                            theme.colorScheme.primaryContainer,
-                            theme.colorScheme.tertiaryContainer,
+                            scheme.primaryContainer,
+                            scheme.tertiaryContainer,
                           ],
                           begin: Alignment.topLeft,
                           end: Alignment.bottomRight,
@@ -288,22 +285,33 @@ void main() {
 
     final boundaryKey = GlobalKey();
     final theme = _buildTheme();
+    final scheme = theme.colorScheme;
     final parent = _fmEntry('Arknights_Artbooks_2026', folder: true);
-    final sub1 = _fmEntry('Arknights_Artbooks_2026/Vol_01_Fuyunjian', folder: true);
-    final file1 = _fmEntry('Arknights_Artbooks_2026/Vol_01_Fuyunjian/cover_01.cbz');
-    final file2 = _fmEntry('Arknights_Artbooks_2026/Vol_01_Fuyunjian/sketchbook.zip');
-    final sub2 = _fmEntry('Arknights_Artbooks_2026/Vol_02_Endfield', folder: true);
+    final sub1 = _fmEntry(
+      'Arknights_Artbooks_2026/Vol_01_Fuyunjian',
+      folder: true,
+    );
+    final file1 = _fmEntry(
+      'Arknights_Artbooks_2026/Vol_01_Fuyunjian/cover_01.cbz',
+    );
+    final file2 = _fmEntry(
+      'Arknights_Artbooks_2026/Vol_01_Fuyunjian/sketchbook.zip',
+    );
+    final sub2 = _fmEntry(
+      'Arknights_Artbooks_2026/Vol_02_Endfield',
+      folder: true,
+    );
 
     await tester.pumpWidget(
       MaterialApp(
         debugShowCheckedModeBanner: false,
         theme: theme,
         home: Scaffold(
-          backgroundColor: theme.colorScheme.surface,
+          backgroundColor: scheme.surface,
           body: RepaintBoundary(
             key: boundaryKey,
             child: Container(
-              color: theme.colorScheme.surface,
+              color: scheme.surface,
               padding: const EdgeInsets.all(20),
               child: SingleChildScrollView(
                 child: FileManagerInlineDetails(

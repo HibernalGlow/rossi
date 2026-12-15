@@ -8,8 +8,9 @@ import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/model/workspace_grid_layout.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/registry/workspace_panel_registry.dart';
-import 'package:zephyr/workspace/widgets/grid/card_layout_scope.dart';
-import 'package:zephyr/workspace/widgets/grid/grid_widgets.dart';
+import 'package:venire_widget_grid/venire_widget_grid.dart'
+    show GridItem, HiddenCardEntry, SuperGrid;
+import 'package:zephyr/workspace/widgets/grid/workspace_card_metrics.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 /// 一个面板的**卡片网格列表**。
@@ -67,6 +68,9 @@ class PanelCardList extends StatelessWidget {
         return isEditing ? 38.0 : 40.0;
       }
       return workspaceCollapsedHeight;
+    }
+    if (layout.customHeightDp != null) {
+      return layout.customHeightDp!;
     }
     if (card.compactMainAxisExtent != null && !hasCustomHeight) {
       return card.compactMainAxisExtent! +
@@ -144,6 +148,7 @@ class PanelCardList extends StatelessWidget {
               rawLayout?.heightSpan == 2;
           if (card.fillRemainingHeight &&
               layout.expanded &&
+              rawLayout?.customHeightDp == null &&
               (rawLayout?.heightSpan == null || legacyDefaultHeight)) {
             fillingCardIds.add(card.id);
           }
@@ -171,7 +176,9 @@ class PanelCardList extends StatelessWidget {
               _fixedCardPixelHeight(
                 card,
                 layout,
-                hasCustomHeight: rawLayout?.heightSpan != null,
+                hasCustomHeight:
+                    rawLayout?.heightSpan != null ||
+                    rawLayout?.customHeightDp != null,
                 mainAxisSpacing: mainAxisSpacing,
               ),
             );
@@ -201,7 +208,9 @@ class PanelCardList extends StatelessWidget {
           final card = cards[i];
           final rawLayout = board.cardLayout(card.id);
           final layout = registry.effectiveLayout(card, board);
-          final hasCustomHeight = rawLayout?.heightSpan != null;
+          final customHeightDp = rawLayout?.customHeightDp;
+          final hasCustomHeight =
+              rawLayout?.heightSpan != null || customHeightDp != null;
           final rawWidthSpan = layout.widthSpan ?? card.defaultWidthSpan;
           final rawHeightSpan = layout.heightSpan ?? card.defaultHeightSpan;
 
@@ -215,6 +224,10 @@ class PanelCardList extends StatelessWidget {
           num? mainAxisCellCount;
           if (!layout.expanded) {
             mainAxisCellCount = null;
+          } else if (customHeightDp != null) {
+            mainAxisCellCount =
+                (customHeightDp + mainAxisSpacing) /
+                (workspaceDefaultUnitHeight + mainAxisSpacing);
           } else if (fillingCardIds.contains(card.id) &&
               autoFillPixelHeight != null) {
             mainAxisCellCount =
@@ -299,6 +312,10 @@ class PanelCardList extends StatelessWidget {
                   onResizeCard: (key, w, h) {
                     final cardId = _extractCardId(key);
                     cubit.resizeCardInPanel(cardId, w, h);
+                  },
+                  onResizeCardFree: (key, w, h, heightDp) {
+                    final cardId = _extractCardId(key);
+                    cubit.resizeCardFreeInPanel(cardId, w, h, heightDp);
                   },
                   minimumCardWidth: (key) =>
                       registry.find(_extractCardId(key))?.minimumWidth ?? 240,

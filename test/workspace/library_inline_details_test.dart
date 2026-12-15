@@ -74,7 +74,7 @@ void main() {
       expect(find.text('预览 0'), findsOneWidget);
       await tester.tap(find.text('下载'));
       expect(downloaded, 1);
-      await tester.tap(find.byType(ActionChip));
+      await tester.tap(find.text('长标签' * 30));
       expect(tagged, 1);
       await tester.ensureVisible(find.text('显示更多章节'));
       await tester.tap(find.text('显示更多章节'));

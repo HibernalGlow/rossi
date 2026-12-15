@@ -49,6 +49,8 @@ class LibraryEntrySurface extends StatelessWidget {
       LibraryViewMode.details => _buildDetailsRow(context),
       LibraryViewMode.coverGrid => _buildCoverGrid(context),
       LibraryViewMode.mosaicGrid => _buildMosaicGrid(context),
+      LibraryViewMode.masonry ||
+      LibraryViewMode.stream => _buildCoverGrid(context),
     };
   }
 
