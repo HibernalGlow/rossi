@@ -1,12 +1,11 @@
 import 'dart:io';
 import 'dart:ui' as ui;
 
+import 'package:flutter/material.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_info/widgets/all_chip.dart';
 import 'package:zephyr/page/comic_info/widgets/comic_inline_details_surface.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
