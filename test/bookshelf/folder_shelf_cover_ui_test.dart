@@ -177,6 +177,17 @@ void main() {
     expect(find.text(rootComic.title), findsOneWidget);
     // 平铺模式：文件夹内的漫画直接混排到根列表。
     expect(find.text(folderComic.title), findsOneWidget);
+
+    global.updateBookshelfSetting(
+      (setting) => setting.copyWith(hideFavoriteFolderComics: true),
+    );
+    await waitFor(
+      tester,
+      () => find.text(folderComic.title).evaluate().isEmpty,
+      description: '文件夹内漫画隐藏',
+    );
+    expect(find.text('HideMe'), findsNothing);
+    expect(find.text(rootComic.title), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 

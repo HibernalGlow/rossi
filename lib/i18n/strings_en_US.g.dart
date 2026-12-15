@@ -621,6 +621,9 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String get filter => 'Filter';
 	@override String get display => 'Display';
 	@override String get hideFolders => 'Hide folders';
+	@override String get hideFolderComics => 'Hide folders and their comics';
+	@override String get searchFolder => 'Search folders';
+	@override String get noMatchingFolder => 'No matching folders';
 	@override String get gridColumns => 'Grid columns';
 	@override String get gridColumnsAuto => 'Auto';
 	@override String gridColumnsCount({required Object count}) => '${count} columns';
@@ -2518,6 +2521,9 @@ extension on TranslationsEnUs {
 			'bookshelf.filter' => 'Filter',
 			'bookshelf.display' => 'Display',
 			'bookshelf.hideFolders' => 'Hide folders',
+			'bookshelf.hideFolderComics' => 'Hide folders and their comics',
+			'bookshelf.searchFolder' => 'Search folders',
+			'bookshelf.noMatchingFolder' => 'No matching folders',
 			'bookshelf.gridColumns' => 'Grid columns',
 			'bookshelf.gridColumnsAuto' => 'Auto',
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
@@ -2538,11 +2544,11 @@ extension on TranslationsEnUs {
 			'bookshelf.importUncategorized' => 'Uncategorized',
 			'bookshelf.folderHint' => 'Bookshelf hints',
 			'bookshelf.removeFromFolder' => 'Remove from folder',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.deleteFavorite' => 'Remove favorite',
 			'bookshelf.deleteHistory' => 'Delete history',
 			'bookshelf.deleteDownload' => 'Delete download record',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.confirmDeleteSelected' => ({required Object count}) => 'Are you sure you want to delete the selected ${count} records?',
 			'bookshelf.deletedRecords' => ({required Object count}) => 'Deleted ${count} records',
 			'bookshelf.noFilterSource' => 'No filterable plugin sources',
@@ -3052,11 +3058,11 @@ extension on TranslationsEnUs {
 			'comments.postSuccess' => 'Posted successfully',
 			'comments.postFailed' => ({required Object error}) => 'Failed to post: ${error}',
 			'comments.anonymous' => 'Anonymous',
+			_ => null,
+		} ?? switch (path) {
 			'cache.title' => 'Cache settings',
 			'cache.currentCache' => 'Current cache',
 			'cache.clearCache' => 'Clear cache',
-			_ => null,
-		} ?? switch (path) {
 			'cache.clearCacheConfirm' => 'Are you sure you want to clear all cache files? This action cannot be undone.',
 			'cache.cleared' => 'Cache cleared',
 			'cache.clearFailed' => 'Clear failed',
@@ -3566,11 +3572,11 @@ extension on TranslationsEnUs {
 			'download.statusDownloadingCover' => 'Downloading cover...',
 			'download.statusFetchingChapterInfo' => 'Fetching chapter info...',
 			'download.statusFetchingChapterInfoProgress' => ({required Object completed, required Object total, required Object percent}) => 'Fetching chapter info... (${completed}/${total}, ${percent}%)',
+			_ => null,
+		} ?? switch (path) {
 			'download.statusDownloadProgress' => ({required Object percent}) => 'Current chapter download progress: ${percent}%',
 			'download.statusDownloadProgressComplete' => 'Current chapter download progress: 100%',
 			'download.statusComicProgress' => ({required Object completedChapters, required Object totalChapters, required Object currentChapterCompletedImages, required Object currentChapterTotalImages}) => 'Comic progress: ${completedChapters}/${totalChapters} chapters, current chapter: ${currentChapterCompletedImages}/${currentChapterTotalImages} pages',
-			_ => null,
-		} ?? switch (path) {
 			'download.statusComicProgressChaptersOnly' => ({required Object completedChapters, required Object totalChapters}) => 'Comic progress: ${completedChapters}/${totalChapters} chapters',
 			'download.statusStartDownload' => 'Start downloading...',
 			'download.statusWaiting' => 'Waiting',

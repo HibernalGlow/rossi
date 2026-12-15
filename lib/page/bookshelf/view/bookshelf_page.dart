@@ -211,15 +211,20 @@ class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
       builder: (context, searchState) {
         return Consumer(
           builder: (context, ref, _) {
-            // 只有「隐藏文件夹」会影响圆点，其余全局设置变化直接跳过。
-            final hideFolders = ref.watch(
+            // 只有「隐藏文件夹」或「隐藏文件夹及内部漫画」会影响圆点，其余全局设置变化直接跳过。
+            final (hideFolders, hideFolderComics) = ref.watch(
               globalSettingNotifierProvider.select(
-                (state) =>
-                    _hideFoldersOf(_currentMode(), state.bookshelfSetting),
+                (state) => (
+                  _hideFoldersOf(_currentMode(), state.bookshelfSetting),
+                  _hideFolderComicsOf(_currentMode(), state.bookshelfSetting),
+                ),
               ),
             );
             final c = context.calm;
-            final hasActiveFilter = _hasActiveFilter(searchState, hideFolders);
+            final hasActiveFilter = _hasActiveFilter(
+              searchState,
+              hideFolders || hideFolderComics,
+            );
             return Stack(
               clipBehavior: Clip.none,
               children: [
@@ -271,6 +276,15 @@ class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
     return switch (mode) {
       ShelfPageMode.favorite => setting.hideFavoriteFolders,
       ShelfPageMode.download => setting.hideDownloadFolders,
+      ShelfPageMode.history => false,
+    };
+  }
+
+  /// 各 tab 的「隐藏文件夹及内部漫画」开关；历史没有文件夹体系，恒为 false。
+  bool _hideFolderComicsOf(ShelfPageMode mode, BookshelfSettingState setting) {
+    return switch (mode) {
+      ShelfPageMode.favorite => setting.hideFavoriteFolderComics,
+      ShelfPageMode.download => setting.hideDownloadFolderComics,
       ShelfPageMode.history => false,
     };
   }
@@ -501,6 +515,10 @@ class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
       currentMode,
       globalSettingState.bookshelfSetting,
     );
+    final initialHideFolderComics = _hideFolderComicsOf(
+      currentMode,
+      globalSettingState.bookshelfSetting,
+    );
 
     var selectedSources = current.sources
         .where(availableSources.contains)
@@ -517,6 +535,7 @@ class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
       availableSources: availableSources,
       sourceOptions: sourceOptions,
       initialHideFolders: initialHideFolders,
+      initialHideFolderComics: initialHideFolderComics,
       initialGridColumns: ref
           .read(localPreferenceProvider)
           .bookshelf
@@ -539,9 +558,11 @@ class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
           (setting) => switch (currentMode) {
             ShelfPageMode.favorite => setting.copyWith(
               hideFavoriteFolders: result.hideFolders,
+              hideFavoriteFolderComics: result.hideFolderComics,
             ),
             ShelfPageMode.download => setting.copyWith(
               hideDownloadFolders: result.hideFolders,
+              hideDownloadFolderComics: result.hideFolderComics,
             ),
             ShelfPageMode.history => setting,
           },

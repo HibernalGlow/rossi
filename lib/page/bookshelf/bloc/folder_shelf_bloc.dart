@@ -67,14 +67,17 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     FolderShelfLoadRequested event,
     Emitter<FolderShelfState> emit,
   ) async {
-    // 平铺模式下没有目录层级：进入加载前强制回根，避免面包屑/返回栈残留。
-    final hideFolders = event.hideFolders ?? state.hideFolders;
+    // 平铺或隐藏文件夹内容模式下没有目录层级：进入加载前强制回根，避免面包屑/返回栈残留。
+    final hideFolderComics = event.hideFolderComics ?? state.hideFolderComics;
+    final hideFolders =
+        (event.hideFolders ?? state.hideFolders) || hideFolderComics;
     final currentPath = hideFolders ? kFolderShelfRootPath : state.currentPath;
     emit(
       state.copyWith(
         isLoading: true,
         error: null,
         hideFolders: hideFolders,
+        hideFolderComics: hideFolderComics,
         currentPath: currentPath,
       ),
     );
@@ -85,6 +88,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         mode: state.mode.name,
         currentPath: currentPath,
         hideFolders: hideFolders,
+        hideFolderComics: hideFolderComics,
         keyword: search?.keyword ?? '',
         sort: search?.sort ?? 'dd',
         sources: search?.sources ?? const <String>[],
@@ -132,6 +136,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     final mode = state.mode;
     final currentPath = state.currentPath;
     final hideFolders = state.hideFolders;
+    final hideFolderComics = state.hideFolderComics;
     final search = state.search;
     emit(state.copyWith(isLoadingMore: true, error: null));
     try {
@@ -140,6 +145,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         mode: mode.name,
         currentPath: currentPath,
         hideFolders: hideFolders,
+        hideFolderComics: hideFolderComics,
         keyword: search?.keyword ?? '',
         sort: search?.sort ?? 'dd',
         sources: search?.sources ?? const <String>[],
@@ -155,6 +161,7 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
           state.mode != mode ||
           state.currentPath != currentPath ||
           state.hideFolders != hideFolders ||
+          state.hideFolderComics != hideFolderComics ||
           state.search != search) {
         return;
       }
@@ -424,8 +431,9 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         throw StateError(t.bookshelf.moveFoldersOnlyOneTarget);
       }
       final flat =
-          source.hideFolders ||
-          (source.search?.keyword.trim().isNotEmpty ?? false);
+          !source.hideFolderComics &&
+          (source.hideFolders ||
+              (source.search?.keyword.trim().isNotEmpty ?? false));
       for (final targetPath in targetPaths) {
         if (sourceFolderPaths.isNotEmpty) {
           await ComicFolderService.batchMoveFolders(
@@ -435,7 +443,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
           );
         }
         // 平铺模式下选中的漫画可能来自任意文件夹，必须逐条从原位置移走，
-        // 否则只会新增目标链接而旧链接原地残留。
+        // 否则只会新增目标链接而旧链接原地残留；若同时隐藏了文件夹内漫画，
+        // 当前仅展示根目录漫画，只从根目录移走即可。
         if (flat) {
           await ComicLinkService.batchMoveComicsFromAll(
             comics,
@@ -567,7 +576,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
           _folderType,
         );
       }
-      if (state.hideFolders || (state.search?.keyword.isNotEmpty ?? false)) {
+      if (!state.hideFolderComics &&
+          (state.hideFolders || (state.search?.keyword.isNotEmpty ?? false))) {
         _exitSelectionAndRefresh();
       } else {
         final cards = await _readFolderCards(event.targetPaths);
@@ -608,8 +618,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
         await ComicLinkService.removeLinksInFolderTree(folderPath, _folderType);
       }
       // 平铺模式下列表项没有目录归属：从所有文件夹移除，否则子文件夹里的
-      // 链接不会被删掉，刷新后仍会出现。
-      if (state.hideFolders) {
+      // 链接不会被删掉，刷新后仍会出现；仅展示根目录模式只移除根目录链接。
+      if (state.hideFolders && !state.hideFolderComics) {
         for (final comicUniqueKey in state.selectedComicKeys) {
           await ComicLinkService.removeComicFromAll(
             comicUniqueKey,

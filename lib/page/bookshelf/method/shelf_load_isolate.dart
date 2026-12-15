@@ -4,6 +4,7 @@ import 'package:zephyr/page/bookshelf/method/comic_search_text.dart';
 import 'package:zephyr/page/bookshelf/method/comic_shelf_resolver.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
+import 'package:zephyr/page/bookshelf/service/folder_cover_service.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 
@@ -23,6 +24,7 @@ class ShelfLoadTask {
     required this.sort,
     required this.sources,
     this.hideFolders = false,
+    this.hideFolderComics = false,
     this.foldersOnly = false,
     this.offset = 0,
     this.limit = 2000,
@@ -36,6 +38,9 @@ class ShelfLoadTask {
 
   /// 平铺模式：不列文件夹，漫画跨文件夹混排（等价于“关闭文件夹功能”）。
   final bool hideFolders;
+
+  /// 隐藏文件夹及内部漫画：不列文件夹，且仅显示根目录漫画。
+  final bool hideFolderComics;
 
   /// 只更新文件夹计数与封面，保留书架已经加载的漫画分页。
   final bool foldersOnly;
@@ -106,11 +111,15 @@ Future<ShelfLoadResult> loadShelfInIsolate(
     );
   }
 
-  // 文件夹与计数只在第一页计算；搜索或平铺模式下不展示文件夹，
-  // 漫画查询也不按目录过滤，直接跨所有文件夹混排。
-  final flat = isSearching || task.hideFolders;
+  // 文件夹与计数只在第一页计算；搜索、平铺或隐藏文件夹内容模式下均不展示文件夹。
+  // 当 hideFolderComics 为 true 时，无论是否搜索都只查根目录漫画（allFolders=false, folderSyncId=null）；
+  // 否则搜索或 hideFolders 时跨所有文件夹平铺展示。
+  final hideFolderComics = task.hideFolderComics;
+  final hideFolders = task.hideFolders || hideFolderComics;
+  final flat = !hideFolderComics && (isSearching || hideFolders);
   final isFirstPage = task.offset == 0;
-  final folders = isFirstPage && !flat
+  final showFolders = isFirstPage && !isSearching && !hideFolders;
+  final folders = showFolders
       ? await ComicFolderService.listChildFolders(
           task.currentPath,
           folderType,
@@ -121,7 +130,7 @@ Future<ShelfLoadResult> loadShelfInIsolate(
   // 文件夹数量按「自身 + 所有未删除子孙文件夹」递归统计：根目录的 /test
   // 需要把 /test/test1 里的漫画也算进去，否则父文件夹看起来是空的。
   var folderComicCounts = const <String, int>{};
-  if (isFirstPage && !isSearching && folders.isNotEmpty) {
+  if (showFolders && folders.isNotEmpty) {
     final directCounts = await db.links.countActiveByFolder(
       folderType.name,
       sources: task.sources,
@@ -143,44 +152,20 @@ Future<ShelfLoadResult> loadShelfInIsolate(
   }
 
   var folderCovers = const <String, ComicSimplifyEntryInfo>{};
-  if (isFirstPage && !isSearching && folders.isNotEmpty) {
+  if (showFolders && folders.isNotEmpty) {
     String pathOf(ComicFolder folder) => task.currentPath.isEmpty
         ? '/${folder.name}'
         : '${task.currentPath}/${folder.name}';
-    final latestKeys = await db.links.latestComicKeyByFolder(
-      folderType.name,
+    final coversBySyncId = await FolderCoverService.resolveFolderCovers(
+      folders,
+      folderType,
       sources: task.sources,
+      db: db,
     );
-    final autoKeys = <String, String>{
+    folderCovers = <String, ComicSimplifyEntryInfo>{
       for (final folder in folders)
-        if ((latestKeys[folder.syncId] ?? '').isNotEmpty)
-          folder.syncId: latestKeys[folder.syncId]!,
+        pathOf(folder): ?coversBySyncId[folder.syncId],
     };
-    final explicitKeys = <String, String>{
-      for (final folder in folders)
-        if ((folder.coverComicUniqueKey ?? '').trim().isNotEmpty)
-          folder.syncId: folder.coverComicUniqueKey!.trim(),
-    };
-    final keys = <String>{...autoKeys.values, ...explicitKeys.values};
-    if (keys.isNotEmpty) {
-      final resolved = await resolveShelfComicsByKeys(
-        folderType,
-        keys.toList(),
-        db,
-      );
-      final covers = <String, ComicSimplifyEntryInfo>{};
-      for (final folder in folders) {
-        final explicit = explicitKeys[folder.syncId];
-        final auto = autoKeys[folder.syncId];
-        final info =
-            (explicit == null ? null : resolved[explicit]) ??
-            (auto == null ? null : resolved[auto]);
-        if (info != null) {
-          covers[pathOf(folder)] = info.info;
-        }
-      }
-      folderCovers = covers;
-    }
   }
 
   if (task.foldersOnly) {
@@ -197,7 +182,7 @@ Future<ShelfLoadResult> loadShelfInIsolate(
 
   // ComicLink.folderSyncId 存的是文件夹 syncId，而 currentPath 是显示路径，
   // 进入子文件夹时必须先解析，否则一条链接都匹配不到。
-  final folderSyncId = !flat && task.currentPath.isNotEmpty
+  final folderSyncId = !hideFolders && !flat && task.currentPath.isNotEmpty
       ? await ComicFolderService.folderSyncIdByPath(
           task.currentPath,
           folderType,

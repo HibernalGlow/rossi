@@ -17,6 +17,9 @@ abstract class FolderShelfState with _$FolderShelfState {
 
     /// 隐藏文件夹（平铺模式）：不展示文件夹层级，漫画跨文件夹混排。
     @Default(false) bool hideFolders,
+
+    /// 隐藏文件夹及其内部漫画：仅展示根目录漫画。
+    @Default(false) bool hideFolderComics,
     @Default(<ComicFolder>[]) List<ComicFolder> folders,
     @Default(<String, int>{}) Map<String, int> folderComicCounts,
     @Default(<String, ComicSimplifyEntryInfo>{})

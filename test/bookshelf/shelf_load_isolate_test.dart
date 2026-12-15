@@ -15,16 +15,19 @@ Future<ShelfLoadResult> _load(
   int limit = 2000,
   List<String> sources = const <String>[],
   bool hideFolders = false,
+  bool hideFolderComics = false,
+  String keyword = '',
 }) {
   return loadShelfInIsolate(
     database,
     ShelfLoadTask(
       mode: mode,
       currentPath: currentPath,
-      keyword: '',
+      keyword: keyword,
       sort: sort,
       sources: sources,
       hideFolders: hideFolders,
+      hideFolderComics: hideFolderComics,
       offset: offset,
       limit: limit,
     ),
@@ -352,6 +355,36 @@ void main() {
       expect(++pages, lessThan(10));
     }
     expect(seen, hasLength(6));
+  });
+
+  test('隐藏文件夹及内部漫画时仅加载根目录漫画（搜索也不展示文件夹内漫画）', () async {
+    await _putFolder(syncId: 'sync-a', name: 'A');
+    await _putFolder(syncId: 'sync-b', name: 'B', parentSyncId: 'sync-a');
+    await _addComicsToFolder('onlyroot:root', 2, null);
+    await _addComicsToFolder('onlyroot:a', 3, 'sync-a');
+    await _addComicsToFolder('onlyroot:b', 4, 'sync-b');
+
+    final result = await _load('favorite', hideFolderComics: true);
+    expect(result.folders, isEmpty);
+    expect(result.folderComicCounts, isEmpty);
+    expect(result.folderCovers, isEmpty);
+    expect(result.comics, hasLength(2));
+    expect(
+      result.comics.every((c) => c.id.startsWith('onlyroot:root')),
+      isTrue,
+    );
+
+    final searched = await _load(
+      'favorite',
+      hideFolderComics: true,
+      keyword: 'onlyroot',
+    );
+    expect(searched.folders, isEmpty);
+    expect(searched.comics, hasLength(2));
+    expect(
+      searched.comics.every((c) => c.id.startsWith('onlyroot:root')),
+      isTrue,
+    );
   });
 
   test('文件夹漫画数跟随来源筛选并跳过已软删漫画', () async {

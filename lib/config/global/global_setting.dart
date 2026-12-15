@@ -524,6 +524,8 @@ abstract class BookshelfSettingState with _$BookshelfSettingState {
     @Default('dd') String downloadSort,
     @Default(false) bool hideFavoriteFolders,
     @Default(false) bool hideDownloadFolders,
+    @Default(false) bool hideFavoriteFolderComics,
+    @Default(false) bool hideDownloadFolderComics,
     @Default(false) bool detailLayout,
     @Default(true) bool showFavoriteBadge,
     @Default(false) bool reverseChapters,

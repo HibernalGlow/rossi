@@ -8,6 +8,7 @@ sealed class FolderShelfEvent with _$FolderShelfEvent {
   const factory FolderShelfEvent.loadRequested({
     SearchStatusState? search,
     bool? hideFolders,
+    bool? hideFolderComics,
   }) = FolderShelfLoadRequested;
   const factory FolderShelfEvent.loadMoreRequested() =
       FolderShelfLoadMoreRequested;

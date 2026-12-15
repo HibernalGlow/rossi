@@ -77,20 +77,28 @@ class FolderShelfPage extends ConsumerWidget {
       (cubit) => cubit.state.stateOf(mode),
     );
     // 只订阅本 tab 的「隐藏文件夹」：其它设置变化不应重建整个书架页。
-    final hideFolders = ref.watch(
+    final (hideFolders, hideFolderComics) = ref.watch(
       globalSettingNotifierProvider.select(
-        (state) => _hideFoldersOf(mode, state.bookshelfSetting),
+        (state) => (
+          _hideFoldersOf(mode, state.bookshelfSetting),
+          _hideFolderComicsOf(mode, state.bookshelfSetting),
+        ),
       ),
     );
     return BlocProvider(
       create: (_) => FolderShelfBloc(mode: mode)
         ..add(
-          FolderShelfLoadRequested(search: search, hideFolders: hideFolders),
+          FolderShelfLoadRequested(
+            search: search,
+            hideFolders: hideFolders,
+            hideFolderComics: hideFolderComics,
+          ),
         ),
       child: _FolderShelfPageContent(
         refreshSignal: refreshSignal,
         search: search,
         hideFolders: hideFolders,
+        hideFolderComics: hideFolderComics,
         isActive: isActive,
       ),
     );
@@ -106,17 +114,28 @@ bool _hideFoldersOf(ShelfPageMode mode, BookshelfSettingState setting) {
   };
 }
 
+/// 「隐藏文件夹及内部漫画」按 tab 生效；历史没有文件夹体系，恒为 false。
+bool _hideFolderComicsOf(ShelfPageMode mode, BookshelfSettingState setting) {
+  return switch (mode) {
+    ShelfPageMode.favorite => setting.hideFavoriteFolderComics,
+    ShelfPageMode.download => setting.hideDownloadFolderComics,
+    ShelfPageMode.history => false,
+  };
+}
+
 class _FolderShelfPageContent extends ConsumerStatefulWidget {
   const _FolderShelfPageContent({
     required this.refreshSignal,
     required this.search,
     required this.hideFolders,
+    required this.hideFolderComics,
     required this.isActive,
   });
 
   final int refreshSignal;
   final SearchStatusState search;
   final bool hideFolders;
+  final bool hideFolderComics;
   final bool isActive;
 
   @override
@@ -292,11 +311,13 @@ class _FolderShelfPageContentState
     // 文件夹内的漫画（单纯重过滤只能把文件夹卡片藏起来）。
     if (oldWidget.search.keyword != widget.search.keyword ||
         oldWidget.refreshSignal != widget.refreshSignal ||
-        oldWidget.hideFolders != widget.hideFolders) {
+        oldWidget.hideFolders != widget.hideFolders ||
+        oldWidget.hideFolderComics != widget.hideFolderComics) {
       context.read<FolderShelfBloc>().add(
         FolderShelfLoadRequested(
           search: widget.search,
           hideFolders: widget.hideFolders,
+          hideFolderComics: widget.hideFolderComics,
         ),
       );
     }
@@ -329,6 +350,7 @@ class _FolderShelfPageContentState
           previous.currentPath == current.currentPath &&
           previous.search == current.search &&
           previous.hideFolders == current.hideFolders &&
+          previous.hideFolderComics == current.hideFolderComics &&
           (previous.folders.length != current.folders.length ||
               previous.comics.length != current.comics.length),
       listener: (context, state) => unawaited(_motion.run()),
@@ -896,6 +918,7 @@ class _FolderShelfPageContentState
                   prev.sortAscending != curr.sortAscending ||
                   prev.selectionMode != curr.selectionMode ||
                   prev.hideFolders != curr.hideFolders ||
+                  prev.hideFolderComics != curr.hideFolderComics ||
                   prev.currentPath != curr.currentPath),
           builder: (context, state) {
             final bookshelfSetting = ref.watch(
@@ -1755,7 +1778,7 @@ class _FolderShelfPageContentState
         ShelfPageMode.download => ComicFolderType.download,
         ShelfPageMode.history => ComicFolderType.history,
       };
-      if (state.hideFolders) {
+      if (state.hideFolders && !state.hideFolderComics) {
         // 平铺列表不显示目录归属：从所有文件夹移除，否则子文件夹里的链接
         // 仍在，刷新后漫画会立刻回来。
         await ComicLinkService.removeComicFromAll(uniqueKey, folderType);
@@ -1812,7 +1835,7 @@ Future<void> _showTargetFolderDialog(
 
   // 根目录下移动/复制时禁用根目录目标（留在原地无意义）；
   // 平铺模式下选中的漫画可能来自子文件夹，移动到根目录是有效操作。
-  final flat = state.hideFolders;
+  final flat = state.hideFolders && !state.hideFolderComics;
   final picked = await showFolderTargetPicker(
     context,
     type: type,

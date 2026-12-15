@@ -1600,6 +1600,15 @@ class Translations$bookshelf$zh_CN {
 	/// zh-CN: '不显示文件夹'
 	String get hideFolders => '不显示文件夹';
 
+	/// zh-CN: '隐藏文件夹及内部漫画'
+	String get hideFolderComics => '隐藏文件夹及内部漫画';
+
+	/// zh-CN: '搜索文件夹'
+	String get searchFolder => '搜索文件夹';
+
+	/// zh-CN: '没有匹配的文件夹'
+	String get noMatchingFolder => '没有匹配的文件夹';
+
 	/// zh-CN: '网格列数'
 	String get gridColumns => '网格列数';
 
@@ -5703,6 +5712,9 @@ extension on Translations {
 			'bookshelf.filter' => '筛选',
 			'bookshelf.display' => '显示',
 			'bookshelf.hideFolders' => '不显示文件夹',
+			'bookshelf.hideFolderComics' => '隐藏文件夹及内部漫画',
+			'bookshelf.searchFolder' => '搜索文件夹',
+			'bookshelf.noMatchingFolder' => '没有匹配的文件夹',
 			'bookshelf.gridColumns' => '网格列数',
 			'bookshelf.gridColumnsAuto' => '自动',
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
@@ -5724,11 +5736,11 @@ extension on Translations {
 			'bookshelf.folderHint' => '书架说明',
 			'bookshelf.removeFromFolder' => '移出文件夹',
 			'bookshelf.deleteFavorite' => '删除收藏',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.deleteHistory' => '删除历史记录',
 			'bookshelf.deleteDownload' => '删除下载记录',
 			'bookshelf.confirmDeleteSelected' => ({required Object count}) => '确定要删除选中的 ${count} 条记录吗？',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.deletedRecords' => ({required Object count}) => '已删除 ${count} 条记录',
 			'bookshelf.noFilterSource' => '暂无可筛选的插件来源',
 			'bookshelf.sort' => '排序',
@@ -6238,11 +6250,11 @@ extension on Translations {
 			'comments.confirm' => '确认',
 			'comments.postSuccess' => '发布成功',
 			'comments.postFailed' => ({required Object error}) => '发布失败: ${error}',
+			_ => null,
+		} ?? switch (path) {
 			'comments.anonymous' => '匿名用户',
 			'cache.title' => '缓存设置',
 			'cache.currentCache' => '当前缓存',
-			_ => null,
-		} ?? switch (path) {
 			'cache.clearCache' => '清理缓存',
 			'cache.clearCacheConfirm' => '确定要清理所有缓存文件吗？此操作不可撤销。',
 			'cache.cleared' => '缓存已清理',
@@ -6752,11 +6764,11 @@ extension on Translations {
 			'download.statusFetchingComicInfo' => '获取漫画信息中...',
 			'download.statusDownloadingCover' => '下载封面中...',
 			'download.statusFetchingChapterInfo' => '获取章节信息中...',
+			_ => null,
+		} ?? switch (path) {
 			'download.statusFetchingChapterInfoProgress' => ({required Object completed, required Object total, required Object percent}) => '获取章节信息中... (${completed}/${total}, ${percent}%)',
 			'download.statusDownloadProgress' => ({required Object percent}) => '当前章节下载进度: ${percent}%',
 			'download.statusDownloadProgressComplete' => '当前章节下载进度: 100%',
-			_ => null,
-		} ?? switch (path) {
 			'download.statusComicProgress' => ({required Object completedChapters, required Object totalChapters, required Object currentChapterCompletedImages, required Object currentChapterTotalImages}) => '漫画进度: ${completedChapters}/${totalChapters} 章，当前章节: ${currentChapterCompletedImages}/${currentChapterTotalImages} 页',
 			'download.statusComicProgressChaptersOnly' => ({required Object completedChapters, required Object totalChapters}) => '漫画进度: ${completedChapters}/${totalChapters} 章',
 			'download.statusStartDownload' => '开始下载...',
