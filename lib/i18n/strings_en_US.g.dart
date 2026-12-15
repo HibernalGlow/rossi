@@ -898,6 +898,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get colorPresets => 'Preset colors';
 	@override String get fileManager => 'File manager';
 	@override String get fileManagerSubtitle => 'Home folder, toolbar and view memory for local browsing';
+	@override String get fileManagerCustomize => 'Customize file manager command surface';
 	@override String get fileManagerSectionHome => 'Home';
 	@override String get fileManagerHomeEnabled => 'Enable home button';
 	@override String get fileManagerHomeEnabledSubtitle => 'When off, the file manager toolbar hides the home button';
@@ -1047,6 +1048,32 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get hoverRevealZones => 'Hover reveal zones';
 	@override String get hoverRevealZonesSubtitle => 'Drag rectangles on the canvas to decide where the pointer brings content up.';
 	@override String get hoverRevealZonesHint => 'Left and right drive lane reveal, top drives the workspace chrome, bottom drives the reader\'s bottom bar. Drag to draw, then drag the corners to fine-tune.';
+	@override String get edgeRevealEffect => 'Edge hover animation';
+	@override String get edgeRevealEffectSubtitle => 'Shows visual feedback and dwell progress when entering the left or right edge reveal zone.';
+	@override String get edgeRevealEffectStyle => 'Animation style';
+	@override String get edgeRevealEffectStylePill => 'Pill';
+	@override String get edgeRevealEffectStyleEdgeBar => 'Edge bar';
+	@override String get edgeRevealEffectStyleRing => 'Ring';
+	@override String get edgeRevealEffectStyleNone => 'Off';
+	@override String get edgeRevealEffectSize => 'Indicator size';
+	@override String get edgeRevealEffectSizeCompact => 'Compact';
+	@override String get edgeRevealEffectSizeStandard => 'Standard';
+	@override String get edgeRevealEffectSizeLarge => 'Large';
+	@override String get edgeRevealEffectClickToSwitch => 'Click indicator to switch immediately';
+	@override String get edgeRevealEffectClickToSwitchSubtitle => 'Clicking the edge indicator switches to the target lane right away without waiting for dwell delay.';
+	@override String get edgeRevealEffectFollowPointer => 'Follow pointer vertical position';
+	@override String get edgeRevealEffectFollowPointerSubtitle => 'Positions the indicator at the cursor\'s vertical coordinate; when off, centers it inside the zone.';
+	@override String get edgeRevealEffectShowLabel => 'Show target lane title';
+	@override String get edgeRevealEffectShowLabelSubtitle => 'Displays the target lane\'s title inside the floating pill.';
+	@override String get edgeRevealEffectPreviewHint => 'Hover left/right edges to preview dwell progress, or click the indicator to test instant switch';
+	@override String edgeRevealEffectPreviewSwitched({required Object lane}) => 'Switched immediately to ${lane}';
+	@override String get edgeRevealEffectLocalSubtitle => 'Live in-place customizer · changes apply immediately';
+	@override String get edgeRevealEffectMenuHint => 'Customize edge hover animation in place (right-click indicator too)';
+	@override String get edgeRevealEffectResetDefault => 'Reset defaults';
+	@override String get edgeRevealEffectLivePreview => 'Live interactive preview';
+	@override String get edgeRevealEffectBehaviorSection => 'Interaction';
+	@override String get edgeRevealEffectTimingSection => 'Dwell delay';
+	@override String get edgeRevealEffectOpenCustomizer => 'Open live customizer';
 	@override String get revealEdgeLeft => 'Left';
 	@override String get revealEdgeRight => 'Right';
 	@override String get revealEdgeTop => 'Top';
@@ -3435,6 +3462,11 @@ class _Translations$workspace$en_US extends Translations$workspace$zh_CN {
 	@override String get installNewSource => 'Install a new source';
 	@override String get fetching => 'Fetching…';
 	@override String get freeThumbnails => 'Free thumbnails';
+	@override String get masonry => 'Masonry';
+	@override String get stream => 'Stream';
+	@override String get videoLabel => 'Video';
+	@override String get entryTypeLabel => 'Type';
+	@override String get multiSelect => 'Multi-select';
 	@override String get customLayout => 'Custom layout';
 	@override String get pageTurnToast => 'Page-turn toast';
 	@override String get pageToastShowsNumber => 'Shows the page number live when turning or jumping';
@@ -5183,6 +5215,7 @@ extension on TranslationsEnUs {
 			'settings.colorPresets' => 'Preset colors',
 			'settings.fileManager' => 'File manager',
 			'settings.fileManagerSubtitle' => 'Home folder, toolbar and view memory for local browsing',
+			'settings.fileManagerCustomize' => 'Customize file manager command surface',
 			'settings.fileManagerSectionHome' => 'Home',
 			'settings.fileManagerHomeEnabled' => 'Enable home button',
 			'settings.fileManagerHomeEnabledSubtitle' => 'When off, the file manager toolbar hides the home button',
@@ -5332,6 +5365,32 @@ extension on TranslationsEnUs {
 			'settings.hoverRevealZones' => 'Hover reveal zones',
 			'settings.hoverRevealZonesSubtitle' => 'Drag rectangles on the canvas to decide where the pointer brings content up.',
 			'settings.hoverRevealZonesHint' => 'Left and right drive lane reveal, top drives the workspace chrome, bottom drives the reader\'s bottom bar. Drag to draw, then drag the corners to fine-tune.',
+			'settings.edgeRevealEffect' => 'Edge hover animation',
+			'settings.edgeRevealEffectSubtitle' => 'Shows visual feedback and dwell progress when entering the left or right edge reveal zone.',
+			'settings.edgeRevealEffectStyle' => 'Animation style',
+			'settings.edgeRevealEffectStylePill' => 'Pill',
+			'settings.edgeRevealEffectStyleEdgeBar' => 'Edge bar',
+			'settings.edgeRevealEffectStyleRing' => 'Ring',
+			'settings.edgeRevealEffectStyleNone' => 'Off',
+			'settings.edgeRevealEffectSize' => 'Indicator size',
+			'settings.edgeRevealEffectSizeCompact' => 'Compact',
+			'settings.edgeRevealEffectSizeStandard' => 'Standard',
+			'settings.edgeRevealEffectSizeLarge' => 'Large',
+			'settings.edgeRevealEffectClickToSwitch' => 'Click indicator to switch immediately',
+			'settings.edgeRevealEffectClickToSwitchSubtitle' => 'Clicking the edge indicator switches to the target lane right away without waiting for dwell delay.',
+			'settings.edgeRevealEffectFollowPointer' => 'Follow pointer vertical position',
+			'settings.edgeRevealEffectFollowPointerSubtitle' => 'Positions the indicator at the cursor\'s vertical coordinate; when off, centers it inside the zone.',
+			'settings.edgeRevealEffectShowLabel' => 'Show target lane title',
+			'settings.edgeRevealEffectShowLabelSubtitle' => 'Displays the target lane\'s title inside the floating pill.',
+			'settings.edgeRevealEffectPreviewHint' => 'Hover left/right edges to preview dwell progress, or click the indicator to test instant switch',
+			'settings.edgeRevealEffectPreviewSwitched' => ({required Object lane}) => 'Switched immediately to ${lane}',
+			'settings.edgeRevealEffectLocalSubtitle' => 'Live in-place customizer · changes apply immediately',
+			'settings.edgeRevealEffectMenuHint' => 'Customize edge hover animation in place (right-click indicator too)',
+			'settings.edgeRevealEffectResetDefault' => 'Reset defaults',
+			'settings.edgeRevealEffectLivePreview' => 'Live interactive preview',
+			'settings.edgeRevealEffectBehaviorSection' => 'Interaction',
+			'settings.edgeRevealEffectTimingSection' => 'Dwell delay',
+			'settings.edgeRevealEffectOpenCustomizer' => 'Open live customizer',
 			'settings.revealEdgeLeft' => 'Left',
 			'settings.revealEdgeRight' => 'Right',
 			'settings.revealEdgeTop' => 'Top',
@@ -5412,6 +5471,8 @@ extension on TranslationsEnUs {
 			'bookshelf.gridColumnsAuto' => 'Auto',
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
 			'bookshelf.searchList' => 'Search list',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.newFolder' => 'New folder',
 			'bookshelf.changeFolderCover' => 'Change cover',
 			'bookshelf.folderCoverAuto' => 'Auto (newest comic)',
@@ -5439,8 +5500,6 @@ extension on TranslationsEnUs {
 			'bookshelf.sortAsc' => 'Time (oldest first)',
 			'bookshelf.viewSortDesc' => 'View time (newest first)',
 			'bookshelf.viewSortAsc' => 'View time (oldest first)',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.source' => 'Comic source',
 			'bookshelf.deselectAll' => 'Deselect all',
 			'bookshelf.renameFolder' => 'Rename folder',
@@ -5926,6 +5985,8 @@ extension on TranslationsEnUs {
 			'reader.loadingSettings' => 'Loading settings…',
 			'reader.translationHiddenByCompare' => 'The translation is generated and injected but hidden by "compare with original"; switch back to upscaling to see it',
 			'reader.trigger' => 'Trigger',
+			_ => null,
+		} ?? switch (path) {
 			'reader.trimAdvancedSettings' => 'Advanced trim settings',
 			'reader.pointerTypeAuto' => 'Auto: decided by the pointer itself — mouse and trackpad follow hover, finger and stylus need a press (platform-independent, so touch laptops plus an external mouse both resolve correctly)',
 			'reader.autoTranslateShort' => 'Auto-translate',
@@ -5953,8 +6014,6 @@ extension on TranslationsEnUs {
 			'reader.rotateLandscapeLeft' => 'Rotate landscape pages left',
 			'reader.rotateLandscapeRight' => 'Rotate landscape pages right',
 			'reader.formatLabel' => 'Format',
-			_ => null,
-		} ?? switch (path) {
 			'reader.webtoonStepScreens' => 'How many screens a webtoon advances per tick: webtoons only; paginated books move a whole page',
 			'reader.webtoonTrimSidesOnly' => 'Webtoons trim only the sides, keeping the vertical seam. Full-bleed or unreliable detections stay as-is.',
 			'reader.weights' => 'Weights',
@@ -6440,6 +6499,8 @@ extension on TranslationsEnUs {
 			'webdavSync.webdavHost' => 'WebDAV URL',
 			'webdavSync.username' => 'Username',
 			'webdavSync.password' => 'Password',
+			_ => null,
+		} ?? switch (path) {
 			'webdavSync.s3Endpoint' => 'Endpoint',
 			'webdavSync.s3EndpointHint' => 'e.g. s3.amazonaws.com',
 			'webdavSync.s3AccessKey' => 'Access Key',
@@ -6467,8 +6528,6 @@ extension on TranslationsEnUs {
 			'realSr.generalSection' => 'General',
 			'realSr.autoUpscaleSection' => 'Auto Upscale',
 			'realSr.autoUpscale' => 'Auto Upscale',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.autoUpscaleSubtitleUnavailable' => 'Model not downloaded; auto upscale will not work',
 			'realSr.autoUpscaleSubtitleAvailable' => 'Automatically upscale when downloading or loading images',
 			'realSr.conditionSection' => 'Condition',
@@ -6954,6 +7013,8 @@ extension on TranslationsEnUs {
 			'comicEntry.deleteFavoriteConfirm' => ({required Object title}) => 'Delete favorite record for "${title}"?',
 			'comicEntry.deleteHistory' => 'Delete History',
 			'comicEntry.deleteHistoryConfirm' => ({required Object title}) => 'Delete history record for "${title}"?',
+			_ => null,
+		} ?? switch (path) {
 			'comicEntry.deleteDownload' => 'Delete Download',
 			'comicEntry.deleteDownloadConfirm' => ({required Object title}) => 'Delete download record and files for "${title}"?',
 			'comicEntry.deleteFailed' => 'Delete failed',
@@ -6981,8 +7042,6 @@ extension on TranslationsEnUs {
 			'comicFollow.checkTime' => ({required Object time}) => 'Check time: ${time}',
 			'comicFollow.notRead' => 'Not read yet',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => 'Read to: ${chapter}',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => 'Latest: ${count} / ${chapter}',
 			'comicFollow.noUnread' => 'No updated unread comics',
 			'comicFollow.showAll' => 'Show all',
@@ -7431,6 +7490,11 @@ extension on TranslationsEnUs {
 			'workspace.installNewSource' => 'Install a new source',
 			'workspace.fetching' => 'Fetching…',
 			'workspace.freeThumbnails' => 'Free thumbnails',
+			'workspace.masonry' => 'Masonry',
+			'workspace.stream' => 'Stream',
+			'workspace.videoLabel' => 'Video',
+			'workspace.entryTypeLabel' => 'Type',
+			'workspace.multiSelect' => 'Multi-select',
 			'workspace.customLayout' => 'Custom layout',
 			'workspace.pageTurnToast' => 'Page-turn toast',
 			'workspace.pageToastShowsNumber' => 'Shows the page number live when turning or jumping',
@@ -7463,6 +7527,8 @@ extension on TranslationsEnUs {
 			'workspace.gapComponentsDescription' => 'Random shapes and mini widgets in one place: pick an overall mode, then toggle each item — every item previews what it looks like.',
 			'workspace.gapPreviewLabel' => 'Preview',
 			'workspace.gapEnableAll' => 'Enable all',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.gapDisableAll' => 'Disable all',
 			'workspace.gapShapesSection' => 'Random shapes',
 			'workspace.gapWidgetsSection' => 'Mini widgets',
@@ -7495,8 +7561,6 @@ extension on TranslationsEnUs {
 			'workspace.wallTabSize' => 'Size',
 			'workspace.wallTabLayout' => 'Layout',
 			'workspace.wallTabComponents' => 'Components',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.wallTabCover' => 'Cover',
 			'workspace.wallTabWeights' => 'Weights',
 			'workspace.idleState' => 'Idle',
@@ -7977,6 +8041,8 @@ extension on TranslationsEnUs {
 			'ocr.epSubtitle' => 'Measured: both models are slower on CoreML, so CPU is the default',
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => 'Per stage on this machine: detect ${detect} · recognize ${recognize} · inpaint ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => 'This platform\'s build has no ${ep} — picking it fails as analysis starts; it never silently falls back to CPU',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.displaySection' => 'Finished-page display',
 			'ocr.cleanBaseTranslationSr' => 'Reletter after upscaling',
 			'ocr.cleanBaseTranslationSrSubtitle' => 'Local GPU reader only. Shows the regular translation first, enhances the cleaned background according to your settings, then draws high-resolution lettering. Toggle the current translation off and on after switching. This mode builds its own cache the first time.',
@@ -8009,8 +8075,6 @@ extension on TranslationsEnUs {
 			'ocr.logHint' => 'One line per gate for each page: endpoint, inference (with the EP actually used per stage), translation request, typesetting, write, presenter check.',
 			'ocr.logDialogTitle' => 'Manga translation log',
 			'ocr.logEmpty' => 'No translation log yet. Tap translate in the reader, or run Settings → Debug → OCR page smoke, and steps will show up here.',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.copyLog' => 'Copy log',
 			'ocr.logCopied' => 'Translation log copied',
 			'ocr.openLogLocation' => 'Reveal log file',

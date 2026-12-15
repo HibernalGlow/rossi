@@ -2435,6 +2435,9 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '本地文件浏览的主页、工具栏与视图记忆'
 	String get fileManagerSubtitle => '本地文件浏览的主页、工具栏与视图记忆';
 
+	/// zh-CN: '自定义文件管理器功能区'
+	String get fileManagerCustomize => '自定义文件管理器功能区';
+
 	/// zh-CN: '主页'
 	String get fileManagerSectionHome => '主页';
 
@@ -2881,6 +2884,84 @@ class Translations$settings$zh_CN {
 
 	/// zh-CN: '左右两条管泳道揭示，上管工作台顶栏，下管阅读器底栏。拖拽画框，选中后拖四角微调。'
 	String get hoverRevealZonesHint => '左右两条管泳道揭示，上管工作台顶栏，下管阅读器底栏。拖拽画框，选中后拖四角微调。';
+
+	/// zh-CN: '边缘悬停动效'
+	String get edgeRevealEffect => '边缘悬停动效';
+
+	/// zh-CN: '指针进入左右边缘唤出区时显示视觉反馈与驻留进度，避免不确定是否命中或何时切出。'
+	String get edgeRevealEffectSubtitle => '指针进入左右边缘唤出区时显示视觉反馈与驻留进度，避免不确定是否命中或何时切出。';
+
+	/// zh-CN: '动效样式'
+	String get edgeRevealEffectStyle => '动效样式';
+
+	/// zh-CN: '胶囊'
+	String get edgeRevealEffectStylePill => '胶囊';
+
+	/// zh-CN: '边条'
+	String get edgeRevealEffectStyleEdgeBar => '边条';
+
+	/// zh-CN: '圆环'
+	String get edgeRevealEffectStyleRing => '圆环';
+
+	/// zh-CN: '关闭'
+	String get edgeRevealEffectStyleNone => '关闭';
+
+	/// zh-CN: '动效尺寸'
+	String get edgeRevealEffectSize => '动效尺寸';
+
+	/// zh-CN: '紧凑'
+	String get edgeRevealEffectSizeCompact => '紧凑';
+
+	/// zh-CN: '标准'
+	String get edgeRevealEffectSizeStandard => '标准';
+
+	/// zh-CN: '大号'
+	String get edgeRevealEffectSizeLarge => '大号';
+
+	/// zh-CN: '点击动效立即切换'
+	String get edgeRevealEffectClickToSwitch => '点击动效立即切换';
+
+	/// zh-CN: '直接点击出现的边缘动效即可立刻切到目标泳道，不必等完驻留延时。'
+	String get edgeRevealEffectClickToSwitchSubtitle => '直接点击出现的边缘动效即可立刻切到目标泳道，不必等完驻留延时。';
+
+	/// zh-CN: '跟随指针垂直位置'
+	String get edgeRevealEffectFollowPointer => '跟随指针垂直位置';
+
+	/// zh-CN: '动效贴着指针所在的高度出现；关闭后固定在唤出区垂直居中。'
+	String get edgeRevealEffectFollowPointerSubtitle => '动效贴着指针所在的高度出现；关闭后固定在唤出区垂直居中。';
+
+	/// zh-CN: '显示目标泳道名称'
+	String get edgeRevealEffectShowLabel => '显示目标泳道名称';
+
+	/// zh-CN: '在胶囊内一并显示将要切出的泳道名称。'
+	String get edgeRevealEffectShowLabelSubtitle => '在胶囊内一并显示将要切出的泳道名称。';
+
+	/// zh-CN: '悬停左右边缘体验驻留进度，直接点击动效即可测试立即切换'
+	String get edgeRevealEffectPreviewHint => '悬停左右边缘体验驻留进度，直接点击动效即可测试立即切换';
+
+	/// zh-CN: '已立即切换至 $lane'
+	String edgeRevealEffectPreviewSwitched({required Object lane}) => '已立即切换至 ${lane}';
+
+	/// zh-CN: '局部实时自定义 · 改动即刻生效，无需跳转设置页'
+	String get edgeRevealEffectLocalSubtitle => '局部实时自定义 · 改动即刻生效，无需跳转设置页';
+
+	/// zh-CN: '就地调整动效样式、尺寸与点击切换（右键动效也可打开）'
+	String get edgeRevealEffectMenuHint => '就地调整动效样式、尺寸与点击切换（右键动效也可打开）';
+
+	/// zh-CN: '恢复默认'
+	String get edgeRevealEffectResetDefault => '恢复默认';
+
+	/// zh-CN: '实时交互预览'
+	String get edgeRevealEffectLivePreview => '实时交互预览';
+
+	/// zh-CN: '交互行为'
+	String get edgeRevealEffectBehaviorSection => '交互行为';
+
+	/// zh-CN: '驻留延时'
+	String get edgeRevealEffectTimingSection => '驻留延时';
+
+	/// zh-CN: '打开实时自定义面板'
+	String get edgeRevealEffectOpenCustomizer => '打开实时自定义面板';
 
 	/// zh-CN: '左侧'
 	String get revealEdgeLeft => '左侧';
@@ -9455,6 +9536,21 @@ class Translations$workspace$zh_CN {
 	/// zh-CN: '自由缩略图'
 	String get freeThumbnails => '自由缩略图';
 
+	/// zh-CN: '瀑布流'
+	String get masonry => '瀑布流';
+
+	/// zh-CN: '信息流'
+	String get stream => '信息流';
+
+	/// zh-CN: '视频'
+	String get videoLabel => '视频';
+
+	/// zh-CN: '类型'
+	String get entryTypeLabel => '类型';
+
+	/// zh-CN: '多选'
+	String get multiSelect => '多选';
+
 	/// zh-CN: '自定义布局'
 	String get customLayout => '自定义布局';
 
@@ -12993,6 +13089,7 @@ extension on Translations {
 			'settings.colorPresets' => '预设颜色',
 			'settings.fileManager' => '文件管理器',
 			'settings.fileManagerSubtitle' => '本地文件浏览的主页、工具栏与视图记忆',
+			'settings.fileManagerCustomize' => '自定义文件管理器功能区',
 			'settings.fileManagerSectionHome' => '主页',
 			'settings.fileManagerHomeEnabled' => '启用主页键',
 			'settings.fileManagerHomeEnabledSubtitle' => '关闭后文件管理器工具栏不再显示主页键',
@@ -13142,6 +13239,32 @@ extension on Translations {
 			'settings.hoverRevealZones' => '悬停唤出区',
 			'settings.hoverRevealZonesSubtitle' => '在画布上拖出矩形，决定指针停在哪儿会把对应内容调出来。',
 			'settings.hoverRevealZonesHint' => '左右两条管泳道揭示，上管工作台顶栏，下管阅读器底栏。拖拽画框，选中后拖四角微调。',
+			'settings.edgeRevealEffect' => '边缘悬停动效',
+			'settings.edgeRevealEffectSubtitle' => '指针进入左右边缘唤出区时显示视觉反馈与驻留进度，避免不确定是否命中或何时切出。',
+			'settings.edgeRevealEffectStyle' => '动效样式',
+			'settings.edgeRevealEffectStylePill' => '胶囊',
+			'settings.edgeRevealEffectStyleEdgeBar' => '边条',
+			'settings.edgeRevealEffectStyleRing' => '圆环',
+			'settings.edgeRevealEffectStyleNone' => '关闭',
+			'settings.edgeRevealEffectSize' => '动效尺寸',
+			'settings.edgeRevealEffectSizeCompact' => '紧凑',
+			'settings.edgeRevealEffectSizeStandard' => '标准',
+			'settings.edgeRevealEffectSizeLarge' => '大号',
+			'settings.edgeRevealEffectClickToSwitch' => '点击动效立即切换',
+			'settings.edgeRevealEffectClickToSwitchSubtitle' => '直接点击出现的边缘动效即可立刻切到目标泳道，不必等完驻留延时。',
+			'settings.edgeRevealEffectFollowPointer' => '跟随指针垂直位置',
+			'settings.edgeRevealEffectFollowPointerSubtitle' => '动效贴着指针所在的高度出现；关闭后固定在唤出区垂直居中。',
+			'settings.edgeRevealEffectShowLabel' => '显示目标泳道名称',
+			'settings.edgeRevealEffectShowLabelSubtitle' => '在胶囊内一并显示将要切出的泳道名称。',
+			'settings.edgeRevealEffectPreviewHint' => '悬停左右边缘体验驻留进度，直接点击动效即可测试立即切换',
+			'settings.edgeRevealEffectPreviewSwitched' => ({required Object lane}) => '已立即切换至 ${lane}',
+			'settings.edgeRevealEffectLocalSubtitle' => '局部实时自定义 · 改动即刻生效，无需跳转设置页',
+			'settings.edgeRevealEffectMenuHint' => '就地调整动效样式、尺寸与点击切换（右键动效也可打开）',
+			'settings.edgeRevealEffectResetDefault' => '恢复默认',
+			'settings.edgeRevealEffectLivePreview' => '实时交互预览',
+			'settings.edgeRevealEffectBehaviorSection' => '交互行为',
+			'settings.edgeRevealEffectTimingSection' => '驻留延时',
+			'settings.edgeRevealEffectOpenCustomizer' => '打开实时自定义面板',
 			'settings.revealEdgeLeft' => '左侧',
 			'settings.revealEdgeRight' => '右侧',
 			'settings.revealEdgeTop' => '上栏',
@@ -13223,6 +13346,8 @@ extension on Translations {
 			'bookshelf.gridColumnsAuto' => '自动',
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
 			'bookshelf.searchList' => '搜索列表',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.newFolder' => '新建文件夹',
 			'bookshelf.changeFolderCover' => '更换封面',
 			'bookshelf.folderCoverAuto' => '自动（使用最新加入的漫画）',
@@ -13250,8 +13375,6 @@ extension on Translations {
 			'bookshelf.sortAsc' => '时间(早→晚)',
 			'bookshelf.viewSortDesc' => '观看时间(晚→早)',
 			'bookshelf.viewSortAsc' => '观看时间(早→晚)',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.source' => '漫画源',
 			'bookshelf.deselectAll' => '取消全选',
 			'bookshelf.renameFolder' => '重命名收藏夹',
@@ -13737,6 +13860,8 @@ extension on Translations {
 			'reader.loadingSettings' => '读取设置…',
 			'reader.translationHiddenByCompare' => '译文已经生成并注入，正被「对比原图」挡着：切回超分就显示译文',
 			'reader.trigger' => '触发',
+			_ => null,
+		} ?? switch (path) {
 			'reader.trimAdvancedSettings' => '裁边高级设置',
 			'reader.pointerTypeAuto' => '自动：按指针自己的类型选 —— 鼠标/触控板跟随悬停，手指与触屏笔按住才出窗口（不看平台，触屏笔记本与外接鼠标都判得对）',
 			'reader.autoTranslateShort' => '自动译',
@@ -13764,8 +13889,6 @@ extension on Translations {
 			'reader.rotateLandscapeLeft' => '横向页左旋',
 			'reader.rotateLandscapeRight' => '横向页右旋',
 			'reader.formatLabel' => '格式',
-			_ => null,
-		} ?? switch (path) {
 			'reader.webtoonStepScreens' => '条漫（上下滚动）每一拍推进多少屏：只作用于条漫，横翻按整页走',
 			'reader.webtoonTrimSidesOnly' => '条漫只裁左右，保留上下接缝。满版或检测不可靠的页面保留原样。',
 			'reader.weights' => '权重',
@@ -14251,6 +14374,8 @@ extension on Translations {
 			'webdavSync.webdavHost' => 'WebDAV 地址',
 			'webdavSync.username' => '账号',
 			'webdavSync.password' => '密码',
+			_ => null,
+		} ?? switch (path) {
 			'webdavSync.s3Endpoint' => '服务地址(Endpoint)',
 			'webdavSync.s3EndpointHint' => '如: s3.amazonaws.com',
 			'webdavSync.s3AccessKey' => 'Access Key',
@@ -14278,8 +14403,6 @@ extension on Translations {
 			'realSr.generalSection' => '通用',
 			'realSr.autoUpscaleSection' => '自动超分',
 			'realSr.autoUpscale' => '自动超分',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.autoUpscaleSubtitleUnavailable' => '模型未下载，开启后无法自动超分',
 			'realSr.autoUpscaleSubtitleAvailable' => '下载或加载图片时自动调用超分',
 			'realSr.conditionSection' => '超分条件',
@@ -14765,6 +14888,8 @@ extension on Translations {
 			'comicEntry.deleteFavoriteConfirm' => ({required Object title}) => '确定要删除（${title}）的收藏记录吗？',
 			'comicEntry.deleteHistory' => '删除历史记录',
 			'comicEntry.deleteHistoryConfirm' => ({required Object title}) => '确定要删除（${title}）的历史记录吗？',
+			_ => null,
+		} ?? switch (path) {
 			'comicEntry.deleteDownload' => '删除下载记录',
 			'comicEntry.deleteDownloadConfirm' => ({required Object title}) => '确定要删除（${title}）的下载记录及文件吗？',
 			'comicEntry.deleteFailed' => '删除失败',
@@ -14792,8 +14917,6 @@ extension on Translations {
 			'comicFollow.checkTime' => ({required Object time}) => '检测时间：${time}',
 			'comicFollow.notRead' => '尚未阅读',
 			'comicFollow.lastReadChapter' => ({required Object chapter}) => '看到：${chapter}',
-			_ => null,
-		} ?? switch (path) {
 			'comicFollow.latestChapter' => ({required Object count, required Object chapter}) => '最新：${count} 话 / ${chapter}',
 			'comicFollow.noUnread' => '暂无已更新未看内容',
 			'comicFollow.showAll' => '显示全部',
@@ -15242,6 +15365,11 @@ extension on Translations {
 			'workspace.installNewSource' => '装新图源',
 			'workspace.fetching' => '获取中…',
 			'workspace.freeThumbnails' => '自由缩略图',
+			'workspace.masonry' => '瀑布流',
+			'workspace.stream' => '信息流',
+			'workspace.videoLabel' => '视频',
+			'workspace.entryTypeLabel' => '类型',
+			'workspace.multiSelect' => '多选',
 			'workspace.customLayout' => '自定义布局',
 			'workspace.pageTurnToast' => '翻页提示',
 			'workspace.pageToastShowsNumber' => '翻页或跳页时实时反馈页码',
@@ -15274,6 +15402,8 @@ extension on Translations {
 			'workspace.gapComponentsDescription' => '随机图形与小组件同在一处调整：先选总口径，再逐项开关；每一项都能直接看到实际样子。',
 			'workspace.gapPreviewLabel' => '预览',
 			'workspace.gapEnableAll' => '全部开启',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.gapDisableAll' => '全部关闭',
 			'workspace.gapShapesSection' => '随机图形',
 			'workspace.gapWidgetsSection' => '小组件',
@@ -15306,8 +15436,6 @@ extension on Translations {
 			'workspace.wallTabSize' => '尺寸',
 			'workspace.wallTabLayout' => '布局',
 			'workspace.wallTabComponents' => '组件',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.wallTabCover' => '封面',
 			'workspace.wallTabWeights' => '权重',
 			'workspace.idleState' => '空闲',
@@ -15788,6 +15916,8 @@ extension on Translations {
 			'ocr.epSubtitle' => '实测这两个模型在 CoreML 上更慢，默认走 CPU',
 			'ocr.epPlan' => ({required Object detect, required Object recognize, required Object inpaint}) => '本机各段：检测 ${detect} · 识别 ${recognize} · 擦字 ${inpaint}',
 			'ocr.epPlanUnsupported' => ({required Object ep}) => '本平台构建里没有 ${ep} —— 选了会在开始分析时报错，不会静默退回 CPU',
+			_ => null,
+		} ?? switch (path) {
 			'ocr.displaySection' => '成品页显示',
 			'ocr.cleanBaseTranslationSr' => '译文高清烤字',
 			'ocr.cleanBaseTranslationSrSubtitle' => '仅本地 GPU 阅读。先显示普通译文，再按超分设置增强擦字底图，最后绘制高清译文。切换后，关掉再打开当前页译文；首次使用此档会重建缓存。',
@@ -15820,8 +15950,6 @@ extension on Translations {
 			'ocr.logHint' => '每一页的六道关各记一行：端点、推理（含各段实际生效 EP）、翻译请求、回填排版、落盘、注入核对。',
 			'ocr.logDialogTitle' => '漫画翻译日志',
 			'ocr.logEmpty' => '尚无翻译日志。在阅读器里按「译」，或去「设置 → 调试 → OCR 成品页冒烟」跑一遍，这里就会有记录。',
-			_ => null,
-		} ?? switch (path) {
 			'ocr.copyLog' => '复制日志',
 			'ocr.logCopied' => '翻译日志已复制',
 			'ocr.openLogLocation' => '打开日志位置',
