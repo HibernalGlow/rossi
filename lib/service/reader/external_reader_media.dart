@@ -209,8 +209,11 @@ class ExternalReaderMediaRegistry {
       for (var i = 0; i < effectiveUrls.length; i++)
         () {
           final u = effectiveUrls[i];
-          final urlPath = Uri.tryParse(u)?.path ?? u;
-          final isVideo = isVideoName(urlPath);
+          final parsed = Uri.tryParse(u);
+          final urlPath = parsed?.path ?? u;
+          final isVideo =
+              isVideoName(urlPath) ||
+              parsed?.queryParameters['venire_media'] == 'video';
           final isAnimated =
               !isVideo &&
               (u.startsWith('ptilo-ugoira://') ||

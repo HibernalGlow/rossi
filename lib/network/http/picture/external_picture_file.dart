@@ -62,7 +62,10 @@ final class ExternalPictureFile {
     }
     // 外站视频页直接交回 URL，由 VideoPageSurface 在线流式播放（带来源 headers）。
     // 整段 fetchBytes 会把「点开视频」变成「等整段下载」，大文件还会撑爆内存。
-    if (streamVideo && isVideoName(uri.path)) return url;
+    if (streamVideo &&
+        (isVideoName(uri.path) || uri.queryParameters['venire_media'] == 'video')) {
+      return url;
+    }
     final bytes = await ExternalReaderMediaResolver.fetchBytes(
       url: url,
       source: store.from,
