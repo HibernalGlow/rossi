@@ -195,8 +195,7 @@ class _SettingBrowserState extends State<SettingBrowser> {
         final effectiveLegacy =
             widget.useLegacyUi ??
             RossiSettingsUiController.instance.useLegacySettingsUi;
-        if (!effectiveLegacy &&
-            !ExpressiveThemeController.instance.isCalmTheme) {
+        if (!effectiveLegacy) {
           return RossiSettingsModernBrowser(
             groups: widget.groups,
             summary: widget.summary,

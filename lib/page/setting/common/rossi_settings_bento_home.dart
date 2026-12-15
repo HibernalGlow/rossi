@@ -31,9 +31,26 @@ class RossiSettingsBentoHome extends StatelessWidget {
       return const SizedBox.shrink();
     }
 
-    // 选出顶部 Hero 拼图（优先取前 3 项，通常是外观、提示样式、通知或阅读器）。
+    // Rossi 的重点顺序独立于分组插入顺序，聚合工作区入口不会挤掉外观和阅读设置。
+    const featuredOrder = <String>[
+      'appearance',
+      'reader',
+      'files',
+      'bookshelf',
+      'toast',
+      'notify',
+    ];
+    final byId = {for (final entry in allEntries) entry.id: entry};
+    final featured = <SettingDestination>[
+      for (final id in featuredOrder)
+        if (byId[id] case final entry?) entry,
+    ];
+    for (final entry in allEntries) {
+      if (featured.length >= 3) break;
+      if (!featured.any((item) => item.id == entry.id)) featured.add(entry);
+    }
+    final heroEntries = featured.take(3).toList(growable: false);
     final heroIds = <String>{};
-    final heroEntries = allEntries.take(3).toList(growable: false);
     for (final entry in heroEntries) {
       heroIds.add(entry.id);
     }
@@ -251,7 +268,7 @@ class RossiSettingsBentoHome extends StatelessWidget {
   }
 }
 
-class _RossiBentoSurface extends StatefulWidget {
+class _RossiBentoSurface extends StatelessWidget {
   const _RossiBentoSurface({
     required this.selected,
     required this.onTap,
@@ -267,43 +284,22 @@ class _RossiBentoSurface extends StatefulWidget {
   final double pressedCornerRadius;
 
   @override
-  State<_RossiBentoSurface> createState() => _RossiBentoSurfaceState();
-}
-
-class _RossiBentoSurfaceState extends State<_RossiBentoSurface> {
-  bool _pressed = false;
-
-  @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    final radius = BorderRadius.circular(
-      _pressed ? widget.pressedCornerRadius : widget.cornerRadius,
-    );
-    final bg = widget.selected
+    final bg = selected
         ? scheme.secondaryContainer
         : scheme.surfaceContainerLowest;
-    final border = widget.selected
+    final border = selected
         ? BorderSide(color: scheme.primary.withValues(alpha: 0.55), width: 1.5)
         : BorderSide(color: scheme.outlineVariant.withValues(alpha: 0.35));
 
-    return AnimatedContainer(
-      duration: const Duration(milliseconds: 180),
-      curve: Curves.easeOutCubic,
-      decoration: ShapeDecoration(
-        color: bg,
-        shape: RoundedRectangleBorder(borderRadius: radius, side: border),
-      ),
-      child: Material(
-        type: MaterialType.transparency,
-        child: InkWell(
-          borderRadius: radius,
-          onTap: widget.onTap,
-          onHighlightChanged: (v) {
-            if (_pressed != v) setState(() => _pressed = v);
-          },
-          child: widget.child,
-        ),
-      ),
+    return VenireInteractiveSurface(
+      radius: cornerRadius,
+      pressedRadius: pressedCornerRadius,
+      color: bg,
+      side: border,
+      onTap: onTap,
+      child: child,
     );
   }
 }

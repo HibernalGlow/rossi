@@ -14,6 +14,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/widgets/swimlane_panel_kanban_card.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
+import 'package:zephyr/workspace/model/workspace_edge_reveal_effect.dart';
 import 'package:zephyr/workspace/model/workspace_interaction_settings.dart';
 import 'package:zephyr/workspace/model/workspace_lane_interaction.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
@@ -24,6 +25,7 @@ import 'package:zephyr/workspace/model/workspace_reveal_zones.dart';
 import 'package:zephyr/workspace/model/workspace_startup.dart';
 import 'package:zephyr/workspace/router/configured_workspace_route.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
+import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_effect_sheet.dart';
 import 'package:zephyr/icons/icons.dart';
 
 // 悬停唤出区：卡片、可拖拽画布编辑器、四个编辑量与画布 CustomPainter。
@@ -217,6 +219,19 @@ class _WorkspaceLayoutSettingPageState
                   },
                 ),
                 const SizedBox(height: 12),
+                settingCategoryTile(
+                  icon: AppGlyphs.sparkle,
+                  title: t.settings.edgeRevealEffect,
+                  subtitle: _edgeRevealSummary(
+                    snapshot.interaction.edgeRevealEffect,
+                    snapshot.interaction.edgeRevealDelayMs,
+                  ),
+                  onTap: () async {
+                    await showSwimlaneEdgeRevealEffectSheet(context);
+                    await _load();
+                  },
+                ),
+                const SizedBox(height: 12),
                 _RevealZoneCard(
                   zones: snapshot.interaction.revealZones,
                   onChanged: (zones) {
@@ -239,6 +254,22 @@ class _WorkspaceLayoutSettingPageState
             ),
     );
   }
+}
+
+String _edgeRevealSummary(WorkspaceEdgeRevealEffect effect, int delayMs) {
+  final styleLabel = switch (effect.style) {
+    EdgeRevealEffectStyle.pill => t.settings.edgeRevealEffectStylePill,
+    EdgeRevealEffectStyle.edgeBar => t.settings.edgeRevealEffectStyleEdgeBar,
+    EdgeRevealEffectStyle.ring => t.settings.edgeRevealEffectStyleRing,
+    EdgeRevealEffectStyle.none => t.settings.edgeRevealEffectStyleNone,
+  };
+  if (!effect.isVisible) return styleLabel;
+  final sizeLabel = switch (effect.size) {
+    EdgeRevealEffectSize.compact => t.settings.edgeRevealEffectSizeCompact,
+    EdgeRevealEffectSize.standard => t.settings.edgeRevealEffectSizeStandard,
+    EdgeRevealEffectSize.large => t.settings.edgeRevealEffectSizeLarge,
+  };
+  return '$styleLabel · $sizeLabel · ${delayMs}ms · ${t.settings.edgeRevealEffectOpenCustomizer}';
 }
 
 // ── 默认启动视图 ──────────────────────────────────────────────────────────

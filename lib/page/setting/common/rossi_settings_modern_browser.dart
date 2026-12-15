@@ -175,7 +175,6 @@ class _RossiSettingsModernBrowserState
     BuildContext context,
     List<SettingDestination> entries,
   ) {
-    final isEn = LocaleSettings.currentLocale.languageCode == 'en';
     final ordered = _orderedRailEntries(entries);
     return showVenireNavigationCustomizationDialog(
       context,
@@ -199,25 +198,23 @@ class _RossiSettingsModernBrowserState
       minMainPages: entries.length,
       showActionsSection: false,
       labels: VenireNavigationCustomizationLabels(
-        title: isEn ? 'Settings Sidebar Order' : '设置侧栏排序',
-        hint: isEn
-            ? 'Drag items to customize the collapsed settings rail order.'
-            : '拖拽条目调整收起态设置侧栏的展示顺序。',
-        desktopTab: isEn ? 'Desktop' : '桌面',
-        mobileTab: isEn ? 'Mobile' : '移动',
+        title: t.settings.settingsSidebarOrderTitle,
+        hint: t.settings.settingsSidebarOrderHint,
+        desktopTab: t.settings.settingsDesktop,
+        mobileTab: t.settings.settingsMobile,
         mainSection: t.settings.globalTitle,
-        actionsSection: isEn ? 'Actions' : '操作',
+        actionsSection: t.settings.settingsActions,
         actionsHint: '',
-        available: isEn ? 'Available' : '可用项',
-        actionTag: isEn ? 'Action' : '动作',
-        moveToActions: isEn ? 'Move to actions' : '移到操作区',
-        moveToMain: isEn ? 'Move to main' : '移到主列表',
-        hide: isEn ? 'Hide' : '隐藏',
-        reset: isEn ? 'Reset' : '恢复默认',
+        available: t.settings.settingsAvailableItems,
+        actionTag: t.settings.settingsAction,
+        moveToActions: t.settings.settingsMoveToActions,
+        moveToMain: t.settings.settingsMoveToMain,
+        hide: t.settings.settingsHide,
+        reset: t.settings.settingsReset,
         cancel: t.common.cancel,
         save: t.common.confirm,
-        saveFailed: isEn ? 'Save failed' : '保存失败',
-        done: isEn ? 'Done' : '完成',
+        saveFailed: t.settings.settingsSaveFailed,
+        done: t.settings.settingsDone,
       ),
       onSave: (desktop, _) async {
         RossiSettingsUiController.instance.setSidebarOrder(desktop.main);
@@ -231,7 +228,6 @@ class _RossiSettingsModernBrowserState
     required List<SettingDestination> entries,
     required SettingDestination? selected,
   }) {
-    final isEn = LocaleSettings.currentLocale.languageCode == 'en';
     final ordered = _orderedRailEntries(entries);
     final selectedIdx = selected == null
         ? 0
@@ -254,9 +250,9 @@ class _RossiSettingsModernBrowserState
       expandedWidth: 372,
       toggleKey: const ValueKey('rossi_settings_bento_toggle'),
       togglePlacement: VenireSidebarTogglePlacement.top,
-      toggleExpandLabel: isEn ? 'Expand' : '展开',
-      toggleCollapseLabel: isEn ? 'Collapse' : '收起',
-      toggleTooltip: isEn ? 'Expand sidebar' : '展开设置侧栏',
+      toggleExpandLabel: t.settings.settingsExpandSidebar,
+      toggleCollapseLabel: t.settings.settingsCollapseSidebar,
+      toggleTooltip: t.settings.settingsExpandSidebar,
       onToggle: RossiSettingsUiController.instance.toggleSidebarCollapsed,
       onCustomize: () => _customizeSidebar(context, entries),
       customizeLabel: isEn ? 'Customize order' : '自定义侧栏排序',
@@ -265,8 +261,8 @@ class _RossiSettingsModernBrowserState
       actions: [
         VenireSidebarAction(
           id: 'rossi_switch_legacy_ui',
-          label: isEn ? 'Classic UI' : '经典 UI',
-          tooltip: isEn ? 'Switch to Classic Settings UI' : '一键切回老版经典设置 UI',
+          label: t.settings.settingsClassicUi,
+          tooltip: t.settings.settingsSwitchToClassicUi,
           icon: const Icon(Icons.history_rounded, size: 20),
           onTap: () =>
               RossiSettingsUiController.instance.setUseLegacySettingsUi(true),
@@ -282,7 +278,6 @@ class _RossiSettingsModernBrowserState
     required bool isCompact,
     required String? selectedId,
   }) {
-    final isEn = LocaleSettings.currentLocale.languageCode == 'en';
     final theme = Theme.of(context);
     final hits = _searchHits(_searchQuery);
 
@@ -313,9 +308,7 @@ class _RossiSettingsModernBrowserState
                   ),
                 ),
                 Tooltip(
-                  message: isEn
-                      ? 'Switch back to Classic Settings UI'
-                      : '一键回退到老版经典设置 UI',
+                  message: t.settings.settingsSwitchToClassicUi,
                   child: TextButton.icon(
                     key: const ValueKey('rossi_settings_legacy_toggle'),
                     style: TextButton.styleFrom(
@@ -328,13 +321,13 @@ class _RossiSettingsModernBrowserState
                     onPressed: () => RossiSettingsUiController.instance
                         .setUseLegacySettingsUi(true),
                     icon: const Icon(Icons.history_rounded, size: 17),
-                    label: Text(isEn ? 'Classic' : '经典 UI'),
+                    label: Text(t.settings.settingsClassicUi),
                   ),
                 ),
                 if (!isCompact)
                   IconButton(
                     key: const ValueKey('rossi_settings_bento_toggle'),
-                    tooltip: isEn ? 'Collapse sidebar' : '收起侧栏',
+                    tooltip: t.settings.settingsCollapseSidebar,
                     onPressed:
                         RossiSettingsUiController.instance.toggleSidebarCollapsed,
                     icon: const Icon(Icons.menu_open_rounded, size: 20),

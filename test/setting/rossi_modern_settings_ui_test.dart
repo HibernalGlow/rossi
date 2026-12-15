@@ -1,6 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_settings_kit/venire_settings_kit.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -14,6 +15,7 @@ import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/global_setting.dart';
 import 'package:zephyr/page/setting/global/toast_setting_page.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 
 class _TestGlobalSettingCubit extends GlobalSettingCubit {
   @override
@@ -28,8 +30,12 @@ class _TestGlobalSettingCubit extends GlobalSettingCubit {
 
 void main() {
   setUp(() async {
+    SharedPreferences.setMockInitialValues({});
     await LocaleSettings.setLocale(AppLocale.zhCn);
     RossiSettingsUiController.instance.resetForTest(useLegacySettingsUi: false);
+    ExpressiveThemeController.instance.setUiThemeStyle(
+      AppUiThemeStyle.expressive,
+    );
   });
 
   tearDown(() {
@@ -76,12 +82,14 @@ void main() {
                       child: ListView(
                         children: const [
                           SettingGroup(
+                            key: const ValueKey('rossi_demo_basic_group'),
                             sectionId: 'demo.a',
                             title: '基础配置',
                             icon: AppGlyphs.palette,
                             children: [ListTile(title: Text('基础开关'))],
                           ),
                           SettingGroup(
+                            key: const ValueKey('rossi_demo_advanced_group'),
                             sectionId: 'demo.b',
                             title: '高级配置',
                             icon: AppGlyphs.sliders,
@@ -219,6 +227,157 @@ void main() {
 
     expect(find.byType(RossiSettingsControlStage), findsOneWidget);
     expect(find.byType(VenireSettingsLivePreview), findsOneWidget);
+    await tester.tap(find.byIcon(Icons.arrow_back_rounded).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(RossiSettingsBentoHome), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Calm 主题下新版和经典设置仍可双向切换', (tester) async {
+    await setViewport(tester, const Size(1280, 900));
+    ExpressiveThemeController.instance.setUiThemeStyle(AppUiThemeStyle.calm);
+    final cubit = _TestGlobalSettingCubit();
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(
+      BlocProvider<GlobalSettingCubit>.value(
+        value: cubit,
+        child: MaterialApp(
+          theme: ThemeData(
+            colorScheme: ColorScheme.fromSeed(
+              seedColor: const Color(0xFF9C4B5E),
+            ),
+          ),
+          home: const GlobalSettingPage(),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.byType(RossiSettingsModernBrowser), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('rossi_settings_legacy_toggle')));
+    await tester.pumpAndSettle();
+    expect(RossiSettingsUiController.instance.useLegacySettingsUi, isTrue);
+    expect(
+      find.byKey(const ValueKey('rossi_settings_modern_toggle')),
+      findsOneWidget,
+    );
+
+    await tester.tap(find.byKey(const ValueKey('rossi_settings_modern_toggle')));
+    await tester.pumpAndSettle();
+    expect(RossiSettingsUiController.instance.useLegacySettingsUi, isFalse);
+    expect(find.byType(RossiSettingsModernBrowser), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('界面选择写入原有持久化键并在控制器重建后保留', (tester) async {
+    RossiSettingsUiController.instance.setUseLegacySettingsUi(true);
+    await tester.pump(const Duration(milliseconds: 30));
+
+    final preferences = await SharedPreferences.getInstance();
+    expect(preferences.getBool('rossi.settings.useLegacyUi'), isTrue);
+
+    RossiSettingsUiController.instance.resetForTest();
+    await RossiSettingsUiController.instance.init();
+    expect(RossiSettingsUiController.instance.useLegacySettingsUi, isTrue);
+  });
+
+  testWidgets('连线、画布、列表节点共用同一份原有设置表单', (tester) async {
+    await setViewport(tester, const Size(1280, 900));
+    final cubit = _TestGlobalSettingCubit();
+    addTearDown(cubit.close);
+
+    await tester.pumpWidget(buildHarness(cubit));
+    await tester.pumpAndSettle();
+
+    final modes = <String>['callout', 'canvas', 'list'];
+    final panelIds = <String>['demo.a', 'demo.b', 'demo.a'];
+    for (var i = 0; i < modes.length; i++) {
+      if (i > 0) {
+        await tester.tap(
+          find.byKey(ValueKey('venire-preview-mode-${modes[i]}')),
+        );
+        await tester.pumpAndSettle();
+      }
+      final node = find.byKey(ValueKey('rossi_stage_node_${panelIds[i]}'));
+      await tester.ensureVisible(node);
+      await tester.tap(node);
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(ValueKey('rossi_stage_detail_${panelIds[i]}')),
+        findsOneWidget,
+      );
+      expect(
+        find.byKey(
+          ValueKey(
+            panelIds[i] == 'demo.a'
+                ? 'rossi_demo_basic_group'
+                : 'rossi_demo_advanced_group',
+          ),
+        ),
+        findsOneWidget,
+      );
+    }
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('Venire 工作区入口增减不会改变 Rossi Bento Hero 排列', (
+    tester,
+  ) async {
+    await setViewport(tester, const Size(400, 760));
+
+    SettingDestination entry(String id, String title, Glyph icon) =>
+        SettingDestination(
+          id: id,
+          title: title,
+          subtitle: '',
+          icon: icon,
+          onOpen: () {},
+          detailBuilder: (_) => const SizedBox.shrink(),
+        );
+
+    final appearance = entry('appearance', '外观', AppGlyphs.palette);
+    final reader = entry('reader', '阅读', AppGlyphs.book);
+    final files = entry('files', '文件', AppGlyphs.folder);
+    final workspace = entry('venireWorkspace', '工作区', AppGlyphs.apps);
+
+    Future<void> pumpBento({required bool includeWorkspace}) async {
+      final groups = [
+        if (includeWorkspace)
+          SettingDestinationGroup(title: 'Venire', entries: [workspace]),
+        SettingDestinationGroup(
+          title: 'Rossi',
+          entries: [appearance, reader, files],
+        ),
+      ];
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: RossiSettingsBentoHome(
+              groups: groups,
+              selectedId: null,
+              showSelectionHighlight: false,
+              onSelectDestination: (_) {},
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      final appearanceRect = tester.getRect(
+        find.byKey(const ValueKey('rossi_bento_tile_appearance')),
+      );
+      final readerRect = tester.getRect(
+        find.byKey(const ValueKey('rossi_bento_tile_reader')),
+      );
+      final filesRect = tester.getRect(
+        find.byKey(const ValueKey('rossi_bento_tile_files')),
+      );
+      expect(appearanceRect.left, lessThan(readerRect.left));
+      expect(readerRect.top, lessThan(filesRect.top));
+    }
+
+    await pumpBento(includeWorkspace: false);
+    await pumpBento(includeWorkspace: true);
     expect(tester.takeException(), isNull);
   });
 }

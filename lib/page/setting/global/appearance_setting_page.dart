@@ -86,7 +86,7 @@ class AppearanceSettingPage extends StatelessWidget {
           // 系统图标（启动器 / Dock）与应用内图标两条独立线，置于外观页靠前位置便于直接切换。
           const AppIconSettingSection(),
           SettingGroup(
-            title: '动效与形状',
+            title: t.settings.motionAndShapes,
             icon: AppGlyphs.motion,
             children: [
               _motionLevelTile(context, state, cubit),

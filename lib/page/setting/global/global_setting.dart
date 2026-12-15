@@ -118,7 +118,6 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
   @override
   Widget build(BuildContext context) {
     final state = context.watch<GlobalSettingCubit>().state;
-    final isEn = Localizations.localeOf(context).languageCode == 'en';
 
     return ListenableBuilder(
       listenable: Listenable.merge([
@@ -127,8 +126,7 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
       ]),
       builder: (context, _) {
         final useModernUi =
-            !RossiSettingsUiController.instance.useLegacySettingsUi &&
-            !ExpressiveThemeController.instance.isCalmTheme;
+            !RossiSettingsUiController.instance.useLegacySettingsUi;
 
         return FutureBuilder<bool>(
           future: _realSrAvailable,
@@ -151,17 +149,19 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
               collapsingTitle: false,
               maxWidth: 1440,
               actions: [
-                if (!ExpressiveThemeController.instance.isCalmTheme)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 12),
+                Padding(
+                  padding: const EdgeInsets.only(right: 12),
+                  child: Tooltip(
+                    message: t.settings.settingsSwitchToModernUi,
                     child: FilledButton.tonalIcon(
                       key: const ValueKey('rossi_settings_modern_toggle'),
                       onPressed: () => RossiSettingsUiController.instance
                           .setUseLegacySettingsUi(false),
                       icon: const Icon(Icons.auto_awesome_rounded, size: 18),
-                      label: Text(isEn ? 'New Canvas UI' : '新版画布'),
+                      label: Text(t.settings.settingsNewCanvasUi),
                     ),
                   ),
+                ),
               ],
               child: browser,
             );

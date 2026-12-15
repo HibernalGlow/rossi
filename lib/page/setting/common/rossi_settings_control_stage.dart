@@ -8,6 +8,8 @@ import 'package:zephyr/page/setting/common/rossi_flutter_material_bridge.dart';
 import 'package:zephyr/page/setting/common/setting_entry_list.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/common/rossi_settings_preview_scenes.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 
 typedef RossiStagePanel = ({
   String id,
@@ -89,48 +91,29 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
     });
   }
 
-  VenireLivePreviewStrings _localizedStrings(BuildContext context) {
-    final isEn = LocaleSettings.currentLocale.languageCode == 'en';
-    if (isEn) {
-      return const VenireLivePreviewStrings(
-        show: 'Enabled',
-        hidden: 'Hidden',
-        close: 'Close',
-        modeCallout: 'Callout',
-        modeCanvas: 'Canvas',
-        modeList: 'List',
-        layerBreakdown: 'Layers',
-        resetView: 'Reset View',
-        shuffleShapes: 'Shuffle Shapes',
-        editLayout: 'Edit Layout',
-        doneLayout: 'Done',
-        resetLayout: 'Reset Defaults',
-        stageWidgetTitle: 'Live Preview',
+  VenireLivePreviewStrings _localizedStrings() =>
+      VenireLivePreviewStrings(
+        show: t.common.enabled,
+        hidden: t.common.disabled,
+        close: t.settings.previewClose,
+        modeCallout: t.settings.previewModeCallout,
+        modeCanvas: t.settings.previewModeCanvas,
+        modeList: t.settings.previewModeList,
+        layerBreakdown: t.settings.previewLayerBreakdown,
+        resetView: t.settings.previewResetView,
+        shuffleShapes: t.settings.previewShuffleShapes,
+        editLayout: t.settings.previewEditLayout,
+        doneLayout: t.settings.previewDoneLayout,
+        resetLayout: t.settings.previewResetLayout,
+        stageWidgetTitle: t.settings.previewStageTitle,
       );
-    }
-    return const VenireLivePreviewStrings(
-      show: '已启用',
-      hidden: '未启用',
-      close: '关闭',
-      modeCallout: '引线',
-      modeCanvas: '画布',
-      modeList: '列表',
-      layerBreakdown: '图层拆解',
-      resetView: '重置视角',
-      shuffleShapes: '换一组形状',
-      editLayout: '编辑布局',
-      doneLayout: '完成布局',
-      resetLayout: '恢复默认',
-      stageWidgetTitle: '实时预览',
-    );
-  }
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final panels = widget.panels;
     final selected = panels.where((p) => p.id == _active).firstOrNull;
-    final strings = _localizedStrings(context);
+    final strings = _localizedStrings();
 
     return RossiFlutterMaterialBridge(
       child: Column(
@@ -249,26 +232,26 @@ class RossiSettingsAutoStageExtractor {
         final idx = panels.length;
         final title = (item.title != null && item.title!.trim().isNotEmpty)
             ? item.title!.trim()
-            : '分组 ${++unnamedIndex}';
+            : '$pageId ${++unnamedIndex}';
         final id = item.sectionId ?? '$pageId.group_$idx';
         panels.add((
           id: id,
           icon: _iconForGlyph(item.icon, fallbackIndex: idx),
           title: title,
-          value: '${item.children.length} 项配置',
+          value: _summaryFor(item.children),
           child: item,
         ));
       } else if (item is SettingSectionCard) {
         final idx = panels.length;
         final title = (item.title != null && item.title!.trim().isNotEmpty)
             ? item.title!.trim()
-            : '分组 ${++unnamedIndex}';
+            : '$pageId ${++unnamedIndex}';
         final id = item.sectionId ?? '$pageId.card_$idx';
         panels.add((
           id: id,
           icon: _iconForObject(item.icon, fallbackIndex: idx),
           title: title,
-          value: '${item.children.length} 项配置',
+          value: _summaryFor(item.children),
           child: item,
         ));
       } else if (item is FilledButton || item is OutlinedButton) {
@@ -280,7 +263,7 @@ class RossiSettingsAutoStageExtractor {
       }
     }
 
-    if (panels.length < 2) return null;
+    if (panels.isEmpty) return null;
 
     if (looseExtras.isNotEmpty) {
       trailing.insert(
@@ -298,6 +281,62 @@ class RossiSettingsAutoStageExtractor {
     return (panels: panels, trailing: trailing);
   }
 
+  /// Use labels from the existing form as node context. The preview never
+  /// creates another editor or invents a count that could be mistaken for a
+  /// live setting value.
+  static String _summaryFor(List<Widget> children) {
+    final labels = <String>[];
+    for (final child in children) {
+      final label = _primaryLabel(child)?.trim();
+      if (label != null && label.isNotEmpty && !labels.contains(label)) {
+        labels.add(label);
+      }
+      if (labels.length == 2) break;
+    }
+    return labels.join(' · ');
+  }
+
+  static String? _primaryLabel(Widget widget) {
+    if (widget is ListTile) return _plainText(widget.title);
+    if (widget is SwitchListTile) return _plainText(widget.title);
+    if (widget is CheckboxListTile) return _plainText(widget.title);
+    if (widget is RadioListTile<Object?>) return _plainText(widget.title);
+    if (widget is SettingGroup) return widget.title;
+    if (widget is SettingSectionCard) return widget.title;
+    if (widget is Padding) return _primaryLabel(widget.child);
+    if (widget is Align) return _primaryLabel(widget.child);
+    if (widget is Center) return _primaryLabel(widget.child);
+    if (widget is SizedBox && widget.child != null) {
+      return _primaryLabel(widget.child!);
+    }
+    if (widget is Container && widget.child != null) {
+      return _primaryLabel(widget.child!);
+    }
+    if (widget is Row) return _firstLabel(widget.children);
+    if (widget is Column) return _firstLabel(widget.children);
+    if (widget is Wrap) return _firstLabel(widget.children);
+    if (widget is SingleChildScrollView && widget.child != null) {
+      return _primaryLabel(widget.child!);
+    }
+    return null;
+  }
+
+  static String? _firstLabel(List<Widget> children) {
+    for (final child in children) {
+      final label = _primaryLabel(child);
+      if (label != null && label.trim().isNotEmpty) return label;
+    }
+    return null;
+  }
+
+  static String? _plainText(Widget? widget) {
+    if (widget is Text) {
+      return widget.data ?? widget.textSpan?.toPlainText();
+    }
+    if (widget is RichText) return widget.text.toPlainText();
+    return null;
+  }
+
   static List<Widget>? _extractChildren(Widget widget) {
     if (widget is ListView) {
       final delegate = widget.childrenDelegate;
@@ -307,6 +346,14 @@ class RossiSettingsAutoStageExtractor {
     }
     if (widget is SettingEntryList) {
       return widget.children;
+    }
+    if (widget is Column) return widget.children;
+    if (widget is Padding) return _extractChildren(widget.child);
+    if (widget is SafeArea) return _extractChildren(widget.child);
+    if (widget is Align) return _extractChildren(widget.child);
+    if (widget is Center) return _extractChildren(widget.child);
+    if (widget is SingleChildScrollView && widget.child != null) {
+      return _extractChildren(widget.child!);
     }
     return null;
   }
@@ -383,7 +430,11 @@ Widget? buildRossiLivePreviewForPage(
     case 'toast':
       return _RossiToastLivePreview(panels: panels);
     default:
-      return null;
+      return buildRossiSettingsPreviewScene(
+        context,
+        pageId: pageId,
+        panels: panels,
+      );
   }
 }
 
@@ -392,14 +443,30 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
 
   final List<RossiStagePanel> panels;
 
+  String _themeModeLabel(ThemeMode? mode) => switch (mode) {
+    ThemeMode.light => t.common.lightMode,
+    ThemeMode.dark => t.common.darkMode,
+    ThemeMode.system || null => t.common.followSystem,
+  };
+
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     final state = context.watch<GlobalSettingCubit?>()?.state;
-    final themeId = panels.isNotEmpty ? panels[0].id : 'appearance.group_0';
-    final motionId = panels.length > 1 ? panels[1].id : themeId;
-    final langId = panels.length > 2 ? panels[2].id : themeId;
-    final chromeId = panels.length > 3 ? panels[3].id : themeId;
+    RossiStagePanel? panelForTitle(String title) =>
+        panels.where((panel) => panel.title == title).firstOrNull;
+    final themePanel = panelForTitle(t.settings.theme);
+    final motionPanel = panelForTitle(t.settings.motionAndShapes);
+    final languagePanel = panelForTitle(t.settings.language);
+    final chromePanel = panelForTitle(t.navigation.navigationChrome);
+    final anchoredIds = <String>{
+      for (final panel in [themePanel, motionPanel, languagePanel, chromePanel])
+        if (panel != null) panel.id,
+    };
+
+    Widget anchor(RossiStagePanel? panel, Widget child) => panel == null
+        ? child
+        : VenirePreviewTarget(id: panel.id, child: child);
 
     return Padding(
       padding: const EdgeInsets.all(8),
@@ -408,21 +475,18 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         spacing: 10,
         children: [
-          VenirePreviewTarget(
-            id: chromeId,
-            child: Container(
+          anchor(
+            chromePanel,
+            VenireSurfaceCard(
+              variant: VenireSurfaceVariant.filled,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.surfaceContainerHigh,
-                borderRadius: BorderRadius.circular(18),
-              ),
               child: Row(
                 children: [
                   Icon(Icons.menu_book_rounded, size: 18, color: scheme.primary),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Rossi Workspace',
+                      t.settings.globalTitle,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelLarge?.copyWith(
@@ -430,17 +494,15 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
                       ),
                     ),
                   ),
-                  Container(
+                  VenireSurfaceCard(
+                    variant: VenireSurfaceVariant.tonal,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 8,
                       vertical: 3,
                     ),
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
+                    borderRadius: BorderRadius.circular(VenireShapes.full),
                     child: Text(
-                      state?.themeMode.name.toUpperCase() ?? 'SYSTEM',
+                      _themeModeLabel(state?.themeMode),
                       style: Theme.of(context).textTheme.labelSmall?.copyWith(
                         color: scheme.onPrimaryContainer,
                         fontWeight: FontWeight.w700,
@@ -454,14 +516,11 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
           Row(
             children: [
               Expanded(
-                child: VenirePreviewTarget(
-                  id: themeId,
-                  child: Container(
+                child: anchor(
+                  themePanel,
+                  VenireSurfaceCard(
+                    variant: VenireSurfaceVariant.tonal,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       spacing: 8,
@@ -475,7 +534,7 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
                           ],
                         ),
                         Text(
-                          'MD3 Expressive',
+                          ExpressiveThemeController.instance.uiThemeStyle.label,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: Theme.of(context).textTheme.titleSmall
@@ -491,14 +550,11 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
               ),
               const SizedBox(width: 8),
               Expanded(
-                child: VenirePreviewTarget(
-                  id: motionId,
-                  child: Container(
+                child: anchor(
+                  motionPanel,
+                  VenireSurfaceCard(
+                    variant: VenireSurfaceVariant.filled,
                     padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: scheme.tertiaryContainer,
-                      borderRadius: BorderRadius.circular(20),
-                    ),
                     child: Row(
                       spacing: 8,
                       children: [
@@ -534,14 +590,11 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
               ),
             ],
           ),
-          VenirePreviewTarget(
-            id: langId,
-            child: Container(
+          anchor(
+            languagePanel,
+            VenireSurfaceCard(
+              variant: VenireSurfaceVariant.filled,
               padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-              decoration: BoxDecoration(
-                color: scheme.secondaryContainer,
-                borderRadius: BorderRadius.circular(16),
-              ),
               child: Row(
                 children: [
                   Icon(
@@ -554,7 +607,7 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
                     child: Text(
                       state?.localeFollowsSystem == false
                           ? state!.locale.toLanguageTag()
-                          : 'System Locale · Typography',
+                          : t.settings.followSystemLanguage,
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: Theme.of(context).textTheme.labelMedium?.copyWith(
@@ -567,6 +620,13 @@ class _RossiAppearanceLivePreview extends StatelessWidget {
               ),
             ),
           ),
+          for (final panel in panels.where(
+            (panel) => !anchoredIds.contains(panel.id),
+          ))
+            VenirePreviewTarget(
+              id: panel.id,
+              child: _RossiSceneSettingRow(panel: panel),
+            ),
         ],
       ),
     );
@@ -588,17 +648,12 @@ class _RossiToastLivePreview extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.all(8),
-      child: Container(
+      child: SizedBox(
         height: 150,
-        padding: const EdgeInsets.all(12),
-        decoration: BoxDecoration(
-          color: scheme.surfaceContainerHigh,
-          borderRadius: BorderRadius.circular(22),
-          border: Border.all(
-            color: scheme.outlineVariant.withValues(alpha: 0.5),
-          ),
-        ),
-        child: Stack(
+        child: VenireSurfaceCard(
+          variant: VenireSurfaceVariant.outlined,
+          padding: const EdgeInsets.all(12),
+          child: Stack(
           children: [
             Positioned.fill(
               child: VenirePreviewTarget(
@@ -606,7 +661,7 @@ class _RossiToastLivePreview extends StatelessWidget {
                 child: Align(
                   alignment: Alignment.topLeft,
                   child: Text(
-                    toast?.position.label ?? 'Toast Stage',
+                    toast?.position.label ?? t.settings.toastStyle,
                     style: Theme.of(context).textTheme.labelSmall?.copyWith(
                       color: scheme.onSurfaceVariant,
                       fontWeight: FontWeight.w700,
@@ -624,14 +679,11 @@ class _RossiToastLivePreview extends StatelessWidget {
                     0.3,
                     1.0,
                   ),
-                  child: Container(
+                  child: VenireSurfaceCard(
+                    variant: VenireSurfaceVariant.tonal,
                     padding: const EdgeInsets.symmetric(
                       horizontal: 14,
                       vertical: 10,
-                    ),
-                    decoration: BoxDecoration(
-                      color: scheme.primaryContainer,
-                      borderRadius: BorderRadius.circular(18),
                     ),
                     child: Column(
                       mainAxisSize: MainAxisSize.min,
@@ -650,7 +702,7 @@ class _RossiToastLivePreview extends StatelessWidget {
                               ),
                             Flexible(
                               child: Text(
-                                'Rossi Toast Preview',
+                                t.settings.toastStyle,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: Theme.of(context).textTheme.labelLarge
