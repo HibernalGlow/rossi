@@ -362,6 +362,28 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                           globalSettingState.transparentTitleBarFused,
                       child: content,
                     );
+                  } else if (widget.embeddedInVenire) {
+                    final chrome = VenireWindowChromeScope.maybeOf(context);
+                    final topInset = chrome?.topInset ?? 0.0;
+                    if (topInset > 0) {
+                      // 嵌入 Venire 且宿主开启透明/内嵌标题栏时，为所有 Rossi 页面
+                      // （含推入的子路由与阅读器）在顶部叠加透传拖拽区，修复拖不动问题。
+                      content = Stack(
+                        children: [
+                          Positioned.fill(child: content),
+                          Positioned(
+                            top: 0,
+                            left: 0,
+                            right: 0,
+                            height: topInset,
+                            child: const VenireTitleBarDragArea(
+                              doubleTapEnabled: false,
+                              child: SizedBox.expand(),
+                            ),
+                          ),
+                        ],
+                      );
+                    }
                   }
                   // 第三方依赖仍有 legacy Material widget，需要这个桥接层提供旧主题
                   // 与本地化上下文；待依赖迁移后可移除。

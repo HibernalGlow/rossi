@@ -19,6 +19,8 @@ import 'package:flutter/material.dart' as flutter show ColorScheme, ThemeMode;
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show VenireColorScope, VenireSystemColorsBuilder, toMaterialUiColorScheme;
+import 'package:venire_window_chrome/venire_window_chrome.dart'
+    show VenireTitleBarDragArea, VenireWindowChromeScope;
 import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/app_identity/freya_preferences.dart';
 import 'package:zephyr/service/reader/embedded_reader_navigator.dart';

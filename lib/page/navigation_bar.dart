@@ -36,9 +36,13 @@ import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
 import 'package:zephyr/util/async/debouncer.dart';
 import 'package:zephyr/util/event/event.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireNavigationLayerBuilder;
+import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
+import 'package:zephyr/widgets/navigation/rossi_navigation_visual_prefs.dart';
 import 'package:zephyr/widgets/action_group.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
 import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
@@ -112,6 +116,7 @@ class _NavigationBarState extends State<NavigationBar> {
   @override
   void initState() {
     super.initState();
+    unawaited(RossiNavigationVisualPrefs.instance.ensureLoaded());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
       checkUpdate(context);
@@ -365,46 +370,103 @@ class _NavigationBarState extends State<NavigationBar> {
     required bool expanded,
     required List<NavigationEntryId> bottomEntries,
   }) {
-    return Scaffold(
-      backgroundColor: context.backgroundColor,
-      body: SafeArea(
-        top: false,
-        bottom: false,
-        child: Row(
-          children: [
-            NavigationSidebar(
-              destinations: [
-                for (final id in entries)
-                  SidebarDestination(glyph: id.glyph, label: id.label),
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final chromeTopInset = chrome?.topInset ?? 0.0;
+    final fusedTitleBar = chrome?.contentUnderTitleBar ?? false;
+    final transparentTitleBar = !fusedTitleBar && chromeTopInset > 0;
+    final activeId = entries[selectedIndex].name;
+    final visualPrefs = RossiNavigationVisualPrefs.instance;
+
+    final rightPane = _buildPageSwitcher(
+      entries: entries,
+      selectedIndex: selectedIndex,
+    );
+
+    return ListenableBuilder(
+      listenable: visualPrefs,
+      builder: (context, _) {
+        final resolvedLayers = visualPrefs.resolvedLayersMap(entries);
+        return VenireNavigationLayerBuilder(
+          layers: resolvedLayers,
+          activeId: activeId,
+          builder: (context, activeLayers) {
+            final row = Row(
+              children: [
+                NavigationSidebar(
+                  destinations: [
+                    for (final id in entries)
+                      SidebarDestination(
+                        id: id.name,
+                        glyph: id.glyph,
+                        label: id.label,
+                        energyFamily: energyFamilyForRossiEntry(id),
+                        layers: activeLayers[id.name],
+                        layeredIcon: visualPrefs.layeredIcons,
+                        isAction: id.isAction,
+                      ),
+                  ],
+                  selectedIndex: selectedIndex,
+                  expanded: expanded,
+                  onSelected: (index) => _handleToEntry(entries[index]),
+                  onToggle: _toggleSidebarExpanded,
+                  windowControls: fusedTitleBar
+                      ? chrome!.trafficLightsArea
+                      : Size.zero,
+                  topSpacerBuilder: fusedTitleBar && chromeTopInset > 0
+                      ? (_, height) => VenireTrafficLightsSpacer(height: height)
+                      : null,
+                  actions: [
+                    for (final id in bottomEntries)
+                      SidebarAction(
+                        id: id.name,
+                        glyph: id.glyph,
+                        label: id.label,
+                        onTap: () => _invokeAction(id),
+                      ),
+                  ],
+                  onCustomize: null,
+                  customizeLabel: null,
+                ),
+                Expanded(
+                  child: fusedTitleBar && chromeTopInset > 0
+                      ? Stack(
+                          children: [
+                            Positioned.fill(child: rightPane),
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: chromeTopInset,
+                              child: const VenireTitleBarDragArea(
+                                doubleTapEnabled: false,
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+                          ],
+                        )
+                      : rightPane,
+                ),
               ],
-              selectedIndex: selectedIndex,
-              expanded: expanded,
-              onSelected: (index) => _handleToEntry(entries[index]),
-              onToggle: _toggleSidebarExpanded,
-              // 本仓桌面端用的是**自制标题栏**（`desktop_shell_frame.dart`），
-              // 侧栏不会与 macOS 红绿灯重叠 —— 传 `Size.zero` 即可。留着这个
-              // 参数是为了不离上游太远（那里侧栏贴着系统标题栏）。
-              windowControls: Size.zero,
-              actions: [
-                for (final id in bottomEntries)
-                  SidebarAction(
-                    glyph: id.glyph,
-                    label: id.label,
-                    onTap: () => _invokeAction(id),
-                  ),
-              ],
-              onCustomize: null,
-              customizeLabel: null,
-            ),
-            Expanded(
-              child: _buildPageSwitcher(
-                entries: entries,
-                selectedIndex: selectedIndex,
+            );
+
+            return Scaffold(
+              backgroundColor: context.backgroundColor,
+              body: SafeArea(
+                top: false,
+                bottom: false,
+                child: transparentTitleBar
+                    ? Column(
+                        children: [
+                          VenireTrafficLightsSpacer(height: chromeTopInset),
+                          Expanded(child: row),
+                        ],
+                      )
+                    : row,
               ),
-            ),
-          ],
-        ),
-      ),
+            );
+          },
+        );
+      },
     );
   }
 
@@ -418,49 +480,107 @@ class _NavigationBarState extends State<NavigationBar> {
     required bool longPressCustomize,
     required Duration longPressDuration,
   }) {
-    final body = _buildPageSwitcher(
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final chromeTopInset = chrome?.topInset ?? 0.0;
+    final fusedTitleBar = chrome?.contentUnderTitleBar ?? false;
+    final transparentTitleBar = !fusedTitleBar && chromeTopInset > 0;
+    final activeId = entries[selectedIndex].name;
+    final visualPrefs = RossiNavigationVisualPrefs.instance;
+
+    Widget body = _buildPageSwitcher(
       entries: entries,
       selectedIndex: selectedIndex,
     );
-    return Scaffold(
-      backgroundColor: context.backgroundColor,
-      resizeToAvoidBottomInset: false,
-      extendBody: true,
-      bottomNavigationBar: NavigationDock(
-        destinations: [
-          for (final id in entries)
-            NavigationDockDestination(glyph: id.glyph, label: id.label),
+    if (transparentTitleBar) {
+      body = Column(
+        children: [
+          VenireTrafficLightsSpacer(height: chromeTopInset),
+          Expanded(child: body),
         ],
-        selectedIndex: selectedIndex,
-        onSelected: (index) => _handleToEntry(entries[index]),
-        onLongPress: longPressCustomize ? _openNavigationCustomization : null,
-        longPressDuration: longPressDuration,
-        trailing: bottomEntries.isEmpty
-            ? null
-            : ActionGroup(
-                children: [
-                  for (final (index, id) in bottomEntries.indexed) ...[
-                    if (index > 0)
-                      const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
-                    ActionIconButton(
+      );
+    } else if (fusedTitleBar && chromeTopInset > 0) {
+      body = Stack(
+        children: [
+          Positioned.fill(child: body),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: chromeTopInset,
+            child: const VenireTitleBarDragArea(
+              doubleTapEnabled: false,
+              child: SizedBox.expand(),
+            ),
+          ),
+        ],
+      );
+    }
+    final scaffoldBody = backPressExitEnabled
+        ? PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              unawaited(_handleExitOnBack(null));
+            },
+            child: body,
+          )
+        : body;
+
+    return ListenableBuilder(
+      listenable: visualPrefs,
+      builder: (context, _) {
+        final resolvedLayers = visualPrefs.resolvedLayersMap(entries);
+        return VenireNavigationLayerBuilder(
+          layers: resolvedLayers,
+          activeId: activeId,
+          builder: (context, activeLayers) {
+            return Scaffold(
+              backgroundColor: context.backgroundColor,
+              resizeToAvoidBottomInset: false,
+              extendBody: true,
+              bottomNavigationBar: NavigationDock(
+                destinations: [
+                  for (final id in entries)
+                    NavigationDockDestination(
+                      id: id.name,
                       glyph: id.glyph,
-                      tooltip: id.label,
-                      onPressed: () => _invokeAction(id),
+                      label: id.label,
+                      energyFamily: energyFamilyForRossiEntry(id),
+                      layers: activeLayers[id.name],
+                      layeredIcon: visualPrefs.layeredIcons,
                     ),
-                  ],
                 ],
+                selectedIndex: selectedIndex,
+                onSelected: (index) => _handleToEntry(entries[index]),
+                onLongPress: longPressCustomize
+                    ? _openNavigationCustomization
+                    : null,
+                longPressDuration: longPressDuration,
+                style: visualPrefs.dockStyle,
+                labelMode: visualPrefs.dockLabelMode,
+                trailing: bottomEntries.isEmpty
+                    ? null
+                    : ActionGroup(
+                        children: [
+                          for (final (index, id) in bottomEntries.indexed) ...[
+                            if (index > 0)
+                              const SizedBox(
+                                width: ActionGroupMetrics.gapWithinGroup,
+                              ),
+                            ActionIconButton(
+                              glyph: id.glyph,
+                              tooltip: id.label,
+                              onPressed: () => _invokeAction(id),
+                            ),
+                          ],
+                        ],
+                      ),
               ),
-      ),
-      body: backPressExitEnabled
-          ? PopScope(
-              canPop: false,
-              onPopInvokedWithResult: (didPop, _) {
-                if (didPop) return;
-                unawaited(_handleExitOnBack(null));
-              },
-              child: body,
-            )
-          : body,
+              body: scaffoldBody,
+            );
+          },
+        );
+      },
     );
   }
 
