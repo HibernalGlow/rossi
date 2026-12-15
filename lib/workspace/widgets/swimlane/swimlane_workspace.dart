@@ -24,6 +24,7 @@ import 'package:zephyr/workspace/widgets/panels/panel_bar_positioner.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_host.dart';
 import 'package:zephyr/workspace/widgets/swimlane/swimlane_column.dart';
+import 'package:zephyr/workspace/widgets/swimlane/swimlane_edge_reveal_indicator.dart';
 import 'package:zephyr/workspace/widgets/swimlane/paged_swimlane_viewport.dart';
 import 'package:zephyr/icons/icons.dart';
 
@@ -241,6 +242,9 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
                       // 它必须能越出泳道边界，而泳道自己的 `Stack` 是裁剪的
                       // （越界的子节点连指针事件都收不到）。
                       ..._buildFloatingPanelBars(context, state, geometry),
+                      if (_buildEdgeRevealOverlay(state, stripPadding)
+                          case final overlay?)
+                        overlay,
                     ],
                   ),
                 ),
@@ -650,6 +654,46 @@ class _SwimlaneWorkspaceState extends State<SwimlaneWorkspace>
       );
     }
     return bars;
+  }
+
+  /// 边缘悬停揭示动效浮层：悬停命中左右唤出区时立即显现，展示驻留进度，
+  /// 且可直接点击立刻切换目标泳道。
+  Widget? _buildEdgeRevealOverlay(WorkspaceState state, double stripPadding) {
+    final edge = _edgeIndicatorEdge;
+    final laneId = _edgeIndicatorLaneId;
+    final effect = state.interaction.edgeRevealEffect;
+    if (edge == null || laneId == null || !effect.isVisible) return null;
+    if (_availableWidth <= 0 || _availableHeight <= 0) return null;
+
+    final zonePx = state.interaction.revealZones[edge].toPixels(
+      viewportWidth: _viewportWidth,
+      viewportHeight: _viewportHeight,
+    );
+    final zoneRect = Rect.fromLTWH(
+      math.max(0.0, zonePx.left - stripPadding),
+      math.max(0.0, zonePx.top - stripPadding),
+      zonePx.width,
+      math.min(_availableHeight, zonePx.height),
+    );
+    final laneTitle = state.layout.lanes[laneId]?.title ?? laneId;
+    final localPointerY = _edgeIndicatorPointerY == null
+        ? null
+        : _edgeIndicatorPointerY! - stripPadding;
+
+    return SwimlaneEdgeRevealOverlay(
+      edge: edge,
+      laneTitle: laneTitle,
+      effect: effect,
+      isArmed: _edgeIndicatorArmed,
+      progress: _edgeIndicatorProgress,
+      viewportSize: Size(_availableWidth, _availableHeight),
+      zoneRect: zoneRect,
+      pointerY: localPointerY,
+      onTap: _handleEdgeIndicatorTap,
+      onHoverChanged: _handleEdgeIndicatorHoverChanged,
+      onPointerDown: _handleEdgeIndicatorPointerDown,
+      onPointerUpOrCancel: _handleEdgeIndicatorPointerUpOrCancel,
+    );
   }
 }
 
