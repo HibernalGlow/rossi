@@ -48,6 +48,30 @@ void main() {
     expect(forest.map((node) => node.folder.syncId), ['new', 'old', 'mid']);
   });
 
+  test(
+    'buildFolderForest applies remembered path sort direction when supplied',
+    () {
+      final folders = [
+        _folder('b', 'B', createdAt: 20),
+        _folder('a', 'A', createdAt: 10),
+      ];
+
+      final ascending = buildFolderForest(
+        folders,
+        pathMap: const {'a': '/A', 'b': '/B'},
+        sortAscending: true,
+      );
+      final descending = buildFolderForest(
+        folders,
+        pathMap: const {'a': '/A', 'b': '/B'},
+        sortAscending: false,
+      );
+
+      expect(ascending.map((node) => node.folder.syncId), ['a', 'b']);
+      expect(descending.map((node) => node.folder.syncId), ['b', 'a']);
+    },
+  );
+
   test('child listed before its parent is still nested under it', () {
     final forest = buildFolderForest([
       // 子文件夹创建时间晚于父级，降序排列时会先出现。

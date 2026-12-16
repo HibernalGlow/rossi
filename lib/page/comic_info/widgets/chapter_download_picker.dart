@@ -13,6 +13,7 @@ import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/download/download_battery_hint.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
+import 'package:zephyr/ui/components/calm_scroll.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -128,8 +129,10 @@ Future<DownloadTargetSelection> showDownloadTargetFolderPicker(
   if (!context.mounted) return const DownloadTargetSelection.cancelled();
 
   final setting = globalSetting.bookshelfSetting;
-  final sort = setting.rememberDownloadSort ? setting.downloadSort : 'dd';
-  final sortAscending = sort == 'da';
+  final rememberedSort = setting.rememberDownloadSort
+      ? setting.downloadSort
+      : 'dd';
+  final sortAscending = rememberedSort == 'da';
 
   // 已下载过的漫画默认选它当前所在的文件夹，否则默认勾选根目录。
   var initialPath = kComicFolderRootPath;
@@ -236,10 +239,13 @@ Future<List<DownloadChapter>?> showChapterDownloadPicker(
   bool descending = false,
   List<String> initiallySelectedIds = const <String>[],
 }) {
-  return showCalmPanelDialog<List<DownloadChapter>>(
-    context: context,
+  final isBottomSheet = MediaQuery.sizeOf(context).width < 600;
+  return showCalmDialog<List<DownloadChapter>>(
+    context,
+    title: t.download.downloadChapters,
+    icon: Icons.download_rounded,
     maxWidth: 680,
-    builder: (ctx, isBottomSheet) {
+    bodyBuilder: (ctx) {
       final maxHeight =
           MediaQuery.sizeOf(ctx).height * (isBottomSheet ? 0.86 : 0.80);
       return ConstrainedBox(
@@ -269,6 +275,7 @@ Future<List<DownloadChapter>?> showChapterDownloadPicker(
               ),
       );
     },
+    actionsBuilder: (_) => const [],
   );
 }
 

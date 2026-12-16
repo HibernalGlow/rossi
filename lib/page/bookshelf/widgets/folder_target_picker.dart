@@ -6,7 +6,6 @@ import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/toast.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 文件夹目标选择器（书架移动/复制 + 详情页本地收藏共用，CalmUI 版）。
 ///
 /// 路径以 `/a/b` 形式表示；根目录用 [kComicFolderRootPath]（空串）表示。
@@ -23,8 +22,15 @@ Future<Set<String>?> showFolderTargetPicker(
   bool allowEmptyConfirm = false,
   String? title,
   String? currentSyncId,
+  bool? sortAscending,
+  List<ComicFolder>? availableFolders,
+  List<ComicFolder>? initialFolders,
+  Map<String, dynamic>? initialFolderCovers,
 }) async {
-  final folders = await ComicFolderService.listAllFolders(type);
+  final folders =
+      initialFolders ??
+      availableFolders ??
+      await ComicFolderService.listAllFolders(type);
   if (!context.mounted) return null;
   final syncIdMap = <String, ComicFolder>{
     for (final folder in folders) folder.syncId: folder,
@@ -57,6 +63,7 @@ Future<Set<String>?> showFolderTargetPicker(
       allowCreateFolder: allowCreateFolder,
       disabledSyncIds: disabledSyncIds,
       currentSyncId: currentSyncId,
+      sortAscending: sortAscending,
       selected: selected,
     ),
     actionsBuilder: (dialogContext) => [
@@ -93,6 +100,7 @@ class _FolderTargetPickerBody extends StatefulWidget {
     required this.allowCreateFolder,
     required this.disabledSyncIds,
     required this.currentSyncId,
+    required this.sortAscending,
     required this.selected,
   });
 
@@ -105,6 +113,7 @@ class _FolderTargetPickerBody extends StatefulWidget {
   final bool allowCreateFolder;
   final Set<String> disabledSyncIds;
   final String? currentSyncId;
+  final bool? sortAscending;
   final ValueNotifier<Set<String>> selected;
 
   @override
@@ -168,7 +177,11 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
 
   @override
   Widget build(BuildContext context) {
-    final forest = buildFolderForest(_folders, _pathMap);
+    final forest = buildFolderForest(
+      _folders,
+      pathMap: _pathMap,
+      sortAscending: widget.sortAscending,
+    );
     return ValueListenableBuilder<Set<String>>(
       valueListenable: widget.selected,
       builder: (context, selectedPaths, _) {
@@ -282,7 +295,11 @@ class _RootTargetTile extends StatelessWidget {
       ),
       child: CalmListTile(
         title: t.common.root,
-        leading: GlyphIcon(AppGlyphs.home, size: context.calmMetrics.iconButtonIconSize, color: c.text2),
+        leading: GlyphIcon(
+          AppGlyphs.home,
+          size: context.calmMetrics.iconButtonIconSize,
+          color: c.text2,
+        ),
         onTap: enabled ? onTap : null,
         trailing: multiSelect
             ? CalmCheckbox(
@@ -347,25 +364,43 @@ class FolderNode {
 }
 
 List<FolderNode> buildFolderForest(
-  List<ComicFolder> folders,
-  Map<String, String> pathMap,
-) {
-  final sorted = folders.toList()
-    ..sort(
-      (a, b) => (pathMap[a.syncId] ?? '').compareTo(pathMap[b.syncId] ?? ''),
-    );
-  final map = <String, FolderNode>{};
+  List<ComicFolder> folders, {
+  Map<String, String>? pathMap,
+  bool? sortAscending,
+}) {
+  final map = <String, FolderNode>{
+    for (final folder in folders) folder.syncId: FolderNode(folder),
+  };
   final roots = <FolderNode>[];
-  for (final folder in sorted) {
-    final node = FolderNode(folder);
-    map[folder.syncId] = node;
+  for (final folder in folders) {
+    final node = map[folder.syncId]!;
     final parentSyncId = folder.parentSyncId;
-    if (parentSyncId == null || parentSyncId.isEmpty) {
+    final parent = (parentSyncId == null || parentSyncId.isEmpty)
+        ? null
+        : map[parentSyncId];
+    if (parent == null) {
       roots.add(node);
     } else {
-      map[parentSyncId]?.children.add(node);
+      parent.children.add(node);
     }
   }
+  int compareNodes(FolderNode a, FolderNode b) {
+    final aPath = pathMap?[a.folder.syncId] ?? a.folder.name;
+    final bPath = pathMap?[b.folder.syncId] ?? b.folder.name;
+    final result = aPath.compareTo(bPath);
+    return sortAscending == true ? result : -result;
+  }
+
+  void sortBranch(List<FolderNode> nodes) {
+    if (sortAscending != null) {
+      nodes.sort(compareNodes);
+    }
+    for (final node in nodes) {
+      sortBranch(node.children);
+    }
+  }
+
+  sortBranch(roots);
   return roots;
 }
 
@@ -427,7 +462,11 @@ Widget buildFolderTreeTile({
                 )
               : SizedBox(
                   width: m.isMobile ? 30 : 24,
-                  child: GlyphIcon(AppGlyphs.folder, size: m.isMobile ? 18 : 15, color: c.text3),
+                  child: GlyphIcon(
+                    AppGlyphs.folder,
+                    size: m.isMobile ? 18 : 15,
+                    color: c.text3,
+                  ),
                 ),
           onTap: isForbidden ? null : () => onSelect(path),
           trailing: Opacity(
