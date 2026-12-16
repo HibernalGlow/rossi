@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/material.dart' as flutter;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -34,6 +35,10 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         child: MaterialApp(
+          supportedLocales: AppLocaleUtils.supportedLocales,
+          localizationsDelegates: [
+            flutter.DefaultMaterialLocalizations.delegate,
+          ],
           home: BlocProvider<PluginStoreCubit>(
             create: (_) => _StoreCubit(),
             child: const PluginStorePageContent(),
