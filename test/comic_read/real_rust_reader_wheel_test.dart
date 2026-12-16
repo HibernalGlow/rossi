@@ -1,5 +1,6 @@
 import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -12,14 +13,17 @@ import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/util/input/reader_input_context.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart'
+    as riverpod;
+import 'package:zephyr/provider/global_setting_provider.dart';
 
-class _Reader extends StatefulWidget {
+class _Reader extends ConsumerStatefulWidget {
   const _Reader({super.key});
   @override
-  State<_Reader> createState() => _ReaderState();
+  ConsumerState<_Reader> createState() => _ReaderState();
 }
 
-class _ReaderState extends State<_Reader> {
+class _ReaderState extends ConsumerState<_Reader> {
   final pages = PageController(initialPage: 3);
   final scroll = ScrollController(initialScrollOffset: 800);
   final transform = TransformationController();
@@ -33,6 +37,7 @@ class _ReaderState extends State<_Reader> {
       ..updateTotalSlots(10)
       ..updateCurrentSlot(3);
     input = ReaderInputController(
+      ref: ref,
       context: context,
       readerCubit: reader,
       pageController: pages,
@@ -62,6 +67,7 @@ class _ReaderState extends State<_Reader> {
     input.setActionController(
       ReaderActionController(
         context: context,
+        ref: ref,
         scrollController: scroll,
         pageController: pages,
       ),
@@ -117,17 +123,25 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: MultiBlocProvider(
-          providers: [
-            // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
-            BlocProvider<ComicReadPreferenceCubit>(
-              create: (_) => ComicReadPreferenceCubit(),
-            ),
-            BlocProvider<GlobalSettingCubit>.value(value: cubit),
-            BlocProvider(create: (_) => ReaderCubit()),
-          ],
-          child: _Reader(key: key),
+      ProviderScope(
+        overrides: [
+          globalSettingNotifierProvider.overrideWithValue(cubit.state),
+          riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+            const riverpod.ComicReadPreferenceState(),
+          ),
+        ],
+        child: MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
+              BlocProvider<ComicReadPreferenceCubit>(
+                create: (_) => ComicReadPreferenceCubit(),
+              ),
+              BlocProvider<GlobalSettingCubit>.value(value: cubit),
+              BlocProvider(create: (_) => ReaderCubit()),
+            ],
+            child: _Reader(key: key),
+          ),
         ),
       ),
     );
@@ -185,17 +199,25 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: MultiBlocProvider(
-          providers: [
-            // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
-            BlocProvider<ComicReadPreferenceCubit>(
-              create: (_) => ComicReadPreferenceCubit(),
-            ),
-            BlocProvider<GlobalSettingCubit>.value(value: cubit),
-            BlocProvider(create: (_) => ReaderCubit()),
-          ],
-          child: _Reader(key: key),
+      ProviderScope(
+        overrides: [
+          globalSettingNotifierProvider.overrideWithValue(cubit.state),
+          riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+            const riverpod.ComicReadPreferenceState(),
+          ),
+        ],
+        child: MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
+              BlocProvider<ComicReadPreferenceCubit>(
+                create: (_) => ComicReadPreferenceCubit(),
+              ),
+              BlocProvider<GlobalSettingCubit>.value(value: cubit),
+              BlocProvider(create: (_) => ReaderCubit()),
+            ],
+            child: _Reader(key: key),
+          ),
         ),
       ),
     );

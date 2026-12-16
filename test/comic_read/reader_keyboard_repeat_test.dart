@@ -4,6 +4,7 @@ import 'dart:ui' show ViewFocusEvent, ViewFocusState, ViewFocusDirection;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -18,15 +19,18 @@ import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/util/input/reader_input_context.dart';
 import 'package:zephyr/workspace/input/workspace_lane_input_router.dart';
 import 'package:zephyr/workspace/model/workspace_layout_config.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart'
+    as riverpod;
+import 'package:zephyr/provider/global_setting_provider.dart';
 
-class _Reader extends StatefulWidget {
+class _Reader extends ConsumerStatefulWidget {
   const _Reader({super.key});
 
   @override
-  State<_Reader> createState() => _ReaderState();
+  ConsumerState<_Reader> createState() => _ReaderState();
 }
 
-class _ReaderState extends State<_Reader> {
+class _ReaderState extends ConsumerState<_Reader> {
   final pages = PageController(initialPage: 30);
   final scroll = ScrollController();
   final transform = TransformationController();
@@ -42,6 +46,7 @@ class _ReaderState extends State<_Reader> {
       ..updateTotalSlots(80)
       ..updateCurrentSlot(30);
     input = ReaderInputController(
+      ref: ref,
       context: context,
       readerCubit: reader,
       pageController: pages,
@@ -66,6 +71,7 @@ class _ReaderState extends State<_Reader> {
     );
     actions = ReaderActionController(
       context: context,
+      ref: ref,
       scrollController: scroll,
       pageController: pages,
     );
@@ -118,19 +124,33 @@ Future<_ReaderState> _mount(
       ),
     );
   addTearDown(setting.close);
+  final preference = perComic;
   await tester.pumpWidget(
-    MaterialApp(
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider<GlobalSettingCubit>.value(value: setting),
-          BlocProvider(create: (_) => ReaderCubit()),
-          BlocProvider(
-            create: (_) =>
-                ComicReadPreferenceCubit()
-                  ..emit(perComic ?? const ComicReadPreferenceState()),
+    ProviderScope(
+      overrides: [
+        globalSettingNotifierProvider.overrideWithValue(setting.state),
+        riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+          riverpod.ComicReadPreferenceState(
+            source: preference?.source ?? '',
+            comicId: preference?.comicId ?? '',
+            uniqueKey: preference?.uniqueKey ?? '',
+            override: preference?.override,
           ),
-        ],
-        child: _Reader(key: key),
+        ),
+      ],
+      child: MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<GlobalSettingCubit>.value(value: setting),
+            BlocProvider(create: (_) => ReaderCubit()),
+            BlocProvider(
+              create: (_) =>
+                  ComicReadPreferenceCubit()
+                    ..emit(perComic ?? const ComicReadPreferenceState()),
+            ),
+          ],
+          child: _Reader(key: key),
+        ),
       ),
     ),
   );

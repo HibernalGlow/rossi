@@ -12,6 +12,7 @@ import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/util/input/reader_input_context.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:flutter_ray_menu/flutter_ray_menu.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 class _Api implements RustLibApi {
   _Api({this.submenu = false});
@@ -90,44 +91,45 @@ void main() {
       var executed = 0;
       late ReaderActionDispatcher dispatcher;
       await tester.pumpWidget(
-        MaterialApp(
-          builder: mode == 'reduced-close'
-              ? (context, child) => MediaQuery(
-                  data: MediaQuery.of(
-                    context,
-                  ).copyWith(disableAnimations: true),
-                  child: child!,
-                )
-              : null,
-          home: Builder(
-            builder: (context) {
-              dispatcher = ReaderActionDispatcher(
-                context: context,
-                actions: ReaderActionController(
+        ProviderScope(
+          child: MaterialApp(
+            builder: mode == 'reduced-close'
+                ? (context, child) => MediaQuery(
+                    data: MediaQuery.of(context)
+                        .copyWith(disableAnimations: true),
+                    child: child!,
+                  )
+                : null,
+            home: Consumer(
+              builder: (context, ref, _) {
+                dispatcher = ReaderActionDispatcher(
                   context: context,
-                  scrollController: scroll,
-                  pageController: pages,
-                ),
-                onToggleMenu: () {},
-                onToggleFullscreen: () async {},
-                onOpenSettings: () => executed++,
-                onResetView: () {},
-                onOpenRadialMenu: () {},
-                onConfirmRadialMenu: ReaderRadialMenu.confirm,
-              );
-              return Listener(
-                onPointerDown: (event) => ReaderRadialMenu.show(
-                  context,
-                  globalCenter: event.position,
-                  openingPointer: event.pointer,
-                  configJson:
-                      '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]},{"id":"second","layers":[]}]}',
-                  bindingsArrayJson: '[]',
-                  dispatcher: dispatcher,
-                ),
-                child: const Scaffold(),
-              );
-            },
+                  actions: ReaderActionController(
+                    context: context,
+                    ref: ref,
+                    scrollController: scroll,
+                    pageController: pages,
+                  ),
+                  onToggleMenu: () {},
+                  onToggleFullscreen: () async {},
+                  onOpenSettings: () => executed++,
+                  onResetView: () {},
+                  onOpenRadialMenu: () {},
+                  onConfirmRadialMenu: ReaderRadialMenu.confirm,
+                );
+                return Listener(
+                  onPointerDown: (event) => ReaderRadialMenu.show(
+                    context,
+                    globalCenter: event.position,
+                    openingPointer: event.pointer,
+                    configJson: '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]},{"id":"second","layers":[]}]}',
+                    bindingsArrayJson: '[]',
+                    dispatcher: dispatcher,
+                  ),
+                  child: const Scaffold(),
+                );
+              },
+            ),
           ),
         ),
       );
@@ -155,8 +157,7 @@ void main() {
           ReaderRadialMenu.show(
             dispatcher.context,
             globalCenter: const Offset(40, 40),
-            configJson:
-                '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]}]}',
+            configJson: '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]}]}',
             bindingsArrayJson: '[]',
             dispatcher: dispatcher,
           );
@@ -255,36 +256,38 @@ void main() {
     var executed = 0;
     late ReaderActionDispatcher dispatcher;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) {
-            dispatcher = ReaderActionDispatcher(
-              context: context,
-              actions: ReaderActionController(
+      ProviderScope(
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              dispatcher = ReaderActionDispatcher(
                 context: context,
-                scrollController: scroll,
-                pageController: pages,
-              ),
-              onToggleMenu: () {},
-              onToggleFullscreen: () async {},
-              onOpenSettings: () => executed++,
-              onResetView: () {},
-              onOpenRadialMenu: () {},
-              onConfirmRadialMenu: ReaderRadialMenu.confirm,
-            );
-            return Listener(
-              onPointerDown: (event) => ReaderRadialMenu.show(
-                context,
-                globalCenter: event.position,
-                openingPointer: event.pointer,
-                configJson:
-                    '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]}]}',
-                bindingsArrayJson: '[]',
-                dispatcher: dispatcher,
-              ),
-              child: const Scaffold(),
-            );
-          },
+                actions: ReaderActionController(
+                  context: context,
+                  ref: ref,
+                  scrollController: scroll,
+                  pageController: pages,
+                ),
+                onToggleMenu: () {},
+                onToggleFullscreen: () async {},
+                onOpenSettings: () => executed++,
+                onResetView: () {},
+                onOpenRadialMenu: () {},
+                onConfirmRadialMenu: ReaderRadialMenu.confirm,
+              );
+              return Listener(
+                onPointerDown: (event) => ReaderRadialMenu.show(
+                  context,
+                  globalCenter: event.position,
+                  openingPointer: event.pointer,
+                  configJson: '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","layers":[]}]}',
+                  bindingsArrayJson: '[]',
+                  dispatcher: dispatcher,
+                ),
+                child: const Scaffold(),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -383,22 +386,26 @@ void main() {
       RustLib.instance.resetState();
     });
     late BuildContext host;
+    late WidgetRef hostRef;
     var readerKeyEvents = 0;
     await tester.pumpWidget(
-      MaterialApp(
-        home: Builder(
-          builder: (context) {
-            host = context;
-            return Focus(
-              focusNode: readerFocus,
-              autofocus: true,
-              onKeyEvent: (_, _) {
-                readerKeyEvents++;
-                return KeyEventResult.handled;
-              },
-              child: const Scaffold(),
-            );
-          },
+      ProviderScope(
+        child: MaterialApp(
+          home: Consumer(
+            builder: (context, ref, _) {
+              host = context;
+              hostRef = ref;
+              return Focus(
+                focusNode: readerFocus,
+                autofocus: true,
+                onKeyEvent: (_, _) {
+                  readerKeyEvents++;
+                  return KeyEventResult.handled;
+                },
+                child: const Scaffold(),
+              );
+            },
+          ),
         ),
       ),
     );
@@ -409,6 +416,7 @@ void main() {
       context: host,
       actions: ReaderActionController(
         context: host,
+        ref: hostRef,
         scrollController: scroll,
         pageController: pages,
       ),
@@ -422,8 +430,7 @@ void main() {
     ReaderRadialMenu.show(
       host,
       globalCenter: const Offset(250, 250),
-      configJson:
-          '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","name":"默认","layers":[]}]}',
+      configJson: '{"enabled":true,"activeMenuId":"default","menus":[{"id":"default","name":"默认","layers":[]}]}',
       bindingsArrayJson: '[]',
       dispatcher: dispatcher,
     );

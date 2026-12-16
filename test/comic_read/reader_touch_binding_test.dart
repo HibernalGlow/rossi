@@ -1,6 +1,8 @@
 import 'dart:convert';
+
 import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -12,6 +14,9 @@ import 'package:zephyr/service/operation_binding/binding_doc.dart';
 import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/src/rust/api/operation_binding.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart'
+    as riverpod;
+import 'package:zephyr/provider/global_setting_provider.dart';
 
 Map<String, dynamic> _binding(
   String id,
@@ -44,6 +49,7 @@ Map<String, dynamic> _binding(
 class _Actions extends ReaderActionController {
   _Actions({
     required super.context,
+    required super.ref,
     required super.scrollController,
     required super.pageController,
     required this.events,
@@ -55,24 +61,31 @@ class _Actions extends ReaderActionController {
   void onPageActionPrev() => events.add('previous');
 }
 
-class _Reader extends StatefulWidget {
+class _Reader extends ConsumerStatefulWidget {
   const _Reader({super.key});
   @override
-  State<_Reader> createState() => _ReaderState();
+  ConsumerState<_Reader> createState() => _ReaderState();
 }
 
-class _ReaderState extends State<_Reader> {
+class _ReaderState extends ConsumerState<_Reader> {
   final pages = PageController();
   final scroll = ScrollController();
   final transform = TransformationController();
   final events = <String>[];
   late final ReaderInputController input;
   ReaderCubit get reader => context.read<ReaderCubit>();
+  void updateReadSetting(ReadSettingState setting) {
+    ref
+        .read(globalSettingNotifierProvider.notifier)
+        .updateReadSetting((_) => setting);
+  }
+
   @override
   void initState() {
     super.initState();
     reader.updateMenuVisible(visible: false);
     input = ReaderInputController(
+      ref: ref,
       context: context,
       readerCubit: reader,
       pageController: pages,
@@ -92,6 +105,7 @@ class _ReaderState extends State<_Reader> {
     input.setActionController(
       _Actions(
         context: context,
+        ref: ref,
         scrollController: scroll,
         pageController: pages,
         events: events,
@@ -154,14 +168,22 @@ Future<_ReaderState> _mount(
   addTearDown(settings.close);
   final key = GlobalKey<_ReaderState>();
   await tester.pumpWidget(
-    MaterialApp(
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider<GlobalSettingCubit>.value(value: settings),
-          BlocProvider(create: (_) => ReaderCubit()),
-          BlocProvider(create: (_) => ComicReadPreferenceCubit()),
-        ],
-        child: _Reader(key: key),
+    ProviderScope(
+      overrides: [
+        globalSettingNotifierProvider.overrideWithValue(settings.state),
+        riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+          const riverpod.ComicReadPreferenceState(),
+        ),
+      ],
+      child: MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<GlobalSettingCubit>.value(value: settings),
+            BlocProvider(create: (_) => ReaderCubit()),
+            BlocProvider(create: (_) => ComicReadPreferenceCubit()),
+          ],
+          child: _Reader(key: key),
+        ),
       ),
     ),
   );
@@ -208,6 +230,7 @@ void main() {
       );
       await tester.pump(const Duration(milliseconds: 350));
       final settings = reader.context.read<GlobalSettingCubit>();
+      reader.updateReadSetting(const ReadSettingState(readMode: 1));
       settings.emit(
         settings.state.copyWith(
           readSetting: const ReadSettingState(readMode: 1),
@@ -450,16 +473,13 @@ void main() {
     final report =
         jsonDecode(operationBindingMigrationReport(documentJson: raw)) as Map;
     expect(report['report']['createdBindingIds'], isEmpty);
-    final trace =
-        jsonDecode(
-              operationBindingDiagnose(
-                bindingsJson: encodeBindingsArray(parseBindings(raw)!),
-                inputJson:
-                    '{"device":"touch","gesture":"tap","fingers":1,"area":"middle-center"}',
-                contexts: ['reader'],
-              ),
-            )
-            as Map;
+    final trace = jsonDecode(
+      operationBindingDiagnose(
+        bindingsJson: encodeBindingsArray(parseBindings(raw)!),
+        inputJson: '{"device":"touch","gesture":"tap","fingers":1,"area":"middle-center"}',
+        contexts: ['reader'],
+      ),
+    ) as Map;
     expect(trace['action'], BindingAction.toggleControls);
   });
 }

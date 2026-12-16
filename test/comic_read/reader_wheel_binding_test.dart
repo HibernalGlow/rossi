@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -14,6 +15,9 @@ import 'package:zephyr/service/operation_binding/binding_doc.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/util/input/reader_input_context.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart'
+    as riverpod;
+import 'package:zephyr/provider/global_setting_provider.dart';
 
 Map<String, dynamic> _wheel(
   String direction,
@@ -89,13 +93,13 @@ class _Api implements RustLibApi {
   }
 }
 
-class _Reader extends StatefulWidget {
+class _Reader extends ConsumerStatefulWidget {
   const _Reader({super.key});
   @override
-  State<_Reader> createState() => _ReaderState();
+  ConsumerState<_Reader> createState() => _ReaderState();
 }
 
-class _ReaderState extends State<_Reader> {
+class _ReaderState extends ConsumerState<_Reader> {
   final pages = PageController(initialPage: 3);
   final scroll = ScrollController(initialScrollOffset: 800);
   final transform = TransformationController();
@@ -109,6 +113,7 @@ class _ReaderState extends State<_Reader> {
       ..updateTotalSlots(10)
       ..updateCurrentSlot(3);
     input = ReaderInputController(
+      ref: ref,
       context: context,
       readerCubit: reader,
       pageController: pages,
@@ -138,6 +143,7 @@ class _ReaderState extends State<_Reader> {
     input.setActionController(
       ReaderActionController(
         context: context,
+        ref: ref,
         scrollController: scroll,
         pageController: pages,
       ),
@@ -178,37 +184,44 @@ void main() {
     List<Map<String, dynamic>>? bindings,
   }) async {
     final key = GlobalKey<_ReaderState>();
+    final settings = _Settings(
+      mode: mode,
+      bindings:
+          bindings ??
+          [
+            _wheel('down', BindingAction.nextPage),
+            _wheel('up', BindingAction.previousPage),
+          ],
+    );
     tester.view.physicalSize = const Size(1100, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
     await tester.pumpWidget(
-      MaterialApp(
-        home: MultiBlocProvider(
-          providers: [
-            // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
-            BlocProvider<ComicReadPreferenceCubit>(
-              create: (_) => ComicReadPreferenceCubit(),
-            ),
-            BlocProvider<GlobalSettingCubit>(
-              create: (_) => _Settings(
-                mode: mode,
-                bindings:
-                    bindings ??
-                    [
-                      _wheel('down', BindingAction.nextPage),
-                      _wheel('up', BindingAction.previousPage),
-                    ],
+      ProviderScope(
+        overrides: [
+          globalSettingNotifierProvider.overrideWithValue(settings.state),
+          riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+            const riverpod.ComicReadPreferenceState(),
+          ),
+        ],
+        child: MaterialApp(
+          home: MultiBlocProvider(
+            providers: [
+              // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
+              BlocProvider<ComicReadPreferenceCubit>(
+                create: (_) => ComicReadPreferenceCubit(),
               ),
-            ),
-            BlocProvider(create: (_) => ReaderCubit()),
-          ],
-          child: Row(
-            children: [
-              SizedBox(width: 700, child: _Reader(key: key)),
-              Expanded(
-                child: ListView(children: const [SizedBox(height: 2000)]),
-              ),
+              BlocProvider<GlobalSettingCubit>(create: (_) => settings),
+              BlocProvider(create: (_) => ReaderCubit()),
             ],
+            child: Row(
+              children: [
+                SizedBox(width: 700, child: _Reader(key: key)),
+                Expanded(
+                  child: ListView(children: const [SizedBox(height: 2000)]),
+                ),
+              ],
+            ),
           ),
         ),
       ),
@@ -236,6 +249,10 @@ void main() {
     final reader = await pump(tester);
     await wheel(tester, 40);
     expect(reader.pages.page, 4);
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
+    await tester.pump();
     await wheel(tester, -40);
     expect(reader.pages.page, 3);
     final inputCount = api.inputs.length;
@@ -356,7 +373,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(reader.pages.page, 4);
 
-    // 3. 立即再发同向滚轮事件（在 200ms 冷却内）：被冷却拦截
+    // 3. 立即再发同向滚轮事件（在 280ms 冷却内）：被冷却拦截
     await tester.sendEventToBinding(
       const PointerScrollEvent(
         kind: PointerDeviceKind.mouse,
@@ -369,7 +386,7 @@ void main() {
 
     // 4. 真实等待冷却结束后再滚：正常翻到下一页（第 5 页）
     await tester.runAsync(() async {
-      await Future<void>.delayed(const Duration(milliseconds: 220));
+      await Future<void>.delayed(const Duration(milliseconds: 320));
     });
     await tester.pump();
     await tester.sendEventToBinding(
@@ -384,7 +401,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('滚轮反向滚动立即解除旧冷却并响应反向翻页', (tester) async {
+  testWidgets('滚轮反向滚动经过短冷却后响应反向翻页', (tester) async {
     final reader = await pump(tester);
     expect(reader.pages.page, 3);
 
@@ -392,7 +409,11 @@ void main() {
     await wheel(tester, 40);
     expect(reader.pages.page, 4);
 
-    // 立即上滚（仍在 200ms 冷却窗口内，但方向相反）：应当立刻响应并翻回第 3 页
+    // 等待 120ms 反向冷却结束，再上滚并翻回第 3 页
+    await tester.runAsync(() async {
+      await Future<void>.delayed(const Duration(milliseconds: 150));
+    });
+    await tester.pump();
     await wheel(tester, -40);
     expect(reader.pages.page, 3);
     expect(tester.takeException(), isNull);
