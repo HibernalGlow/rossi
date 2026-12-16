@@ -1,21 +1,23 @@
 part of 'reader_settings_sheet.dart';
 
-class _HoverRevealSection extends StatefulWidget {
+class _HoverRevealSection extends ConsumerStatefulWidget {
   const _HoverRevealSection();
 
   @override
-  State<_HoverRevealSection> createState() => _HoverRevealSectionState();
+  ConsumerState<_HoverRevealSection> createState() =>
+      _HoverRevealSectionState();
 }
 
-class _HoverRevealSectionState extends State<_HoverRevealSection> {
+class _HoverRevealSectionState extends ConsumerState<_HoverRevealSection> {
   bool _previewTopHovered = false;
   bool _previewBottomHovered = false;
 
   @override
   Widget build(BuildContext context) {
-    final globalSettingState = context.watch<GlobalSettingCubit>().state;
-    final globalSettingCubit = context.read<GlobalSettingCubit>();
-    final readSetting = globalSettingState.readSetting;
+    final readSetting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.readSetting),
+    );
+    final settings = ref.read(globalSettingNotifierProvider.notifier);
     final isEnabled = readSetting.hoverRevealEnabled;
 
     return SettingsSection(
@@ -29,7 +31,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
               subtitle: t.reader.hoverRevealEnabledSubtitle,
               value: isEnabled,
               onChanged: (value) {
-                globalSettingCubit.updateReadSetting(
+                settings.updateReadSetting(
                   (current) => current.copyWith(hoverRevealEnabled: value),
                 );
               },
@@ -51,7 +53,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                     ),
                     value: readSetting.hoverRevealTop,
                     onChanged: (value) {
-                      globalSettingCubit.updateReadSetting(
+                      settings.updateReadSetting(
                         (current) => current.copyWith(hoverRevealTop: value),
                       );
                     },
@@ -66,7 +68,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                       divisions: 110,
                       suffix: 'px',
                       onChanged: (value) {
-                        globalSettingCubit.updateReadSetting(
+                        settings.updateReadSetting(
                           (current) =>
                               current.copyWith(hoverTriggerAreaTop: value),
                         );
@@ -81,7 +83,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                     ),
                     value: readSetting.hoverRevealBottom,
                     onChanged: (value) {
-                      globalSettingCubit.updateReadSetting(
+                      settings.updateReadSetting(
                         (current) => current.copyWith(hoverRevealBottom: value),
                       );
                     },
@@ -96,7 +98,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                       divisions: 110,
                       suffix: 'px',
                       onChanged: (value) {
-                        globalSettingCubit.updateReadSetting(
+                        settings.updateReadSetting(
                           (current) =>
                               current.copyWith(hoverTriggerAreaBottom: value),
                         );
@@ -111,7 +113,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                     divisions: 19,
                     suffix: 'ms',
                     onChanged: (value) {
-                      globalSettingCubit.updateReadSetting(
+                      settings.updateReadSetting(
                         (current) => current.copyWith(hoverHideDelayMs: value),
                       );
                     },
@@ -121,7 +123,7 @@ class _HoverRevealSectionState extends State<_HoverRevealSection> {
                     subtitle: t.reader.hoverShowVisualIndicatorSubtitle,
                     value: readSetting.hoverShowVisualIndicator,
                     onChanged: (value) {
-                      globalSettingCubit.updateReadSetting(
+                      settings.updateReadSetting(
                         (current) =>
                             current.copyWith(hoverShowVisualIndicator: value),
                       );

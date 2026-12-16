@@ -3,6 +3,7 @@ import 'dart:ui';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -11,6 +12,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_state.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/page/comic_read/widgets/overlay/page_count.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 
 class _Settings extends GlobalSettingCubit {
   _Settings(ReadSettingState setting) : super() {
@@ -102,48 +104,53 @@ Future<ReaderCubit> _pumpReader(
   }
 
   await tester.pumpWidget(
-    MaterialApp(
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider<ReaderCubit>.value(value: reader),
-          BlocProvider<GlobalSettingCubit>.value(value: settings),
-          BlocProvider<ComicReadPreferenceCubit>.value(value: preferences),
-        ],
-        child: Builder(
-          builder: (context) {
-            final effective = context.watchEffectiveReadSetting();
-            final controller = ReaderHoverController(context)
-              ..updateContext(context, readSetting: effective);
-            addTearDown(controller.dispose);
-            return ReaderHoverScope(
-              controller: controller,
-              child: ReaderHoverStack(
+    ProviderScope(
+      overrides: [
+        globalSettingNotifierProvider.overrideWithValue(settings.state),
+      ],
+      child: MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<ReaderCubit>.value(value: reader),
+            BlocProvider<GlobalSettingCubit>.value(value: settings),
+            BlocProvider<ComicReadPreferenceCubit>.value(value: preferences),
+          ],
+          child: Builder(
+            builder: (context) {
+              final effective = context.watchEffectiveReadSetting();
+              final controller = ReaderHoverController(context)
+                ..updateContext(context, readSetting: effective);
+              addTearDown(controller.dispose);
+              return ReaderHoverScope(
                 controller: controller,
-                readSetting: effective,
-                children: [
-                  Positioned.fill(
-                    child: Listener(
-                      onPointerSignal: (_) => onScroll?.call(),
-                      child: GestureDetector(
-                        onTap: onTap,
-                        child: const ColoredBox(color: Colors.grey),
+                child: ReaderHoverStack(
+                  controller: controller,
+                  readSetting: effective,
+                  children: [
+                    Positioned.fill(
+                      child: Listener(
+                        onPointerSignal: (_) => onScroll?.call(),
+                        child: GestureDetector(
+                          onTap: onTap,
+                          child: const ColoredBox(color: Colors.grey),
+                        ),
                       ),
                     ),
-                  ),
-                  const PageCountWidget(epPages: '10'),
-                  bar(context, true),
-                  bar(context, false),
-                  const Positioned.fill(
-                    child: MouseRegion(
-                      opaque: false,
-                      hitTestBehavior: HitTestBehavior.translucent,
-                      child: IgnorePointer(child: SizedBox.expand()),
+                    const PageCountWidget(epPages: '10'),
+                    bar(context, true),
+                    bar(context, false),
+                    const Positioned.fill(
+                      child: MouseRegion(
+                        opaque: false,
+                        hitTestBehavior: HitTestBehavior.translucent,
+                        child: IgnorePointer(child: SizedBox.expand()),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-            );
-          },
+                  ],
+                ),
+              );
+            },
+          ),
         ),
       ),
     ),
