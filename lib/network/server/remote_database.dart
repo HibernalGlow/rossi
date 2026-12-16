@@ -185,6 +185,7 @@ class RemoteDatabase implements Database {
     required List<SearchSubscription> searchSubscriptions,
     required List<ComicReadPreference> readPreferences,
     required List<ComicReadChapter> readChapters,
+    required List<ComicChapterReadMark> chapterReadMarks,
     required List<ComicFolder> folders,
     required List<ComicLink> links,
   }) async {
@@ -220,6 +221,10 @@ class RemoteDatabase implements Database {
       toJson: (value) => value.toJson(),
       keyOf: (value) => value.uniqueKey,
     );
+    await this.chapterReadMarks.removeAll();
+    if (chapterReadMarks.isNotEmpty) {
+      await this.chapterReadMarks.putMany(chapterReadMarks);
+    }
     await _replaceCollection<SearchSubscription>(
       ServerCollections.searchSubscriptions,
       searchSubscriptions,

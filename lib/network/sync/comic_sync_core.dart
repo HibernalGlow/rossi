@@ -137,11 +137,9 @@ class ComicSyncCore {
   }
 
   static Future<List<int>> buildCompressedPayload({String passphrase = ''}) {
-    final handle = database.db.handle;
-    return runInIsolate(_buildCompressedPayloadInWorker, (
-      handle: handle,
-      passphrase: passphrase,
-    ));
+    return database.runInIsolateWithDb(
+      (db) => _buildCompressedPayload(db, passphrase: passphrase),
+    );
   }
 
   static Future<List<int>> _buildCompressedPayload(
@@ -156,6 +154,9 @@ class ComicSyncCore {
 
     final follows = await db.follows.getAll();
     follows.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
+    final searchSubscriptions = await db.searchSubscriptions.getAll();
+    searchSubscriptions.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     final readPreferences = await db.readPreferences.getAll();
     readPreferences.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
@@ -186,6 +187,9 @@ class ComicSyncCore {
       'favorites': favorites.map((e) => _stripLocalId(e.toJson())).toList(),
       'histories': histories.map((e) => _stripLocalId(e.toJson())).toList(),
       'follows': follows.map((e) => _stripLocalId(e.toJson())).toList(),
+      'searchSubscriptions': searchSubscriptions
+          .map((e) => _stripLocalId(e.toJson()))
+          .toList(),
       'folders': folders.map((e) => _stripLocalId(e.toJson())).toList(),
       'links': links.map((e) => _stripLocalId(e.toJson())).toList(),
       'readPreferences': readPreferences
@@ -305,12 +309,12 @@ class ComicSyncCore {
     Database database,
     Map<String, dynamic> data,
   ) {
-    final task = _SyncMergeTask(
-      handle: database.db.handle,
-      data: data,
-      deviceId: syncDeviceId,
-    );
-    return runInWorker(() => _mergeUnifiedDataInWorker(task));
+    final deviceId = syncDeviceId;
+    return database.runInWorkerWithDb((db) {
+      // The worker isolate has no main-isolate device ID cache.
+      syncDeviceId = deviceId;
+      return _mergeUnifiedData(db, data);
+    });
   }
 
   static Future<int> _mergeUnifiedData(
@@ -320,6 +324,8 @@ class ComicSyncCore {
     final localFavorites = await database.favorites.getAll();
     final localHistories = await database.histories.getAll();
     final localFollows = await database.follows.getAll();
+    final localSearchSubscriptions = await database.searchSubscriptions
+        .getAll();
     var localFolders = await database.folders.getAll();
     var localLinks = await database.links.getAll();
     final localReadPreferences = await database.readPreferences.getAll();
@@ -334,6 +340,10 @@ class ComicSyncCore {
         .toList();
     final cloudFollows = _parseJsonList(data['follows'])
         .map(ComicFollow.fromJson)
+        .toList();
+    // 旧云端负载没有 searchSubscriptions 字段：按空列表处理。
+    final cloudSearchSubscriptions = _parseJsonList(data['searchSubscriptions'])
+        .map(SearchSubscription.fromJson)
         .toList();
     // 下载书架只属于本机：上传时已过滤，读取旧云端数据时也忽略。
     final downloadType = ComicFolderType.download.name;
@@ -377,6 +387,12 @@ class ComicSyncCore {
     final mergedFollows = _mergeByUniqueKey(
       localFollows,
       cloudFollows,
+      keyOf: (item) => item.uniqueKey,
+      updatedAtOf: (item) => item.updatedAt,
+    );
+    final mergedSearchSubscriptions = _mergeByUniqueKey(
+      localSearchSubscriptions,
+      cloudSearchSubscriptions,
       keyOf: (item) => item.uniqueKey,
       updatedAtOf: (item) => item.updatedAt,
     );
@@ -478,6 +494,9 @@ class ComicSyncCore {
     for (final item in mergedFollows) {
       item.id = 0;
     }
+    for (final item in mergedSearchSubscriptions) {
+      item.id = 0;
+    }
     for (final item in mergedReadPreferences) {
       item.id = 0;
     }
@@ -494,45 +513,22 @@ class ComicSyncCore {
       item.id = 0;
     }
 
-    await database.transaction((_) async {
-      await database.favorites.removeAll();
-      await database.histories.removeAll();
-      await database.follows.removeAll();
-      await database.folders.removeAll();
-      await database.links.removeAll();
-      await database.readPreferences.removeAll();
-      await database.readChapters.removeAll();
-      await database.chapterReadMarks.removeAll();
-
-      if (mergedFavorites.isNotEmpty) {
-        await database.favorites.putMany(mergedFavorites);
-      }
-      if (mergedHistories.isNotEmpty) {
-        await database.histories.putMany(mergedHistories);
-      }
-      if (mergedFollows.isNotEmpty) {
-        await database.follows.putMany(mergedFollows);
-      }
-      if (mergedReadPreferences.isNotEmpty) {
-        await database.readPreferences.putMany(mergedReadPreferences);
-      }
-      if (mergedReadChapters.isNotEmpty) {
-        await database.readChapters.putMany(mergedReadChapters);
-      }
-      if (mergedReadMarks.isNotEmpty) {
-        await database.chapterReadMarks.putMany(mergedReadMarks);
-      }
-      if (mergedFolders.isNotEmpty) {
-        await database.folders.putMany(mergedFolders);
-      }
-      if (mergedLinks.isNotEmpty) {
-        await database.links.putMany(mergedLinks);
-      }
-    });
+    await database.replaceSyncedComicData(
+      favorites: mergedFavorites,
+      histories: mergedHistories,
+      follows: mergedFollows,
+      searchSubscriptions: mergedSearchSubscriptions,
+      readPreferences: mergedReadPreferences,
+      readChapters: mergedReadChapters,
+      chapterReadMarks: mergedReadMarks,
+      folders: mergedFolders,
+      links: mergedLinks,
+    );
 
     return mergedFavorites.length +
         mergedHistories.length +
         mergedFollows.length +
+        mergedSearchSubscriptions.length +
         mergedFolders.length +
         mergedLinks.length +
         mergedReadPreferences.length +
@@ -1499,39 +1495,6 @@ class _RemoteFileData {
 
   final String path;
   final List<int> bytes;
-}
-
-class _SyncMergeTask {
-  const _SyncMergeTask({
-    required this.handle,
-    required this.data,
-    required this.deviceId,
-  });
-
-  final int handle;
-  final Map<String, dynamic> data;
-  final String deviceId;
-}
-
-Future<List<int>> _buildCompressedPayloadInWorker(
-  ({int handle, String passphrase}) task,
-) async {
-  await initRustLib();
-  return ComicSyncCore._buildCompressedPayload(
-    Database.fromHandle(task.handle),
-    passphrase: task.passphrase,
-  );
-}
-
-Future<int> _mergeUnifiedDataInWorker(_SyncMergeTask task) async {
-  await initRustLib();
-  // 合并冲突会按设备 ID 提升版本向量；worker isolate 没有主 isolate 的
-  // Dart 侧缓存，这里显式继承任务携带的值，避免退化成 device_default。
-  syncDeviceId = task.deviceId;
-  return ComicSyncCore._mergeUnifiedData(
-    Database.fromHandle(task.handle),
-    task.data,
-  );
 }
 
 Future<Map<String, dynamic>> _decodeCompressedPayloadInWorker(

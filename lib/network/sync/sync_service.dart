@@ -10,7 +10,6 @@ import 'package:zephyr/service/operation_binding/operation_binding_migration.dar
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 
 import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/freya_sync_gate.dart';
@@ -21,7 +20,6 @@ import 'package:zephyr/network/sync/s3_sync_service.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/webdav_sync_service.dart';
 import 'package:zephyr/network/sync/workspace_sync_codec.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
 import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
@@ -867,15 +865,11 @@ Map<String, Map<String, dynamic>> _extractSyncableSettingsBlocks(
   };
 }
 
-Future<Map<String, dynamic>> _buildPluginBlockData() {
-  final handle = database.db.handle;
-  return runInIsolate(buildPluginBlockDataInWorker, handle);
-}
+Future<Map<String, dynamic>> _buildPluginBlockData() =>
+    database.runInIsolateWithDb(buildPluginBlockDataInWorker);
 
 /// 后台 isolate 内组装插件同步块：`with-scripts` 查询与逐条 `toJson` 都不占 UI。
-Future<Map<String, dynamic>> buildPluginBlockDataInWorker(int handle) async {
-  await initRustLib();
-  final db = Database.fromHandle(handle);
+Future<Map<String, dynamic>> buildPluginBlockDataInWorker(Database db) async {
   // 同步负载必须带脚本，只有这条路径使用 with-scripts 查询。
   final infos = await db.plugins.listInfosWithScripts();
   final configs = await db.plugins.listConfigs();
@@ -1014,30 +1008,13 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
 
 /// 通过 worker 池应用云端插件块。
 ///
-/// [runInWorker] 的闭包在 worker isolate 执行；worker 里没有 `main.dart`
-/// 的全局 [database]（`_database` 为 null），因此 handle 必须在调用方
-/// isolate 取好再作为纯数据带进去。
+/// 数据库门面负责在 worker isolate 重建 SQLite repository。
 @visibleForTesting
 Future<PluginBlockApplyResult> applyPluginBlockDataViaWorker(
   Map<String, dynamic> pluginBlockData,
-) {
-  final handle = database.db.handle;
-  return runInWorker(
-    () => applyPluginBlockDataInWorker(
-      PluginBlockApplyTask(handle: handle, pluginBlockData: pluginBlockData),
-    ),
-  );
-}
-
-class PluginBlockApplyTask {
-  const PluginBlockApplyTask({
-    required this.handle,
-    required this.pluginBlockData,
-  });
-
-  final int handle;
-  final Map<String, dynamic> pluginBlockData;
-}
+) => database.runInWorkerWithDb(
+  (db) => applyPluginBlockDataInWorker(db, pluginBlockData),
+);
 
 /// worker 池内应用到数据库后的统计；UI 侧只负责日志与注册表 reconcile。
 class PluginBlockApplyResult {
@@ -1065,11 +1042,9 @@ class PluginBlockApplyResult {
 }
 
 Future<PluginBlockApplyResult> applyPluginBlockDataInWorker(
-  PluginBlockApplyTask task,
+  Database db,
+  Map<String, dynamic> pluginBlockData,
 ) async {
-  await initRustLib();
-  final db = Database.fromHandle(task.handle);
-  final pluginBlockData = task.pluginBlockData;
   final pluginConfigJsonList = _toJsonMapList(pluginBlockData['pluginConfigs']);
   final pluginInfoJsonList = _toJsonMapList(pluginBlockData['pluginInfos']);
   final warnings = <String>[];

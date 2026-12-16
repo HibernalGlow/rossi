@@ -80,6 +80,7 @@ abstract interface class Database {
     required List<SearchSubscription> searchSubscriptions,
     required List<ComicReadPreference> readPreferences,
     required List<ComicReadChapter> readChapters,
+    required List<ComicChapterReadMark> chapterReadMarks,
     required List<ComicFolder> folders,
     required List<ComicLink> links,
   });

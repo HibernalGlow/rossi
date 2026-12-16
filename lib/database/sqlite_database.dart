@@ -237,6 +237,7 @@ class SqliteDatabase implements SqlDatabase {
     required List<SearchSubscription> searchSubscriptions,
     required List<ComicReadPreference> readPreferences,
     required List<ComicReadChapter> readChapters,
+    required List<ComicChapterReadMark> chapterReadMarks,
     required List<ComicFolder> folders,
     required List<ComicLink> links,
   }) {
@@ -249,6 +250,7 @@ class SqliteDatabase implements SqlDatabase {
         'searchSubscriptions': _encode(searchSubscriptions),
         'readPreferences': _encode(readPreferences),
         'readChapters': _encode(readChapters),
+        'chapterReadMarks': _encode(chapterReadMarks),
         'folders': _encode(folders),
         'links': _encode(links),
       }),

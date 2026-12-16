@@ -828,7 +828,9 @@ class RemoteDownloadRepository implements UnifiedComicDownloadRepository {
   Stream<bool> watchExists(String uniqueKey) async* {
     yield (await getByKey(uniqueKey)) != null;
     yield* db.changes
-        .where((tables) => tables.contains(UnifiedComicDownloadRepository.table))
+        .where(
+          (tables) => tables.contains(UnifiedComicDownloadRepository.table),
+        )
         .asyncMap((_) async => (await getByKey(uniqueKey)) != null);
   }
 
@@ -1430,13 +1432,14 @@ class RemoteComicChapterReadMarkRepository
   Future<List<ComicChapterReadMark>> listByComic({
     required String source,
     required String comicId,
-  }) async => <ComicChapterReadMark>[
-    for (final row in _rows)
-      if (row.source == source && row.comicId == comicId) row,
-  ]..sort((a, b) {
-    final order = a.chapterOrder.compareTo(b.chapterOrder);
-    return order != 0 ? order : a.id.compareTo(b.id);
-  });
+  }) async =>
+      <ComicChapterReadMark>[
+        for (final row in _rows)
+          if (row.source == source && row.comicId == comicId) row,
+      ]..sort((a, b) {
+        final order = a.chapterOrder.compareTo(b.chapterOrder);
+        return order != 0 ? order : a.id.compareTo(b.id);
+      });
 
   @override
   Future<List<ComicChapterReadMark>> getAll() async =>
@@ -1448,10 +1451,14 @@ class RemoteComicChapterReadMarkRepository
   @override
   Future<int> put(ComicChapterReadMark value) async {
     final index = _rows.indexWhere(
-      (row) => row.uniqueKey == value.uniqueKey || (value.id > 0 && row.id == value.id),
+      (row) =>
+          row.uniqueKey == value.uniqueKey ||
+          (value.id > 0 && row.id == value.id),
     );
     if (index >= 0) {
-      final updated = value.copyWith(id: value.id > 0 ? value.id : _rows[index].id);
+      final updated = value.copyWith(
+        id: value.id > 0 ? value.id : _rows[index].id,
+      );
       _rows[index] = updated;
       return updated.id;
     }

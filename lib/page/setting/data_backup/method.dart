@@ -10,6 +10,7 @@ import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/network/sync/workspace_sync_codec.dart';
 import 'package:zephyr/src/rust/api/data_backup.dart';
 import 'package:zephyr/util/storage/get_path.dart';
@@ -91,17 +92,17 @@ Future<String> exportBreezeBackup({
     // 工作台布局不是 SQLite 表数据，按 WebDAV 的编解码规则单独保存。
     final workspace = await WorkspaceLayoutBridge.instance.readIfAvailable();
     if (workspace != null) {
-      await File(
-        p.join(tempDir.path, 'workspace.json'),
-      ).writeAsString(jsonEncode(WorkspaceSyncCodec.encode(workspace)));
+      await File(p.join(tempDir.path, 'workspace.json'))
+          .writeAsString(jsonEncode(WorkspaceSyncCodec.encode(workspace)));
     }
 
     // 展墙偏好保存在 SharedPreferences，也需要进入完整设置备份。
     final presentation = await LibraryPresentationStore.instance.readAll();
     if (presentation.isNotEmpty) {
-      await File(p.join(tempDir.path, 'library_presentation.json')).writeAsString(
-        jsonEncode(LibraryPresentationPreferences.encode(presentation)),
-      );
+      await File(p.join(tempDir.path, 'library_presentation.json'))
+          .writeAsString(
+            jsonEncode(LibraryPresentationPreferences.encode(presentation)),
+          );
     }
 
     // 空下载目录也保留标记，导入时可正确恢复一份没有漫画的备份。
@@ -247,8 +248,9 @@ Future<void> applyBreezeBackupImport(BackupConfig config) async {
     var workspace = base;
     final hasWorkspace = await workspaceFile.exists();
     if (hasWorkspace) {
-      final raw =
-          jsonDecode(await workspaceFile.readAsString()) as Map<String, dynamic>;
+      final raw = jsonDecode(
+        await workspaceFile.readAsString(),
+      ) as Map<String, dynamic>;
       if (!WorkspaceSyncCodec.isUsableBlock(raw)) {
         throw const FormatException('备份中的工作台布局无效');
       }
@@ -273,12 +275,12 @@ Future<void> applyBreezeBackupImport(BackupConfig config) async {
     // 已下载文件变成“孤儿文件”。整段读写放在 worker 池：备份 JSON 的
     // 解码与逐表 fromJson/写入都不占 UI isolate。
     final objectBoxFile = File(p.join(config.extractDir, 'objectbox.json'));
-    final task = RestoreBackupTask(
-      handle: database.db.handle,
+    final restoredGlobal = await importBackupData(
+      database,
       dataJsonPath: await objectBoxFile.exists() ? objectBoxFile.path : null,
       includeDownloads: includeDownloads,
+      deviceId: syncDeviceId,
     );
-    final restoredGlobal = await importBackupData(task);
     if (restoredGlobal != null) {
       _applyRestoredGlobalSetting(restoredGlobal);
     }
