@@ -5,17 +5,18 @@ import 'dart:ui';
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 
-import 'package:venire_design_system/icons.dart';
-class PageCountWidget extends StatefulWidget {
+class PageCountWidget extends ConsumerStatefulWidget {
   final String epPages;
   final int Function()? getCurrentChapterStartSlot;
   final int Function()? getCurrentChapterSlotCount;
@@ -32,10 +33,10 @@ class PageCountWidget extends StatefulWidget {
   });
 
   @override
-  State<PageCountWidget> createState() => _PageCountWidgetState();
+  ConsumerState<PageCountWidget> createState() => _PageCountWidgetState();
 }
 
-class _PageCountWidgetState extends State<PageCountWidget> {
+class _PageCountWidgetState extends ConsumerState<PageCountWidget> {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   ConnectivityResult _connectivityResult = ConnectivityResult.none;
   String _currentTime = '';
@@ -265,9 +266,7 @@ class _PageCountWidgetState extends State<PageCountWidget> {
     final pageIndex = context.select<ReaderCubit, int>(
       (value) => value.state.currentSlot,
     );
-    final readSetting = context.select<GlobalSettingCubit, ReadSettingState>(
-      (cubit) => cubit.state.readSetting,
-    );
+    final readSetting = ref.watchEffectiveReadSetting();
 
     final showPage = readSetting.pageInfoShowPage;
     final showNetwork = readSetting.pageInfoShowNetwork;
@@ -429,14 +428,24 @@ class _PageInfoPanel extends StatelessWidget {
       items.add(Text(pageText, style: textStyle));
     }
     if (showNetwork) {
-      items.add(VenireAutoGlyphIcon.fromIconData(networkIcon, color: mutedInk, size: iconSize));
+      items.add(
+        VenireAutoGlyphIcon.fromIconData(
+          networkIcon,
+          color: mutedInk,
+          size: iconSize,
+        ),
+      );
     }
     if (showBattery) {
       items.add(
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            VenireAutoGlyphIcon.fromIconData(batteryIcon, color: mutedInk, size: iconSize),
+            VenireAutoGlyphIcon.fromIconData(
+              batteryIcon,
+              color: mutedInk,
+              size: iconSize,
+            ),
             const SizedBox(width: 3),
             Text('$batteryLevel%', style: textStyle),
           ],

@@ -1,14 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart';
 
 /// 视口底边的常驻翻页进度条（neo `ReaderProgressLayer` 的「翻页进度」那一轨）。
 ///
 /// 与左下角那颗信息胶囊（`overlay/page_count.dart`）**各管各的开关**：两者都住在
 /// 阅读页的 `Stack` 里，谁也不覆盖谁，可以同开、同关。
-class ReaderProgressBarWidget extends StatelessWidget {
+class ReaderProgressBarWidget extends ConsumerWidget {
   final String epPages;
   final int Function()? getCurrentChapterStartSlot;
   final int Function()? getCurrentChapterSlotCount;
@@ -21,10 +22,8 @@ class ReaderProgressBarWidget extends StatelessWidget {
   });
 
   @override
-  Widget build(BuildContext context) {
-    final readSetting = context.select<GlobalSettingCubit, ReadSettingState>(
-      (cubit) => cubit.state.readSetting,
-    );
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readSetting = ref.watchEffectiveReadSetting();
     if (!readSetting.showBottomProgressBar) {
       return const Positioned(top: 0, left: 0, child: SizedBox.shrink());
     }
