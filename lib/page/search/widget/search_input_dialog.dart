@@ -22,6 +22,8 @@ class SearchQueryField extends StatefulWidget {
     this.onChanged,
     this.onTap,
     this.autoExpand = false,
+    this.editInPlace = false,
+    this.animateEntrance = false,
     this.hintText,
     this.semanticLabel,
     this.focusNode,
@@ -37,6 +39,8 @@ class SearchQueryField extends StatefulWidget {
   final ValueChanged<String>? onChanged;
   final VoidCallback? onTap;
   final bool autoExpand;
+  final bool editInPlace;
+  final bool animateEntrance;
   final String? hintText;
   final String? semanticLabel;
 

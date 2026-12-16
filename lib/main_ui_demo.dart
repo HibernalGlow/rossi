@@ -1,7 +1,8 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:flutter_localizations/flutter_localizations.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
 
@@ -305,7 +306,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
             Padding(
               padding: const EdgeInsets.only(right: 6),
               child: CalmButton(
-                label: widget.seed.label,
+                label: widget.seed.label(VenireUiStringsScope.of(context)),
                 size: CalmButtonSize.xs,
                 variant: CalmButtonVariant.tonal,
                 onPressed: () {
@@ -317,7 +318,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               ),
             ),
           CalmButton(
-            label: widget.density.label,
+            label: widget.density.label(VenireUiStringsScope.of(context)),
             size: CalmButtonSize.xs,
             variant: CalmButtonVariant.secondary,
             onPressed: () => widget.onDensityChanged(

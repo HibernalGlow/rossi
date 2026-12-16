@@ -1,15 +1,16 @@
 import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/animation.dart' show Cubic;
 import 'package:flutter/rendering.dart'
     show
         ContainerLayer,
         PaintingContext,
         RenderAbstractViewport,
         RenderProxyBox;
-import 'package:material_ui/material_ui.dart';
+import 'package:material_ui/material_ui.dart' hide Cubic;
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_design_system/venire_design_system.dart' hide Cubic;
 
 typedef CoverScrollAnchor =
     ({Rect bounds, Rect? viewport, double? listTop}) Function();
