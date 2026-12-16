@@ -953,10 +953,37 @@ Map<String, dynamic> _normalizeStoredCreatorMap(Map<String, dynamic> creator) {
 
 Future<void> _markTaskCompleted(String taskKey) async {
   const repository = DownloadTaskRepository();
-  // 先排空在途的 checkpoint 写，再落完成态，防止旧写覆盖。
-  await repository.flushTaskWrites(taskKey);
   final task = await repository.findByTaskKey(taskKey);
   if (task == null) return;
+  final payload = repository.readPayload(task);
+  final globalSettings = await database.userSettings.get();
+  await finalizeCompletedDownloadTask(
+    taskId: task.id,
+    taskKey: taskKey,
+    completedImages: payload?.completedImages ?? 0,
+    totalImages: payload?.totalImages ?? 0,
+    keepDownloadHistory:
+        globalSettings?.globalSetting.keepDownloadHistory ??
+        globalSetting.keepDownloadHistory,
+  );
+}
+
+/// 按用户设置保存完成记录，并先排空该任务仍在途的 checkpoint 写。
+Future<void> finalizeCompletedDownloadTask({
+  required int taskId,
+  required String taskKey,
+  required int completedImages,
+  required int totalImages,
+  required bool keepDownloadHistory,
+}) async {
+  const repository = DownloadTaskRepository();
+  await repository.flushTaskWrites(taskKey);
+  final task = await database.downloadTasks.getById(taskId);
+  if (task == null) return;
+  if (!keepDownloadHistory) {
+    await database.downloadTasks.removeById(taskId);
+    return;
+  }
   final payload = repository.readPayload(task);
   task
     ..isCompleted = true
@@ -966,6 +993,9 @@ Future<void> _markTaskCompleted(String taskKey) async {
     task.taskInfo = payload.copyWith(
       stateCode: 'completed',
       phaseCode: 'completed',
+      completedImages: completedImages,
+      totalImages: totalImages,
+      imagePaths: const [],
     );
   }
   await database.downloadTasks.put(task);

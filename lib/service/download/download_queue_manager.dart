@@ -36,12 +36,14 @@ const _kQjsRuntimeCancelledMessage = '__QJS_RUNTIME_CANCELLED__';
 class DownloadProgress {
   final String comicName;
   final String message;
+  final int? percent;
   final bool isCompleted;
   final bool isFailed;
 
   DownloadProgress({
     required this.comicName,
     required this.message,
+    this.percent,
     this.isCompleted = false,
     this.isFailed = false,
   });
@@ -321,7 +323,7 @@ class DownloadQueueManager {
     prepareDownloadCancelSignal(taskKey);
 
     final reporter = DownloadNotificationReporter();
-    reporter.setOnUpdate((comicName, message) {
+    reporter.setOnUpdate((comicName, message, percent) {
       _progressController.add(
         _runningTaskKeys.length > 1
             ? DownloadProgress(
@@ -330,8 +332,13 @@ class DownloadQueueManager {
                   count: _runningTaskKeys.length,
                   message: message,
                 ),
+                percent: percent,
               )
-            : DownloadProgress(comicName: comicName, message: message),
+            : DownloadProgress(
+                comicName: comicName,
+                message: message,
+                percent: percent,
+              ),
       );
     });
 
@@ -401,9 +408,10 @@ class DownloadQueueManager {
         t.download.toastDownloadComplete(comicName: displayName),
       );
 
-      // 下载成功后清理所有已完成的任务记录
-      await _removeAllCompletedTasks();
-      logger.d('_runTask: 任务完成并清理');
+      if (!(await shouldKeepDownloadHistory())) {
+        await clearCompletedTasks();
+        logger.d('_runTask: 任务完成并按设置清理历史');
+      }
     } catch (e, s) {
       // 暂停与否以中断原因为准：DB 里的 stateCode 可能被在途旧写盖回 running。
       final currentDbTaskForPauseCheck = await _taskRepository.findByTaskKey(
@@ -960,6 +968,31 @@ class DownloadQueueManager {
     stopWatchingTasks();
   }
 
+  /// 读取是否保留下载历史，未配置时遵循当前全局设置默认值。
+  Future<bool> shouldKeepDownloadHistory() async {
+    final settings = await database.userSettings.get();
+    return settings?.globalSetting.keepDownloadHistory ??
+        globalSetting.keepDownloadHistory;
+  }
+
+  /// 清理已完成历史，保留取消流程暂时标记完成的记录。
+  Future<void> clearCompletedTasks() async {
+    final completedTasks = await database.downloadTasks.listCompleted();
+    final removableIds = <int>[];
+    for (final task in completedTasks) {
+      final payload = _taskRepository.readPayload(task);
+      if (payload == null ||
+          (payload.stateCode == 'completed' &&
+              payload.phaseCode != 'cancelled')) {
+        removableIds.add(task.id);
+      }
+    }
+    if (removableIds.isNotEmpty) {
+      await database.downloadTasks.removeByIds(removableIds);
+      logger.d('清理了 ${removableIds.length} 个已完成的任务记录');
+    }
+  }
+
   /// 摘掉这次运行实际在下载的那一行，并清掉它的临时文件。
   ///
   /// [taskId] 是该次 `_runTask` 启动时的行 id：同一 taskKey 可能已经被用户
@@ -984,18 +1017,6 @@ class DownloadQueueManager {
         error: e,
         stackTrace: s,
       );
-    }
-  }
-
-  /// 删除所有已完成的任务记录
-  Future<void> _removeAllCompletedTasks() async {
-    final completedTasks = await database.downloadTasks.listCompleted();
-
-    if (completedTasks.isNotEmpty) {
-      await database.downloadTasks.removeByIds(
-        completedTasks.map((e) => e.id).toList(),
-      );
-      logger.d('清理了 ${completedTasks.length} 个已完成的任务记录');
     }
   }
 }
