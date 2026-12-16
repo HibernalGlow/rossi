@@ -14,7 +14,7 @@ use crate::db::sql;
 /// 当前 schema 版本。
 pub const CURRENT_SCHEMA_VERSION: i64 = 5;
 
-/// 初始建表脚本（已包含到 v4 的全部表与索引）。
+/// 初始建表脚本（已包含到 v5 的全部表与索引）。
 pub const DATABASE_SCHEMA_SQL: &str = include_str!("schema_v3.sql");
 
 const MIGRATE_TO_V2_SQL: &str = r#"
