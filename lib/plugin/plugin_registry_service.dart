@@ -11,9 +11,10 @@ import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/models/plugin_runtime_state.dart';
 import 'package:zephyr/plugin/plugin_bytecode_cache.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/plugin/plugin_runtime_manager.dart';
+import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
-import 'package:zephyr/src/rust/qjs.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/json/json_value.dart';
 
@@ -262,13 +263,12 @@ class PluginRegistryService {
   Future<void> initializeGlobalRuntime() async {
     const globalRuntimeName = 'global';
     try {
-      final ready = await isQjsRuntimeInitialized(name: globalRuntimeName);
+      final bridge = PluginRuntimeBridge.I;
+      final ready = await bridge.isRuntimeInitialized(name: globalRuntimeName);
       if (!ready) {
-        await buildQjsRuntime(
-          request: const QjsRuntimeBuildRequest(
-            runtimeName: globalRuntimeName,
-            injectFilesystem: false,
-          ),
+        await bridge.initializeRuntime(
+          runtimeName: globalRuntimeName,
+          injectFilesystem: false,
         );
       }
     } catch (e, st) {
@@ -353,7 +353,7 @@ class PluginRegistryService {
         pluginDebug: plugin.debug,
         loadSource: () => _resolveBundleJs(plugin),
       );
-      final result = await qjsTaskCall(
+      final result = await PluginRuntimeBridge.I.taskCall(
         runtimeName: onceRuntimeName,
         source: uuid,
         taskGroupKey: '',
@@ -834,8 +834,9 @@ class PluginRegistryService {
   Future<String> _resolveBundleJs(PluginRuntimeState plugin) async {
     if (plugin.debug && (plugin.debugUrl?.trim().isNotEmpty ?? false)) {
       try {
-        final response = await fetchDirect(plugin.debugUrl!.trim());
-        final debugBundle = response.text;
+        final debugBundle = await fetchPluginDebugBundle(
+          plugin.debugUrl!.trim(),
+        );
         if (debugBundle.trim().isNotEmpty) {
           logger.d('[plugin-bundle] source=debugUrl plugin=${plugin.uuid}');
           return debugBundle;

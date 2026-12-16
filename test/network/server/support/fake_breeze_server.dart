@@ -54,6 +54,7 @@ class FakeBreezeServer {
 
   /// 自定义插件调用响应；默认返回 `{"data": ...}`。
   http.Response Function(RecordedRequest recorded)? onPluginCall;
+  http.Response Function(RecordedRequest recorded)? onPluginImage;
 
   /// 自定义 `POST /api/v1/plugins/fetch-url` 响应。
   http.Response Function(RecordedRequest recorded)? onPluginFetchUrl;
@@ -237,6 +238,12 @@ class FakeBreezeServer {
     if (pluginCall != null && request.method == 'POST') {
       return onPluginCall?.call(recorded) ??
           _ok(<String, dynamic>{'data': const <String, Object?>{}});
+    }
+
+    final pluginImage = RegExp(r'^/api/v1/plugins/([^/]+)/image$')
+        .firstMatch(path);
+    if (pluginImage != null && request.method == 'GET') {
+      return onPluginImage?.call(recorded) ?? http.Response.bytes(<int>[], 200);
     }
 
     final pluginConfig = RegExp(r'^/api/v1/plugins/([^/]+)/config$')

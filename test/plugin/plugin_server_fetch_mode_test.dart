@@ -7,6 +7,7 @@ import 'package:zephyr/network/http/wind_http_shared.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/plugin/utils/plugin_cloud_download_utils.dart';
 import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 import 'package:zephyr/plugin/utils/plugin_update_channel_utils.dart';
@@ -22,6 +23,7 @@ void main() {
   late BreezeServerClient client;
 
   setUp(() async {
+    PluginRuntimeBridge.overrideForTest = null;
     await LocaleSettings.setLocale(AppLocale.zhCn);
     AppClientModeStore.debugOverride(
       mode: AppClientMode.server,
@@ -39,6 +41,7 @@ void main() {
   });
 
   tearDown(() async {
+    PluginRuntimeBridge.overrideForTest = null;
     await ServerSession.instance.disconnect();
     AppClientModeStore.debugReset();
   });
@@ -99,6 +102,25 @@ void main() {
         throwsA(isA<StateError>()),
       );
     });
+  });
+
+  test('生产桥工厂在 C/S 模式把插件任务发给服务端 runtime', () async {
+    server.onPluginCall = (_) => httpJsonResponse(<String, dynamic>{
+      'source': 'plugin-1',
+      'data': <String, dynamic>{'ok': true},
+    });
+
+    final result = await PluginRuntimeBridge.I.taskCall(
+      runtimeName: 'plugin-1',
+      source: 'plugin-1',
+      taskGroupKey: '',
+      isOnce: false,
+      fnPath: 'getInfo',
+      argsJson: '{}',
+    );
+
+    expect(utf8.decode(result.bytes), contains('"ok":true'));
+    expect(server.requests.single.path, '/api/v1/plugins/plugin-1/call');
   });
 
   group('云端插件列表', () {

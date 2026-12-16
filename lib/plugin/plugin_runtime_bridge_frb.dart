@@ -23,6 +23,19 @@ class FrbPluginRuntimeBridge implements PluginRuntimeBridge {
       qjsDropRuntime(runtimeName: runtimeName);
 
   @override
+  Future<void> initializeRuntime({
+    required String runtimeName,
+    required bool injectFilesystem,
+  }) async {
+    await buildQjsRuntime(
+      request: QjsRuntimeBuildRequest(
+        runtimeName: runtimeName,
+        injectFilesystem: injectFilesystem,
+      ),
+    );
+  }
+
+  @override
   Future<QjsBundleInstallResult> buildRuntime({
     required String runtimeName,
     required bool injectFilesystem,

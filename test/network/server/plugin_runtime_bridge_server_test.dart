@@ -1,5 +1,7 @@
 import 'dart:convert';
 
+import 'package:http/http.dart' as http;
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
@@ -72,6 +74,51 @@ void main() {
     expect(result.bytes, <int>[1, 2, 3, 4]);
   });
 
+  test('fetchImage preserves upstream status, headers, and bytes', () async {
+    server.onPluginImage = (request) {
+      expect(request.request.method, 'GET');
+      expect(
+        request.request.url.queryParameters['url'],
+        'https://img.test/a.png',
+      );
+      return http.Response.bytes(
+        <int>[137, 80, 78, 71],
+        206,
+        headers: <String, String>{
+          'content-type': 'image/png',
+          'x-origin': 'upstream',
+        },
+      );
+    };
+
+    final result = await bridge.fetchImage(
+      source: 'uuid-1',
+      url: 'https://img.test/a.png',
+      timeoutMs: 12000,
+      runtimeName: 'runtime-1',
+    );
+
+    expect(result.statusCode, 206);
+    expect(result.bytes, <int>[137, 80, 78, 71]);
+    expect(result.responseHeaders['x-origin'], 'upstream');
+    expect(result.responseBodyLength, 4);
+  });
+
+  test('init 由服务端首次真实调用的 ensure_ready 执行，客户端请求不重复派发', () async {
+    final result = await bridge.taskCall(
+      runtimeName: 'uuid-1',
+      source: 'uuid-1',
+      taskGroupKey: '',
+      isOnce: false,
+      fnPath: 'init',
+      argsJson: '{}',
+    );
+
+    expect(result.source, 'uuid-1');
+    expect(result.bytes, isEmpty);
+    expect(server.requests, isEmpty);
+  });
+
   test('source 为空时退回 runtimeName 作为插件标识', () async {
     server.onPluginCall = (_) => httpJsonResponse(<String, dynamic>{'data': 1});
     await bridge.taskCall(
@@ -94,6 +141,10 @@ void main() {
     expect(await bridge.isRuntimeInitialized(name: 'any'), isTrue);
     expect(await bridge.currentBundle(runtimeName: 'r'), 'r');
     expect(await bridge.dropRuntime(runtimeName: 'r'), isTrue);
+    await expectLater(
+      bridge.initializeRuntime(runtimeName: 'global', injectFilesystem: false),
+      completes,
+    );
 
     final install = await bridge.buildRuntime(
       runtimeName: 'r',

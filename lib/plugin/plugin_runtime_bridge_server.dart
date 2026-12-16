@@ -1,8 +1,5 @@
 /// Web 瘦客户端的插件桥：把插件调用转发到 `breeze-server`。
 ///
-/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
-/// 现有代码暂作保留。
-///
 /// - 执行：`POST /api/v1/plugins/{uuid}/call`，返回 JSON 时把 `data` 重新编码
 ///   成 UTF-8，二进制（`Uint8Array`）时直接透传，与 FRB 侧语义一致；
 /// - runtime 生命周期：常驻 runtime 由服务端维护，客户端"始终已就绪"，
@@ -15,6 +12,7 @@ import 'dart:typed_data';
 
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
+import 'package:zephyr/network/http/plugin/qjs_fetch_image_result.dart';
 import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/qjs/frb_types.dart';
@@ -28,6 +26,29 @@ class ServerPluginRuntimeBridge implements PluginRuntimeBridge {
   BreezeServerClient get _client =>
       client ?? ServerSession.instance.requireClient;
 
+  Future<QjsFetchImageHttpResult> fetchImage({
+    required String source,
+    required String url,
+    required int timeoutMs,
+    required String runtimeName,
+  }) async {
+    final response = await _client.fetchPluginImage(
+      uuid: source,
+      url: url,
+      timeoutMs: timeoutMs,
+      runtimeName: runtimeName,
+    );
+    final bytes = response.bodyBytes;
+    return QjsFetchImageHttpResult(
+      source: source,
+      bytes: bytes,
+      statusCode: response.statusCode,
+      responseBodyLength: bytes.length,
+      responseHeaders: response.headers,
+      error: response.statusCode >= 400 ? 'HTTP ${response.statusCode}' : null,
+    );
+  }
+
   @override
   Future<bool> isRuntimeInitialized({required String name}) async => true;
 
@@ -37,6 +58,14 @@ class ServerPluginRuntimeBridge implements PluginRuntimeBridge {
 
   @override
   Future<bool> dropRuntime({required String runtimeName}) async => true;
+
+  @override
+  Future<void> initializeRuntime({
+    required String runtimeName,
+    required bool injectFilesystem,
+  }) async {
+    // 服务端在插件调用时自行创建并管理 runtime。
+  }
 
   @override
   Future<QjsBundleInstallResult> buildRuntime({
@@ -61,6 +90,13 @@ class ServerPluginRuntimeBridge implements PluginRuntimeBridge {
     required String fnPath,
     required String argsJson,
   }) async {
+    // 服务端在真正执行插件函数前会惰性安装 bundle 并同步执行 init。
+    // 客户端生命周期管理器仍会按原生语义显式请求 init，这里消费该请求，
+    // 避免服务端首个 call 的 ensure_ready 与显式 init 连续运行两次。
+    if (fnPath.trim() == 'init') {
+      return QjsCallResult(source: source, bytes: Uint8List(0));
+    }
+
     final uuid = source.trim().isNotEmpty ? source.trim() : runtimeName.trim();
     final result = await _client.callPlugin(
       uuid: uuid,

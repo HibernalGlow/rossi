@@ -25,6 +25,12 @@ abstract interface class PluginRuntimeBridge {
   /// 释放常驻 runtime。
   Future<bool> dropRuntime({required String runtimeName});
 
+  /// 创建不预载 bundle 的 runtime，用于一次性调用传入源码的全局 runtime。
+  Future<void> initializeRuntime({
+    required String runtimeName,
+    required bool injectFilesystem,
+  });
+
   /// 一次性构建/替换 runtime 的 bundle。
   Future<QjsBundleInstallResult> buildRuntime({
     required String runtimeName,
