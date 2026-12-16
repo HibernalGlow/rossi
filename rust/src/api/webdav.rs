@@ -7,6 +7,11 @@
 use anyhow::{Result, anyhow};
 use breeze_core::webdav::{self, WebDavClient};
 use flutter_rust_bridge::frb;
+use reqwest::Method;
+use rquickjs_playground::{
+    BuildHttpClientOptions, build_http_client_ex, current_http_client_config,
+};
+use std::time::Duration;
 
 /// 受管根目录：同步根 + 两个旧版根。
 ///
@@ -53,6 +58,97 @@ fn deletable_paths(remote_paths: Vec<String>, roots: &[String]) -> Vec<String> {
         .collect()
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum DownloadStatusAction {
+    Missing,
+    Retry,
+    Fail,
+}
+
+fn download_status_action(status: u16) -> DownloadStatusAction {
+    match status {
+        404 => DownloadStatusAction::Missing,
+        409 | 423 | 429 | 500.. => DownloadStatusAction::Retry,
+        _ => DownloadStatusAction::Fail,
+    }
+}
+
+/// Download once per retry attempt. `WebDavClient::get_optional` currently
+/// performs a separate GET before entering its retry loop, so using it here
+/// duplicates every successful or retriable request. Keep its shared retry
+/// policy and HTTP configuration while avoiding that preflight request.
+async fn download_optional(
+    host: &str,
+    username: &str,
+    password: &str,
+    path: &str,
+) -> Result<Option<Vec<u8>>> {
+    if host.trim().is_empty() || username.trim().is_empty() || password.is_empty() {
+        return Err(anyhow!(rquickjs_playground::tr!(
+            "webdav-configuration-incomplete"
+        )));
+    }
+
+    let agent = build_http_client_ex(
+        &current_http_client_config(),
+        BuildHttpClientOptions {
+            no_proxy: false,
+            timeout: Some(Duration::from_secs(120)),
+            connect_timeout: Some(Duration::from_secs(10)),
+            follow_redirects: Some(true),
+            user_agent: None,
+            http1_only: false,
+        },
+    )
+    .map_err(|error| {
+        anyhow!(rquickjs_playground::tr!(
+            "failed-to-build-http-client",
+            e = error
+        ))
+    })?;
+
+    let url = format!(
+        "{}/{}",
+        host.trim().trim_end_matches('/'),
+        path.trim_start_matches('/')
+    );
+    for _ in 0..3 {
+        let response = agent
+            .request(Method::GET, &url)
+            .basic_auth(username.trim(), Some(password))
+            .send()
+            .await
+            .map_err(|error| {
+                anyhow!(rquickjs_playground::tr!("file-download-failed", e = error))
+            })?;
+        let status = response.status().as_u16();
+        if status == 200 || status == 206 {
+            return response
+                .bytes()
+                .await
+                .map(|bytes| Some(bytes.to_vec()))
+                .map_err(|error| {
+                    anyhow!(rquickjs_playground::tr!("file-download-failed", e = error))
+                });
+        }
+
+        match download_status_action(status) {
+            DownloadStatusAction::Missing => return Ok(None),
+            DownloadStatusAction::Retry => tokio::time::sleep(Duration::from_secs(2)).await,
+            DownloadStatusAction::Fail => {
+                return Err(anyhow!(rquickjs_playground::tr!(
+                    "file-download-failed-status-code",
+                    code = status
+                )));
+            }
+        }
+    }
+
+    Err(anyhow!(rquickjs_playground::tr!(
+        "file-download-failed-retry-attempts-exhausted"
+    )))
+}
+
 #[frb]
 pub async fn webdav_test_connection(
     host: String,
@@ -86,15 +182,13 @@ pub async fn webdav_download_text(
     legacy_settings_root_name: String,
     remote_path: String,
 ) -> Result<String> {
-    let client = WebDavClient::new(&host, &username, &password)?;
     let roots = managed_roots(
         &sync_root_name,
         &legacy_data_root_name,
         &legacy_settings_root_name,
     );
     let path = resolve_managed_path(&remote_path, &roots)?;
-    let Some(bytes) = client
-        .get_optional(&path)
+    let Some(bytes) = download_optional(&host, &username, &password, &path)
         .await
         .map_err(|e| download_error("md5-download-failed", e))?
     else {
@@ -157,15 +251,13 @@ pub async fn webdav_download_file(
     legacy_settings_root_name: String,
     remote_path: String,
 ) -> Result<Vec<u8>> {
-    let client = WebDavClient::new(&host, &username, &password)?;
     let roots = managed_roots(
         &sync_root_name,
         &legacy_data_root_name,
         &legacy_settings_root_name,
     );
     let request_path = resolve_managed_path(&remote_path, &roots)?;
-    client
-        .get_optional(&request_path)
+    download_optional(&host, &username, &password, &request_path)
         .await
         .map_err(|e| download_error("file-download-failed", e))?
         .ok_or_else(|| {
@@ -255,5 +347,16 @@ mod tests {
             ),
             vec!["/Breeze/a"]
         );
+    }
+
+    #[test]
+    fn download_statuses_match_shared_retry_policy() {
+        assert_eq!(download_status_action(404), DownloadStatusAction::Missing);
+        for status in [409, 423, 429, 500, 599, 600, u16::MAX] {
+            assert_eq!(download_status_action(status), DownloadStatusAction::Retry);
+        }
+        for status in [200, 206, 400, 401, 499] {
+            assert_eq!(download_status_action(status), DownloadStatusAction::Fail);
+        }
     }
 }
