@@ -2,9 +2,8 @@ import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/material.dart';
-import 'package:zephyr/config/global/global_setting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_list/cubit/comic_list_cubit.dart';
 import 'package:zephyr/page/discover/service/discover_router.dart';
@@ -13,19 +12,22 @@ import 'package:zephyr/page/plugin_home/plugin_home_bundle.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_home_tab_body.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_selector_dialog.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:venire_design_system/icons.dart';
+
 /// 插件通用 TabView 骨架（CalmUI 版）：
 /// - 宽屏（>= 600px）：顶栏左侧插件切换胶囊 + 可横滑分类标签 + 工具按钮；
 /// - 窄屏（< 600px）：顶栏释放给标题/分类标签，底部右下角（左手模式左下角）浮空轻胶囊
 ///   切源，支持下滑自动隐藏、上滑浮现以及左右轻滑快速切换上/下一个源。
 ///
 /// 内容每次重进重载，不保活；同插件内切 tab 由 [PluginHomeTabBody] 自行保活。
-class PluginHomeScaffold extends StatefulWidget {
+class PluginHomeScaffold extends ConsumerStatefulWidget {
   const PluginHomeScaffold({
     super.key,
     required this.pageTitle,
@@ -38,10 +40,10 @@ class PluginHomeScaffold extends StatefulWidget {
   final PluginHomeCubit Function() createCubit;
 
   @override
-  State<PluginHomeScaffold> createState() => _PluginHomeScaffoldState();
+  ConsumerState<PluginHomeScaffold> createState() => _PluginHomeScaffoldState();
 }
 
-class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
+class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
     with TickerProviderStateMixin {
   static const double _kCompactWidthBreakpoint = 600;
 
@@ -211,17 +213,18 @@ class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
           final hasTabBar = tabs.length > 1 && _tabController != null;
           final pluginMeta = state.pluginId.isEmpty
               ? (name: '', iconUrl: '')
-              : context.select<
-                  PluginRegistryCubit,
-                  ({String name, String iconUrl})
-                >(
-                  (cubit) => (
-                    name: cubit.state.pluginName(state.pluginId),
-                    iconUrl: cubit.state.pluginIconUrl(state.pluginId) ?? '',
+              : ref.watch(
+                  pluginRegistryProvider.select(
+                    (registry) => (
+                      name: registry.pluginName(state.pluginId),
+                      iconUrl: registry.pluginIconUrl(state.pluginId) ?? '',
+                    ),
                   ),
                 );
-          final leftHandMode = context.select<GlobalSettingCubit, bool>(
-            (cubit) => cubit.state.leftHandModeEnabled,
+          final leftHandMode = ref.watch(
+            globalSettingNotifierProvider.select(
+              (setting) => setting.leftHandModeEnabled,
+            ),
           );
           final pluginLabel = pluginMeta.name.isNotEmpty
               ? pluginMeta.name
@@ -648,7 +651,12 @@ class _PluginMiniAvatar extends StatelessWidget {
                         leadingDistribution: TextLeadingDistribution.even,
                       ),
                     )
-                  : GlyphIcon(AppGlyphs.puzzle, fill: 1.0, size: size * 0.56, color: c.accent),
+                  : GlyphIcon(
+                      AppGlyphs.puzzle,
+                      fill: 1.0,
+                      size: size * 0.56,
+                      color: c.accent,
+                    ),
             ),
           ),
         ),
@@ -728,7 +736,11 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
               ),
             ),
             const SizedBox(width: 2),
-            GlyphIcon(AppGlyphs.chevronDown, size: m.isMobile ? 18 : 15, color: c.text3),
+            GlyphIcon(
+              AppGlyphs.chevronDown,
+              size: m.isMobile ? 18 : 15,
+              color: c.text3,
+            ),
           ],
         ),
       ),
@@ -885,7 +897,11 @@ class _FloatingPluginSwitcherPillState
                 ),
               ),
               const SizedBox(width: 4),
-              GlyphIcon(AppGlyphs.unfold, size: m.isPhone ? 18 : 15, color: c.text3),
+              GlyphIcon(
+                AppGlyphs.unfold,
+                size: m.isPhone ? 18 : 15,
+                color: c.text3,
+              ),
             ],
           ),
         ),
