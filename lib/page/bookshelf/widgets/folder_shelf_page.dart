@@ -19,6 +19,7 @@ import 'package:zephyr/page/bookshelf/bloc/folder_shelf_bloc.dart';
 import 'package:zephyr/page/bookshelf/cubit/bookshelf_search_cubit.dart';
 import 'package:zephyr/page/bookshelf/cubit/search_status.dart';
 import 'package:zephyr/page/bookshelf/method/method.dart';
+import 'package:zephyr/page/bookshelf/method/shelf_refresh_policy.dart';
 import 'package:zephyr/page/mobile_nav_metrics.dart';
 import 'package:zephyr/page/bookshelf/method/local_comic_import.dart';
 import 'package:zephyr/page/bookshelf/method/local_comic_picker.dart';
@@ -395,7 +396,6 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
           previous.currentPath == current.currentPath &&
           previous.search == current.search &&
           previous.hideFolders == current.hideFolders &&
-          previous.hideFolderComics == current.hideFolderComics &&
           previous.hideFolderComics == current.hideFolderComics &&
           (previous.folders.length != current.folders.length ||
               previous.comics.length != current.comics.length),
