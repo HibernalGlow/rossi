@@ -1,3 +1,4 @@
+import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
@@ -47,7 +48,8 @@ void main() {
   });
 
   test('发现页搜索源不依赖 init 成功', () async {
-    final discover = DiscoverCubit();
+    final registry = PluginRegistryCubit();
+    final discover = DiscoverCubit(registry: registry);
 
     try {
       expect(PluginRegistryService.I.isPluginInitOk(_uuid), isFalse);
@@ -55,6 +57,7 @@ void main() {
       expect(discover.state.infos[_uuid]?['name'], 'Discover No Init Plugin');
     } finally {
       await discover.close();
+      await registry.close();
     }
   });
 }

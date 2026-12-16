@@ -175,11 +175,10 @@ void main() {
         ),
       );
 
-      final result = await runInIsolateSpawned(
-        readDownloadedComicInfoInWorker,
-        DownloadComicInfoTask(
-          handle: database.db.handle,
-          downloadKey: 'test_src:c300',
+      final result = await database.runInWorkerWithDb(
+        (db) => readDownloadedComicInfoInWorker(
+          db,
+          const DownloadComicInfoTask(downloadKey: 'test_src:c300'),
         ),
       );
 

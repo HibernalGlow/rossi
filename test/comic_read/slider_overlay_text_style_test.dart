@@ -26,10 +26,7 @@ void main() {
             home: Scaffold(
               body: Row(
                 children: [
-                  SliderWidget(
-                    observerController: ListObserverController(),
-                    pageController: pageController,
-                  ),
+                  const SliderWidget(),
                 ],
               ),
             ),

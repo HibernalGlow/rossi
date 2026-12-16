@@ -1,6 +1,7 @@
+import 'package:zephyr/ui/components/calm_scroll.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 

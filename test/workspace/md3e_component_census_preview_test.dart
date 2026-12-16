@@ -12,7 +12,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
 import 'package:zephyr/util/toast/toast_style.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_design_system/venire_design_system.dart' hide NavigationDock, NavigationDockDestination;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';

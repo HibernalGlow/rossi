@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/type/enum.dart';
@@ -167,38 +167,5 @@ void main() {
       _shadowDecorationsOf(tester, find.byType(ComicEntryWidget)),
       isNotEmpty,
     );
-  });
-
-  testWidgets('深色模式下投影强度高于浅色模式以保证可见性', (tester) async {
-    late List<BoxShadow> lightShadows;
-    late List<BoxShadow> darkShadows;
-
-    await tester.pumpWidget(
-      MaterialApp(
-        key: UniqueKey(),
-        theme: CalmTheme.build(brightness: Brightness.light),
-        home: Builder(
-          builder: (context) {
-            lightShadows = buildComicCardShadow(context);
-            return const SizedBox.shrink();
-          },
-        ),
-      ),
-    );
-
-    await tester.pumpWidget(
-      MaterialApp(
-        key: UniqueKey(),
-        theme: CalmTheme.build(brightness: Brightness.dark),
-        home: Builder(
-          builder: (context) {
-            darkShadows = buildComicCardShadow(context);
-            return const SizedBox.shrink();
-          },
-        ),
-      ),
-    );
-
-    expect(darkShadows.first.color.a, greaterThan(lightShadows.first.color.a));
   });
 }

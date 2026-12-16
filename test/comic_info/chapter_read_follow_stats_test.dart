@@ -154,7 +154,7 @@ void main() {
       final withUpdate = _follow(detected: 10, lastChapterCount: 4);
       final state = _state(follow: withUpdate, bookmarkOrder: 6);
       expect(state.updateCount, 1);
-      expect(state.visibleItems.length, 1);
+      expect(state.visibleItems().length, 1);
     });
   });
 

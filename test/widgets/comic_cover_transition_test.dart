@@ -2,7 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:zephyr/page/mobile_tab_scaffold.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -22,6 +22,28 @@ const _detailCoverKey = ValueKey('test_detail_cover');
 /// 把点击时生成的转场对象带出页面，便于断言吊销状态。
 class _FlightHolder {
   ComicCoverFlight? value;
+}
+
+ComicCoverFlight _flightFrom(
+  BuildContext card, {
+  String title = '',
+  Widget? foreground,
+}) {
+  final snapshot = CoverWidget.snapshot(card);
+  final start = snapshot?.bounds;
+  final sourceRoute = ModalRoute.of(card);
+  final anchor = start == null
+      ? null
+      : ComicCoverFlight.scrollAnchor(card, start, trackViewport: true);
+  return ComicCoverFlight(
+    title: title,
+    image: snapshot?.image,
+    start: start,
+    sourceRoute: sourceRoute,
+    sourceBounds: () => CoverWidget.snapshot(card)?.bounds,
+    sourceAnchor: anchor,
+    foreground: foreground,
+  );
 }
 
 Widget _app({required Widget home, List<NavigatorObserver>? observers}) {
@@ -93,9 +115,13 @@ class _ListPage extends StatelessWidget {
                 children: [
                   GestureDetector(
                     onTap: () {
-                      final flight = holder.value = CoverWidget.flightFrom(
+                      final flight = holder.value = _flightFrom(
                         cardContext,
                         title: '测试漫画',
+                        foreground: const ColoredBox(
+                          key: _foregroundKey,
+                          color: Color(0xFF00FF00),
+                        ),
                       );
                       Navigator.of(cardContext).push<void>(
                         MaterialPageRoute(
@@ -107,19 +133,25 @@ class _ListPage extends StatelessWidget {
                         ),
                       );
                     },
-                    child: const CoverWidget(
-                      key: _cardKey,
-                      fileServer: 'https://example.com',
-                      path: '/cover.jpg',
-                      id: 'comic_1',
-                      pictureType: PictureType.cover,
-                      from: 'test',
-                      width: 120,
-                      height: 160,
-                      foreground: ColoredBox(
-                        key: _foregroundKey,
-                        color: Color(0xFF00FF00),
-                      ),
+                    child: Stack(
+                      children: [
+                        const CoverWidget(
+                          key: _cardKey,
+                          fileServer: 'https://example.com',
+                          path: '/cover.jpg',
+                          id: 'comic_1',
+                          pictureType: PictureType.cover,
+                          from: 'test',
+                          width: 120,
+                          height: 160,
+                        ),
+                        const Positioned.fill(
+                          child: ColoredBox(
+                            key: _foregroundKey,
+                            color: Color(0xFF00FF00),
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ],
@@ -184,7 +216,7 @@ class _DeepPage extends StatelessWidget {
 
 void main() {
   ComicCoverFlight pushFlight(BuildContext scope) {
-    final flight = CoverWidget.flightFrom(scope);
+    final flight = _flightFrom(scope);
     final navigator = Navigator.of(scope, rootNavigator: true);
     // 透明详情路由排除平台转场颜色影响，只验证封面与真实前景的合成顺序。
     navigator.push<void>(
@@ -410,7 +442,7 @@ void main() {
       ),
     );
     final scope = tester.element(find.byType(_ListPage));
-    final flight = CoverWidget.flightFrom(scope);
+    final flight = _flightFrom(scope);
     final nav = Navigator.of(scope);
     final detail = ComicCoverTransition(
       flight: flight,
@@ -1008,7 +1040,7 @@ void main() {
           )
           .first,
     );
-    final flight = holder.value = CoverWidget.flightFrom(scope, title: '离屏卡片');
+    final flight = holder.value = _flightFrom(scope, title: '离屏卡片');
     expect(flight.canFly, isTrue);
     expect(flight.sourceRoute, isNotNull);
     expect(flight.sourceBounds?.call(), isNotNull);
@@ -1088,10 +1120,6 @@ void main() {
                       start: bounds,
                       sourceRoute: homeRoute,
                       sourceBounds: () => bounds,
-                      foreground: const KeyedSubtree(
-                        key: _foregroundKey,
-                        child: SizedBox.expand(),
-                      ),
                     );
                     Navigator.of(context).push<void>(
                       MaterialPageRoute(

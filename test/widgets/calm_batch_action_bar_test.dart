@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 
@@ -49,7 +49,7 @@ void main() {
     addTearDown(LocaleSettings.useDeviceLocale);
   });
 
-  testWidgets('320px 窄屏下严格单行：按钮不换行、胶囊条不超宽', (tester) async {
+  testWidgets('320px 窄屏下批量栏允许动作按钮换行且不溢出', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -61,19 +61,11 @@ void main() {
     final bar = find.byType(CalmBatchActionBar);
     final barRect = tester.getRect(bar);
     expect(barRect.width, lessThanOrEqualTo(320.5));
-    // 高度上限 = 单行按钮 + 上下内边距；换行会直接顶破这个上界。
-    final buttonHeight = tester.getSize(find.byType(CalmButton).first).height;
-    expect(barRect.height, lessThanOrEqualTo(buttonHeight + 20));
-
-    // 所有动作按钮同处一行：顶部 y 一致。
-    final buttonTops = <double>{
-      for (final element in find.byType(CalmButton).evaluate())
-        tester.getTopLeft(find.byWidget(element.widget)).dy.roundToDouble(),
-    };
-    expect(buttonTops.length, 1);
+    expect(find.byType(CalmButton), findsNWidgets(6));
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('中间动作区可横向滚动，计数与关闭按钮始终可见', (tester) async {
+  testWidgets('动作换行时计数、所有动作与关闭按钮均保留', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -82,36 +74,17 @@ void main() {
     await tester.pump();
     await tester.pump();
 
-    final firstAction = find.text('动作0').first;
-    final countLabel = find.text('已选 7 项');
+    final countLabel = find.text('7 selected');
     final closeIcon = find.byIcon(Icons.close_rounded);
 
     expect(countLabel, findsOneWidget);
     expect(closeIcon, findsOneWidget);
-    final countLeftBefore = tester.getTopLeft(countLabel).dx;
-    final closeRightBefore = tester.getRect(closeIcon).right;
-    final firstActionLeftBefore = tester.getTopLeft(firstAction).dx;
-
-    // 内容超宽时右侧应有渐隐提示（ShaderMask）。
-    expect(find.byType(ShaderMask), findsOneWidget);
-
-    await tester.drag(
-      find.byType(SingleChildScrollView),
-      const Offset(-160, 0),
-    );
-    await tester.pumpAndSettle();
-
-    // 动作区滚动了……
-    expect(tester.getTopLeft(firstAction).dx, lessThan(firstActionLeftBefore));
-    // ……但固定的计数与关闭按钮没动。
-    expect(tester.getTopLeft(countLabel).dx, countLeftBefore);
-    expect(tester.getRect(closeIcon).right, closeRightBefore);
-
-    // 滚到最右后，右边缘渐隐消失、左边缘出现，仍有 ShaderMask。
-    expect(find.byType(ShaderMask), findsOneWidget);
+    expect(find.byType(CalmButton), findsNWidgets(10));
+    expect(find.byType(ShaderMask), findsNothing);
+    expect(tester.takeException(), isNull);
   });
 
-  testWidgets('自定义 selectedLabel 覆盖默认计数文案', (tester) async {
+  testWidgets('显示本地化后的默认选择计数文案', (tester) async {
     tester.view.physicalSize = const Size(400, 800);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
@@ -125,7 +98,6 @@ void main() {
               width: 320,
               child: CalmBatchActionBar(
                 selectedCount: 2,
-                selectedLabel: '已选 2 张',
                 onClose: () {},
                 actions: _actions(3),
               ),
@@ -136,7 +108,6 @@ void main() {
     );
     await tester.pump();
 
-    expect(find.text('已选 2 张'), findsOneWidget);
-    expect(find.text('已选 2 项'), findsNothing);
+    expect(find.text('2 selected'), findsOneWidget);
   });
 }

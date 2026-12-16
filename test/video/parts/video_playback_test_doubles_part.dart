@@ -33,6 +33,15 @@ class _FakeTransport implements VideoTransport {
       StreamController<VideoEnginePhase>.broadcast();
 
   @override
+  Duration get bufferedPosition => Duration.zero;
+
+  @override
+  Stream<bool> get bufferingStream => const Stream<bool>.empty();
+
+  @override
+  bool get isBuffering => false;
+
+  @override
   Duration duration;
   bool autoplayEnded = false;
 

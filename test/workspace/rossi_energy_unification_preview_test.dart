@@ -214,21 +214,9 @@ void main() {
                                               spacing: 8,
                                               runSpacing: 8,
                                               children: [
-                                                CalmChip(
-                                                  label: '全本',
-                                                  selected: true,
-                                                  onTap: () {},
-                                                ),
-                                                CalmChip(
-                                                  label: '连载中',
-                                                  selected: false,
-                                                  onTap: () {},
-                                                ),
-                                                CalmChip(
-                                                  label: '本地书架',
-                                                  selected: false,
-                                                  onTap: () {},
-                                                ),
+                                                FilterChip(label: const Text('全本'), selected: true, onSelected: (_) {}),
+                                                FilterChip(label: const Text('连载中'), selected: false, onSelected: (_) {}),
+                                                FilterChip(label: const Text('本地书架'), selected: false, onSelected: (_) {}),
                                               ],
                                             ),
                                           ],

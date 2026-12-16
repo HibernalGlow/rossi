@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
@@ -82,7 +82,7 @@ void main() {
   });
 
   group('无衔接卡片时的双页分槽', () {
-    test('相邻章节图片不跨章混配，奇数末页独立成槽', () {
+    test('连续图片按显示顺序配对，奇数末页独立成槽', () {
       final entries = [
         ReadModeEntry.image(
           doc: _doc(0),
@@ -126,12 +126,13 @@ void main() {
       expect(slots[0].left?.entry.chapterOrder, 1);
       expect(slots[0].right?.entry.chapterOrder, 1);
       expect(slots[1].left?.entry.chapterOrder, 1);
-      expect(slots[1].right, isNull);
+      expect(slots[1].left?.entry.chapterOrder, 1);
+      expect(slots[1].right?.entry.chapterOrder, 2);
       expect(slots[2].left?.entry.chapterOrder, 2);
-      expect(slots[2].right?.entry.chapterOrder, 2);
+      expect(slots[2].right, isNull);
     });
 
-    test('单页章节后接新章时首页留白仍按章重置', () {
+    test('插入首页留白时只在连续图片段开头留白', () {
       final entries = [
         ReadModeEntry.image(
           doc: _doc(0),
@@ -160,13 +161,11 @@ void main() {
         entries,
         insertLeadingBlank: true,
       );
-      expect(slots.length, 3);
+      expect(slots.length, 2);
       expect(slots[0].left, isNull);
       expect(slots[0].right?.entry.chapterOrder, 1);
-      expect(slots[1].left, isNull);
+      expect(slots[1].left?.entry.chapterOrder, 2);
       expect(slots[1].right?.entry.chapterOrder, 2);
-      expect(slots[2].left?.entry.chapterOrder, 2);
-      expect(slots[2].right, isNull);
     });
   });
 
@@ -244,7 +243,7 @@ void main() {
       for (final container in containers) {
         final decoration = container.decoration;
         if (decoration is BoxDecoration &&
-            decoration.borderRadius == BorderRadius.circular(18) &&
+            decoration.borderRadius == BorderRadius.circular(20) &&
             decoration.color != null) {
           return decoration.color!;
         }
@@ -349,7 +348,7 @@ void main() {
                 backgroundColor: readerBackgroundBlack,
                 onTap: () {},
                 containerWidth: 800,
-                contentWidth: 320,
+                fixedCardSize: const Size(320, 320),
               ),
             ),
           ),
@@ -359,12 +358,8 @@ void main() {
       final cardSize = tester.getSize(find.byType(ChapterTransitionCard));
       expect(cardSize.width, closeTo(320, 0.5));
 
-      final dividers = find.byType(Divider);
-      expect(dividers, findsNWidgets(2));
-      final leftWidth = tester.getSize(dividers.at(0)).width;
-      final rightWidth = tester.getSize(dividers.at(1)).width;
-      expect(leftWidth, closeTo(rightWidth, 0.5));
-      expect(leftWidth, greaterThan(20));
+      expect(find.byType(Divider), findsNothing);
+      expect(find.text('正在阅读'), findsOneWidget);
     });
   });
 }

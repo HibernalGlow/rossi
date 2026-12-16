@@ -28,6 +28,9 @@ void main() {
           homePageIndex: 3,
           favoriteSort: 'da',
         ),
+        operationBindingSetting: const OperationBindingSettingState(
+          bindingsMigrationBackupJson: '{"legacy":true}',
+        ),
         comicDetailSetting: const ComicDetailSettingState(
           showLikeAction: false,
         ),
@@ -62,6 +65,13 @@ void main() {
       final bookshelf = data['bookshelfSetting'] as Map<String, dynamic>;
       expect(bookshelf.containsKey('homePageIndex'), isFalse);
       expect(bookshelf['favoriteSort'], 'da');
+
+      final operationBindings =
+          data['operationBindingSetting'] as Map<String, dynamic>;
+      expect(
+        operationBindings.containsKey('bindingsMigrationBackupJson'),
+        isFalse,
+      );
     });
   });
 
