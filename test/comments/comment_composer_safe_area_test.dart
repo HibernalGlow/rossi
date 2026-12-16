@@ -1,11 +1,13 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comments/cubit/comments_cubit.dart';
 import 'package:zephyr/page/comments/view/plugin_comments_scaffold.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
+
+import '../support/global_setting_test_helper.dart';
 
 void main() {
   testWidgets('评论栏底色延伸到屏幕底边，输入框避开手势区和键盘', (tester) async {
@@ -18,10 +20,10 @@ void main() {
     tester.view.viewPadding = safePadding;
     tester.view.padding = safePadding;
     addTearDown(tester.view.reset);
+    resetGlobalSettingForTest();
 
     await tester.pumpWidget(
-      BlocProvider(
-        create: (_) => GlobalSettingCubit(),
+      ProviderScope(
         child: MaterialApp(
           theme: CalmTheme.build(brightness: Brightness.light),
           home: const PluginCommentsScaffold(
@@ -82,10 +84,10 @@ void main() {
     tester.view.viewPadding = safePadding;
     tester.view.padding = safePadding;
     addTearDown(tester.view.reset);
+    resetGlobalSettingForTest();
 
     await tester.pumpWidget(
-      BlocProvider(
-        create: (_) => GlobalSettingCubit(),
+      ProviderScope(
         child: MaterialApp(
           theme: CalmTheme.build(brightness: Brightness.light),
           home: const PluginCommentsScaffold(

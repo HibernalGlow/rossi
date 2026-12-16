@@ -1,5 +1,4 @@
 #!/usr/bin/env dart
-
 // ignore_for_file: avoid_print
 
 import 'dart:async';
@@ -136,40 +135,17 @@ Future<void> main() async {
 
     // --- 4. 智能安装/检查 flutter_rust_bridge_codegen ---
     _printColor(stepLabel('检查 flutter_rust_bridge_codegen'), _green);
-    const codegenName = 'flutter_rust_bridge_codegen';
-    // 必须与项目依赖同版；不加 --version 会静默安装最新版并生成不兼容绑定。
-    final manifest = File('$projectRoot/pubspec.yaml').readAsStringSync();
-    final codegenVersion = RegExp(
-      r'^  flutter_rust_bridge: (\d+\.\d+\.\d+)\b',
-      multiLine: true,
-    ).firstMatch(manifest)?.group(1);
-    if (codegenVersion == null) {
-      throw StateError('pubspec.yaml 必须精确锁定 flutter_rust_bridge 版本');
-    }
-    final cargoHome =
-        Platform.environment['CARGO_HOME'] ??
-        '${Platform.environment[Platform.isWindows ? 'USERPROFILE' : 'HOME']}/.cargo';
-    final installedCodegen =
-        '$cargoHome/bin/$codegenName${Platform.isWindows ? '.exe' : ''}';
-    var codegenTool = await _isCommandAvailable(codegenName)
-        ? codegenName
-        : installedCodegen;
-    final version = await _isCommandAvailable(codegenTool)
-        ? await Process.run(codegenTool, ['--version'])
-        : null;
-    if (version == null ||
-        !version.stdout.toString().contains(' $codegenVersion')) {
-      _printColor('正在安装与项目一致的 FRB codegen $codegenVersion...', _yellow);
+    const codegenTool = 'flutter_rust_bridge_codegen';
+
+    // 优化：先检查是否存在，避免每次都运行 cargo install
+    if (await _isCommandAvailable(codegenTool)) {
+      _printColor('检测到工具已安装，跳过安装步骤。', _magenta);
+    } else {
+      _printColor('未检测到工具，正在通过 cargo 安装...', _yellow);
       await _runCommand('cargo', [
         'install',
-        codegenName,
-        '--version',
-        codegenVersion,
-        '--locked',
+        'flutter_rust_bridge_codegen',
       ], workingDirectory: projectRoot);
-      codegenTool = installedCodegen;
-    } else {
-      _printColor('检测到同版本工具，跳过安装步骤。', _magenta);
     }
 
     // --- 5. 运行 codegen ---

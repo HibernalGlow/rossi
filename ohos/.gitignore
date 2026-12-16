@@ -15,7 +15,4 @@
 /package-lock.json
 
 **/src/main/resources/rawfile/flutter_assets/
-**/libs/**/libapp.so
-**/libs/**/libflutter.so
-**/libs/**/libvmservice_snapshot.so
-**/libs/**/libwindcore.so
+**/libs/**/

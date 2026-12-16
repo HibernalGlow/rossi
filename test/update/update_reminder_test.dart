@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/service/update/check_update.dart';
 
 void main() {
@@ -7,10 +8,18 @@ void main() {
 
   setUp(() {
     SharedPreferences.setMockInitialValues({});
+    LocalPreferenceStore.resetForTest();
   });
+
+  Future<int?> snoozeUntil() async =>
+      (await LocalPreferenceStore.ensureLoaded())
+          .state
+          .update
+          .snoozeUntilMsOrNull;
 
   test('默认不在静默期', () async {
     expect(await isUpdateReminderSnoozed(), isFalse);
+    expect(await snoozeUntil(), isNull);
   });
 
   test('设置后进入静默期', () async {
@@ -25,27 +34,33 @@ void main() {
     final upper =
         DateTime.now().add(updateSnoozeDuration).millisecondsSinceEpoch + 1000;
 
-    final prefs = await SharedPreferences.getInstance();
-    final untilMs = prefs.getInt(updateSnoozeUntilPrefsKey);
+    final untilMs = await snoozeUntil();
     expect(untilMs, isNotNull);
     expect(untilMs!, inInclusiveRange(lower, upper));
   });
 
-  test('静默期过期后恢复提醒', () async {
+  test('旧键迁移后静默期过期会恢复提醒', () async {
     SharedPreferences.setMockInitialValues({
-      updateSnoozeUntilPrefsKey: DateTime.now()
+      'update_snooze_until_ms': DateTime.now()
           .subtract(const Duration(seconds: 1))
           .millisecondsSinceEpoch,
     });
+    LocalPreferenceStore.resetForTest();
+
     expect(await isUpdateReminderSnoozed(), isFalse);
+    // 旧键已迁入统一存储并清理。
+    final prefs = await SharedPreferences.getInstance();
+    expect(prefs.containsKey('update_snooze_until_ms'), isFalse);
   });
 
   test('静默期未过期时保持静默', () async {
     SharedPreferences.setMockInitialValues({
-      updateSnoozeUntilPrefsKey: DateTime.now()
+      'update_snooze_until_ms': DateTime.now()
           .add(const Duration(days: 6))
           .millisecondsSinceEpoch,
     });
+    LocalPreferenceStore.resetForTest();
+
     expect(await isUpdateReminderSnoozed(), isTrue);
   });
 
@@ -62,7 +77,7 @@ void main() {
   test('没有待提示的更新时打开日志不写入已读版本', () async {
     await markChangelogSeen();
 
-    final prefs = await SharedPreferences.getInstance();
-    expect(prefs.getString(changelogSeenVersionPrefsKey), isNull);
+    final state = (await LocalPreferenceStore.ensureLoaded()).state;
+    expect(state.update.changelogSeenVersionOrNull, isNull);
   });
 }

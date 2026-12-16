@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:io';
 import 'dart:math';
 
 import 'package:flutter/services.dart';
@@ -12,6 +11,7 @@ import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_handler.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// Android 前台服务封装。
 ///
@@ -28,14 +28,14 @@ class ForegroundTaskService {
   bool _initialized = false;
 
   bool get _keepAliveEnabled =>
-      Platform.isAndroid && globalSetting.androidKeepAliveEnabled;
+      BreezePlatform.isAndroid && globalSetting.androidKeepAliveEnabled;
 
   Future<bool> get _hasPendingDownloads async =>
       (await DownloadQueueManager.instance.queueLength) > 0;
 
   /// 初始化前台任务配置。应用启动时调用一次即可。
   void init() {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     if (_initialized) return;
     FlutterForegroundTask.init(
       androidNotificationOptions: AndroidNotificationOptions(
@@ -61,7 +61,7 @@ class ForegroundTaskService {
 
   /// 应用冷启动后根据保活开关与下载队列同步前台服务。
   Future<void> syncOnAppStart() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     final hasPending = await _hasPendingDownloads;
     if (!_keepAliveEnabled && !hasPending) return;
     try {
@@ -76,7 +76,7 @@ class ForegroundTaskService {
   ///
   /// 若前台服务已在运行（例如已有下载任务），则不重复启动。
   Future<void> enableKeepAlive() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     final hasPending = await _hasPendingDownloads;
     if (await FlutterForegroundTask.isRunningService) {
       if (!hasPending) {
@@ -91,7 +91,7 @@ class ForegroundTaskService {
   ///
   /// 若仍有下载/排队任务，则不停止前台服务，仅切回下载通知样式。
   Future<void> disableKeepAlive() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     if (await _hasPendingDownloads) {
       if (await FlutterForegroundTask.isRunningService) {
         await _applyDownloadNotification();
@@ -105,7 +105,7 @@ class ForegroundTaskService {
   ///
   /// 若服务已因保活运行，则跳过启动，仅更新为下载通知样式。
   Future<void> start() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     if (await FlutterForegroundTask.isRunningService) {
       await _applyDownloadNotification();
       return;
@@ -117,7 +117,7 @@ class ForegroundTaskService {
   ///
   /// 若保活开关仍开启，则不停止服务，仅更新为保活通知样式。
   Future<void> stop() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     if (_keepAliveEnabled) {
       if (await FlutterForegroundTask.isRunningService) {
         await _applyKeepAliveNotification();
@@ -129,7 +129,7 @@ class ForegroundTaskService {
 
   /// 更新前台服务通知栏内容（下载进度等）。
   Future<void> updateNotification(String title, String message) async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     if (!await FlutterForegroundTask.isRunningService) return;
     await FlutterForegroundTask.updateService(
       notificationTitle: title,
@@ -142,7 +142,7 @@ class ForegroundTaskService {
   ///
   /// 应在主 Isolate 应用启动后调用一次。
   void listenEvents() {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
 
     FlutterForegroundTask.addTaskDataCallback(_onReceiveTaskData);
 
@@ -176,7 +176,7 @@ class ForegroundTaskService {
         await FlutterForegroundTask.startService(
           serviceTypes: [ForegroundServiceTypes.dataSync],
           serviceId: Random().nextInt(1000),
-          notificationTitle: appDisplayName,
+          notificationTitle: appName,
           notificationText: notificationText,
           callback: startCallback,
           notificationButtons: notificationButtons,
@@ -200,7 +200,7 @@ class ForegroundTaskService {
 
   Future<void> _applyDownloadNotification() async {
     await FlutterForegroundTask.updateService(
-      notificationTitle: appDisplayName,
+      notificationTitle: appName,
       notificationText: t.foregroundTask.waitingForTask,
       notificationButtons: [
         NotificationButton(id: 'cancel', text: t.foregroundTask.cancel),
@@ -210,14 +210,14 @@ class ForegroundTaskService {
 
   Future<void> _applyKeepAliveNotification() async {
     await FlutterForegroundTask.updateService(
-      notificationTitle: appDisplayName,
+      notificationTitle: appName,
       notificationText: t.foregroundTask.keepAliveRunning,
       notificationButtons: const <NotificationButton>[],
     );
   }
 
   Future<void> _ensureNotificationPermission() async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
 
     NotificationPermission notificationPermission =
         await FlutterForegroundTask.checkNotificationPermission();

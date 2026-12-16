@@ -11,203 +11,354 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::thread;
 use tokio::sync::mpsc as tokio_mpsc;
-use tokio::sync::{OnceCell, oneshot};
+use tokio::sync::oneshot;
 
 use crate::web_runtime::{
     HttpClientConfig, WebRuntimeOptions, install_host_bindings, native_buffer_take_raw,
     polyfill_script, timer_drop_evented, timer_start_kind_evented,
 };
 
-const BUNDLE_DISPATCHER_JS: &str = r#"(async () => {
-  try {
-    if (globalThis.__host_bundle_runtime && typeof globalThis.__host_bundle_runtime.invoke === "function") {
-      return JSON.stringify({ ok: true, data: null });
+/// bundle 分发层：每个上下文求值一次，之后由 Rust 侧按需直接调用。
+///
+/// 装载 / 卸载 / 列表 / 调用都走这里，宿主不再为每次操作拼 JS 源码：
+/// 参数以 JS 值传入，1~2MB 的插件源码因此不必转义进源码字符串，也不必
+/// 每次 `ctx.eval` 一段模板。入口函数统一返回
+/// `{"ok":true,"data":...}` 或
+/// `{"ok":false,error,stack,debug_scope,httpStatusCode,httpResponseBodyLength}`。
+const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
+  if (typeof globalThis.__host_bundle_load_source === "function") {
+    return;
+  }
+
+  const REGISTRY_KEY = "__host_bundle_registry";
+
+  const ensureRegistry = () => {
+    let registry = globalThis[REGISTRY_KEY];
+    if (!(registry instanceof Map)) {
+      registry = new Map();
+      globalThis[REGISTRY_KEY] = registry;
     }
+    return registry;
+  };
 
-    const REGISTRY_KEY = "__host_bundle_registry";
+  const normalizeApi = (api) => {
+    let out = api;
+    if (out && typeof out === "object" && out.default !== undefined) {
+      out = out.default;
+    }
+    if (!out || (typeof out !== "object" && typeof out !== "function")) {
+      throw new TypeError("bundle must export object or function");
+    }
+    return out;
+  };
 
-    const ensureRegistry = () => {
-      let registry = globalThis[REGISTRY_KEY];
-      if (!(registry instanceof Map)) {
-        registry = new Map();
-        globalThis[REGISTRY_KEY] = registry;
-      }
-      return registry;
-    };
-
-    const normalizeApi = (api) => {
-      let out = api;
-      if (out && typeof out === "object" && out.default !== undefined) {
-        out = out.default;
-      }
-      if (!out || (typeof out !== "object" && typeof out !== "function")) {
-        throw new TypeError("bundle must export object or function");
-      }
-      return out;
-    };
-
-    const isSafeKey = (k) => k !== "__proto__" && k !== "prototype" && k !== "constructor";
-    const sanitizeSourceName = (name) => String(name || "bundle")
-      .replace(/[^a-zA-Z0-9._-]/g, "_")
-      .slice(0, 120);
-    const appendSourceUrl = (source, logicalName) =>
-      `${String(source || "")}\n//# sourceURL=${sanitizeSourceName(logicalName)}.cjs`;
-    const attachHttpResponseMetadata = (target, source) => {
-      const response = source?.response;
-      const statusCode = Number(
-        source?.__breezeHttpStatusCode ?? source?.status ?? response?.status,
-      );
-      const bodyLength = Number(
-        source?.__breezeHttpResponseBodyLength ??
+  const isSafeKey = (k) => k !== "__proto__" && k !== "prototype" && k !== "constructor";
+  const sanitizeSourceName = (name) => String(name || "bundle")
+    .replace(/[^a-zA-Z0-9._-]/g, "_")
+    .slice(0, 120);
+  const appendSourceUrl = (source, logicalName) =>
+    `${String(source || "")}\n//# sourceURL=${sanitizeSourceName(logicalName)}.cjs`;
+  const attachHttpResponseMetadata = (target, source) => {
+    const response = source?.response;
+    const statusCode = Number(
+      source?.__breezeHttpStatusCode ?? source?.status ?? response?.status,
+    );
+    const bodyLength = Number(
+      source?.__breezeHttpResponseBodyLength ??
         response?.data?.byteLength ??
         response?.data?.length,
-      );
-      if (Number.isInteger(statusCode) && statusCode >= 0 && statusCode <= 999) {
-        target.__breezeHttpStatusCode = statusCode;
-      }
-      if (Number.isFinite(bodyLength) && bodyLength >= 0) {
-        target.__breezeHttpResponseBodyLength = Math.floor(bodyLength);
-      }
-      return target;
-    };
-    const withInvokeContextError = (err, ctx) => {
-      const scope = `bundle:${ctx?.name || "?"} fn:${ctx?.fnPath || "?"} args:${ctx?.args || "[]"} source:${ctx?.sourceName || "?"}`;
+    );
+    if (Number.isInteger(statusCode) && statusCode >= 0 && statusCode <= 999) {
+      target.__breezeHttpStatusCode = statusCode;
+    }
+    if (Number.isFinite(bodyLength) && bodyLength >= 0) {
+      target.__breezeHttpResponseBodyLength = Math.floor(bodyLength);
+    }
+    return target;
+  };
+  const withInvokeContextError = (err, ctx) => {
+    const scope = `bundle:${ctx?.name || "?"} fn:${ctx?.fnPath || "?"} args:${ctx?.args || "[]"} source:${ctx?.sourceName || "?"}`;
 
-      if (err instanceof Error) {
-        attachHttpResponseMetadata(err, err);
-        err.__bundle_scope = scope;
-        return err;
-      }
+    if (err instanceof Error) {
+      attachHttpResponseMetadata(err, err);
+      err.__bundle_scope = scope;
+      return err;
+    }
 
-      const base = Error.isError(err) ? err.message : String(err || "执行失败");
-      const enriched = new Error(base);
-      if (typeof Error.captureStackTrace === "function") {
-        Error.captureStackTrace(enriched, withInvokeContextError);
-      }
-      attachHttpResponseMetadata(enriched, err);
-      enriched.__bundle_scope = scope;
-      return enriched;
-    };
+    const base = Error.isError(err) ? err.message : String(err || "执行失败");
+    const enriched = new Error(base);
+    if (typeof Error.captureStackTrace === "function") {
+      Error.captureStackTrace(enriched, withInvokeContextError);
+    }
+    attachHttpResponseMetadata(enriched, err);
+    enriched.__bundle_scope = scope;
+    return enriched;
+  };
 
-    const safeTypeOf = (value) => {
-      if (value === null) return "null";
-      if (Array.isArray(value)) return "array";
-      return typeof value;
-    };
-    const ownKeysPreview = (obj, max = 24) => {
-      if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return [];
-      try {
-        return Object.keys(obj).slice(0, max);
-      } catch (_err) {
-        return [];
-      }
-    };
-    const resolveCallable = (api, fnPath) => {
-      const parts = String(fnPath).split(".").filter(Boolean);
-      if (parts.length === 0) {
-        throw new TypeError("function path is empty");
-      }
+  const safeTypeOf = (value) => {
+    if (value === null) return "null";
+    if (Array.isArray(value)) return "array";
+    return typeof value;
+  };
+  const ownKeysPreview = (obj, max = 24) => {
+    if (!obj || (typeof obj !== "object" && typeof obj !== "function")) return [];
+    try {
+      return Object.keys(obj).slice(0, max);
+    } catch (_err) {
+      return [];
+    }
+  };
+  const resolveCallable = (api, fnPath) => {
+    const parts = String(fnPath).split(".").filter(Boolean);
+    if (parts.length === 0) {
+      throw new TypeError("function path is empty");
+    }
 
-      let owner = api;
-      for (let i = 0; i < parts.length - 1; i++) {
-        const key = parts[i];
-        if (!isSafeKey(key)) throw new TypeError(`unsafe path segment: ${key}`);
-        owner = owner?.[key];
-        if (owner === undefined || owner === null) {
-          throw new Error(
-            `function path not found: ${fnPath}; missing segment=${key}; rootType=${safeTypeOf(api)}; rootKeys=${JSON.stringify(ownKeysPreview(api))}`
-          );
-        }
-      }
-
-      const leaf = parts[parts.length - 1];
-      if (!isSafeKey(leaf)) throw new TypeError(`unsafe path segment: ${leaf}`);
-      const fn = owner?.[leaf];
-      if (typeof fn !== "function") {
-        throw new TypeError(
-          `target is not function: ${fnPath}; targetType=${safeTypeOf(fn)}; ownerType=${safeTypeOf(owner)}; ownerKeys=${JSON.stringify(ownKeysPreview(owner))}; rootKeys=${JSON.stringify(ownKeysPreview(api))}`
+    let owner = api;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const key = parts[i];
+      if (!isSafeKey(key)) throw new TypeError(`unsafe path segment: ${key}`);
+      owner = owner?.[key];
+      if (owner === undefined || owner === null) {
+        throw new Error(
+          `function path not found: ${fnPath}; missing segment=${key}; rootType=${safeTypeOf(api)}; rootKeys=${JSON.stringify(ownKeysPreview(api))}`
         );
       }
+    }
 
-      return { owner, fn };
-    };
+    const leaf = parts[parts.length - 1];
+    if (!isSafeKey(leaf)) throw new TypeError(`unsafe path segment: ${leaf}`);
+    const fn = owner?.[leaf];
+    if (typeof fn !== "function") {
+      throw new TypeError(
+        `target is not function: ${fnPath}; targetType=${safeTypeOf(fn)}; ownerType=${safeTypeOf(owner)}; ownerKeys=${JSON.stringify(ownKeysPreview(owner))}; rootKeys=${JSON.stringify(ownKeysPreview(api))}`
+      );
+    }
 
-    globalThis.__host_bundle_runtime = {
-      loadBundle(name, source) {
-        const registry = ensureRegistry();
-        const module = { exports: {} };
-        const exports = module.exports;
-        const requireFn = typeof require === "function" ? require.bind(globalThis) : undefined;
-        const runner = new Function("module", "exports", "require", appendSourceUrl(source, name));
-        runner(module, exports, requireFn);
-        registry.set(String(name), normalizeApi(module.exports));
-      },
-      registerBundle(name, api) {
-        const registry = ensureRegistry();
-        registry.set(String(name), normalizeApi(api));
-      },
-      async invoke(payload) {
-        const registry = ensureRegistry();
-        const name = String(payload?.name || "");
-        const fnPath = String(payload?.fnPath || "");
-        const args = Array.isArray(payload?.args) ? payload.args : [];
+    return { owner, fn };
+  };
 
-        const api = registry.get(name);
-        if (!api) {
-          throw new Error(`bundle not found: ${name}`);
-        }
+  const getHttpResponseMetadata = (value) => {
+    const buffer = value instanceof ArrayBuffer ? value : value?.buffer;
+    if (!(buffer instanceof ArrayBuffer)) return null;
+    const statusCode = Number(buffer.__breezeHttpStatus);
+    const bodyLength = Number(buffer.__breezeHttpBodyLength);
+    if (!Number.isInteger(statusCode) || statusCode < 0 || statusCode > 999) return null;
+    return [
+      statusCode,
+      Number.isFinite(bodyLength) && bodyLength >= 0 ? Math.floor(bodyLength) : 0,
+    ];
+  };
 
+  // 二进制返回值（TypedArray / ArrayBuffer）转成 native buffer 句柄随 metadata
+  // 一起回宿主，其它值原样返回。
+  const encodeHostData = (value) => {
+    if (
+      (
+        typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
+        ||
+        typeof globalThis.__native_buffer_put_raw === "function"
+        || typeof globalThis.__native_buffer_put === "function"
+      )
+      && (
+        value instanceof Uint8Array
+        || value instanceof ArrayBuffer
+        || ArrayBuffer.isView(value)
+      )
+    ) {
+      let bytes;
+      if (value instanceof Uint8Array) bytes = value;
+      else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value);
+      else bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
+      const httpResponse = getHttpResponseMetadata(value);
+      let id;
+      if (
+        httpResponse &&
+        typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
+      ) {
         try {
-          const { owner, fn } = resolveCallable(api, fnPath);
-          return await fn.apply(owner, args);
-        } catch (err) {
-          throw withInvokeContextError(err, { name, fnPath, args: JSON.stringify(args), sourceName: `${sanitizeSourceName(name)}.cjs` });
-        }
-      },
-      async invokeOnceLoaded(payload) {
-        const registry = ensureRegistry();
-        const name = String(payload?.name || "");
-        const fnPath = String(payload?.fnPath || "");
-        const args = Array.isArray(payload?.args) ? payload.args : [];
-        const debugName = String(payload?.debugName || "__once__");
-        const sourceName = String(payload?.sourceName || "__bundle_once__.cjs");
-
-        const api = registry.get(name);
-        if (!api) {
-          throw new Error(`bundle not found: ${name}`);
-        }
-
+          id = globalThis.__native_buffer_put_raw_with_http_response(
+            bytes,
+            httpResponse[0],
+            httpResponse[1],
+          );
+        } catch (_err) {}
+      }
+      if (typeof globalThis.__native_buffer_put_binary === "function") {
         try {
-          const { owner, fn } = resolveCallable(api, fnPath);
-          return await fn.apply(owner, args);
-        } catch (err) {
-          throw withInvokeContextError(err, { name: debugName, fnPath, args: JSON.stringify(args), sourceName });
+          if (id === undefined || id === null) {
+            id = globalThis.__native_buffer_put_binary(bytes);
+          }
+        } catch (_err) {}
+      }
+      // put_raw 现接受 TypedArray，直接传 bytes（一次 memcpy），不再 Array.from。
+      if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put_raw === "function") {
+        try {
+          id = globalThis.__native_buffer_put_raw(bytes);
+        } catch (_err) {}
+      }
+      if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put === "function") {
+        const raw = globalThis.__native_buffer_put(JSON.stringify(Array.from(bytes)));
+        const payload = JSON.parse(raw);
+        if (!payload || payload.ok !== true) {
+          throw new Error(payload && payload.error ? String(payload.error) : "native put failed");
         }
-      },
-      unloadBundle(name) {
-        const registry = ensureRegistry();
-        return registry.delete(String(name));
-      },
-      clearBundles() {
-        const registry = ensureRegistry();
-        const count = registry.size;
-        registry.clear();
-        return count;
-      },
-      listBundles() {
-        const registry = ensureRegistry();
-        return Array.from(registry.keys()).map((v) => String(v));
-      },
-    };
+        id = payload.id;
+      }
+      if (id === undefined || id === null) {
+        throw new Error("native binary bridge unavailable");
+      }
+      return {
+        __hostReturnKind: "bytes",
+        nativeBufferId: id,
+        tag: Object.prototype.toString.call(value),
+        ctor: value && value.constructor ? String(value.constructor.name || "") : "",
+        byteLength: Number(bytes.byteLength || 0),
+        httpStatusCode: httpResponse ? httpResponse[0] : null,
+        httpResponseBodyLength: httpResponse ? httpResponse[1] : null,
+      };
+    }
+    return value;
+  };
 
-    return JSON.stringify({ ok: true, data: null });
-  } catch (err) {
+  // 统一错误序列化：宿主只认这一份字段集合，不再由每个模板各拼一次。
+  const serializeError = (err) => {
     const base = Error.isError(err) ? err.message : String(err || "执行失败");
     const stack = Error.isError(err) ? (err.stack || "") : "";
     const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-    return JSON.stringify({ ok: false, error: base, stack, debug_scope: debugScope });
-  }
+    const httpStatusCode = Error.isError(err)
+      ? Number(err.__breezeHttpStatusCode ?? err.status ?? err.response?.status)
+      : NaN;
+    const responseData = Error.isError(err) ? err.response?.data : null;
+    const httpResponseBodyLength = Error.isError(err)
+      ? Number(err.__breezeHttpResponseBodyLength ?? responseData?.byteLength)
+      : NaN;
+    return {
+      ok: false,
+      error: base,
+      stack,
+      debug_scope: debugScope,
+      httpStatusCode: Number.isInteger(httpStatusCode) ? httpStatusCode : null,
+      httpResponseBodyLength: Number.isFinite(httpResponseBodyLength)
+        ? Math.floor(httpResponseBodyLength)
+        : null,
+    };
+  };
+
+  const runSync = (work) => {
+    try {
+      return JSON.stringify({ ok: true, data: encodeHostData(work()) });
+    } catch (err) {
+      return JSON.stringify(serializeError(err));
+    }
+  };
+
+  const runAsync = async (work) => {
+    try {
+      return JSON.stringify({ ok: true, data: encodeHostData(await work()) });
+    } catch (err) {
+      return JSON.stringify(serializeError(err));
+    }
+  };
+
+  const registerApi = (name, api) => {
+    ensureRegistry().set(String(name), normalizeApi(api));
+  };
+  // 与 `new Function("module", "exports", "require", source)` 完全一致的调用
+  // 约定：执行包装函数，注册 module.exports。
+  const loadModule = (name, runner) => {
+    const module = { exports: {} };
+    const requireFn = typeof require === "function" ? require.bind(globalThis) : undefined;
+    runner(module, module.exports, requireFn);
+    registerApi(name, module.exports);
+  };
+
+  const loadSource = (name, source) => {
+    const runner = new Function("module", "exports", "require", appendSourceUrl(source, name));
+    loadModule(name, runner);
+    return null;
+  };
+  const loadBytecode = (name, wrapper) => {
+    if (typeof wrapper !== "function") {
+      throw new Error("bytecode entry is not a function");
+    }
+    loadModule(name, wrapper);
+    return null;
+  };
+  const unloadBundle = (name) => ensureRegistry().delete(String(name));
+  const listBundles = () => Array.from(ensureRegistry().keys()).map((v) => String(v));
+  const parseArgs = (argsJson) => {
+    const parsed = JSON.parse(String(argsJson ?? "[]"));
+    return Array.isArray(parsed) ? parsed : [];
+  };
+  const requireBundle = (name) => {
+    const api = ensureRegistry().get(String(name));
+    if (!api) {
+      throw new Error(`bundle not found: ${name}`);
+    }
+    return api;
+  };
+  // 调用失败时补上 bundle / 函数路径 / 参数 / 脚本名，供宿主格式化诊断。
+  const invokeCallable = async (api, fnPath, args, scope) => {
+    try {
+      const { owner, fn } = resolveCallable(api, fnPath);
+      return await fn.apply(owner, args);
+    } catch (err) {
+      throw withInvokeContextError(err, scope);
+    }
+  };
+
+  const invoke = async (name, fnPath, argsJson) => {
+    const api = requireBundle(name);
+    const args = parseArgs(argsJson);
+    return invokeCallable(api, fnPath, args, {
+      name,
+      fnPath,
+      args: JSON.stringify(args),
+      sourceName: `${sanitizeSourceName(name)}.cjs`,
+    });
+  };
+
+  // `source` 为空表示槽位里已加载同一份源码，直接复用。
+  const invokeOnceLoaded = async (name, fnPath, argsJson, source, debugName, sourceName) => {
+    if (source !== undefined && source !== null) {
+      loadSource(name, source);
+    }
+    const api = requireBundle(name);
+    const args = parseArgs(argsJson);
+    return invokeCallable(api, fnPath, args, {
+      name: debugName,
+      fnPath,
+      args: JSON.stringify(args),
+      sourceName,
+    });
+  };
+
+  const expose = (name, fn) => {
+    Object.defineProperty(globalThis, name, {
+      value: fn,
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
+  };
+
+  expose("__host_bundle_load_source", (name, source) => runSync(() => loadSource(name, source)));
+  expose("__host_bundle_load_bytecode", (name, wrapper) =>
+    runSync(() => loadBytecode(name, wrapper)));
+  expose("__host_bundle_unload", (name) => runSync(() => unloadBundle(name)));
+  expose("__host_bundle_list", () => runSync(() => listBundles()));
+  expose("__host_bundle_call", (name, fnPath, argsJson) =>
+    runAsync(() => invoke(name, fnPath, argsJson)));
+  expose("__host_bundle_call_once", (name, fnPath, argsJson, source, debugName, sourceName) =>
+    runAsync(() => invokeOnceLoaded(name, fnPath, argsJson, source, debugName, sourceName)));
 })()"#;
+
+/// 通用脚本路径下字节码包装函数暴露给脚本的全局名。
+const BYTECODE_WRAPPER_GLOBAL: &str = "__breeze_bytecode_wrapper";
+/// 一次性调用的调试作用域名与脚本名，会原样出现在错误诊断里。
+const ONCE_DEBUG_NAME: &str = "__once__";
+const ONCE_SOURCE_NAME: &str = "__bundle_once__.cjs";
 
 const MAX_BUNDLE_CALL_ONCE_CONTEXTS: usize = 10;
 
@@ -263,7 +414,6 @@ pub struct AsyncHostRuntime {
     states: Arc<Mutex<HashMap<u64, TaskState>>>,
     waiters: Arc<Mutex<HashMap<u64, oneshot::Sender<Result<String, String>>>>>,
     next_id: AtomicU64,
-    dispatcher_ready: OnceCell<()>,
     bundle_names: Mutex<Vec<String>>,
 }
 
@@ -339,19 +489,53 @@ pub struct RuntimeJsonTaskHandle<T> {
     _marker: PhantomData<T>,
 }
 
-enum AsyncCommand {
-    Submit {
-        id: u64,
-        script: String,
+/// 交给 JS 上下文执行的结构化工作。
+///
+/// 除通用脚本外，变体只描述「做什么」，不携带 JS 源码：加载 / 卸载 / 列表 /
+/// 调用都由 [`BUNDLE_DISPATCHER_JS`] 预装的分发函数执行，参数以 JS 值传入。
+enum JsTask {
+    /// 求值一段脚本（`AsyncHostRuntime::spawn`）。
+    Script(String),
+    /// 先把字节码还原成包装函数，再求值脚本
+    /// （`AsyncHostRuntime::spawn_with_bytecode`）。
+    ScriptWithBytecode { script: String, bytecode: Vec<u8> },
+    /// 用源码加载 bundle，`module.exports` / `require` 语义不变。
+    BundleLoad { name: String, source: String },
+    /// 用字节码加载 bundle：包装函数在 Rust 侧还原后直接作为参数传入。
+    BundleLoadBytecode { name: String, bytecode: Vec<u8> },
+    /// 卸载 bundle，返回是否真的删除了条目。
+    BundleUnload { name: String },
+    /// 列出已加载的 bundle 名。
+    BundleList,
+    /// 调用已加载 bundle 的函数。
+    BundleCall {
+        name: String,
+        fn_path: String,
+        args_json: String,
     },
-    SubmitOnce {
+    /// 一次性调用：`source` 只在槽位源码指纹变化时下发。
+    BundleCallOnce {
+        name: String,
+        fn_path: String,
+        args_json: String,
+        source: Option<String>,
+    },
+}
+
+/// worker 命令。
+///
+/// 携带 JS 工作的命令只传 [`JsTask`]：工作体的参数结构由 `JsTask` 描述，命令
+/// 枚举不再为每种操作重复一遍字段。
+enum AsyncCommand {
+    /// 在主上下文里执行一次结构化工作。
+    Run {
+        id: u64,
+        task: JsTask,
+    },
+    /// 一次性调用：拿到空闲槽位后在自己的上下文里执行。
+    RunOnce {
         id: u64,
         submission: OnceTaskSubmission,
-    },
-    SubmitWithBytecode {
-        id: u64,
-        script: String,
-        bytecode: Vec<u8>,
     },
     Drop {
         id: u64,
@@ -422,13 +606,11 @@ fn serialize_js_value<'js>(ctx: &Ctx<'js>, value: JsValue<'js>) -> Result<String
     }
 }
 
-/// 把字节码还原成 bundle 包装函数并挂到当前上下文。
+/// 从字节码还原 `(module, exports, require) => void` 包装函数。
 ///
-/// `JS_ReadObject` 得到编译期产物，`JS_EvalFunction` 执行它得到包装函数，
-/// 设为临时全局 `__breeze_bytecode_wrapper`，由随后的 JS 片段按
-/// `new Function("module", "exports", "require", source)` 相同的方式调用；
-/// JS 片段负责删除该全局。
-fn install_bytecode_wrapper<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<(), String> {
+/// `JS_ReadObject` 得到编译期产物，`JS_EvalFunction` 执行它得到包装函数；
+/// 返回值作为参数直接交给 JS 侧分发函数，不再改写全局变量。
+fn read_bytecode_wrapper<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<Function<'js>, String> {
     let raw = unsafe {
         qjs::JS_ReadObject(
             ctx.as_raw().as_ptr(),
@@ -449,11 +631,8 @@ fn install_bytecode_wrapper<'js>(ctx: &Ctx<'js>, bytecode: &[u8]) -> Result<(), 
 
     // from_raw 接管 evaluated 的所有权，drop 时释放。
     let value = unsafe { JsValue::from_raw(ctx.clone(), evaluated) };
-    let wrapper = Function::from_value(value)
-        .map_err(|e| crate::tr!("bytecode-entry-is-not-a-function", e = e).to_string())?;
-    ctx.globals()
-        .set("__breeze_bytecode_wrapper", wrapper)
-        .map_err(|e| crate::tr!("failed-to-install-bytecode-wrapper", e = e).to_string())
+    Function::from_value(value)
+        .map_err(|e| crate::tr!("bytecode-entry-is-not-a-function", e = e).to_string())
 }
 
 impl HostRuntime {
@@ -536,80 +715,39 @@ impl HostRuntime {
         })
     }
 
-    pub fn submit_async_task(
+    /// 在指定路由的上下文里执行结构化工作。
+    ///
+    /// 结果的写入、等待者唤醒与 `TaskCompleted` 通知都在这里收口：JS 侧错误由
+    /// 分发函数序列化成 `{"ok":false,...}`，Rust 侧失败（求值失败、上下文已
+    /// 释放等）包成同形状的错误文本，因此 `wait_async` 的输出格式保持不变。
+    fn spawn_js_task(
         &self,
+        route: ContextRoute,
         runtime_id: u64,
-        task_id: u64,
-        script: &str,
+        id: u64,
+        task: JsTask,
     ) -> Result<(), String> {
-        let ctx = self.context.clone();
-        let rt_id = runtime_id;
-        let id = task_id;
-        let script_owned = script.to_owned();
-        tokio::spawn(async move {
-            let result: Result<String, String> = ctx
-                .async_with(async |ctx| {
-                    let value: JsValue = ctx
-                        .eval(script_owned.as_str())
-                        .map_err(|e: rquickjs::Error| crate::tr!("eval-failed", e = e))?;
-                    if let Some(promise) = value.as_promise() {
-                        let r = promise.clone().into_future::<JsValue>().await;
-                        match r {
-                            Ok(v) => serialize_js_value(&ctx, v),
-                            Err(e) => Err(format!("Promise rejected: {e}")),
-                        }
-                    } else {
-                        serialize_js_value(&ctx, value)
-                    }
-                })
-                .await;
-            let outcome = result.unwrap_or_else(|e| {
-                format!("{{\"ok\":false,\"error\":\"{}\"}}", e.replace('"', "\\\""))
-            });
-            with_runtime_shared(rt_id, |shared| {
-                finalize_task_and_notify(shared, id, Ok(outcome));
-                let _ = shared
-                    .worker_signal_tx
-                    .send(WorkerSignal::TaskCompleted { id });
-            });
-        });
-        Ok(())
-    }
+        let context = match route {
+            ContextRoute::Primary => self.context.clone(),
+            ContextRoute::Once(slot_index) => self
+                .once_contexts
+                .get(slot_index)
+                .ok_or_else(|| {
+                    crate::tr!(
+                        "one-shot-context-slot-does-not-exist",
+                        slot_index = slot_index
+                    )
+                })?
+                .context
+                .clone(),
+        };
 
-    pub fn submit_async_task_with_bytecode(
-        &self,
-        runtime_id: u64,
-        task_id: u64,
-        script: &str,
-        bytecode: &[u8],
-    ) -> Result<(), String> {
-        let ctx = self.context.clone();
-        let rt_id = runtime_id;
-        let id = task_id;
-        let script_owned = script.to_owned();
-        let bytecode_owned = bytecode.to_vec();
         tokio::spawn(async move {
-            let result: Result<String, String> = ctx
-                .async_with(async |ctx| {
-                    install_bytecode_wrapper(&ctx, &bytecode_owned)?;
-                    let value: JsValue = ctx
-                        .eval(script_owned.as_str())
-                        .map_err(|e: rquickjs::Error| crate::tr!("eval-failed", e = e))?;
-                    if let Some(promise) = value.as_promise() {
-                        let r = promise.clone().into_future::<JsValue>().await;
-                        match r {
-                            Ok(v) => serialize_js_value(&ctx, v),
-                            Err(e) => Err(format!("Promise rejected: {e}")),
-                        }
-                    } else {
-                        serialize_js_value(&ctx, value)
-                    }
-                })
+            let result: Result<String, String> = context
+                .async_with(async |ctx| run_js_task(ctx, task).await)
                 .await;
-            let outcome = result.unwrap_or_else(|e| {
-                format!("{{\"ok\":false,\"error\":\"{}\"}}", e.replace('"', "\\\""))
-            });
-            with_runtime_shared(rt_id, |shared| {
+            let outcome = result.unwrap_or_else(|message| task_error_output(&message));
+            with_runtime_shared(runtime_id, |shared| {
                 finalize_task_and_notify(shared, id, Ok(outcome));
                 let _ = shared
                     .worker_signal_tx
@@ -708,91 +846,44 @@ impl HostRuntime {
         Ok(None)
     }
 
-    async fn submit_async_task_on_route(
-        &mut self,
-        route: ContextRoute,
-        runtime_id: u64,
-        task_id: u64,
-        script: &str,
-    ) -> Result<(), String> {
-        match route {
-            ContextRoute::Primary => self.submit_async_task(runtime_id, task_id, script),
-            ContextRoute::Once(slot_index) => {
-                let Some(slot) = self.once_contexts.get(slot_index) else {
-                    return Err(crate::tr!(
-                        "one-shot-context-slot-does-not-exist",
-                        slot_index = slot_index
-                    ));
-                };
-                let ctx = slot.context.clone();
-                let rt_id = runtime_id;
-                let id = task_id;
-                let script_owned = script.to_owned();
-                tokio::spawn(async move {
-                    let result: Result<String, String> = ctx
-                        .async_with(async |ctx| {
-                            let value: JsValue = ctx
-                                .eval(script_owned.as_str())
-                                .map_err(|e: rquickjs::Error| crate::tr!("eval-failed", e = e))?;
-                            if let Some(promise) = value.as_promise() {
-                                let r = promise.clone().into_future::<JsValue>().await;
-                                match r {
-                                    Ok(v) => serialize_js_value(&ctx, v),
-                                    Err(e) => Err(format!("Promise rejected: {e}")),
-                                }
-                            } else {
-                                serialize_js_value(&ctx, value)
-                            }
-                        })
-                        .await;
-                    let outcome = result.unwrap_or_else(|e| {
-                        format!("{{\"ok\":false,\"error\":\"{}\"}}", e.replace('"', "\\\""))
-                    });
-                    with_runtime_shared(rt_id, |shared| {
-                        finalize_task_and_notify(shared, id, Ok(outcome));
-                        let _ = shared
-                            .worker_signal_tx
-                            .send(WorkerSignal::TaskCompleted { id });
-                    });
-                });
-                Ok(())
-            }
-        }
-    }
-
+    /// 在一次性调用槽位上执行 `submission`。
+    ///
+    /// 槽位的源码指纹没变时复用上下文里已加载的 bundle，不再重传源码；变了才
+    /// 把源码随任务下发，由分发函数重新加载。
     async fn submit_once_task_on_slot(
         &mut self,
         runtime_id: u64,
         task_id: u64,
         slot_index: usize,
-        submission: &OnceTaskSubmission,
+        submission: OnceTaskSubmission,
     ) -> Result<(), String> {
-        let last_hash = self
+        let OnceTaskSubmission {
+            source,
+            source_hash,
+            fn_path,
+            args_json,
+        } = submission;
+        let reload_source = self
             .once_contexts
             .get(slot_index)
-            .and_then(|slot| slot.last_bundle_source_hash);
-        let bundle_name = format!("__bundle_once__{:016x}", submission.source_hash);
-        let script = build_bundle_call_once_script(
-            if last_hash == Some(submission.source_hash) {
-                None
-            } else {
-                Some(submission.source.as_str())
-            },
-            &bundle_name,
-            &submission.fn_path,
-            &submission.args_json,
-        )?;
+            .and_then(|slot| slot.last_bundle_source_hash)
+            != Some(source_hash);
+        let bundle_name = format!("__bundle_once__{:016x}", source_hash);
 
-        self.submit_async_task_on_route(
+        self.spawn_js_task(
             ContextRoute::Once(slot_index),
             runtime_id,
             task_id,
-            &script,
-        )
-        .await?;
+            JsTask::BundleCallOnce {
+                name: bundle_name.clone(),
+                fn_path,
+                args_json,
+                source: reload_source.then_some(source),
+            },
+        )?;
 
         if let Some(slot) = self.once_contexts.get_mut(slot_index) {
-            slot.last_bundle_source_hash = Some(submission.source_hash);
+            slot.last_bundle_source_hash = Some(source_hash);
             slot.last_bundle_name = Some(bundle_name);
         }
         Ok(())
@@ -877,7 +968,7 @@ impl HostRuntime {
                             runtime_id,
                             pending.id,
                             slot_index,
-                            &pending.submission,
+                            pending.submission,
                         )
                         .await
                     {
@@ -1063,7 +1154,6 @@ impl AsyncHostRuntime {
                 states,
                 waiters,
                 next_id: AtomicU64::new(1),
-                dispatcher_ready: OnceCell::const_new(),
                 bundle_names: Mutex::new(Vec::new()),
             }),
             Ok(Err(err)) => {
@@ -1077,23 +1167,37 @@ impl AsyncHostRuntime {
         }
     }
 
+    /// 提交一段脚本执行。
     pub fn spawn(&self, script: impl Into<String>) -> Result<RuntimeTaskHandle, String> {
-        self.spawn_inner(script.into(), None)
+        self.submit_command(|id| AsyncCommand::Run {
+            id,
+            task: JsTask::Script(script.into()),
+        })
     }
 
     /// 提交一个「先把字节码还原成包装函数、再执行脚本」的任务。
+    ///
+    /// 包装函数只在脚本求值期间挂在 `globalThis.__breeze_bytecode_wrapper` 上，
+    /// 脚本需要同步读取它；bundle 加载走 `JsTask::BundleLoadBytecode`，包装函数
+    /// 直接作为参数传入，不经过全局变量。
     pub fn spawn_with_bytecode(
         &self,
         script: impl Into<String>,
         bytecode: Vec<u8>,
     ) -> Result<RuntimeTaskHandle, String> {
-        self.spawn_inner(script.into(), Some(bytecode))
+        self.submit_command(|id| AsyncCommand::Run {
+            id,
+            task: JsTask::ScriptWithBytecode {
+                script: script.into(),
+                bytecode,
+            },
+        })
     }
 
-    fn spawn_inner(
+    /// 登记任务状态与等待者，然后把命令投递给 worker。
+    fn submit_command(
         &self,
-        script: String,
-        bytecode: Option<Vec<u8>>,
+        build: impl FnOnce(u64) -> AsyncCommand,
     ) -> Result<RuntimeTaskHandle, String> {
         let id = self.next_id.fetch_add(1, Ordering::SeqCst);
         let (result_tx, result_rx) = oneshot::channel::<Result<String, String>>();
@@ -1112,16 +1216,7 @@ impl AsyncHostRuntime {
             guard.insert(id, result_tx);
         }
 
-        let signal = match bytecode {
-            Some(bytecode) => WorkerSignal::Command(AsyncCommand::SubmitWithBytecode {
-                id,
-                script,
-                bytecode,
-            }),
-            None => WorkerSignal::Command(AsyncCommand::Submit { id, script }),
-        };
-
-        if self.tx.send(signal).is_err() {
+        if self.tx.send(WorkerSignal::Command(build(id))).is_err() {
             if let Ok(mut guard) = self.states.lock() {
                 guard.remove(&id);
             }
@@ -1234,36 +1329,21 @@ impl AsyncHostRuntime {
             .map_err(|_| crate::tr!("failed-to-trigger-gc-worker-closed").to_string())?
     }
 
+    /// 用源码加载 bundle。
+    ///
+    /// 源码以 JS 字符串传给分发函数，由它按
+    /// `new Function("module", "exports", "require", source)` 的语义执行并注册
+    /// `module.exports`；`sourceURL` 与行号对应关系保持不变。
     pub async fn bundle_load(&self, name: &str, source: &str) -> Result<(), String> {
         let _ = crate::source_map::extract_and_register(name, source);
-        self.bundle_ensure_dispatcher().await?;
-        let name_literal = serde_json::to_string(name)
-            .map_err(|e| crate::tr!("failed-to-serialize-bundle-name", e = e))?;
-        let source_literal = serde_json::to_string(source)
-            .map_err(|e| crate::tr!("failed-to-serialize-bundle-script", e = e))?;
-
-        let script = format!(
-            r#"
-            (async () => {{
-              try {{
-                const host = globalThis.__host_bundle_runtime;
-                if (!host || typeof host.loadBundle !== "function") {{
-                  throw new Error("bundle dispatcher unavailable");
-                }}
-                host.loadBundle({name_literal}, {source_literal});
-                return JSON.stringify({{ ok: true, data: null }});
-              }} catch (err) {{
-                const base = Error.isError(err) ? err.message : String(err || "执行失败");
-                const stack = Error.isError(err) ? (err.stack || "") : "";
-                const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-                return JSON.stringify({{ ok: false, error: base, stack, debug_scope: debugScope }});
-              }}
-            }})()
-            "#
-        );
-
         let raw = self
-            .spawn(script)
+            .submit_command(|id| AsyncCommand::Run {
+                id,
+                task: JsTask::BundleLoad {
+                    name: name.to_string(),
+                    source: source.to_string(),
+                },
+            })
             .map_err(|e| crate::tr!("failed-to-load-bundle", e = e))?
             .wait_async()
             .await
@@ -1278,7 +1358,8 @@ impl AsyncHostRuntime {
     /// `bytecode` 必须是 `JS_WriteObject(.., JS_WRITE_OBJ_BYTECODE)` 产出的裸
     /// 字节码（不含宿主的缓存头）。加载语义与 `bundle_load` 一致：执行字节码
     /// 里的程序得到 `(module, exports, require) => void` 包装函数，再用同样的
-    /// 参数调用并注册 `module.exports`。
+    /// 参数调用并注册 `module.exports`；包装函数由 Rust 侧还原后直接作为参数
+    /// 传给分发函数，不再借道临时全局变量。
     pub async fn bundle_load_bytecode(
         &self,
         name: &str,
@@ -1286,46 +1367,18 @@ impl AsyncHostRuntime {
         bytecode: &[u8],
     ) -> Result<(), String> {
         let _ = crate::source_map::extract_and_register(name, source);
-        self.bundle_ensure_dispatcher().await?;
-        let name_literal = serde_json::to_string(name)
-            .map_err(|e| crate::tr!("failed-to-serialize-bundle-name", e = e))?;
-
-        let script = format!(
-            r#"
-            (async () => {{
-              try {{
-                const wrapper = globalThis.__breeze_bytecode_wrapper;
-                delete globalThis.__breeze_bytecode_wrapper;
-                const host = globalThis.__host_bundle_runtime;
-                if (!host || typeof host.registerBundle !== "function") {{
-                  throw new Error("bundle dispatcher unavailable");
-                }}
-                if (typeof wrapper !== "function") {{
-                  throw new Error("bytecode entry is not a function");
-                }}
-                const module = {{ exports: {{}} }};
-                const exports = module.exports;
-                const requireFn = typeof require === "function" ? require.bind(globalThis) : undefined;
-                wrapper(module, exports, requireFn);
-                host.registerBundle({name_literal}, module.exports);
-                return JSON.stringify({{ ok: true, data: null }});
-              }} catch (err) {{
-                const base = Error.isError(err) ? err.message : String(err || "执行失败");
-                const stack = Error.isError(err) ? (err.stack || "") : "";
-                const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-                return JSON.stringify({{ ok: false, error: base, stack, debug_scope: debugScope }});
-              }}
-            }})()
-            "#
-        );
-
         let raw = self
-            .spawn_with_bytecode(script, bytecode.to_vec())
+            .submit_command(|id| AsyncCommand::Run {
+                id,
+                task: JsTask::BundleLoadBytecode {
+                    name: name.to_string(),
+                    bytecode: bytecode.to_vec(),
+                },
+            })
             .map_err(|e| crate::tr!("failed-to-load-bundle", e = e))?
             .wait_async()
             .await
             .map_err(|e| crate::tr!("failed-to-load-bundle", e = e))?;
-
         let _ = parse_ok_json_payload(&raw)?;
         self.remember_bundle_loaded(name);
         Ok(())
@@ -1364,14 +1417,20 @@ impl AsyncHostRuntime {
         fn_path: &str,
         args: &Value,
     ) -> Result<RuntimeTaskHandle, String> {
-        self.bundle_ensure_dispatcher().await?;
         if !args.is_array() {
             return Err(crate::tr!("call-arguments-must-be-a-json-array").to_string());
         }
 
-        let script = build_bundle_call_script(name, fn_path, args)?;
-        self.spawn(script)
-            .map_err(|e| crate::tr!("failed-to-submit-bundle-call-task", e = e))
+        let args_json = serialize_args(args)?;
+        self.submit_command(|id| AsyncCommand::Run {
+            id,
+            task: JsTask::BundleCall {
+                name: name.to_string(),
+                fn_path: fn_path.to_string(),
+                args_json,
+            },
+        })
+        .map_err(|e| crate::tr!("failed-to-submit-bundle-call-task", e = e))
     }
 
     pub async fn bundle_call_once(
@@ -1411,40 +1470,19 @@ impl AsyncHostRuntime {
             return Err(crate::tr!("call-arguments-must-be-a-json-array").to_string());
         }
 
-        let handle = self
-            .spawn_once(source, fn_path, args)
+        self.submit_once_call(source, fn_path, args)
             .await
-            .map_err(|e| crate::tr!("failed-to-execute-one-shot-bundle-call", e = e))?;
-        Ok(handle)
+            .map_err(|e| crate::tr!("failed-to-execute-one-shot-bundle-call", e = e))
     }
 
     pub async fn bundle_unload(&self, name: &str) -> Result<bool, String> {
-        self.bundle_ensure_dispatcher().await?;
-        let name_literal = serde_json::to_string(name)
-            .map_err(|e| crate::tr!("failed-to-serialize-bundle-name", e = e))?;
-
-        let script = format!(
-            r#"
-            (async () => {{
-              try {{
-                const host = globalThis.__host_bundle_runtime;
-                if (!host || typeof host.unloadBundle !== "function") {{
-                  throw new Error("bundle dispatcher unavailable");
-                }}
-                const removed = host.unloadBundle({name_literal});
-                return JSON.stringify({{ ok: true, data: removed }});
-              }} catch (err) {{
-                const base = Error.isError(err) ? err.message : String(err || "执行失败");
-                const stack = Error.isError(err) ? (err.stack || "") : "";
-                const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-                return JSON.stringify({{ ok: false, error: base, stack, debug_scope: debugScope }});
-              }}
-            }})()
-            "#
-        );
-
         let raw = self
-            .spawn(script)
+            .submit_command(|id| AsyncCommand::Run {
+                id,
+                task: JsTask::BundleUnload {
+                    name: name.to_string(),
+                },
+            })
             .map_err(|e| crate::tr!("failed-to-unload-bundle", e = e))?
             .wait_async()
             .await
@@ -1459,27 +1497,11 @@ impl AsyncHostRuntime {
     }
 
     pub async fn bundle_list(&self) -> Result<Vec<String>, String> {
-        self.bundle_ensure_dispatcher().await?;
-        let script = r#"
-            (async () => {
-              try {
-                const host = globalThis.__host_bundle_runtime;
-                if (!host || typeof host.listBundles !== "function") {
-                  throw new Error("bundle dispatcher unavailable");
-                }
-                const names = host.listBundles();
-                return JSON.stringify({ ok: true, data: names });
-              } catch (err) {
-                const base = Error.isError(err) ? err.message : String(err || "执行失败");
-                const stack = Error.isError(err) ? (err.stack || "") : "";
-                const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-                return JSON.stringify({ ok: false, error: base, stack, debug_scope: debugScope });
-              }
-            })()
-        "#;
-
         let raw = self
-            .spawn(script)
+            .submit_command(|id| AsyncCommand::Run {
+                id,
+                task: JsTask::BundleList,
+            })
             .map_err(|e| crate::tr!("failed-to-read-bundle-list-2", err = e))?
             .wait_async()
             .await
@@ -1496,22 +1518,6 @@ impl AsyncHostRuntime {
             *cached = names.clone();
         }
         Ok(names)
-    }
-
-    async fn bundle_ensure_dispatcher(&self) -> Result<(), String> {
-        self.dispatcher_ready
-            .get_or_try_init(|| async {
-                let raw = self
-                    .spawn(BUNDLE_DISPATCHER_JS)
-                    .map_err(|e| crate::tr!("failed-to-initialize-bundle-dispatcher", e = e))?
-                    .wait_async()
-                    .await
-                    .map_err(|e| crate::tr!("failed-to-initialize-bundle-dispatcher", e = e))?;
-                let _ = parse_ok_json_payload(&raw)?;
-                Ok::<(), String>(())
-            })
-            .await?;
-        Ok(())
     }
 
     fn remember_bundle_loaded(&self, name: &str) {
@@ -1539,14 +1545,13 @@ impl AsyncHostRuntime {
         Ok(self.bundle_list().await?.into_iter().next())
     }
 
-    async fn spawn_once(
+    /// 提交一次性调用，由槽位决定要不要重新下源码。
+    async fn submit_once_call(
         &self,
         source: &str,
         fn_path: &str,
         args: &Value,
     ) -> Result<RuntimeTaskHandle, String> {
-        let id = self.next_id.fetch_add(1, Ordering::SeqCst);
-        let (result_tx, result_rx) = oneshot::channel::<Result<String, String>>();
         let source_owned = source.to_string();
         let source_hash = crate::global_handle()
             .spawn_blocking({
@@ -1559,49 +1564,10 @@ impl AsyncHostRuntime {
             source: source_owned,
             source_hash,
             fn_path: fn_path.to_string(),
-            args_json: serde_json::to_string(args)
-                .map_err(|e| crate::tr!("failed-to-serialize-call-arguments", e = e))?,
+            args_json: serialize_args(args)?,
         };
 
-        {
-            let mut guard = self.states.lock().map_err(|_| {
-                crate::tr!("failed-to-submit-task-state-lock-is-poisoned").to_string()
-            })?;
-            guard.insert(id, TaskState::Pending);
-        }
-
-        {
-            let mut guard = self.waiters.lock().map_err(|_| {
-                crate::tr!("failed-to-submit-task-waiter-lock-is-poisoned").to_string()
-            })?;
-            guard.insert(id, result_tx);
-        }
-
-        if self
-            .tx
-            .send(WorkerSignal::Command(AsyncCommand::SubmitOnce {
-                id,
-                submission,
-            }))
-            .is_err()
-        {
-            if let Ok(mut guard) = self.states.lock() {
-                guard.remove(&id);
-            }
-            if let Ok(mut guard) = self.waiters.lock() {
-                guard.remove(&id);
-            }
-            return Err(crate::tr!("failed-to-submit-task-worker-unavailable").to_string());
-        }
-
-        Ok(RuntimeTaskHandle {
-            id,
-            rx: Some(result_rx),
-            states: Arc::clone(&self.states),
-            waiters: Arc::clone(&self.waiters),
-            tx: self.tx.clone(),
-            drop_cleanup: true,
-        })
+        self.submit_command(|id| AsyncCommand::RunOnce { id, submission })
     }
 }
 
@@ -1809,140 +1775,6 @@ fn bytes_from_value(data: &Value) -> Result<Vec<u8>, String> {
     Err(crate::tr!("unsupported-binary-return-type-expected").to_string())
 }
 
-fn build_bundle_call_once_script(
-    source: Option<&str>,
-    bundle_name: &str,
-    fn_path: &str,
-    args_json: &str,
-) -> Result<String, String> {
-    let name_literal = serde_json::to_string(bundle_name)
-        .map_err(|e| crate::tr!("failed-to-serialize-bundle-name", e = e))?;
-    let source_clause = if let Some(source) = source {
-        let source_literal = serde_json::to_string(source)
-            .map_err(|e| crate::tr!("failed-to-serialize-bundle-script", e = e))?;
-        format!("host.loadBundle({name_literal}, {source_literal});")
-    } else {
-        String::new()
-    };
-    let fn_path_literal = serde_json::to_string(fn_path)
-        .map_err(|e| crate::tr!("failed-to-serialize-function-path", e = e))?;
-
-    Ok(format!(
-        r#"
-        (async () => {{
-          const getHttpResponseMetadata = (value) => {{
-            const buffer = value instanceof ArrayBuffer ? value : value?.buffer;
-            if (!(buffer instanceof ArrayBuffer)) return null;
-            const statusCode = Number(buffer.__breezeHttpStatus);
-            const bodyLength = Number(buffer.__breezeHttpBodyLength);
-            if (!Number.isInteger(statusCode) || statusCode < 0 || statusCode > 999) return null;
-            return [
-              statusCode,
-              Number.isFinite(bodyLength) && bodyLength >= 0 ? Math.floor(bodyLength) : 0,
-            ];
-          }};
-          const encodeHostData = (value) => {{
-            if (
-              (
-                typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
-                ||
-                typeof globalThis.__native_buffer_put_raw === "function"
-                || typeof globalThis.__native_buffer_put === "function"
-              )
-              && (
-                value instanceof Uint8Array
-                || value instanceof ArrayBuffer
-                || ArrayBuffer.isView(value)
-              )
-            ) {{
-              let bytes;
-              if (value instanceof Uint8Array) bytes = value;
-              else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value);
-              else bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-              const httpResponse = getHttpResponseMetadata(value);
-              let id;
-              if (
-                httpResponse &&
-                typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
-              ) {{
-                try {{
-                  id = globalThis.__native_buffer_put_raw_with_http_response(
-                    bytes,
-                    httpResponse[0],
-                    httpResponse[1],
-                  );
-                }} catch (_err) {{}}
-              }}
-              if (typeof globalThis.__native_buffer_put_binary === "function") {{
-                try {{
-                  if (id === undefined || id === null) {{
-                    id = globalThis.__native_buffer_put_binary(bytes);
-                  }}
-                }} catch (_err) {{}}
-              }}
-              // put_raw 现接受 TypedArray，直接传 bytes（一次 memcpy），不再 Array.from。
-              if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put_raw === "function") {{
-                try {{
-                  id = globalThis.__native_buffer_put_raw(bytes);
-                }} catch (_err) {{}}
-              }}
-              if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put === "function") {{
-                const raw = globalThis.__native_buffer_put(JSON.stringify(Array.from(bytes)));
-                const payload = JSON.parse(raw);
-                if (!payload || payload.ok !== true) {{
-                  throw new Error(payload && payload.error ? String(payload.error) : "native put failed");
-                }}
-                id = payload.id;
-              }}
-              if (id === undefined || id === null) {{
-                throw new Error("native binary bridge unavailable");
-              }}
-              return {{
-                __hostReturnKind: "bytes",
-                nativeBufferId: id,
-                tag: Object.prototype.toString.call(value),
-                ctor: value && value.constructor ? String(value.constructor.name || "") : "",
-                byteLength: Number(bytes.byteLength || 0),
-                httpStatusCode: httpResponse ? httpResponse[0] : null,
-                httpResponseBodyLength: httpResponse ? httpResponse[1] : null,
-              }};
-            }}
-            return value;
-          }};
-          try {{
-            const host = globalThis.__host_bundle_runtime;
-            if (!host || typeof host.loadBundle !== "function" || typeof host.invokeOnceLoaded !== "function") {{
-              throw new Error("bundle dispatcher unavailable");
-            }}
-            {source_clause}
-            const data = await host.invokeOnceLoaded({{
-              name: {name_literal},
-              debugName: "__once__",
-              sourceName: "__bundle_once__.cjs",
-              fnPath: {fn_path_literal},
-              args: {args_json}
-            }});
-            return JSON.stringify({{ ok: true, data: encodeHostData(data) }});
-          }} catch (err) {{
-            const base = Error.isError(err) ? err.message : String(err || "执行失败");
-            const stack = Error.isError(err) ? (err.stack || "") : "";
-            const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-            const httpStatusCode = Error.isError(err)
-              ? Number(err.__breezeHttpStatusCode ?? err.status ?? err.response?.status)
-              : NaN;
-            const responseData = Error.isError(err) ? err.response?.data : null;
-            const httpResponseBodyLength = Error.isError(err)
-              ? Number(err.__breezeHttpResponseBodyLength ?? responseData?.byteLength)
-              : NaN;
-            return JSON.stringify({{ ok: false, error: base, stack, debug_scope: debugScope,
-              httpStatusCode: Number.isInteger(httpStatusCode) ? httpStatusCode : null,
-              httpResponseBodyLength: Number.isFinite(httpResponseBodyLength) ? Math.floor(httpResponseBodyLength) : null }});
-          }}
-        }})()
-        "#
-    ))
-}
-
 fn fast_u64_hash(text: &str) -> u64 {
     let mut hasher = DefaultHasher::new();
     text.hash(&mut hasher);
@@ -2022,121 +1854,143 @@ fn format_js_error_with_stack(raw_error: &str, raw_stack: &str, debug_scope: &st
     format!("{scoped_message}\n{stack}")
 }
 
-fn build_bundle_call_script(name: &str, fn_path: &str, args: &Value) -> Result<String, String> {
-    let name_literal = serde_json::to_string(name)
-        .map_err(|e| crate::tr!("failed-to-serialize-bundle-name", e = e))?;
-    let fn_path_literal = serde_json::to_string(fn_path)
-        .map_err(|e| crate::tr!("failed-to-serialize-function-path", e = e))?;
-    let args_literal = serde_json::to_string(args)
-        .map_err(|e| crate::tr!("failed-to-serialize-call-arguments", e = e))?;
+/// 求值一段通用脚本（`AsyncHostRuntime::spawn` 路径）。
+fn eval_script<'js>(ctx: &Ctx<'js>, script: &str) -> Result<JsValue<'js>, String> {
+    let value: JsValue<'js> = ctx
+        .eval(script)
+        .map_err(|e| crate::tr!("eval-failed", e = e))?;
+    Ok(value)
+}
 
-    Ok(format!(
-        r#"
-        (async () => {{
-          const getHttpResponseMetadata = (value) => {{
-            const buffer = value instanceof ArrayBuffer ? value : value?.buffer;
-            if (!(buffer instanceof ArrayBuffer)) return null;
-            const statusCode = Number(buffer.__breezeHttpStatus);
-            const bodyLength = Number(buffer.__breezeHttpBodyLength);
-            if (!Number.isInteger(statusCode) || statusCode < 0 || statusCode > 999) return null;
-            return [
-              statusCode,
-              Number.isFinite(bodyLength) && bodyLength >= 0 ? Math.floor(bodyLength) : 0,
-            ];
-          }};
-          const encodeHostData = (value) => {{
-            if (
-              (
-                typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
-                ||
-                typeof globalThis.__native_buffer_put_raw === "function"
-                || typeof globalThis.__native_buffer_put === "function"
-              )
-              && (
-                value instanceof Uint8Array
-                || value instanceof ArrayBuffer
-                || ArrayBuffer.isView(value)
-              )
-            ) {{
-              let bytes;
-              if (value instanceof Uint8Array) bytes = value;
-              else if (value instanceof ArrayBuffer) bytes = new Uint8Array(value);
-              else bytes = new Uint8Array(value.buffer, value.byteOffset, value.byteLength);
-              const httpResponse = getHttpResponseMetadata(value);
-              let id;
-              if (
-                httpResponse &&
-                typeof globalThis.__native_buffer_put_raw_with_http_response === "function"
-              ) {{
-                try {{
-                  id = globalThis.__native_buffer_put_raw_with_http_response(
-                    bytes,
-                    httpResponse[0],
-                    httpResponse[1],
-                  );
-                }} catch (_err) {{}}
-              }}
-              if (typeof globalThis.__native_buffer_put_binary === "function") {{
-                try {{
-                  if (id === undefined || id === null) {{
-                    id = globalThis.__native_buffer_put_binary(bytes);
-                  }}
-                }} catch (_err) {{}}
-              }}
-              // put_raw 现接受 TypedArray，直接传 bytes（一次 memcpy），不再 Array.from。
-              if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put_raw === "function") {{
-                try {{
-                  id = globalThis.__native_buffer_put_raw(bytes);
-                }} catch (_err) {{}}
-              }}
-              if ((id === undefined || id === null) && typeof globalThis.__native_buffer_put === "function") {{
-                const raw = globalThis.__native_buffer_put(JSON.stringify(Array.from(bytes)));
-                const payload = JSON.parse(raw);
-                if (!payload || payload.ok !== true) {{
-                  throw new Error(payload && payload.error ? String(payload.error) : "native put failed");
-                }}
-                id = payload.id;
-              }}
-              if (id === undefined || id === null) {{
-                throw new Error("native binary bridge unavailable");
-              }}
-              return {{
-                __hostReturnKind: "bytes",
-                nativeBufferId: id,
-                tag: Object.prototype.toString.call(value),
-                ctor: value && value.constructor ? String(value.constructor.name || "") : "",
-                byteLength: Number(bytes.byteLength || 0),
-                httpStatusCode: httpResponse ? httpResponse[0] : null,
-                httpResponseBodyLength: httpResponse ? httpResponse[1] : null,
-              }};
-            }}
-            return value;
-          }};
-          try {{
-            const host = globalThis.__host_bundle_runtime;
-            if (!host || typeof host.invoke !== "function") {{
-              throw new Error("bundle dispatcher unavailable");
-            }}
-            const data = await host.invoke({{ name: {name_literal}, fnPath: {fn_path_literal}, args: {args_literal} }});
-            return JSON.stringify({{ ok: true, data: encodeHostData(data) }});
-          }} catch (err) {{
-            const base = Error.isError(err) ? err.message : String(err || "执行失败");
-            const stack = Error.isError(err) ? (err.stack || "") : "";
-            const debugScope = Error.isError(err) ? (err.__bundle_scope || "") : "";
-            const httpStatusCode = Error.isError(err)
-              ? Number(err.__breezeHttpStatusCode ?? err.status ?? err.response?.status)
-              : NaN;
-            const responseData = Error.isError(err) ? err.response?.data : null;
-            const httpResponseBodyLength = Error.isError(err)
-              ? Number(err.__breezeHttpResponseBodyLength ?? responseData?.byteLength)
-              : NaN;
-            return JSON.stringify({{ ok: false, error: base, stack, debug_scope: debugScope,
-              httpStatusCode: Number.isInteger(httpStatusCode) ? httpStatusCode : null,
-              httpResponseBodyLength: Number.isFinite(httpResponseBodyLength) ? Math.floor(httpResponseBodyLength) : null }});
-          }}
-        }})()
-        "#
-    ))
+/// 调用 `BUNDLE_DISPATCHER_JS` 预装的分发函数。
+///
+/// 参数以 JS 值传入，不经源码字符串；抛出的异常在这里取走，避免挂起的异常
+/// 污染同一上下文里的后续任务。
+fn call_bundle_dispatcher<'js, A>(
+    ctx: &Ctx<'js>,
+    name: &str,
+    args: A,
+) -> Result<JsValue<'js>, String>
+where
+    A: rquickjs::function::IntoArgs<'js>,
+{
+    let dispatcher: Function<'js> = ctx.globals().get(name).map_err(|_| {
+        crate::tr!("bundle-dispatcher-function-is-missing", name = name).to_string()
+    })?;
+    dispatcher.call::<A, JsValue>(args).map_err(|err| {
+        if matches!(err, rquickjs::Error::Exception) {
+            crate::bytecode::take_exception_text(ctx)
+        } else {
+            crate::tr!("failed-to-call-bundle-dispatcher", name = name, e = err).to_string()
+        }
+    })
+}
+
+/// 在上下文里执行一次结构化工作，返回 `{"ok":...}` 形式的 JSON 文本。
+///
+/// 除通用脚本外都不调用 `ctx.eval`：加载 / 卸载 / 列表 / 调用走
+/// `BUNDLE_DISPATCHER_JS` 预装的分发函数，1~2MB 的插件源码和调用参数以 JS
+/// 值传入，不再转义进源码。
+async fn run_js_task<'js>(ctx: Ctx<'js>, task: JsTask) -> Result<String, String> {
+    match task {
+        JsTask::Script(script) => {
+            let value = eval_script(&ctx, script.as_str())?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::ScriptWithBytecode { script, bytecode } => {
+            let wrapper = read_bytecode_wrapper(&ctx, &bytecode)?;
+            ctx.globals()
+                .set(BYTECODE_WRAPPER_GLOBAL, wrapper)
+                .map_err(|e| crate::tr!("failed-to-install-bytecode-wrapper", e = e))?;
+            let evaluated = eval_script(&ctx, script.as_str());
+            let _ = ctx.globals().remove(BYTECODE_WRAPPER_GLOBAL);
+            resolve_js_output(&ctx, evaluated?).await
+        }
+        JsTask::BundleLoad { name, source } => {
+            let value = call_bundle_dispatcher::<(String, String)>(
+                &ctx,
+                "__host_bundle_load_source",
+                (name, source),
+            )?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::BundleLoadBytecode { name, bytecode } => {
+            let wrapper = read_bytecode_wrapper(&ctx, &bytecode)?;
+            let value = call_bundle_dispatcher::<(String, Function<'js>)>(
+                &ctx,
+                "__host_bundle_load_bytecode",
+                (name, wrapper),
+            )?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::BundleUnload { name } => {
+            let value = call_bundle_dispatcher::<(String,)>(&ctx, "__host_bundle_unload", (name,))?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::BundleList => {
+            let value = call_bundle_dispatcher(&ctx, "__host_bundle_list", ())?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::BundleCall {
+            name,
+            fn_path,
+            args_json,
+        } => {
+            let value = call_bundle_dispatcher::<(String, String, String)>(
+                &ctx,
+                "__host_bundle_call",
+                (name, fn_path, args_json),
+            )?;
+            resolve_js_output(&ctx, value).await
+        }
+        JsTask::BundleCallOnce {
+            name,
+            fn_path,
+            args_json,
+            source,
+        } => {
+            let value =
+                call_bundle_dispatcher::<(String, String, String, Option<String>, String, String)>(
+                    &ctx,
+                    "__host_bundle_call_once",
+                    (
+                        name,
+                        fn_path,
+                        args_json,
+                        source,
+                        ONCE_DEBUG_NAME.to_string(),
+                        ONCE_SOURCE_NAME.to_string(),
+                    ),
+                )?;
+            resolve_js_output(&ctx, value).await
+        }
+    }
+}
+
+/// 把 JS 返回值转成任务输出文本：Promise 先等待，其余按字符串/JSON 序列化。
+async fn resolve_js_output<'js>(ctx: &Ctx<'js>, value: JsValue<'js>) -> Result<String, String> {
+    if let Some(promise) = value.as_promise() {
+        let resolved = promise
+            .clone()
+            .into_future::<JsValue>()
+            .await
+            .map_err(|e| format!("Promise rejected: {e}"))?;
+        return serialize_js_value(ctx, resolved);
+    }
+    serialize_js_value(ctx, value)
+}
+
+/// 调用参数序列化成 JSON 文本，交给 JS 侧 `JSON.parse`。
+fn serialize_args(args: &Value) -> Result<String, String> {
+    serde_json::to_string(args).map_err(|e| crate::tr!("failed-to-serialize-call-arguments", e = e))
+}
+
+/// Rust 侧失败（求值失败、上下文已释放等）的任务输出。
+///
+/// JS 侧失败由 `BUNDLE_DISPATCHER_JS` 的 `serializeError` 负责；这里用
+/// `serde_json` 拼装，错误文本里的引号与换行不会再破坏 JSON。
+fn task_error_output(message: &str) -> String {
+    serde_json::json!({ "ok": false, "error": message }).to_string()
 }
 
 fn async_runtime_shared() -> &'static Mutex<HashMap<u64, Arc<RuntimeShared>>> {
@@ -2235,31 +2089,16 @@ async fn handle_worker_command(
     waiters: &Arc<Mutex<HashMap<u64, oneshot::Sender<Result<String, String>>>>>,
 ) -> bool {
     match cmd {
-        AsyncCommand::Submit { id, script } => {
+        AsyncCommand::Run { id, task } => {
             if !mark_running_if_available(states, id) {
                 return true;
             }
-            if let Err(err) = host.submit_async_task(runtime_id, id, &script) {
+            if let Err(err) = host.spawn_js_task(ContextRoute::Primary, runtime_id, id, task) {
                 finalize_task_with_waiter(states, waiters, id, Err(err));
             }
             true
         }
-        AsyncCommand::SubmitWithBytecode {
-            id,
-            script,
-            bytecode,
-        } => {
-            if !mark_running_if_available(states, id) {
-                return true;
-            }
-            if let Err(err) =
-                host.submit_async_task_with_bytecode(runtime_id, id, &script, &bytecode)
-            {
-                finalize_task_with_waiter(states, waiters, id, Err(err));
-            }
-            true
-        }
-        AsyncCommand::SubmitOnce { id, submission } => {
+        AsyncCommand::RunOnce { id, submission } => {
             if !mark_running_if_available(states, id) {
                 return true;
             }
@@ -2270,7 +2109,7 @@ async fn handle_worker_command(
             {
                 Ok(Some(slot_index)) => {
                     if let Err(err) = host
-                        .submit_once_task_on_slot(runtime_id, id, slot_index, &submission)
+                        .submit_once_task_on_slot(runtime_id, id, slot_index, submission)
                         .await
                     {
                         let _ = host.release_once_slot(id);

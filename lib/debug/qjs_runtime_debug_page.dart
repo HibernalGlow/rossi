@@ -6,8 +6,6 @@ import 'package:flutter/services.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
-import 'package:zephyr/icons/icons.dart';
-import 'package:venire_assets/venire_assets.dart';
 
 @RoutePage()
 class QjsRuntimeDebugPage extends StatefulWidget {
@@ -112,6 +110,7 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
                     controller: _runtimeController,
                     decoration: InputDecoration(
                       labelText: t.settings.qjsRuntimeIdLabel,
+                      border: const OutlineInputBorder(),
                       hintText: t.settings.qjsRuntimeIdHint,
                     ),
                     textInputAction: TextInputAction.done,
@@ -124,7 +123,7 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
                     children: [
                       FilledButton.icon(
                         onPressed: _loading ? null : _loadSnapshot,
-                        icon: const GlyphIcon(AppGlyphs.play),
+                        icon: const Icon(Icons.play_arrow_outlined),
                         label: Text(
                           _loading
                               ? t.settings.qjsRuntimeCapturing
@@ -133,7 +132,7 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
                       ),
                       OutlinedButton.icon(
                         onPressed: _loading ? null : _copyOutput,
-                        icon: const GlyphIcon(AppGlyphs.copy),
+                        icon: const Icon(Icons.copy_all_outlined),
                         label: Text(t.settings.qjsRuntimeCopyOutput),
                       ),
                     ],
@@ -155,7 +154,7 @@ class _QjsRuntimeDebugPageState extends State<QjsRuntimeDebugPage> {
           SelectableText(
             _output.isEmpty ? t.settings.qjsRuntimeNoOutput : _output,
             style: theme.textTheme.bodySmall?.copyWith(
-              fontFamily: VenireAssets.fontFamilyJetBrainsMono,
+              fontFamily: 'JetBrainsMonoNL-Regular',
               height: 1.5,
             ),
           ),

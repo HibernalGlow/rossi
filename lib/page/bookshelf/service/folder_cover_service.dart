@@ -1,3 +1,4 @@
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/method/comic_shelf_resolver.dart';
@@ -45,5 +46,50 @@ class FolderCoverService {
       );
     }
     return candidates;
+  }
+
+  /// 解析一组文件夹的封面漫画（优先显式封面，回退最新加入的漫画），返回 `folder.syncId -> ComicSimplifyEntryInfo`。
+  static Future<Map<String, ComicSimplifyEntryInfo>> resolveFolderCovers(
+    List<ComicFolder> folders,
+    ComicFolderType folderType, {
+    List<String> sources = const <String>[],
+    Database? db,
+  }) async {
+    if (folders.isEmpty) return const <String, ComicSimplifyEntryInfo>{};
+    final targetDb = db ?? database;
+    final latestKeys = await targetDb.links.latestComicKeyByFolder(
+      folderType.name,
+      sources: sources,
+    );
+    final autoKeys = <String, String>{
+      for (final folder in folders)
+        if ((latestKeys[folder.syncId] ?? '').isNotEmpty)
+          folder.syncId: latestKeys[folder.syncId]!,
+    };
+    final explicitKeys = <String, String>{
+      for (final folder in folders)
+        if ((folder.coverComicUniqueKey ?? '').trim().isNotEmpty)
+          folder.syncId: folder.coverComicUniqueKey!.trim(),
+    };
+    final keys = <String>{...autoKeys.values, ...explicitKeys.values};
+    if (keys.isEmpty) return const <String, ComicSimplifyEntryInfo>{};
+
+    final resolved = await resolveShelfComicsByKeys(
+      folderType,
+      keys.toList(),
+      targetDb,
+    );
+    final covers = <String, ComicSimplifyEntryInfo>{};
+    for (final folder in folders) {
+      final explicit = explicitKeys[folder.syncId];
+      final auto = autoKeys[folder.syncId];
+      final info =
+          (explicit == null ? null : resolved[explicit]) ??
+          (auto == null ? null : resolved[auto]);
+      if (info != null) {
+        covers[folder.syncId] = info.info;
+      }
+    }
+    return covers;
   }
 }

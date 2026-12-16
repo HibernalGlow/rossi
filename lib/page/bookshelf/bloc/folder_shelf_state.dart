@@ -17,13 +17,15 @@ abstract class FolderShelfState with _$FolderShelfState {
 
     /// 隐藏文件夹（平铺模式）：不展示文件夹层级，漫画跨文件夹混排。
     @Default(false) bool hideFolders,
+
+    /// 隐藏文件夹及其内部漫画：仅展示根目录漫画。
+    @Default(false) bool hideFolderComics,
     @Default(<ComicFolder>[]) List<ComicFolder> folders,
     @Default(<String, int>{}) Map<String, int> folderComicCounts,
     @Default(<String, ComicSimplifyEntryInfo>{})
     Map<String, ComicSimplifyEntryInfo> folderCovers,
     @Default(<ComicSimplifyEntryInfo>[]) List<ComicSimplifyEntryInfo> comics,
     @Default(<String, String>{}) Map<String, String> comicSearchTexts,
-    @Default(<String>{}) Set<String> unreadComicKeys,
     SearchStatusState? search,
     @Default(false) bool isLoading,
     @Default(false) bool isLoadingMore,
@@ -50,13 +52,10 @@ abstract class FolderShelfState with _$FolderShelfState {
   int get selectedCount =>
       selectedFolderPaths.length + selectedComicKeys.length;
 
-  String get breadcrumbTitle {
-    if (currentPath.isEmpty) {
-      return _modeLabel(mode);
-    }
-    final parts = currentPath.split('/')..removeWhere((e) => e.isEmpty);
-    return '${_modeLabel(mode)} > ${parts.join(' > ')}';
-  }
+  List<String> get breadcrumbSegments => [
+    _modeLabel(mode),
+    ...currentPath.split('/').where((part) => part.isNotEmpty),
+  ];
 
   static String _modeLabel(ShelfPageMode mode) {
     return switch (mode) {

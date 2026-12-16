@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 阅读器通用二选一确认弹窗：手机底部带抓手滑出，平板/桌面居中卡片。
 ///
@@ -8,13 +8,11 @@ import 'package:venire_design_system/venire_design_system.dart';
 Future<bool> buttonDialog(
   BuildContext context,
   String title,
-  String content, {
-  bool? useRootNavigator,
-}) async {
+  String content,
+) async {
   return await showCalmDialog<bool>(
         context,
         title: title,
-        useRootNavigator: useRootNavigator,
         icon: Icons.help_outline_rounded,
         barrierDismissible: false, // 不允许点击外部区域关闭对话框
         bodyBuilder: (ctx) => Text(

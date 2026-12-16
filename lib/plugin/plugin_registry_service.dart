@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
-import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
@@ -11,11 +10,14 @@ import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/models/plugin_runtime_state.dart';
 import 'package:zephyr/plugin/plugin_bytecode_cache.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/plugin/plugin_runtime_manager.dart';
+import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
-import 'package:zephyr/src/rust/qjs.dart';
+import 'package:zephyr/src/rust/qjs/frb_types.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/json/json_value.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 export 'package:zephyr/plugin/models/plugin_runtime_state.dart';
 
@@ -23,17 +25,6 @@ class PluginRegistryService {
   PluginRegistryService._();
 
   static final PluginRegistryService I = PluginRegistryService._();
-
-  static Future<String> Function() _downloadRootProvider = getDownloadPath;
-
-  /// 测试专用：下载根目录走临时目录，绕开 path_provider 平台通道。
-  @visibleForTesting
-  static set downloadRootProviderForTests(Future<String> Function() provider) =>
-      _downloadRootProvider = provider;
-
-  @visibleForTesting
-  static void resetDownloadRootProviderForTests() =>
-      _downloadRootProvider = getDownloadPath;
 
   static String _qjsCallErrorMessage(Object error) {
     if (error is QjsCallFailure) {
@@ -261,20 +252,16 @@ class PluginRegistryService {
 
   Future<void> initializeGlobalRuntime() async {
     const globalRuntimeName = 'global';
-    try {
-      final ready = await isQjsRuntimeInitialized(name: globalRuntimeName);
-      if (!ready) {
-        await buildQjsRuntime(
-          request: const QjsRuntimeBuildRequest(
-            runtimeName: globalRuntimeName,
-            injectFilesystem: false,
-          ),
-        );
-      }
-    } catch (e, st) {
-      // 无 Rust 桥的环境（widget 测试没跑 RustLib.init）按「跳过预热」降级，
-      // 不让整页 pump 崩掉；生产环境 Rust 恒可用，不会走到这条分支。
-      logger.w('global runtime 探测失败，跳过预热', error: e, stackTrace: st);
+    final ready = await PluginRuntimeBridge.I.isRuntimeInitialized(
+      name: globalRuntimeName,
+    );
+    if (!ready) {
+      await buildQjsRuntime(
+        request: const QjsRuntimeBuildRequest(
+          runtimeName: globalRuntimeName,
+          injectFilesystem: false,
+        ),
+      );
     }
   }
 
@@ -353,7 +340,7 @@ class PluginRegistryService {
         pluginDebug: plugin.debug,
         loadSource: () => _resolveBundleJs(plugin),
       );
-      final result = await qjsTaskCall(
+      final result = await PluginRuntimeBridge.I.taskCall(
         runtimeName: onceRuntimeName,
         source: uuid,
         taskGroupKey: '',
@@ -620,15 +607,7 @@ class PluginRegistryService {
     }());
   }
 
-  /// 删除插件。
-  ///
-  /// [deleteRelatedData] 默认 false：只删插件本体、配置与下载任务，保留该源的
-  /// 收藏、历史、下载记录和已下载文件；显式传 true 才级联清理。
-  /// 配置与下载任务始终删除：前者是插件的登录/设置，后者离开插件无法执行。
-  Future<void> deletePlugin(
-    String uuid, {
-    bool deleteRelatedData = false,
-  }) async {
+  Future<void> deletePlugin(String uuid) async {
     if (isLocalComicPluginId(uuid)) {
       return;
     }
@@ -649,13 +628,9 @@ class PluginRegistryService {
     }
 
     await PluginBytecodeCache.instance.delete(runtimeName);
-    if (deleteRelatedData) {
-      await _deletePluginDownloadFolders(uuid);
-    }
+    await _deletePluginDownloadFolders(uuid);
     await _deletePluginConfigs(uuid);
-    if (deleteRelatedData) {
-      await _deletePluginRelatedData(uuid);
-    }
+    await _deletePluginRelatedData(uuid);
     await _deletePluginDownloadTasks(uuid);
 
     final now = DateTime.now().toUtc();
@@ -678,7 +653,9 @@ class PluginRegistryService {
   }
 
   Future<void> _deletePluginDownloadFolders(String uuid) async {
-    final downloadRoot = await _downloadRootProvider();
+    // 浏览器没有下载目录；服务端下载文件夹由 breeze-server 自己回收。
+    if (isWeb) return;
+    final downloadRoot = await getDownloadPath();
     final root = p.join(downloadRoot, uuid);
     final directory = Directory(root);
     final exists = await directory.exists();
@@ -834,8 +811,10 @@ class PluginRegistryService {
   Future<String> _resolveBundleJs(PluginRuntimeState plugin) async {
     if (plugin.debug && (plugin.debugUrl?.trim().isNotEmpty ?? false)) {
       try {
-        final response = await fetchDirect(plugin.debugUrl!.trim());
-        final debugBundle = response.text;
+        // C/S 模式下调试 bundle 也由服务端抓取（代理 / DoH 生效，浏览器无 CORS）。
+        final debugBundle = await fetchPluginDebugBundle(
+          plugin.debugUrl!.trim(),
+        );
         if (debugBundle.trim().isNotEmpty) {
           logger.d('[plugin-bundle] source=debugUrl plugin=${plugin.uuid}');
           return debugBundle;

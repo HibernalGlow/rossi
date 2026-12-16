@@ -1,17 +1,19 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:intl/intl.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
+import 'package:zephyr/page/search/widget/searchable_list_scaffold.dart';
 import 'package:zephyr/page/search_bookmark/cubit/search_bookmark_cubit.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/widgets/error_view.dart';
@@ -49,14 +51,14 @@ class SearchBookmarkPage extends StatelessWidget {
   }
 }
 
-class _SearchBookmarkView extends StatelessWidget {
+class _SearchBookmarkView extends ConsumerWidget {
   const _SearchBookmarkView();
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final total = context.watch<SearchBookmarkCubit>().state.items.length;
 
-    return CalmPageScaffold(
+    return SearchableListScaffold(
       title: t.searchBookmark.title,
       badge: total == 0 ? null : '$total',
       maxContentWidth: 840,
@@ -64,28 +66,27 @@ class _SearchBookmarkView extends StatelessWidget {
         CalmIconButton(
           icon: Icons.tune_rounded,
           tooltip: t.searchBookmark.filter,
-          onPressed: () => _openFilter(context),
+          onPressed: () => _openFilter(context, ref),
         ),
       ],
-      body: const _BookmarkList(),
+      builder: (context, query) => _BookmarkList(query: query),
     );
   }
 
-  Future<void> _openFilter(BuildContext context) async {
-    final cubit = context.read<SearchBookmarkCubit>();
+  Future<void> _openFilter(BuildContext context, WidgetRef ref) async {
+    final bookmarkCubit = context.read<SearchBookmarkCubit>();
     final names = {
-      for (final s in cubit.state.availableSources)
-        s: context.read<PluginRegistryCubit>().state.pluginName(s),
+      for (final s in bookmarkCubit.state.availableSources)
+        s: ref.read(pluginRegistryProvider).pluginName(s),
     };
     // 弹窗内的可变草稿：主体改它，点应用时才回写 cubit。
     final draft = _BookmarkFilterDraft(
-      ascending: cubit.state.sortAscending,
-      sources: Set<String>.from(cubit.state.selectedSources),
-      probePages: context
-          .read<GlobalSettingCubit>()
-          .state
+      ascending: bookmarkCubit.state.sortAscending,
+      sources: Set<String>.from(bookmarkCubit.state.selectedSources),
+      probePages: ref
+          .read(globalSettingNotifierProvider)
           .searchBookmarkProbePages,
-      availableSources: cubit.state.availableSources,
+      availableSources: bookmarkCubit.state.availableSources,
       sourceNames: names,
     );
 
@@ -119,11 +120,16 @@ class _SearchBookmarkView extends StatelessWidget {
     );
 
     if (result == null || !context.mounted) return;
-    cubit.applyFilter(sources: result.sources, ascending: result.ascending);
-    context.read<GlobalSettingCubit>().updateState(
-      (current) =>
-          current.copyWith(searchBookmarkProbePages: result.probePages),
+    bookmarkCubit.applyFilter(
+      sources: result.sources,
+      ascending: result.ascending,
     );
+    ref
+        .read(globalSettingNotifierProvider.notifier)
+        .updateState(
+          (current) =>
+              current.copyWith(searchBookmarkProbePages: result.probePages),
+        );
   }
 }
 
@@ -274,7 +280,8 @@ class _BookmarkFilterResult {
 }
 
 class _BookmarkList extends StatelessWidget {
-  const _BookmarkList();
+  const _BookmarkList({required this.query});
+  final String query;
 
   @override
   Widget build(BuildContext context) {
@@ -290,7 +297,7 @@ class _BookmarkList extends StatelessWidget {
               onRetry: () => context.read<SearchBookmarkCubit>().loadAll(),
             );
           case SearchBookmarkStatus.success:
-            final visible = state.visibleItems;
+            final visible = state.visibleItems(query);
             if (visible.isEmpty) {
               return _BookmarkEmptyView(filtered: state.items.isNotEmpty);
             }
@@ -302,7 +309,7 @@ class _BookmarkList extends StatelessWidget {
                 final item = visible[index];
                 return _BookmarkRow(key: ValueKey(item.uniqueKey), item: item);
               },
-            );
+            ).withWindowsWheel();
         }
       },
     );
@@ -337,26 +344,24 @@ class _BookmarkEmptyView extends StatelessWidget {
 }
 
 /// 行首插件名徽章：独立订阅避免整表重建（行在 ListView builder 里）。
-class _BookmarkSourceBadge extends StatelessWidget {
+class _BookmarkSourceBadge extends ConsumerWidget {
   const _BookmarkSourceBadge({required this.source});
 
   final String source;
 
   @override
-  Widget build(BuildContext context) {
-    return BlocSelector<PluginRegistryCubit, PluginRegistryState, String>(
-      selector: (registry) => registry.pluginName(source),
-      builder: (context, pluginLabel) {
-        final label = pluginLabel.trim().isNotEmpty ? pluginLabel : source;
-        return Align(
-          alignment: Alignment.centerLeft,
-          child: CalmBadge(
-            label: label,
-            icon: Icons.source_rounded,
-            tone: CalmBadgeTone.neutral,
-          ),
-        );
-      },
+  Widget build(BuildContext context, WidgetRef ref) {
+    final pluginLabel = ref.watch(
+      pluginRegistryProvider.select((registry) => registry.pluginName(source)),
+    );
+    final label = pluginLabel.trim().isNotEmpty ? pluginLabel : source;
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: CalmBadge(
+        label: label,
+        icon: Icons.source_rounded,
+        tone: CalmBadgeTone.neutral,
+      ),
     );
   }
 }

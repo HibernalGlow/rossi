@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
@@ -8,6 +9,7 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
+import 'package:zephyr/widgets/section_header.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/type/enum.dart';
 
@@ -24,15 +26,20 @@ class DiscoverSchemeRenderer {
     required Map<String, dynamic> scheme,
     required Map<String, dynamic> data,
     required Future<void> Function() onReachBottom,
-    required Future<void> Function(Map<String, dynamic> action) onAction,
+    required Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
     required bool isLoadingMore,
     required bool showLoadMoreRetry,
     required VoidCallback onRetryLoadMore,
     bool shrinkWrap = false,
     ScrollPhysics? physics,
+    double bottomPadding = 0,
   }) {
     final body = asJsonMap(scheme['body']);
-    final content = _buildSlivers(
+    final content = _buildNode(
       context,
       node: body,
       data: data,
@@ -40,7 +47,7 @@ class DiscoverSchemeRenderer {
       onAction: onAction,
     );
 
-    final children = <Widget>[...content];
+    final children = <Widget>[content];
     if (isLoadingMore) {
       children.add(
         const CalmBottomLoader(status: CalmBottomLoaderStatus.loading),
@@ -57,9 +64,7 @@ class DiscoverSchemeRenderer {
 
     return NotificationListener<ScrollNotification>(
       onNotification: (notification) {
-        if (notification.depth != 0 ||
-            notification.metrics.axis != Axis.vertical ||
-            notification.metrics.maxScrollExtent <= 0) {
+        if (notification.metrics.maxScrollExtent <= 0) {
           return false;
         }
         if (notification.metrics.pixels >=
@@ -68,76 +73,85 @@ class DiscoverSchemeRenderer {
         }
         return false;
       },
-      child: CustomScrollView(
-        physics: physics ?? const AlwaysScrollableScrollPhysics(),
-        shrinkWrap: shrinkWrap,
-        slivers: children,
+      child: ComicCoverSurface(
+        child: ListView(
+          physics: physics ?? const AlwaysScrollableScrollPhysics(),
+          shrinkWrap: shrinkWrap,
+          padding: bottomPadding > 0
+              ? EdgeInsets.only(bottom: bottomPadding)
+              : null,
+          children: children,
+        ).withWindowsWheel(),
       ),
     );
   }
 
-  // 所有纵向节点共用一个 viewport；不能在列表里嵌 shrinkWrap 网格，
-  // 否则分页累计的封面会全部创建、布局和订阅下载状态。
-  Iterable<Widget> _buildSlivers(
+  Widget _buildNode(
     BuildContext context, {
     required Map<String, dynamic> node,
     required Map<String, dynamic> data,
     required String from,
-    required Future<void> Function(Map<String, dynamic> action) onAction,
-  }) sync* {
-    switch (node['type']?.toString() ?? '') {
+    required Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
+  }) {
+    final type = node['type']?.toString() ?? '';
+    switch (type) {
       case 'list':
-        for (final item in asJsonList(node['children'])) {
-          yield* _buildSlivers(
-            context,
-            node: asJsonMap(item),
-            data: data,
-            from: from,
-            onAction: onAction,
-          );
-        }
-      case 'chip-list':
-        yield SliverToBoxAdapter(
-          child: _buildChipList(context, _resolveItems(node, data), onAction),
+        final children = asJsonList(node['children'])
+            .map(
+              (item) => _buildNode(
+                context,
+                node: asJsonMap(item),
+                data: data,
+                from: from,
+                onAction: onAction,
+              ),
+            )
+            .toList();
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: children,
         );
+      case 'chip-list':
+        return _buildChipList(context, _resolveItems(node, data), onAction);
       case 'action-grid':
-        yield _buildActionGrid(
+        return _buildActionGrid(
           context,
           _resolveItems(node, data),
           from,
           onAction,
         );
       case 'comic-section-list':
-        yield _buildComicSectionList(
+        return _buildComicSectionList(
           context,
           _resolveItems(node, data),
           from,
           onAction,
         );
       case 'comic-grid':
-        final items = _resolveItems(node, data);
-        if (items.isEmpty) return;
-        final title = node['title']?.toString() ?? '';
-        final action = asJsonMap(node['action']);
-        if (title.trim().isNotEmpty) {
-          yield SliverToBoxAdapter(
-            child: VenireSectionHeader(
-              title: title.let(convertChineseForDisplay),
-              onTap: _isActionable(action) ? () => onAction(action) : null,
-            ),
-          );
-        }
-        yield BaseComicGridSliver(
-          entries: mapToUnifiedComicSimplifyEntryInfoList(items),
-          type: ComicEntryType.normal,
+        return _buildComicGrid(
+          _resolveItems(node, data),
+          from: from,
+          title: node['title']?.toString() ?? '',
+          action: asJsonMap(node['action']),
+          onAction: onAction,
         );
+      default:
+        return const SizedBox.shrink();
     }
   }
 
   Widget _buildChipList(
     BuildContext context,
     List<Map<String, dynamic>> items,
-    Future<void> Function(Map<String, dynamic> action) onAction,
+    Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
   ) {
     if (items.isEmpty) {
       return const SizedBox.shrink();
@@ -163,35 +177,41 @@ class DiscoverSchemeRenderer {
     BuildContext context,
     List<Map<String, dynamic>> items,
     String from,
-    Future<void> Function(Map<String, dynamic> action) onAction,
+    Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
   ) {
     if (items.isEmpty) {
-      return const SliverToBoxAdapter();
+      return const SizedBox.shrink();
     }
 
     final m = context.calmMetrics;
     const spacing = 12.0;
 
-    return SliverPadding(
+    return GridView.builder(
       padding: const EdgeInsets.all(spacing),
-      sliver: SliverGrid.builder(
-        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-          maxCrossAxisExtent: 150,
-          mainAxisSpacing: spacing,
-          crossAxisSpacing: spacing,
-          // 移动端字阶变大，格子留更多纵向空间，避免两行标题被裁切。
-          childAspectRatio: m.isMobile ? 0.68 : 0.8,
-        ),
-        itemCount: items.length,
-        itemBuilder: (context, index) {
-          final item = items[index];
-          final title = item['title']?.toString() ?? '';
-          final cover = asJsonMap(item['cover']);
-          final coverUrl = cover['url']?.toString().trim() ?? '';
-          final coverPath = cover['path']?.toString().trim() ?? '';
+      gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+        maxCrossAxisExtent: 150,
+        mainAxisSpacing: spacing,
+        crossAxisSpacing: spacing,
+        // 移动端字阶变大，格子留更多纵向空间，避免两行标题被裁切。
+        childAspectRatio: m.isMobile ? 0.68 : 0.8,
+      ),
+      physics: const NeverScrollableScrollPhysics(),
+      shrinkWrap: true,
+      itemCount: items.length,
+      itemBuilder: (context, index) {
+        final item = items[index];
+        final title = item['title']?.toString() ?? '';
+        final cover = asJsonMap(item['cover']);
+        final coverUrl = cover['url']?.toString().trim() ?? '';
+        final coverPath = cover['path']?.toString().trim() ?? '';
 
-          return GestureDetector(
-            onTap: () => onAction(asJsonMap(item['action'])),
+        return Builder(
+          builder: (cardContext) => GestureDetector(
+            onTap: () => onAction(asJsonMap(item['action']), cardContext),
             child: Column(
               children: [
                 AspectRatio(
@@ -200,10 +220,12 @@ class DiscoverSchemeRenderer {
                     borderRadius: BorderRadius.circular(12),
                     child: LayoutBuilder(
                       builder: (context, constraints) => CoverWidget(
+                        title: title,
                         fileServer: coverUrl,
                         path: coverPath,
                         id: title,
                         pictureType: PictureType.category,
+                        cornerRadius: 12,
                         from: from,
                         width: constraints.maxWidth,
                         height: constraints.maxHeight,
@@ -228,9 +250,9 @@ class DiscoverSchemeRenderer {
                 ),
               ],
             ),
-          );
-        },
-      ),
+          ),
+        );
+      },
     );
   }
 
@@ -238,29 +260,34 @@ class DiscoverSchemeRenderer {
     BuildContext context,
     List<Map<String, dynamic>> sections,
     String from,
-    Future<void> Function(Map<String, dynamic> action) onAction,
+    Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
   ) {
     if (sections.isEmpty) {
-      return const SliverToBoxAdapter();
+      return const SizedBox.shrink();
     }
 
-    return SliverList.builder(
-      itemCount: sections.length,
-      itemBuilder: (context, index) {
-        final section = sections[index];
+    return Column(
+      children: sections.map((section) {
         final title = section['title']?.toString() ?? '';
         final subtitle = section['subtitle']?.toString() ?? '';
         final items = asJsonList(section['items'])
             .map((item) => asJsonMap(item))
             .toList();
-        final entries = mapToUnifiedComicSimplifyEntryInfoList(items);
+        final entries = mapToUnifiedComicSimplifyEntryInfoList(
+          items,
+          source: from,
+        );
 
         return Padding(
           padding: const EdgeInsets.only(bottom: 10),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              VenireSectionHeader(
+              SectionHeader(
                 title: title.let(convertChineseForDisplay),
                 subtitle: subtitle.let(convertChineseForDisplay),
                 onTap: _isActionable(section['action'])
@@ -278,7 +305,42 @@ class DiscoverSchemeRenderer {
             ],
           ),
         );
-      },
+      }).toList(),
+    );
+  }
+
+  Widget _buildComicGrid(
+    List<Map<String, dynamic>> items, {
+    required String from,
+    required String title,
+    required Map<String, dynamic> action,
+    required Future<void> Function(
+      Map<String, dynamic> action, [
+      BuildContext? coverContext,
+    ])
+    onAction,
+  }) {
+    if (items.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    final entries = mapToUnifiedComicSimplifyEntryInfoList(items, source: from);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        if (title.trim().isNotEmpty)
+          SectionHeader(
+            title: title.let(convertChineseForDisplay),
+            onTap: _isActionable(action) ? () => onAction(action) : null,
+          ),
+        ComicSimplifyEntryGridView(
+          entries: entries,
+          type: ComicEntryType.normal,
+          shrinkWrap: true,
+          physics: const NeverScrollableScrollPhysics(),
+          padding: const EdgeInsets.all(10),
+        ),
+      ],
     );
   }
 

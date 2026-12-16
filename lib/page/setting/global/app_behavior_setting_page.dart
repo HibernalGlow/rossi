@@ -1,34 +1,30 @@
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/page/setting/common/setting_group.dart';
-
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/page/setting/common/setting_entry.dart';
-import 'package:zephyr/page/setting/common/setting_entry_list.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/platform/desktop/window_logic.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
+import 'package:zephyr/service/lifecycle/ios_background_keep_alive_service.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/gesture_lock.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/workspace/model/workspace_startup.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 @RoutePage()
-class AppBehaviorSettingPage extends StatefulWidget {
+class AppBehaviorSettingPage extends ConsumerStatefulWidget {
   const AppBehaviorSettingPage({super.key});
 
   @override
-  State<AppBehaviorSettingPage> createState() => _AppBehaviorSettingPageState();
+  ConsumerState<AppBehaviorSettingPage> createState() =>
+      _AppBehaviorSettingPageState();
 }
 
-class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
+class _AppBehaviorSettingPageState
+    extends ConsumerState<AppBehaviorSettingPage> {
   DesktopCloseBehavior _desktopCloseBehavior = DesktopCloseBehavior.ask;
 
   List<String> _splashPageList(GlobalSettingState state) {
@@ -71,249 +67,88 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final state = cubit.state;
+    final state = ref.watch(globalSettingNotifierProvider);
+    final notifier = ref.read(globalSettingNotifierProvider.notifier);
 
     return SettingPageShell(
       title: t.settings.appBehavior,
-      child: SettingEntryList(
+      child: ListView(
+        padding: kSettingPagePadding,
         children: [
-          SettingSectionCard(
-            children: [
-              // 「启动直接打开工作台」并进了这一条的下拉（见 `_splashPage`），
-              // 不再单开一栏 —— 两者本来就是同一件事：启动落到哪儿。
-              settingEntry('behavior.splashPage', _splashPage(state, cubit)),
-              if (workspaceAvailableOnDevice(context))
-                settingEntry(
-                  'behavior.workspaceSleepCoveredUi',
-                  _workspaceSleepCoveredUi(state, cubit),
-                ),
-              settingEntry(
-                'behavior.skipUpdateCheck',
-                _skipUpdateCheck(state, cubit),
-              ),
-              if (isDesktop)
-                settingEntry(
-                  'behavior.desktopCloseBehavior',
-                  _desktopCloseBehaviorTile(),
-                ),
-              if (Platform.isAndroid)
-                settingEntry(
-                  'behavior.androidKeepAlive',
-                  _androidKeepAlive(state, cubit),
-                ),
-              if (Platform.isAndroid)
-                settingEntry(
-                  'behavior.backPressExit',
-                  _backPressExit(state, cubit),
-                ),
-              // 这一块展开时有 2~4 行，但它们是同一件事（手势锁 + PIN + 删除），
-              // 所以整块只给一个 id：落点停在开关那一行就够了。
-              settingEntry('behavior.appLock', _appLockSetting(state, cubit)),
-              settingEntry(
-                'behavior.autoFollowOnCollect',
-                _autoFollowOnCollect(state, cubit),
-              ),
-              settingEntry(
-                'behavior.autoCloudCollectOnLocalFavorite',
-                _autoCloudCollectOnLocalFavorite(state, cubit),
-              ),
-              settingEntry(
-                'behavior.autoFavoriteOnDownload',
-                _autoFavoriteOnDownload(state, cubit),
-              ),
-              settingEntry(
-                'behavior.writeDownloadMetadataFile',
-                _writeDownloadMetadataFile(state, cubit),
-              ),
-              settingEntry(
-                'behavior.promptDownloadOptions',
-                _promptDownloadOptions(state, cubit),
-              ),
-              settingEntry(
-                'behavior.leftHandMode',
-                _leftHandMode(state, cubit),
-              ),
-              settingEntry(
-                'behavior.clickCoverToStartReading',
-                _clickCoverToStartReading(state, cubit),
-              ),
-              settingEntry(
-                'behavior.searchHistoryGroupBySource',
-                _searchHistoryGroupBySource(state, cubit),
-              ),
-              // 只在桌面端给这个开关：触摸端只有右下角悬浮按钮一种落点，
-              // 摆一个点了没反应的开关比不摆更糟（与 `_desktopCloseBehaviorTile` 同口径）。
-              if (isDesktop)
-                settingEntry(
-                  'behavior.comicInfoInlineReadButton',
-                  _comicInfoInlineReadButton(state, cubit),
-                ),
-              if (isDesktop)
-                settingEntry(
-                  'behavior.comicInfoRailLiquidGlass',
-                  _comicInfoRailLiquidGlass(state, cubit),
-                ),
-            ],
+          settingSectionTitle(
+            context,
+            t.settings.appBehavior,
+            icon: Icons.settings_outlined,
           ),
+          settingCardGroup([
+            _splashPage(state, notifier),
+            if (isDesktop) _desktopCloseBehaviorTile(),
+            if (BreezePlatform.isAndroid) _androidKeepAlive(state, notifier),
+            if (BreezePlatform.isIOS) _iosBackgroundKeepAlive(state, notifier),
+            if (BreezePlatform.isAndroid) _backPressExit(state, notifier),
+            _autoFollowOnCollect(state, notifier),
+            _autoCloudCollectOnLocalFavorite(state, notifier),
+            _leftHandMode(state, notifier),
+            _clickCoverToStartReading(state, notifier),
+          ]),
+          // 应用锁依赖原生前后台生命周期与生物识别，浏览器里没有对应能力。
+          if (!isWeb) ...[
+            settingSectionTitle(
+              context,
+              t.settings.appLock,
+              icon: Icons.lock_outline,
+            ),
+            settingCardGroup(_appLockTiles(state, notifier)),
+          ],
           const SizedBox(height: 32),
         ],
       ),
     );
   }
 
-  Widget _splashPage(GlobalSettingState state, GlobalSettingCubit cubit) {
+  Widget _splashPage(GlobalSettingState state, GlobalSettingNotifier notifier) {
+    final splashPageList = _splashPageList(state);
     final splashPage = _splashPageMap(state);
-    // 本机**用不用得了**工作台。判据不是「导航栏上有没有那颗按钮」
-    // （`hasWorkspaceEntry`，手机上确实没有），而是「进得去且出得来」——
-    // 那边靠「设置 → 布局」里的进入按钮、开屏这一项，以及系统返回键。
-    final workspaceOptionAvailable = workspaceAvailableOnDevice(context);
-    final clampedWelcomePageNum = splashPage.containsValue(state.welcomePageNum)
+    // welcomePageNum 存的是规范序号；隐藏中的序号回退到第一个可见页。
+    final selectedBaseIndex = splashPage.containsValue(state.welcomePageNum)
         ? state.welcomePageNum
         : splashPage.values.first;
+    final selectedLabel =
+        splashPageList[splashPage.values.toList().indexOf(selectedBaseIndex)];
 
-    // 键用**标签页编号**（工作台是 `splashWorkspaceOption` 哨兵），不用显示名：
-    // 拿显示名当键的话，改一次文案就把选中项对丢了。
-    final items = <int, String>{
-      for (final entry in splashPage.entries) entry.value: entry.key,
-      if (workspaceOptionAvailable)
-        splashWorkspaceOption: t.settings.startWithWorkspace,
-    };
-    final selected = resolveSplashDropdownValue(
-      startWithWorkspace: state.startWithWorkspace,
-      workspaceEntryAvailable: workspaceOptionAvailable,
-      welcomePageNum: clampedWelcomePageNum,
-    );
+    final splashPageItems = {for (final page in splashPageList) page: page};
 
-    return ListTile(
-      leading: const GlyphIcon(AppGlyphs.rocket),
-      title: Text(t.settings.splashPage),
-      subtitle: Text(t.settings.splashPageSubtitle),
-      trailing: FluentDropdown<int>(
-        value: selected,
-        displayValue: items[selected] ?? items.values.first,
-        items: items,
-        onChanged: (int value) {
-          if (value == selected) return;
-          final next = resolveSplashSelection(
-            selected: value,
-            currentWelcomePageNum: state.welcomePageNum,
-          );
-          cubit.updateState(
-            (current) => current.copyWith(
-              startWithWorkspace: next.startWithWorkspace,
-              welcomePageNum: next.welcomePageNum,
-            ),
-          );
+    return CalmListTile(
+      leading: settingTileIcon(Icons.rocket_launch_outlined),
+      title: t.settings.splashPage,
+      subtitle: t.settings.splashPageSubtitle,
+      trailing: FluentDropdown<String>(
+        value: selectedLabel,
+        displayValue: selectedLabel,
+        items: splashPageItems,
+        onChanged: (String value) {
+          if (value == selectedLabel) return;
           showSuccessToast(t.common.restartToTakeEffect);
+          notifier.updateState(
+            (current) => current.copyWith(welcomePageNum: splashPage[value]!),
+          );
         },
       ),
     );
   }
 
-  /// 工作台在场时被盖住的首页壳要不要休眠（图片让出解码位图）。
-  /// 判据与落点见 `ImageSleep` / `WorkspacePresence`。
-  Widget _workspaceSleepCoveredUi(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.battery1),
-      title: Text(t.settings.workspaceSleepCoveredUi),
-      subtitle: Text(t.settings.workspaceSleepCoveredUiSubtitle),
-      value: state.workspaceSleepCoveredUi,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(workspaceSleepCoveredUi: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  /// 启动时要不要跳过「检查上游新版本」。默认开：本仓是 fork，版本号永远低于
-  /// 上游，弹窗只会把人引向 deretame/Breeze 的安装包。
-  Widget _skipUpdateCheck(GlobalSettingState state, GlobalSettingCubit cubit) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.block),
-      title: Text(t.settings.skipUpdateCheck),
-      subtitle: Text(t.settings.skipUpdateCheckSubtitle),
-      value: state.skipUpdateCheck,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(skipUpdateCheck: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
   Widget _autoFollowOnCollect(
     GlobalSettingState state,
-    GlobalSettingCubit cubit,
+    GlobalSettingNotifier notifier,
   ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.bell),
-      title: Text(t.settings.autoFollowOnCollect),
-      subtitle: Text(t.settings.autoFollowOnCollectSubtitle),
+    return settingSwitchTile(
+      icon: Icons.notifications_active_outlined,
+      title: t.settings.autoFollowOnCollect,
+      subtitle: t.settings.autoFollowOnCollectSubtitle,
       value: state.autoFollowOnCollect,
       onChanged: (bool value) {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(autoFollowOnCollect: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  Widget _autoFavoriteOnDownload(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.bookmark),
-      title: Text(t.settings.autoFavoriteOnDownload),
-      subtitle: Text(t.settings.autoFavoriteOnDownloadSubtitle),
-      value: state.autoFavoriteOnDownload,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(autoFavoriteOnDownload: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  Widget _writeDownloadMetadataFile(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.article),
-      title: Text(t.settings.writeDownloadMetadataFile),
-      subtitle: Text(t.settings.writeDownloadMetadataFileSubtitle),
-      value: state.writeDownloadMetadataFile,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(writeDownloadMetadataFile: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  Widget _promptDownloadOptions(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.download),
-      title: Text(t.settings.promptDownloadOptions),
-      subtitle: Text(t.settings.promptDownloadOptionsSubtitle),
-      value: state.promptDownloadOptions,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(promptDownloadOptions: value),
         );
         showSuccessToast(t.common.settingSaved);
       },
@@ -322,15 +157,15 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
 
   Widget _autoCloudCollectOnLocalFavorite(
     GlobalSettingState state,
-    GlobalSettingCubit cubit,
+    GlobalSettingNotifier notifier,
   ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.cloud),
-      title: Text(t.settings.autoCloudCollectOnLocalFavorite),
-      subtitle: Text(t.settings.autoCloudCollectOnLocalFavoriteSubtitle),
+    return settingSwitchTile(
+      icon: Icons.cloud_sync_outlined,
+      title: t.settings.autoCloudCollectOnLocalFavorite,
+      subtitle: t.settings.autoCloudCollectOnLocalFavoriteSubtitle,
       value: state.autoCloudCollectOnLocalFavorite,
       onChanged: (bool value) {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(autoCloudCollectOnLocalFavorite: value),
         );
         showSuccessToast(t.common.settingSaved);
@@ -338,14 +173,17 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
     );
   }
 
-  Widget _leftHandMode(GlobalSettingState state, GlobalSettingCubit cubit) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.hand),
-      title: Text(t.settings.leftHandMode),
-      subtitle: Text(t.settings.leftHandModeSubtitle),
+  Widget _leftHandMode(
+    GlobalSettingState state,
+    GlobalSettingNotifier notifier,
+  ) {
+    return settingSwitchTile(
+      icon: Icons.back_hand_outlined,
+      title: t.settings.leftHandMode,
+      subtitle: t.settings.leftHandModeSubtitle,
       value: state.leftHandModeEnabled,
       onChanged: (bool value) {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(leftHandModeEnabled: value),
         );
         showSuccessToast(t.common.settingSaved);
@@ -355,15 +193,15 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
 
   Widget _clickCoverToStartReading(
     GlobalSettingState state,
-    GlobalSettingCubit cubit,
+    GlobalSettingNotifier notifier,
   ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.touch),
-      title: Text(t.settings.clickCoverToStartReading),
-      subtitle: Text(t.settings.clickCoverToStartReadingSubtitle),
+    return settingSwitchTile(
+      icon: Icons.touch_app_outlined,
+      title: t.settings.clickCoverToStartReading,
+      subtitle: t.settings.clickCoverToStartReadingSubtitle,
       value: state.clickCoverToStartReading,
       onChanged: (bool value) {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(clickCoverToStartReading: value),
         );
         showSuccessToast(t.common.settingSaved);
@@ -371,72 +209,17 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
     );
   }
 
-  /// 搜索历史按图源分时间线。与搜索页历史标题上那颗按钮是**同一个字段**，
-  /// 两处入口、一份状态（改一处另一处立刻跟着变）。
-  Widget _searchHistoryGroupBySource(
+  Widget _androidKeepAlive(
     GlobalSettingState state,
-    GlobalSettingCubit cubit,
+    GlobalSettingNotifier notifier,
   ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.category),
-      title: Text(t.settings.searchHistoryGroupBySource),
-      subtitle: Text(t.settings.searchHistoryGroupBySourceSubtitle),
-      value: state.searchHistoryGroupBySource,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(searchHistoryGroupBySource: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  Widget _comicInfoInlineReadButton(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.book),
-      title: Text(t.settings.comicInfoInlineReadButton),
-      subtitle: Text(t.settings.comicInfoInlineReadButtonSubtitle),
-      value: state.comicInfoInlineReadButton,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(comicInfoInlineReadButton: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  /// 详情页左右那颗悬浮胶囊的材质。只在桌面出现 —— rail 本身的判据是「有没有指针」
-  /// （`comicInfoPlatformHasPointer`），手机端根本没有这颗控件，摆个开关比不摆更糟。
-  Widget _comicInfoRailLiquidGlass(
-    GlobalSettingState state,
-    GlobalSettingCubit cubit,
-  ) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.motion),
-      title: Text(t.settings.comicInfoRailLiquidGlass),
-      subtitle: Text(t.settings.comicInfoRailLiquidGlassSubtitle),
-      value: state.comicInfoRailLiquidGlass,
-      onChanged: (bool value) {
-        cubit.updateState(
-          (current) => current.copyWith(comicInfoRailLiquidGlass: value),
-        );
-        showSuccessToast(t.common.settingSaved);
-      },
-    );
-  }
-
-  Widget _androidKeepAlive(GlobalSettingState state, GlobalSettingCubit cubit) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.batteryCharging),
-      title: Text(t.settings.androidKeepAlive),
-      subtitle: Text(t.settings.androidKeepAliveSubtitle),
+    return settingSwitchTile(
+      icon: Icons.battery_charging_full_outlined,
+      title: t.settings.androidKeepAlive,
+      subtitle: t.settings.androidKeepAliveSubtitle,
       value: state.androidKeepAliveEnabled,
       onChanged: (bool value) async {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(androidKeepAliveEnabled: value),
         );
         try {
@@ -447,7 +230,8 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
           }
           showSuccessToast(t.common.settingSaved);
         } catch (e) {
-          cubit.updateState(
+          logger.e(e);
+          notifier.updateState(
             (current) => current.copyWith(androidKeepAliveEnabled: !value),
           );
           showErrorToast(e.toString());
@@ -456,14 +240,56 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
     );
   }
 
-  Widget _backPressExit(GlobalSettingState state, GlobalSettingCubit cubit) {
-    return SettingGroup.switchTile(
-      leading: const GlyphIcon(AppGlyphs.openExternal),
-      title: Text(t.settings.backPressExit),
-      subtitle: Text(t.settings.backPressExitSubtitle),
+  Widget _iosBackgroundKeepAlive(
+    GlobalSettingState state,
+    GlobalSettingNotifier notifier,
+  ) {
+    return settingSwitchTile(
+      icon: Icons.music_note_outlined,
+      title: t.settings.iosBackgroundKeepAlive,
+      subtitle: t.settings.iosBackgroundKeepAliveSubtitle,
+      value: state.iosBackgroundKeepAliveEnabled,
+      onChanged: (bool value) async {
+        if (value) {
+          final confirmed = await showDialog<bool>(
+            context: context,
+            builder: (dialogContext) => AlertDialog(
+              title: Text(t.settings.iosBackgroundKeepAliveWarningTitle),
+              content: Text(t.settings.iosBackgroundKeepAliveWarningBody),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                  child: Text(t.common.cancel),
+                ),
+                TextButton(
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                  child: Text(t.settings.iosBackgroundKeepAliveWarningConfirm),
+                ),
+              ],
+            ),
+          );
+          if (confirmed != true || !mounted) return;
+        }
+        notifier.updateState(
+          (current) => current.copyWith(iosBackgroundKeepAliveEnabled: value),
+        );
+        await IosBackgroundKeepAliveService.instance.applySetting();
+        if (mounted) showSuccessToast(t.common.settingSaved);
+      },
+    );
+  }
+
+  Widget _backPressExit(
+    GlobalSettingState state,
+    GlobalSettingNotifier notifier,
+  ) {
+    return settingSwitchTile(
+      icon: Icons.exit_to_app_outlined,
+      title: t.settings.backPressExit,
+      subtitle: t.settings.backPressExitSubtitle,
       value: state.backPressExitEnabled,
       onChanged: (bool value) {
-        cubit.updateState(
+        notifier.updateState(
           (current) => current.copyWith(backPressExitEnabled: value),
         );
         showSuccessToast(t.common.settingSaved);
@@ -478,10 +304,10 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
       DesktopCloseBehavior.close: t.settings.desktopCloseClose,
     };
 
-    return ListTile(
-      leading: const GlyphIcon(AppGlyphs.fullscreenExit),
-      title: Text(t.settings.desktopCloseBehavior),
-      subtitle: Text(t.settings.desktopCloseBehaviorSubtitle),
+    return CalmListTile(
+      leading: settingTileIcon(Icons.close_fullscreen_outlined),
+      title: t.settings.desktopCloseBehavior,
+      subtitle: t.settings.desktopCloseBehaviorSubtitle,
       trailing: FluentDropdown<DesktopCloseBehavior>(
         value: _desktopCloseBehavior,
         displayValue: closeBehaviorItems[_desktopCloseBehavior]!,
@@ -498,117 +324,121 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
   }
 
   /// 应用锁分组：启用开关 + 手势重设 + 重置 PIN + 删除锁定。
-  Widget _appLockSetting(GlobalSettingState state, GlobalSettingCubit cubit) {
+  List<Widget> _appLockTiles(
+    GlobalSettingState state,
+    GlobalSettingNotifier notifier,
+  ) {
     final lockSetting = state.appLockSetting;
     final isReady = lockSetting.isReady;
 
-    return Column(
-      children: [
-        SettingGroup.switchTile(
-          leading: const GlyphIcon(AppGlyphs.lock),
-          title: Text(t.settings.appLock),
-          subtitle: Text(t.settings.appLockSubtitle),
-          value: lockSetting.enabled,
-          onChanged: (bool value) async {
-            if (value && !isReady) {
-              final nextSetting = await _configureAppLock();
-              if (nextSetting == null) {
-                return;
-              }
-              cubit.updateState(
-                (current) => current.copyWith(appLockSetting: nextSetting),
-              );
-              showSuccessToast(t.common.settingSaved);
+    return [
+      settingSwitchTile(
+        icon: Icons.lock_outline,
+        title: t.settings.appLock,
+        subtitle: t.settings.appLockSubtitle,
+        value: lockSetting.enabled,
+        onChanged: (bool value) async {
+          if (value && !isReady) {
+            final nextSetting = await _configureAppLock();
+            if (nextSetting == null) {
               return;
             }
+            notifier.updateState(
+              (current) => current.copyWith(appLockSetting: nextSetting),
+            );
+            showSuccessToast(t.common.settingSaved);
+            return;
+          }
 
-            cubit.updateState(
+          notifier.updateState(
+            (current) => current.copyWith(
+              appLockSetting: current.appLockSetting.copyWith(enabled: value),
+            ),
+          );
+          showSuccessToast(t.common.settingSaved);
+        },
+      ),
+      settingActionTile(
+        icon: Icons.gesture_outlined,
+        title: t.settings.appLock,
+        subtitle: t.settings.appLockSubtitle,
+        onTap: () async {
+          final nextSetting = await _configureAppLock();
+          if (nextSetting == null) {
+            return;
+          }
+          notifier.updateState(
+            (current) => current.copyWith(appLockSetting: nextSetting),
+          );
+          showSuccessToast(t.common.settingSaved);
+        },
+      ),
+      if (isReady)
+        settingActionTile(
+          icon: Icons.pin_outlined,
+          title: t.gestureLock.pinTitle,
+          subtitle: t.gestureLock.pinHint,
+          onTap: () async {
+            final pin = await showPinCodeSetupDialog(
+              context,
+              title: t.gestureLock.pinTitle,
+              confirmTitle: t.gestureLock.pinHint,
+            );
+            if (pin == null) {
+              return;
+            }
+            notifier.updateState(
               (current) => current.copyWith(
-                appLockSetting: current.appLockSetting.copyWith(enabled: value),
+                appLockSetting: current.appLockSetting.copyWith(
+                  resetPinHash: hashPinCode(pin),
+                ),
               ),
             );
             showSuccessToast(t.common.settingSaved);
           },
         ),
-        ListTile(
-          leading: const GlyphIcon(AppGlyphs.gesture),
-          title: Text(t.settings.appLock),
-          subtitle: Text(t.settings.appLockSubtitle),
-          trailing: const GlyphIcon(AppGlyphs.chevronForward),
+      if (isReady)
+        settingActionTile(
+          icon: Icons.delete_outline,
+          title: t.common.delete,
+          subtitle: t.settings.appLock,
           onTap: () async {
-            final nextSetting = await _configureAppLock();
-            if (nextSetting == null) {
+            final shouldDelete = await showCalmDialog<bool>(
+              context,
+              title: t.common.delete,
+              icon: Icons.lock_open_rounded,
+              tone: CalmTone.danger,
+              bodyBuilder: (dialogContext) => Text(
+                t.settings.appLockSubtitle,
+                style: TextStyle(
+                  fontSize: dialogContext.calmMetrics.bodyCompact,
+                  color: dialogContext.calm.text2,
+                ),
+              ),
+              actionsBuilder: (dialogContext) => [
+                CalmButton(
+                  label: t.common.cancel,
+                  variant: CalmButtonVariant.ghost,
+                  onPressed: () => Navigator.of(dialogContext).pop(false),
+                ),
+                CalmButton(
+                  label: t.common.delete,
+                  variant: CalmButtonVariant.danger,
+                  onPressed: () => Navigator.of(dialogContext).pop(true),
+                ),
+              ],
+            );
+            if (shouldDelete != true) {
               return;
             }
-            cubit.updateState(
-              (current) => current.copyWith(appLockSetting: nextSetting),
+            notifier.updateState(
+              (current) =>
+                  current.copyWith(appLockSetting: const AppLockSettingState()),
             );
             showSuccessToast(t.common.settingSaved);
           },
         ),
-        if (isReady)
-          ListTile(
-            leading: const GlyphIcon(AppGlyphs.pin),
-            title: Text(t.gestureLock.pinTitle),
-            subtitle: Text(t.gestureLock.pinHint),
-            trailing: const GlyphIcon(AppGlyphs.chevronForward),
-            onTap: () async {
-              final pin = await showPinCodeSetupDialog(
-                context,
-                title: t.gestureLock.pinTitle,
-                confirmTitle: t.gestureLock.pinHint,
-              );
-              if (pin == null) {
-                return;
-              }
-              cubit.updateState(
-                (current) => current.copyWith(
-                  appLockSetting: current.appLockSetting.copyWith(
-                    resetPinHash: hashPinCode(pin),
-                  ),
-                ),
-              );
-              showSuccessToast(t.common.settingSaved);
-            },
-          ),
-        if (isReady)
-          ListTile(
-            leading: const GlyphIcon(AppGlyphs.delete),
-            title: Text(t.common.delete),
-            subtitle: Text(t.settings.appLock),
-            trailing: const GlyphIcon(AppGlyphs.chevronForward),
-            onTap: () async {
-              final shouldDelete = await showPopupPanel<bool>(
-                context: context,
-                presentation: PopupPresentation.modal,
-                builder: (context) => PopupPanel(
-                  title: Text(t.common.delete),
-                  content: Text(t.settings.appLockSubtitle),
-                  actions: [
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, false),
-                      child: Text(t.common.cancel),
-                    ),
-                    TextButton(
-                      onPressed: () => Navigator.pop(context, true),
-                      child: Text(t.common.delete),
-                    ),
-                  ],
-                ),
-              );
-              if (shouldDelete != true) {
-                return;
-              }
-              cubit.updateState(
-                (current) => current.copyWith(
-                  appLockSetting: const AppLockSettingState(),
-                ),
-              );
-              showSuccessToast(t.common.settingSaved);
-            },
-          ),
-      ],
-    );
+    ];
   }
 
   Future<AppLockSettingState?> _configureAppLock() async {
@@ -627,8 +457,8 @@ class _AppBehaviorSettingPageState extends State<AppBehaviorSettingPage> {
 
     final pin = await showPinCodeSetupDialog(
       context,
-      title: t.settings.setResetPin,
-      confirmTitle: t.settings.confirmResetPin,
+      title: '设置重置 PIN',
+      confirmTitle: '确认重置 PIN',
     );
     if (pin == null) {
       return null;

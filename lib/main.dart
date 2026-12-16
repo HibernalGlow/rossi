@@ -1,77 +1,58 @@
 import 'dart:async';
 import 'dart:convert';
-import 'dart:ffi';
 import 'dart:io';
 import 'dart:ui' show AppExitResponse;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:desktop_webview_linux/desktop_webview_linux.dart';
 import 'package:device_info_plus/device_info_plus.dart';
+import 'package:dynamic_color/dynamic_color.dart';
 import 'package:event_bus/event_bus.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
-import 'package:flutter/material.dart' as flutter show ColorScheme, ThemeMode;
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:venire_window_chrome/venire_window_chrome.dart'
-    show VenireTitleBarDragArea, VenireWindowChromeScope;
-import 'package:zephyr/service/app_identity/freya_paths.dart';
-import 'package:zephyr/service/app_identity/freya_preferences.dart';
-import 'package:zephyr/service/reader/embedded_reader_navigator.dart';
-import 'package:zephyr/service/reader/embedded_reader_theme_cache.dart';
-import 'package:zephyr/service/reader/embedded_rossi_translation_scope.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:worker_manager/worker_manager.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/config/global/theme_shape.dart';
-import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
-import 'package:zephyr/util/theme/expressive_theme.dart';
-import 'package:zephyr/util/theme/expressive_theme_controller.dart';
-import 'package:zephyr/util/theme/tweakcn_theme.dart';
 import 'package:zephyr/config/router/router.dart';
-import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
-import 'package:zephyr/gpu/page_turn_probe.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/i18n/system_locale_service.dart';
 import 'package:zephyr/network/http/wind_http.dart';
+import 'package:zephyr/network/server/breeze_server_client.dart';
+import 'package:zephyr/network/server/server_bootstrap.dart';
 import 'package:zephyr/util/network/doh_setting.dart';
 import 'package:zephyr/util/network/network_policy.dart';
+import 'package:zephyr/util/system/process_arch.dart';
 import 'package:zephyr/util/system/process_exit.dart';
 import 'package:zephyr/util/network/proxy_setting.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
-import 'package:zephyr/service/app_identity/startup.dart';
-import 'package:zephyr/service/app_identity/migration_notice.dart';
 import 'package:zephyr/database/database.dart';
-import 'package:zephyr/database/app_database.dart';
+import 'package:zephyr/database/database_errors.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
-import 'package:zephyr/page/bookshelf/service/bookshelf_grid_preference.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
 import 'package:zephyr/platform/desktop/system_tray.dart';
 import 'package:zephyr/platform/desktop/window_logic.dart';
 import 'package:zephyr/platform/eink/eink_device.dart';
-import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
-import 'package:zephyr/service/open_intent/open_intents.dart';
-import 'package:zephyr/service/venire_workspace_scope.dart';
-import 'package:zephyr/service/performance/performance_monitor_service.dart';
-import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
-import 'package:zephyr/service/reader/switch_toast_service.dart';
+import 'package:zephyr/service/reader/reader_desktop_fullscreen_service.dart';
 import 'package:zephyr/service/startup_database_snapshot_service.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/api/system.dart' as rust_system;
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/error/uncaught_error_log.dart';
-import 'package:zephyr/util/layout/layout_overflow_guard.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform_plugins.dart';
@@ -79,24 +60,25 @@ import 'package:zephyr/util/font/font_profile.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart'
+    show ComicCoverFlightObserver;
 import 'package:zephyr/widgets/database_incompatible_app.dart';
+import 'package:zephyr/widgets/server_setup_app.dart';
 import 'package:zephyr/widgets/startup_failure_app.dart';
+import 'package:zephyr/widgets/desktop/custom_title_bar.dart';
 import 'package:zephyr/widgets/desktop/intent.dart';
-import 'package:zephyr/video/view/active_video_scope.dart';
-import 'package:zephyr/widgets/desktop/desktop_shell_frame.dart';
-import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
+
 export 'package:zephyr/network/http/wind_http.dart'
     show WindHttp, FetchResponse, FetchException, fetch, fetchDirect;
 
-part 'parts/main_boot_fallback_part.dart';
-part 'parts/main_app_part.dart';
-
 Database? _database;
 Database get database => _database!;
-Database? get databaseOrNull => _database;
 set database(Database value) => _database = value;
+
+/// 数据库是否已打开；启动早期与纯内存单测里为 false。
+bool get isDatabaseOpen => _database != null;
 
 final appRouter = AppRouter();
 
@@ -273,57 +255,31 @@ void _showStartupFailure(Object error, StackTrace stackTrace) {
 }
 
 Future<void> main(List<String> args) async {
-  // 框架级错误也落盘：默认的 `presentError` 只往控制台写，而这里没有控制台，
-  // 于是「平台视图创建失败」这类错误会彻底消失，表现仍然是一片黑。
-  FlutterError.onError = (FlutterErrorDetails details) {
-    // 「黄黑溢出斜纹」开关关掉时，溢出类错误整条不上报。
-    // 口径与适用范围见 `lib/util/layout/layout_overflow_guard.dart` 顶部。
-    if (!shouldReportFlutterError(details)) return;
-    FlutterError.presentError(details);
-    unawaited(
-      _writeBootLog(
-        'FlutterError(${details.context ?? '无上下文'})',
-        details.exception,
-        details.stack,
-      ),
-    );
-  };
-
   // 1. 基础初始化
   WidgetsFlutterBinding.ensureInitialized();
   // 兜底处理器要在平台插件/业务初始化之前就位：任何启动失败都能显示页面，
   // rethrow 的异常也会被视为已处理，不让系统直接结束进程。
   _installFallbackErrorHandlers();
 
-  // 翻页量具的无人值守模式：设了 `ROSSI_PAGE_TURN_LOG` 就**绕开整个 App 启动**，
-  // 只跑 GPU 上屏那条路，把帧时间与分段耗时写成 CSV。
-  //
-  // 位置是有意的 —— 必须在 `_initServices()` **之前**。量时间的东西不该被数据库
-  // 初始化、插件注册、窗口尺寸还原这些东西影响；而且它们跟这条链路本来无关。
-  // 判据 C 只在 Release 下成立，而 `flutter test` 只能跑 Debug，
-  // 所以量具只能挂在 App 自己身上。见 `lib/gpu/page_turn_probe.dart`。
-  if (PageTurnProbe.isRequested) {
-    // 量具要用 FRB 打开来源，所以 Rust 侧得先站起来（正常启动里这一步在
-    // `_initServices()` 里，这里绕过去了）。
-    //
-    // 整段包住并把失败落盘：本进程是 GUI 子系统、没有控制台，`print` 与未捕获
-    // 异常都不会出现在任何地方，表现成「rc=1、无输出、无文件」，跟「启动崩溃」
-    // 分不开（这个坑实际吃过一次）。所以量具的失败路径**只认文件**。
-    try {
-      await initRustLib();
-      runApp(const PageTurnProbeApp());
-    } catch (e, stack) {
-      await writeProbeBootFailure(e, stack);
-      exit(4);
-    }
+  // Web（dart2js / dart2wasm）瘦客户端：浏览器没有本地 SQLite、QuickJS 与窗口/托盘，
+  // 数据与插件执行都在 breeze-server 上，因此走专门的启动流程，不进入下面的
+  // Sentry 包装 + 原生初始化分支。
+  if (kIsWeb) {
+    await _runWebClient();
     return;
   }
 
+  await _runNativeClient(args);
+}
+
+/// 原生启动入口：纯本地模式与完整 C/S 模式共用，只是数据层与插件桥不同。
+///
+/// 完整 C/S 模式（[AppClientMode.server]）在网络不通时先展示 [ServerSetupApp]，
+/// 用户既可以改地址重连，也可以一键切回纯本地模式，绝不会被锁在应用外面。
+Future<void> _runNativeClient(List<String> args) async {
   _startupStage = '初始化平台插件';
   try {
     installOhosPlatformPlugins();
-    // 必须早于任何 SharedPreferences.getInstance()：单例按进程只建一次。
-    await installFreyaPreferencesBackendAsync();
   } catch (e, stack) {
     _showStartupFailure(e, stack);
     rethrow;
@@ -337,15 +293,13 @@ Future<void> main(List<String> args) async {
 
   // desktop_webview_linux 必需的标题栏子进程入口
   // 不添加会导致 Linux 下 WebView 窗口关闭时 segfault 崩溃
-  if (!kIsWeb && Platform.isLinux && runWebViewTitleBarWidget(args)) {
+  if (!kIsWeb && BreezePlatform.isLinux && runWebViewTitleBarWidget(args)) {
     return;
   }
 
-  // 右键菜单「用 Rossi 打开」的入站。位置在 Linux 那个子进程入口**之后**：
-  // 标题栏子进程也带着同样的命令行参数，在那之前收会把主窗口的参数抢走。
-  // 这里只是把路径存起来，真正打开要等首页挂载（见 `lib/service/open_intent/`）。
-  OpenIntents.instance.collectFromCommandLine(args);
-  unawaited(OpenIntents.instance.attachMacChannel());
+  // 运行模式在打开数据库之前就要定下来：C/S 模式下数据层是远端库。
+  // 连不上服务端时停在设置页，不进入后面的重型初始化。
+  if (!await _prepareNativeClientMode(args)) return;
 
   const sentryDsn = String.fromEnvironment('sentry_dsn', defaultValue: '');
 
@@ -354,23 +308,10 @@ Future<void> main(List<String> args) async {
     _startupStage = '初始化应用';
     try {
       // 2. 执行业务初始化
-      final (globalSettingCubit, pluginRegistryCubit) = await _initServices();
-
-      final comicFollowCubit = ComicFollowCubit();
-      final comicReadPreferenceCubit = ComicReadPreferenceCubit();
+      await _initServices();
 
       _startupStage = '构建界面';
-      runApp(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider.value(value: globalSettingCubit),
-            BlocProvider.value(value: pluginRegistryCubit),
-            BlocProvider.value(value: comicFollowCubit),
-            BlocProvider.value(value: comicReadPreferenceCubit),
-          ],
-          child: const MyApp(),
-        ),
-      );
+      runApp(const ProviderScope(child: MyApp()));
     } on DatabaseIncompatibleException {
       await _runDatabaseIncompatibleApp();
     } catch (e, stack) {
@@ -380,7 +321,6 @@ Future<void> main(List<String> args) async {
         error: e,
         stackTrace: stack,
       );
-      await _writeBootLog('initServices（无 Sentry 路径）', e, stack);
       _showStartupFailure(e, stack);
       rethrow;
     }
@@ -398,8 +338,8 @@ Future<void> main(List<String> args) async {
         // 开启默认的个人信息采集（IP/Header），有助于分析用户分布
         options.sendDefaultPii = true;
 
-        // 仅在非出货构建下打印 Sentry 内部日志
-        options.debug = !kReleaseMode;
+        // 仅在调试模式下打印 Sentry 内部日志
+        options.debug = kDebugMode;
 
         // --- Sentry Sponsored Business 特权配置 ---
         // 性能追踪采样率
@@ -408,7 +348,7 @@ Future<void> main(List<String> args) async {
         // sentry_flutter 10.0.0-alpha.5 暂不提供 Dart 侧性能剖析采样配置。
 
         // Android 上暂时关闭 Replay，规避原生侧生命周期卡顿/ANR 风险。
-        if (Platform.isAndroid) {
+        if (BreezePlatform.isAndroid) {
           options.replay.sessionSampleRate = 0.0;
           options.replay.onErrorSampleRate = 0.0;
         } else {
@@ -429,41 +369,162 @@ Future<void> main(List<String> args) async {
       appRunner: () async {
         _startupStage = '初始化应用';
         try {
-          final (globalSettingCubit, pluginRegistryCubit) =
-              await _initServices();
-          final comicFollowCubit = ComicFollowCubit();
-          final comicReadPreferenceCubit = ComicReadPreferenceCubit();
+          await _initServices();
 
           await addArchitectureTagsToSentry();
 
           _startupStage = '构建界面';
-          runApp(
-            SentryWidget(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider.value(value: globalSettingCubit),
-                  BlocProvider.value(value: pluginRegistryCubit),
-                  BlocProvider.value(value: comicFollowCubit),
-                  BlocProvider.value(value: comicReadPreferenceCubit),
-                ],
-                child: MyApp(),
-              ),
-            ),
-          );
+          runApp(SentryWidget(child: ProviderScope(child: MyApp())));
         } on DatabaseIncompatibleException {
           await _runDatabaseIncompatibleApp();
         } catch (exception, stackTrace) {
-          await _writeBootLog('appRunner 启动失败', exception, stackTrace);
           _showStartupFailure(exception, stackTrace);
           rethrow;
         }
       },
     );
   } catch (e, stack) {
-    await _writeBootLog('Sentry 初始化失败', e, stack);
     _showStartupFailure(e, stack);
     rethrow;
   }
+}
+
+/// 解析原生启动模式，并在完整 C/S 模式下先确认服务端可用。
+///
+/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
+/// 现有代码暂作保留。
+///
+/// 返回 false 表示已经展示了 [ServerSetupApp]（地址无效或服务端离线），
+/// 调用方应直接结束本次启动；页内既可以改地址重连，也可以切回纯本地模式。
+Future<bool> _prepareNativeClientMode(List<String> args) async {
+  _startupStage = '读取运行模式';
+  final boot = await resolveAppClientBoot();
+  if (!boot.isServer) {
+    logger.i('运行模式：纯本地');
+    return true;
+  }
+
+  _startupStage = '连接 breeze-server';
+  try {
+    // 探活前先把 Rust 拉起来并沿用应用默认的 TLS 策略（关闭证书校验），
+    // 否则 https + 自签证书的服务端会在这一步直接失败。
+    // 代理 / DoH 来自本地 SQLite，C/S 模式下启动阶段还没打开，因此首次连接
+    // 走直连；连上之后下载 / 插件等出站请求仍按设置里的代理生效。
+    await initRustLib();
+    setTlsVerifyEnabled(enabled: false);
+
+    final resolution = await resolveServerEndpoint(overrideUrl: boot.serverUrl);
+    logger.i(
+      '运行模式：完整 C/S，已连接 ${resolution.baseUrl} '
+      '(v${resolution.health.version})',
+    );
+    return true;
+  } on RemoteServerUnavailable catch (error) {
+    _startupStage = '等待服务器设置';
+    runApp(
+      ServerSetupApp(
+        initialUrl: error.baseUrl.isEmpty ? boot.serverUrl : error.baseUrl,
+        initialError: error.message,
+        // 探活发生在 `initRustLib()` 之前（代理 / TLS 设置也还没从 SQLite 读出来），
+        // 所以这里用标准 `http.Client()`，不套 WindHttp 适配器。
+        clientFactory: (baseUrl) => BreezeServerClient(
+          baseUrl: baseUrl,
+          requestTimeout: const Duration(seconds: 8),
+        ),
+        onConnected: () => _runNativeClient(args),
+        onSwitchToLocal: () async {
+          await AppClientModeStore.switchMode(AppClientMode.local);
+          await _runNativeClient(args);
+        },
+      ),
+    );
+    return false;
+  }
+}
+
+/// Web 瘦客户端启动入口。
+///
+/// 注：因精力问题，Web 瘦客户端与服务端（`breeze-server`）C/S 模式目前暂停推进，
+/// 现有代码暂作保留。
+///
+/// 浏览器里 `initRustLib()` 是空实现（`rust_loader_web.dart`），这里调用只是
+/// 让启动顺序与原生保持一致；真正的初始化只有 SharedPreferences 与语言，
+/// 之后由 [_startWebClient] 负责连 `breeze-server`。
+Future<void> _runWebClient() async {
+  _startupStage = '初始化 Rust';
+  await initRustLib();
+
+  // 引导页要渲染 `t.*` 文案，语言必须在展示任何界面之前定下来。
+  _startupStage = '初始化国际化';
+  LocaleSettings.setLocale(AppLocale.enUs);
+
+  // Web 端唯一的本地存储是 SharedPreferences：服务器地址、本机偏好、设备 ID
+  // 都在这里，先实例化一次，避免各调用点重复初始化。
+  _startupStage = '初始化本地偏好';
+  await SharedPreferences.getInstance();
+
+  // Web 恒为服务端模式，这里读一次让缓存（含服务器地址）立即就绪。
+  _startupStage = '读取运行模式';
+  final boot = await resolveAppClientBoot();
+  logger.i('运行模式：${boot.mode.name}（Web） serveUrl=${boot.serverUrl}');
+
+  await _startWebClient();
+}
+
+/// 连接 `breeze-server` 并进入正常应用。
+///
+/// 地址缺失或连不上时展示 [ServerSetupApp]，用户填好并探活成功后重新执行本函数。
+Future<void> _startWebClient() async {
+  _startupStage = '连接 breeze-server';
+  try {
+    await _initWebServices();
+
+    _startupStage = '构建界面';
+    runApp(const ProviderScope(child: MyApp()));
+  } on RemoteServerUnavailable catch (error) {
+    _startupStage = '等待服务器设置';
+    runApp(
+      ServerSetupApp(
+        initialUrl: error.baseUrl,
+        initialError: error.message,
+        onConnected: _startWebClient,
+      ),
+    );
+  } catch (e, stack) {
+    logger.e('Web 启动失败 at $_startupStage', error: e, stackTrace: stack);
+    _showStartupFailure(e, stack);
+  }
+}
+
+/// Web 可用的初始化子集。
+///
+/// 与 [_initServices] 的差异都是「浏览器没有对应能力」的部分：不初始化 FRB
+/// 动态库、不开 worker isolate、不读本地字体文件、不清理本地缓存、不应用
+/// Rust 侧的代理 / DoH / 日志转发设置。数据读写经 `RemoteDatabase` 走 HTTP，
+/// 实时变更来自 `RemoteDatabase.connect` 启动的 `/api/v1/ws` 订阅。
+Future<void> _initWebServices() async {
+  // 本机偏好（书架列数、条漫滑动限速、RealSR、窗口、字体、同步块元数据）
+  // 统一存一个 JSON 键，首次启动时把历史散落键一次性迁移进来。
+  _startupStage = '初始化本机偏好';
+  await LocalPreferenceStore.ensureLoaded();
+
+  _startupStage = '打开远端数据库';
+  // path / legacyObjectBoxDir 在 Web 实现里被忽略（见 database_opener_web.dart）。
+  database = await Database.open(path: '', legacyObjectBoxDir: '');
+
+  _startupStage = '加载设置';
+  // getOrCreate 会从服务端拉取用户设置（含插件配置与阅读偏好）。
+  final globalSettingStore = await GlobalSettingStore.ensureLoaded();
+
+  _startupStage = '初始化应用语言';
+  if (globalSettingStore.state.localeFollowsSystem) {
+    final systemInfo = await SystemLocaleService.getInfo();
+    await globalSettingStore.setSystemLocale(systemInfo.locale);
+  } else {
+    await globalSettingStore.setLocale(globalSettingStore.state.locale);
+  }
+
+  _startupStage = '启动完成';
 }
 
 /// 数据库版本高于当前代码时，用最小应用提示用户升级，而不是直接崩溃。
@@ -480,12 +541,7 @@ Future<void> _runDatabaseIncompatibleApp() async {
   runApp(const DatabaseIncompatibleApp());
 }
 
-Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
-  bool embeddedInVenire = false,
-}) async {
-  _startupStage = '准备应用目录与身份';
-  await prepareAppIdentity();
-
+Future<void> _initServices() async {
   // 初始化rust
   _startupStage = '初始化 Rust';
   await initRustLib();
@@ -494,36 +550,31 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
   _startupStage = '同步设备 ID';
   await ensureSyncDeviceId();
 
-  // 书架网格列数只存本机 SharedPreferences（不进 SQLite、不参与同步），
-  // 启动时读一次，书架与筛选弹窗直接共享 ValueNotifier。
-  _startupStage = '初始化书架偏好';
-  await BookshelfGridPreference.ensureLoaded();
+  // 本机偏好（书架列数、条漫滑动限速、RealSR、窗口、字体、同步块元数据）
+  // 统一存一个 JSON 键，首次启动时把历史散落键一次性迁移进来。
+  // 必须在 FontProfileController.init() 之前完成，它要从这里读自定义字体。
+  _startupStage = '初始化本机偏好';
+  await LocalPreferenceStore.ensureLoaded();
 
-  // 章节跳转确认同样是本机偏好；默认关闭，启动时读一次即可。
-  _startupStage = '初始化阅读偏好';
-  await ReaderChapterJumpPreference.ensureLoaded();
-
-  // 初始化 i18n：先设置默认中文，待 GlobalSettingCubit 加载后再根据用户设置或系统语言切换。
+  // 初始化 i18n：先设置默认英文，待 GlobalSettingStore 加载后再根据用户设置或系统语言切换。
   _startupStage = '初始化国际化';
   LocaleSettings.setLocale(AppLocale.enUs);
   I18nHelper.setRustErrorLanguage(AppLocale.enUs);
 
   // 初始化工作线程
   _startupStage = '初始化工作线程';
-  await workerManager.init(isolatesCount: Platform.numberOfProcessors);
+  await workerManager.init(isolatesCount: BreezePlatform.numberOfProcessors);
 
   // 关掉rust端，主要是anyhow的堆栈调用信息
   _startupStage = '配置 Rust 运行时';
   enableStacktrace(enabled: false);
 
-  // 判据是「非出货构建」或 --dart-define=rust_log=true：
-  // 日常开发跑 `--profile` 时也能保留观测日志。
-  enableRustLog(
-    enabled: !kReleaseMode || const bool.fromEnvironment('rust_log'),
-  );
+  // release 下可用 --dart-define=rust_log=true 打开 Rust 日志；
+  // 级别仍可被 RUST_LOG 覆盖（默认 debug，DNS/HTTP 噪音已静音）。
+  enableRustLog(enabled: kDebugMode || const bool.fromEnvironment('rust_log'));
 
   _startupStage = '配置调试环境';
-  if (!kReleaseMode) {
+  if (kDebugMode) {
     setQjsErrorStackEnabled(enabled: true);
     // debug 下展示原样，方便调试；精简开关默认关闭。
     setSimplifyPluginErrorDisplay(enabled: false);
@@ -537,7 +588,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
 
   // 初始化前台任务（Android 专用）
   _startupStage = '初始化前台任务';
-  if (Platform.isAndroid) {
+  if (BreezePlatform.isAndroid) {
     FlutterForegroundTask.initCommunicationPort();
   }
 
@@ -553,85 +604,551 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
     ),
   );
 
+  final isWin = BreezePlatform.isWindows;
   final cache = PaintingBinding.instance.imageCache;
 
-  // 设置图片缓存数量和内存占用大小。
-  //
-  // 上限是「允许占用」：吃到上限才驱逐，不是泄漏，但它决定了常驻内存一直往
-  // 哪里涨。原值 200MB + 50 条、Windows ×3（=600MB / 150 条）：50 条对封面
-  // 网格太小（一张解码位图 ~0.5MB，50 条约 25MB 就先撞条数上限，来回重解码），
-  // 600MB 对 32GB 的 Windows 无感、对 Mac 太大方 —— 2026-10-10 用户反馈内存
-  // 占用高：条数放宽到 200（真正起作用的是它），字节上限 Windows 撤 ×3，
-  // macOS 单独收到 100MB（统一内存 8–16GB，列表封面为主，够用）。
-  cache.maximumSizeBytes = 200 * 1024 * 1024;
-  if (Platform.isMacOS) {
-    cache.maximumSizeBytes = 100 * 1024 * 1024;
+  // 设置图片缓存数量和内存占用大小（桌面端设置的稍微大点）
+  cache.maximumSizeBytes = 200 * 1024 * 1024 * (isWin ? 3 : 1);
+  cache.maximumSize = 50 * (isWin ? 3 : 1);
+
+  // 如果是手机的话就固定为只能使用横屏模式
+  if (!isTabletWithOutContext()) {
+    await SystemChrome.setPreferredOrientations([
+      DeviceOrientation.portraitUp,
+      DeviceOrientation.portraitDown,
+    ]);
   }
-  cache.maximumSize = 200;
 
   _startupStage = '定位数据库目录';
   final dbRoot = await getDbPath();
-  final freyaSnap = currentFreyaRossiSnapshot;
-  final freyaActive = freyaSnap != null && freyaSnap.isActive;
   _startupStage = '打开数据库（含旧数据导入）';
   database = await Database.open(
     path: '$dbRoot/breeze_db.sqlite3',
     legacyObjectBoxDir: '$dbRoot/breeze_db',
     archiveLegacyData: true,
-    storageMode: freyaActive ? 'freya_dotdir' : 'private_pending_freya',
-    freyaRoot: freyaSnap?.freyaRoot,
   );
-  // 设置库（Rust `SettingsDb`）的路径也在启动期定好：用它的是工作台里的文件浏览卡片，
-  // 卡片在 initState 里就要路径，不该在那里现走一次 path_provider。
-  await prepareSettingsDbPath();
   _startupStage = '读取用户设置';
-  final setting = await database.userSettings.get();
+  final settingFuture = database.userSettings.get();
+  final setting = await settingFuture;
   if (setting == null) {
     await database.userSettings.put(UserSetting());
   }
 
   _startupStage = '加载设置';
-  final globalSettingCubit = GlobalSettingCubit();
-  await globalSettingCubit.initBox();
-  // 操作绑定的出厂表在**这里**播种（不在 cubit 的 fromJson 里）：默认值是引擎生成的
-  // 数据（ADR-0015），而引擎要等 `initRustLib()` 才能问 —— 这一行就是那个时机。
-  // 播种失败/表为空时运行时会自动回退到改造前的硬编码分区，阅读器不会因此失灵。
-  OperationBindingStore.seedIfNeeded(globalSettingCubit);
-  // 「切换提示」运行时（N-17）：只登记一个总线监听，弹不弹、弹什么都在事件时
-  // 现读设置，所以放启动期零成本；objectbox 已在上面就绪，读设置是安全的。
-  SwitchToastService.instance.start();
-  PerformanceMonitorService.instance.attachFrameObserver();
+  final globalSettingStore = await GlobalSettingStore.ensureLoaded();
   setHttpRequestsBlocked(
-    blocked: globalSettingCubit.state.blockRustHttpRequests,
+    blocked: globalSettingStore.state.blockRustHttpRequests,
   );
 
   // 根据用户设置或系统语言初始化应用语言
   _startupStage = '初始化应用语言';
-  if (globalSettingCubit.state.localeFollowsSystem) {
+  if (globalSettingStore.state.localeFollowsSystem) {
     final systemInfo = await SystemLocaleService.getInfo();
-    await globalSettingCubit.setSystemLocale(systemInfo.locale);
+    await globalSettingStore.setSystemLocale(systemInfo.locale);
   } else {
-    await globalSettingCubit.setLocale(globalSettingCubit.state.locale);
+    await globalSettingStore.setLocale(globalSettingStore.state.locale);
   }
 
   _startupStage = '初始化字体';
   await FontProfileController.instance.init();
-  await ExpressiveThemeController.instance.init();
-  await RossiSettingsUiController.instance.init();
-  await AppIconController.instance.init(embeddedInVenire: embeddedInVenire);
-
-  _startupStage = '初始化插件注册';
-  final pluginRegistryCubit = PluginRegistryCubit();
 
   _startupStage = '清理缓存';
-  if (globalSettingCubit.state.needCleanCache) {
+  if (globalSettingStore.state.needCleanCache) {
     await clearCache(await getCachePath());
-    globalSettingCubit.updateState(
-      (current) => current.copyWith(needCleanCache: false),
+  }
+
+  _startupStage = '应用网络设置';
+  applyProxySetting(globalSettingStore.state.proxySetting);
+  applyDohSetting(globalSettingStore.state.dohSetting);
+  applyPrivateNetworkPolicy(
+    blockPrivateNetwork: globalSettingStore.state.blockPrivateNetwork,
+  );
+
+  // 设置日志转发（包含flutter和qjs的日志）
+  _startupStage = '配置日志转发';
+  final logAddress = globalSettingStore.state.logAddress;
+
+  if (logAddress.trim().isNotEmpty) {
+    if (!kDebugMode) {
+      logger = Logger(
+        printer: TersePrettyPrinter(),
+        filter: MyAlwaysLogFilter(),
+        output: RemoteOutput(logAddress),
+      );
+    }
+    setLogHttpForward(url: logAddress);
+    setQjsErrorStackEnabled(enabled: true);
+    // release + 配了日志转发：Rust 下发完整堆栈供远端诊断，
+    // 本地展示精简为 Error: 一行；debug 下保持原样。
+    // 调试页改动 logAddress 后重启生效。
+    if (!kDebugMode) {
+      setSimplifyPluginErrorDisplay(enabled: true);
+    }
+  }
+
+  // 关掉缓存定时清理(rust端)
+  setHostCacheGcEnabled(enabled: false);
+
+  setTlsVerifyEnabled(enabled: false);
+
+  _startupStage = '检测墨水屏';
+  await applyEinkAutoDetection(globalSettingStore);
+
+  _startupStage = '启动完成';
+  // Rust 已在本函数开头初始化；快照查询和 Brotli 压缩都在后台 isolate 执行，
+  // 再延后到首帧之后，避免启动阶段和 UI 争抢 CPU/磁盘。
+  WidgetsBinding.instance.addPostFrameCallback((_) {
+    // C/S 模式的「本地库」其实是远端库，生成快照没有意义且会把整库拉回来。
+    if (AppClientModeStore.isServerMode) return;
+    Future<void>.delayed(
+      const Duration(seconds: 2),
+      saveStartupDatabaseSnapshot,
+    ).ignore();
+  });
+
+Future<void> _tryApplyHttpProxyFromEnv() async {
+  if (!kDebugMode) return;
+
+  final rawProxy = await _readProxyFromEnvAsset();
+  if (rawProxy == null || rawProxy.isEmpty) return;
+
+  final proxyUrl =
+      rawProxy.startsWith('http://') || rawProxy.startsWith('https://')
+      ? rawProxy
+      : 'http://$rawProxy';
+
+  final reachable = await _probeProxyWithTimeout(proxyUrl);
+  if (!reachable) return;
+
+  applyProxySetting(
+    ProxySettingState(enabled: true, type: ProxyType.http, address: proxyUrl),
+  );
+}
+
+Future<String?> _readProxyFromEnvAsset() async {
+  try {
+    final content = await rootBundle.loadString('.env.proxy');
+    for (final rawLine in const LineSplitter().convert(content)) {
+      final line = rawLine.trim();
+      if (line.isEmpty || line.startsWith('#')) continue;
+      if (!line.startsWith('proxy=')) continue;
+      final value = line.substring('proxy='.length).trim();
+      if (value.isNotEmpty) return value;
+    }
+  } catch (_) {
+    return null;
+  }
+  return null;
+}
+
+Future<bool> _probeProxyWithTimeout(String proxyUrl) async {
+  try {
+    final response = await WindHttp(
+      httpProxy: proxyUrl,
+      connectTimeout: const Duration(seconds: 3),
+      receiveTimeout: const Duration(seconds: 3),
+      followRedirects: false,
+    ).fetch('http://www.gstatic.com/generate_204');
+    return response.status >= 200 && response.status < 500;
+  } on FetchException catch (e) {
+    return e.status >= 200 && e.status < 500;
+  } catch (_) {
+    return false;
+  }
+}
+
+Widget _buildDynamicColor({
+  required Widget Function(ColorScheme? light, ColorScheme? dark) builder,
+}) {
+  if (isOhos) {
+    // OHOS 没有 dynamic_color 平台实现，直接跳过插件调用。
+    return builder(null, null);
+  }
+  return DynamicColorBuilder(builder: builder);
+}
+
+Future<void> addArchitectureTagsToSentry() async {
+  try {
+    final is64Bit = is64BitProcess;
+    final appArchitecture = is64Bit ? '64-bit' : '32-bit';
+
+    String deviceSupportedAbis = 'unknown';
+
+    if (BreezePlatform.isAndroid) {
+      final androidInfo = await DeviceInfoPlugin().androidInfo;
+      deviceSupportedAbis = androidInfo.supportedAbis.join(', ');
+    } else if (BreezePlatform.isIOS) {
+      final iosInfo = await DeviceInfoPlugin().iosInfo;
+      deviceSupportedAbis = 'arm64 (${iosInfo.utsname.machine})';
+    } else if (isOhos) {
+      final info = await getOhosDeviceInfo();
+      deviceSupportedAbis = info?.abis.join(', ') ?? 'unknown';
+    } else if (BreezePlatform.isWindows) {
+      deviceSupportedAbis =
+          BreezePlatform.environment['PROCESSOR_ARCHITECTURE'] ?? 'unknown';
+    } else if (BreezePlatform.isLinux) {
+      try {
+        final result = Process.runSync('uname', ['-m']);
+        deviceSupportedAbis = result.stdout.toString().trim();
+      } catch (_) {
+        deviceSupportedAbis = 'unknown';
+      }
+    } else if (BreezePlatform.isMacOS) {
+      final macInfo = await DeviceInfoPlugin().macOsInfo;
+      deviceSupportedAbis = macInfo.arch;
+    }
+
+    Sentry.configureScope((scope) {
+      scope.setTag('app_runtime_arch', appArchitecture);
+      scope.setTag('device_supported_abis', deviceSupportedAbis);
+
+      scope.addBreadcrumb(
+        Breadcrumb(
+          message:
+              'Architecture Info - App: $appArchitecture, Device: $deviceSupportedAbis',
+          category: 'system.architecture',
+        ),
+      );
+    });
+  } catch (e, stack) {
+    await Sentry.captureException(e, stackTrace: stack);
+  }
+}
+
+/// 桌面关闭确认框的两个出口；取消用 null 表示。
+enum _CloseConfirmAction { hide, close }
+
+class MyApp extends ConsumerStatefulWidget {
+  const MyApp({super.key});
+
+  @override
+  ConsumerState<MyApp> createState() => _MyAppState();
+}
+
+class _MyAppState extends ConsumerState<MyApp> with WidgetsBindingObserver {
+  /// 主窗口事件监听句柄，dispose 时注销。
+  ListenerId? _windowListenerId;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    if (BreezePlatform.isWindows ||
+        BreezePlatform.isMacOS ||
+        BreezePlatform.isLinux) {
+      _attachWindowEvents();
+      WindowLogic.initWindow();
+    }
+    initSystemTray(
+      onShowWindow: showMainWindow,
+      onExitApp: _performGracefulExit,
     );
-  } else if (globalSettingCubit.state.cacheSetting.autoCleanOnStartup) {
-    unawaited(
-      autoCleanExpiredAndExcessCaches(globalSettingCubit.state.cacheSetting),
+
+    if (BreezePlatform.isLinux) {
+      _linuxWindowChannel.setMethodCallHandler((call) async {
+        if (call.method == 'windowCloseRequested') {
+          _handleCloseRequest();
+        }
+      });
+    }
+
+    // 启动命名管道监听，用于接收外部退出信号（仅 Windows）
+    if (BreezePlatform.isWindows) {
+      rust_system.startShutdownListener().listen((shouldExit) {
+        if (shouldExit) {
+          _performGracefulExit();
+        }
+      });
+    }
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    if (BreezePlatform.isWindows ||
+        BreezePlatform.isMacOS ||
+        BreezePlatform.isLinux) {
+      final listenerId = _windowListenerId;
+      if (listenerId != null) {
+        mainWindow?.removeListener(listenerId);
+        _windowListenerId = null;
+      }
+      disposeSystemTray();
+    }
+    super.dispose();
+  }
+
+  /// 注册主窗口事件监听（窗口尚未创建时下一帧重试一次）。
+  void _attachWindowEvents() {
+    if (_windowListenerId != null) return;
+    final window = mainWindow;
+    if (window == null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || _windowListenerId != null) return;
+        final retryWindow = mainWindow;
+        if (retryWindow == null) {
+          logger.w('主窗口事件监听注册失败：窗口尚未就绪');
+          return;
+        }
+        _windowListenerId = retryWindow.addListener(_handleWindowEvent);
+      });
+      return;
+    }
+    _windowListenerId = window.addListener(_handleWindowEvent);
+  }
+
+  void _handleWindowEvent(WindowEvent event) {
+    switch (event) {
+      case WindowResizedEvent():
+      case WindowMovedEvent():
+        WindowLogic.saveWindowState();
+      // 最大化/还原（含从最小化恢复）都会影响保存的尺寸，立即落盘。
+      case WindowMaximizedEvent():
+      case WindowRestoredEvent():
+        WindowLogic.saveWindowStateImmediately();
+      case WindowFocusedEvent():
+        if (mounted) setState(() {});
+      // 关闭请求一律先拦下，由 _handleCloseRequest 决定隐藏还是退出。
+      case WindowCloseRequestedEvent(:final request):
+        request.cancel();
+        _handleCloseRequest();
+      // ignore: unreachable_switch_case
+      case _:
+        break;
+    }
+  }
+
+  /// 应用级退出请求不一定经过窗口关闭回调，退出前补存一次窗口状态。
+  @override
+  Future<AppExitResponse> didRequestAppExit() async {
+    if (BreezePlatform.isWindows ||
+        BreezePlatform.isMacOS ||
+        BreezePlatform.isLinux) {
+      await WindowLogic.saveWindowStateImmediately();
+    }
+    return AppExitResponse.exit;
+  }
+
+  /// 立即隐藏窗口再退出，让用户感知不到 Dart VM 清理的延迟
+  Future<void> _forceExit() async {
+    await WindowLogic.saveWindowStateImmediately();
+    // 先隐藏窗口（同步 FFI 调用，零延迟），再强杀进程，
+    // 让用户感知不到 Dart VM 回收的延迟。
+    mainWindow?.hide();
+    await database.close();
+    nuclearKillProcess();
+  }
+
+  bool _handlingCloseRequest = false;
+
+  static const MethodChannel _linuxWindowChannel = MethodChannel(
+    'breeze/linux/window',
+  );
+
+  Future<void> _handleCloseRequest() async {
+    if (_handlingCloseRequest) return;
+    _handlingCloseRequest = true;
+    try {
+      final closeBehavior = await WindowLogic.loadCloseBehavior();
+      switch (closeBehavior) {
+        case DesktopCloseBehavior.hide:
+          await _hideWindow();
+          return;
+        case DesktopCloseBehavior.close:
+          await _forceExit();
+          return;
+        case DesktopCloseBehavior.ask:
+          break;
+      }
+
+      if (BreezePlatform.isLinux) {
+        mainWindow?.show();
+      }
+      final dialogContext = appRouter.navigatorKey.currentContext;
+      if (dialogContext == null || !dialogContext.mounted) {
+        await _forceExit();
+        return;
+      }
+      var rememberChoice = false;
+      final choice = await showCalmDialog<_CloseConfirmAction>(
+        dialogContext,
+        title: '提示',
+        subtitle: '隐藏到托盘或关闭程序',
+        icon: Icons.power_settings_new_rounded,
+        tone: CalmTone.warning,
+        bodyBuilder: (ctx) => StatefulBuilder(
+          builder: (ctx, setDialogState) => CalmCheckboxTile(
+            label: '记住我的选择',
+            value: rememberChoice,
+            onChanged: (value) => setDialogState(() => rememberChoice = value),
+          ),
+        ),
+        actionsBuilder: (ctx) => [
+          CalmButton(
+            label: '取消',
+            variant: CalmButtonVariant.ghost,
+            onPressed: () => Navigator.of(ctx).pop(),
+          ),
+          CalmButton(
+            label: '隐藏',
+            variant: CalmButtonVariant.tonal,
+            onPressed: () => Navigator.of(ctx).pop(_CloseConfirmAction.hide),
+          ),
+          CalmButton(
+            label: '关闭',
+            variant: CalmButtonVariant.danger,
+            onPressed: () => Navigator.of(ctx).pop(_CloseConfirmAction.close),
+          ),
+        ],
+      );
+      switch (choice) {
+        case _CloseConfirmAction.hide:
+          if (rememberChoice) {
+            await WindowLogic.saveCloseBehavior(DesktopCloseBehavior.hide);
+          }
+          await _hideWindow();
+        case _CloseConfirmAction.close:
+          if (rememberChoice) {
+            await WindowLogic.saveCloseBehavior(DesktopCloseBehavior.close);
+          }
+          await _forceExit();
+        case null:
+          break;
+      }
+    } finally {
+      _handlingCloseRequest = false;
+    }
+  }
+
+  /// 隐藏窗口到任务栏托盘，不退出程序
+  Future<void> _hideWindow() async {
+    await WindowLogic.saveWindowStateImmediately();
+    mainWindow?.hide();
+  }
+
+  Future<void> _performGracefulExit() async {
+    await _forceExit();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return TranslationProvider(
+      child: AnimatedBuilder(
+        animation: FontProfileController.instance,
+        builder: (context, _) {
+          final globalSettingState = ref.watch(globalSettingNotifierProvider);
+
+          return _buildDynamicColor(
+            builder: (ColorScheme? lightDynamic, ColorScheme? darkDynamic) {
+              // 动态取色可用时直接用系统主色，否则回退到用户自定义主题色。
+              final lightSeed =
+                  (globalSettingState.dynamicColor &&
+                      !isOhos &&
+                      lightDynamic != null)
+                  ? lightDynamic.primary
+                  : globalSettingState.seedColor;
+              final darkSeed =
+                  (globalSettingState.dynamicColor &&
+                      !isOhos &&
+                      darkDynamic != null)
+                  ? darkDynamic.primary
+                  : globalSettingState.seedColor;
+
+              // CalmTheme 自己按平台注入中文字体（含 Linux Noto Sans CJK SC），
+              // 这里只负责挂载用户在 FontProfileController 选的自定义字体。
+              TextTheme withConfiguredFonts(TextTheme base) =>
+                  FontProfileController.instance.applyToTextTheme(base);
+
+              return MaterialApp.router(
+                routerConfig: appRouter.config(
+                  // 深层跳转 / 跨层退栈时吊销封面返程飞行，避免飞回已失效的位置。
+                  navigatorObservers: () => [
+                    AutoRouteObserver(),
+                    ComicCoverFlightObserver(),
+                  ],
+                ),
+                scrollBehavior: AppScrollBehavior(
+                  showScrollbar: globalSettingState.effectiveShowScrollbar,
+                  alwaysVisible: globalSettingState.alwaysShowScrollbar,
+                ),
+                builder: (context, child) {
+                  Widget content = Actions(
+                    actions: <Type, Action<Intent>>{
+                      EscapeIntent: CallbackAction<EscapeIntent>(
+                        onInvoke: (intent) {
+                          // 先让当前焦点失焦，避免 pop 时 InputDecorator 才第一次变 dirty；
+                          // 再把 pop 推迟到下一帧，让失焦引发的重建在当前帧完成。
+                          FocusManager.instance.primaryFocus?.unfocus();
+                          WidgetsBinding.instance.addPostFrameCallback((_) {
+                            appRouter.maybePop();
+                          });
+                          return null;
+                        },
+                      ),
+                    },
+                    child: Shortcuts(
+                      shortcuts: <ShortcutActivator, Intent>{
+                        const SingleActivator(LogicalKeyboardKey.escape):
+                            const EscapeIntent(),
+                      },
+                      child: Focus(autofocus: true, child: child!),
+                    ),
+                  );
+
+                  content = Listener(
+                    onPointerDown: (PointerDownEvent event) {
+                      if (event.buttons & kBackMouseButton != 0) {
+                        appRouter.maybePop();
+                      }
+                    },
+                    child: content,
+                  );
+
+                  if (BreezePlatform.isWindows ||
+                      BreezePlatform.isLinux ||
+                      BreezePlatform.isMacOS) {
+                    final desktopContent = content;
+                    content = ValueListenableBuilder<bool>(
+                      valueListenable: ReaderDesktopFullscreenService
+                          .instance
+                          .fullscreenNotifier,
+                      builder: (context, isReaderFullscreen, _) {
+                        return Column(
+                          children: [
+                            if (!isReaderFullscreen) const CustomTitleBar(),
+                            Expanded(child: desktopContent),
+                          ],
+                        );
+                      },
+                    );
+                  }
+                  // 第三方依赖仍有 legacy Material widget，需要这个桥接层提供旧主题
+                  // 与本地化上下文；待依赖迁移后可移除。
+                  // ignore: deprecated_member_use
+                  return MaterialUiCompatibilityBridge(child: content);
+                },
+                locale: TranslationProvider.of(context).flutterLocale,
+                title: appName,
+                themeMode: globalSettingState.themeMode,
+                supportedLocales: AppLocaleUtils.supportedLocales,
+                localizationsDelegates: GlobalMaterialLocalizations.delegates,
+                theme: CalmTheme.build(
+                  brightness: Brightness.light,
+                  seedColor: lightSeed,
+                  textThemeTransform: withConfiguredFonts,
+                ),
+                // 墨水屏：CalmTheme 默认已是 NoSplash，不会在 EPD 上留残影。
+                darkTheme: CalmTheme.build(
+                  brightness: Brightness.dark,
+                  seedColor: darkSeed,
+                  isAmoled: globalSettingState.isAMOLED,
+                  textThemeTransform: withConfiguredFonts,
+                ),
+              );
+            },
+          );
+        },
+      ),
     );
   }
 

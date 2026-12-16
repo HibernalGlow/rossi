@@ -1,11 +1,8 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
 
 import 'package:zephyr/widgets/memory_monitor_widget.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/debug/memory/memory_monitor.dart';
-import 'package:zephyr/icons/icons.dart';
 
 // 使用示例：如何在你的应用中集成内存监控
 
@@ -23,7 +20,7 @@ class MemoryUsageExample extends StatelessWidget {
           title: const Text('内存监控示例'),
           actions: [
             IconButton(
-              icon: const GlyphIcon(AppGlyphs.storage),
+              icon: const Icon(Icons.memory),
               onPressed: () => _showMemoryDialog(context),
             ),
           ],
@@ -72,10 +69,9 @@ class MemoryUsageExample extends StatelessWidget {
     final memoryInfo = await MemoryMonitor.getMemoryInfo();
 
     if (context.mounted) {
-      showPopupPanel(
-        presentation: PopupPresentation.relative,
+      showDialog(
         context: context,
-        builder: (context) => PopupPanel(
+        builder: (context) => AlertDialog(
           title: const Text('内存使用详情'),
           content: SingleChildScrollView(
             child: Text(
@@ -102,10 +98,7 @@ class MyAppWithMemoryMonitoring extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return MemoryMonitorWidget(
-      child: MaterialApp(
-        title: appDisplayName,
-        home: const MemoryUsageExample(),
-      ),
+      child: MaterialApp(title: 'Zephyr', home: const MemoryUsageExample()),
     );
   }
 }

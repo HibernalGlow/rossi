@@ -1,24 +1,23 @@
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comments/cubit/cubit.dart';
 import 'package:zephyr/page/comments/model/model.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
-import 'package:venire_assets/venire_assets.dart';
+import 'package:zephyr/util/io/local_image.dart';
 
 @RoutePage(name: 'PluginCommentsScaffoldRoute')
-class PluginCommentsScaffold extends StatefulWidget {
+class PluginCommentsScaffold extends ConsumerStatefulWidget {
   const PluginCommentsScaffold({
     super.key,
     required this.from,
@@ -31,11 +30,13 @@ class PluginCommentsScaffold extends StatefulWidget {
   final String comicTitle;
 
   @override
-  State<PluginCommentsScaffold> createState() => _PluginCommentsScaffoldState();
+  ConsumerState<PluginCommentsScaffold> createState() =>
+      _PluginCommentsScaffoldState();
 }
 
-class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
-  final ScrollController _scrollController = ScrollController();
+class _PluginCommentsScaffoldState
+    extends ConsumerState<PluginCommentsScaffold> {
+  final ScrollController _scrollController = CalmScrollController();
   final TextEditingController _composeController = TextEditingController();
   CommentsCubit? _commentsCubit;
 
@@ -75,10 +76,11 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
           builder: (context, state) {
             final cubit = context.read<CommentsCubit>();
             _commentsCubit = cubit;
-            final isLeftHand = context
-                .watch<GlobalSettingCubit>()
-                .state
-                .leftHandModeEnabled;
+            final isLeftHand = ref.watch(
+              globalSettingNotifierProvider.select(
+                (state) => state.leftHandModeEnabled,
+              ),
+            );
 
             return CalmPageScaffold(
               title: widget.comicTitle,
@@ -384,7 +386,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                 if (pictureInfo.url.contains('nopic-Male.gif')) {
                   return ClipOval(
                     child: Image.asset(
-                      VenireAssets.defaultCover,
+                      'asset/image/assets/default_cover.png',
                       width: size,
                       height: size,
                       fit: BoxFit.cover,
@@ -399,10 +401,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                     child: SizedBox(
                       width: size,
                       height: size,
-                      child: Image.file(
-                        File(state.imagePath!),
-                        fit: BoxFit.cover,
-                      ),
+                      child: localImage(state.imagePath, fit: BoxFit.cover),
                     ),
                   ),
                 );
@@ -410,7 +409,7 @@ class _PluginCommentsScaffoldState extends State<PluginCommentsScaffold> {
                 if (state.result.toString().contains('404')) {
                   return ClipOval(
                     child: Image.asset(
-                      VenireAssets.defaultCover,
+                      'asset/image/assets/default_cover.png',
                       width: size,
                       height: size,
                       fit: BoxFit.cover,

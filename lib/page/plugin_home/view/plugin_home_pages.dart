@@ -1,7 +1,5 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/plugin_home/cubit/plugin_home_cubit.dart';
 import 'package:zephyr/page/plugin_home/plugin_home_memory.dart';
@@ -14,7 +12,6 @@ class PluginHomePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final registry = context.read<PluginRegistryCubit>();
     return PluginHomeScaffold(
       pageTitle: t.navigation.home,
       selectorTitle: t.navigation.home,
@@ -23,7 +20,6 @@ class PluginHomePage extends StatelessWidget {
         capabilityFlag: 'haveHome',
         readMemory: PluginHomeMemory.readHomePluginId,
         writeMemory: PluginHomeMemory.writeHomePluginId,
-        registry: registry,
       ),
     );
   }
@@ -37,7 +33,6 @@ class PluginCloudFavoritePage extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final registry = context.read<PluginRegistryCubit>();
     return PluginHomeScaffold(
       pageTitle: t.oldHome.cloudFavorite,
       selectorTitle: t.oldHome.cloudFavorite,
@@ -46,7 +41,6 @@ class PluginCloudFavoritePage extends StatelessWidget {
         capabilityFlag: 'haveCloudFavorite',
         readMemory: PluginHomeMemory.readCloudFavoritePluginId,
         writeMemory: PluginHomeMemory.writeCloudFavoritePluginId,
-        registry: registry,
       ),
     );
   }

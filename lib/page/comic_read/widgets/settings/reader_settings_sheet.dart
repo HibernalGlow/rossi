@@ -1,525 +1,526 @@
 import 'dart:async';
-import 'dart:io';
-
-import 'package:auto_route/auto_route.dart';
-import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitives.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/reader_keyboard_repeat_settings.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_disclosure.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_3_expressive/components/bottom_sheets/controllers/m3e_bottom_sheet_scroll_controller.dart'
-    show M3EBottomSheetDragTarget;
-import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
-import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
-import 'package:zephyr/widgets/navigation/navigation_dock.dart';
-import 'package:zephyr/widgets/navigation/navigation_layout.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    hide
-        M3ETheme,
-        NavigationDock,
-        NavigationDockDestination,
-        PopupPlacement,
-        SpringDescription,
-        clampNarrowNavigationWidth,
-        kDefaultNarrowNavigationWidth,
-        kMaxNarrowNavigationWidth,
-        kMinNarrowNavigationWidth;
-import 'package:venire_shapes/venire_shapes.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/image_tuning_section.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/current_page_image_info_section.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/reader_toolbar_customization_section.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/super_resolution_section.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/image_denoise_section.dart';
-import 'package:zephyr/page/comic_read/widgets/settings/sections/translate_section.dart';
-import 'package:zephyr/service/ocr/ocr_settings.dart';
-import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/gestures.dart';
-import 'package:zephyr/main.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/video/model/video_media_kind.dart';
-import 'package:zephyr/video/view/active_video_scope.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/util/reader/reader_top_bar_style.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/main.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 part 'reader_settings_gesture_tab.dart';
-part 'reader_settings_picture_tab.dart';
-part 'reader_settings_read_tab.dart';
-part 'reader_settings_read_extras.dart';
 part 'reader_settings_info_tab.dart';
+part 'reader_settings_read_tab.dart';
 part 'reader_settings_per_comic_tab.dart';
-part 'reader_settings_hover_section.dart';
-part 'reader_settings_target.dart';
-part 'reader_settings_screen_tab.dart';
-part 'reader_settings_translate_tab.dart';
-part 'parts/reader_settings_media_format_part.dart';
-part 'parts/reader_settings_outside_tap_part.dart';
-part 'parts/reader_settings_tab_bar_part.dart';
-part 'parts/reader_settings_extent_part.dart';
-part 'parts/reader_settings_video_part.dart';
 
 Future<void> showReaderSettingsSheet(
   BuildContext context, {
-  ValueChanged<int>? changePageIndex,
   ValueChanged<bool>? onLandscapeChanged,
-  ValueChanged<bool>? onDoublePageModeChanged,
   String source = '',
   String comicId = '',
-  int initialTabIndex = 0,
 }) {
-  final navigator = Navigator.of(context);
-  final renderObject = navigator.context.findRenderObject();
-  final origin = PopupPointerOrigin.last;
-  final size = MediaQuery.sizeOf(context);
-  final anchor = origin != null && renderObject is RenderBox
-      ? renderObject.globalToLocal(origin)
-      : Offset(size.width / 2, size.height - 48);
-  final settingsCubit = context.read<GlobalSettingCubit>();
-  final setting = settingsCubit.state;
-  final dismissController = _ReaderSettingsDismissController();
-  return navigator.push<void>(
-    CommonPopupRoute<void>(
-      anchorOf: () => Rect.fromCenter(center: anchor, width: 48, height: 48),
-      placement: PopupPlacement.bottomCenter,
-      barrierLabel: t.common.close,
-      animate:
-          !setting.readSetting.noAnimation &&
-          !setting.eInkSetting.enabled &&
-          !MediaQuery.disableAnimationsOf(context),
-      builder: (popupContext) {
-        final sheet = _ReaderSettingsDismissScope(
-          controller: dismissController,
-          child: _ReaderSettingsSheetEscScope(
-            child: _PerComicScope(
-              perComic: false,
-              child: _ReaderSettingsSheet(
-                changePageIndex: changePageIndex ?? (_) {},
-                onLandscapeChanged: onLandscapeChanged,
-                onDoublePageModeChanged: onDoublePageModeChanged,
-                source: source,
-                comicId: comicId,
-                initialTabIndex: initialTabIndex,
-              ),
-            ),
-          ),
-        );
-        // A settings route can be pushed onto a Navigator above the reader
-        // scope (or one already providing Rossi's global settings).
-        if (identical(
-          popupContext.read<GlobalSettingCubit?>(),
-          settingsCubit,
-        )) {
-          return sheet;
-        }
-        return buildEmbeddedRossiReaderWidget(
-              sheet,
-              readerSettings: settingsCubit,
-            ) ??
-            BlocProvider<GlobalSettingCubit>.value(
-              value: settingsCubit,
-              child: sheet,
-            );
-      },
-    ),
+  return showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    backgroundColor: Colors.transparent,
+    barrierLabel: t.common.close,
+    isDismissible: true,
+    enableDrag: true,
+    builder: (context) {
+      // 外层钉死全局：前三个 tab 与全局入口恒写全局，不回退读 notifier；
+      // 第四个 tab 内层的 perComic:true 会覆盖这一层。
+      return _PerComicScope(
+        perComic: false,
+        child: _ReaderSettingsSheet(
+          onLandscapeChanged: onLandscapeChanged,
+          source: source,
+          comicId: comicId,
+        ),
+      );
+    },
   );
 }
 
-/// 供关闭按钮、Esc 与泳道外点击共用的防重入关闭控制器。
-///
-/// 避免关闭按钮连点、Esc/外点延迟 pop 与 `CommonPopupRoute._handleDismiss` 叠加
-/// 触发二次 `pop`，把底下的阅读器页一并退掉。
-class _ReaderSettingsDismissController {
-  bool _closing = false;
-
-  void dismiss(BuildContext context, {bool deferToNextFrame = false}) {
-    if (_closing) return;
-    final route = ModalRoute.of(context);
-    if (route == null || !route.isActive || !route.isCurrent) return;
-    _closing = true;
-    final navigator = Navigator.of(context);
-    if (deferToNextFrame) {
-      // 与 main.dart 的全局 Esc 处理同款顺序：先让焦点失焦，pop 推迟到
-      // 下一帧，让失焦引发的重建在当前帧完成。
-      FocusManager.instance.primaryFocus?.unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (route.isActive && route.isCurrent) {
-          navigator.pop();
-        }
-      });
-    } else {
-      navigator.pop();
-    }
-  }
-}
-
-class _ReaderSettingsDismissScope extends InheritedWidget {
-  const _ReaderSettingsDismissScope({
-    required this.controller,
-    required super.child,
-  });
-
-  final _ReaderSettingsDismissController controller;
-
-  static _ReaderSettingsDismissController? maybeOf(BuildContext context) =>
-      context
-          .getInheritedWidgetOfExactType<_ReaderSettingsDismissScope>()
-          ?.controller;
-
-  @override
-  bool updateShouldNotify(_ReaderSettingsDismissScope oldWidget) =>
-      !identical(controller, oldWidget.controller);
-}
-
-/// 给面板一个自己的 Esc 出口：桌面端按 Esc 即可关闭面板。
-///
-/// 这个处理必须在面板子树内**先行消费**掉 Esc —— 否则按键会沿焦点树
-/// 冒泡到工作台的 `CallbackShortcuts`（见 `breeze_workspace_page`），
-/// 按一下退出的不是面板、而是整个工作台。
-class _ReaderSettingsSheetEscScope extends StatefulWidget {
-  final Widget child;
-
-  const _ReaderSettingsSheetEscScope({required this.child});
-
-  @override
-  State<_ReaderSettingsSheetEscScope> createState() =>
-      _ReaderSettingsSheetEscScopeState();
-}
-
-class _ReaderSettingsSheetEscScopeState
-    extends State<_ReaderSettingsSheetEscScope> {
-  final FocusNode _focusNode = FocusNode(debugLabel: 'reader_settings_sheet');
-
-  @override
-  void dispose() {
-    _focusNode.dispose();
-    super.dispose();
-  }
-
-  KeyEventResult _handleKeyEvent(FocusNode node, KeyEvent event) {
-    if (event is! KeyDownEvent) return KeyEventResult.ignored;
-    if (event.logicalKey != LogicalKeyboardKey.escape) {
-      return KeyEventResult.ignored;
-    }
-    final dismiss = _ReaderSettingsDismissScope.maybeOf(context);
-    if (dismiss != null) {
-      dismiss.dismiss(context, deferToNextFrame: true);
-    } else {
-      FocusManager.instance.primaryFocus?.unfocus();
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) Navigator.of(context).maybePop();
-      });
-    }
-    return KeyEventResult.handled;
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    return Focus(
-      focusNode: _focusNode,
-      autofocus: true,
-      onKeyEvent: _handleKeyEvent,
-      child: widget.child,
-    );
-  }
-}
-
 class _ReaderSettingsSheet extends StatelessWidget {
-  final ValueChanged<int> changePageIndex;
   final ValueChanged<bool>? onLandscapeChanged;
-  final ValueChanged<bool>? onDoublePageModeChanged;
   final String source;
   final String comicId;
-  final int initialTabIndex;
 
   const _ReaderSettingsSheet({
-    required this.changePageIndex,
     this.onLandscapeChanged,
-    this.onDoublePageModeChanged,
     this.source = '',
     this.comicId = '',
-    this.initialTabIndex = 0,
   });
 
   @override
   Widget build(BuildContext context) {
     final mediaSize = MediaQuery.sizeOf(context);
+    final maxHeight = mediaSize.height * 0.7;
     final isAndroidPhone =
-        !kIsWeb && Platform.isAndroid && mediaSize.shortestSide < 600;
-    final args = _ReaderSettingsArgs(
-      changePageIndex: changePageIndex,
-      isAndroidPhone: isAndroidPhone,
-      onLandscapeChanged: onLandscapeChanged,
-      onDoublePageModeChanged: onDoublePageModeChanged,
-      source: source,
-      comicId: comicId,
-      initialTabIndex: initialTabIndex,
-    );
+        !kIsWeb && BreezePlatform.isAndroid && mediaSize.shortestSide < 600;
 
-    return _ReaderSettingsOutsideTapScope(
-      child: _ReaderSettingsCard(args: args),
-    );
-  }
-}
-
-class _ReaderSettingsCard extends StatefulWidget {
-  final _ReaderSettingsArgs args;
-
-  const _ReaderSettingsCard({required this.args});
-
-  @override
-  State<_ReaderSettingsCard> createState() => _ReaderSettingsCardState();
-}
-
-class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
-    with SingleTickerProviderStateMixin {
-  late final _extent = _ReaderSettingsExtent(this);
-  final _panelsKey = GlobalKey(debugLabel: 'reader-settings-retained-panels');
-
-  @override
-  void initState() {
-    super.initState();
-    _selectedIndex = widget.args.initialTabIndex;
-  }
-
-  @override
-  void dispose() {
-    _extent.dispose();
-    super.dispose();
-  }
-
-  bool _showDescriptions = false;
-  bool _sidebarExpanded = true;
-  int _selectedIndex = 0;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = context.theme;
-    final tabs = _visibleReaderSettingsTabs(
-      translateAvailable: ocrSupportedHere,
-      perComicAvailable: widget.args.perComicAvailable,
-    );
-    final selectedIndex = _selectedIndex.clamp(0, tabs.length - 1);
-    final setting = context.watch<GlobalSettingCubit>().state;
-    final animate =
-        !setting.readSetting.noAnimation &&
-        !setting.eInkSetting.enabled &&
-        !MediaQuery.disableAnimationsOf(context);
-    final media = MediaQuery.of(context).copyWith(disableAnimations: !animate);
-    return MediaQuery(
-      data: media,
-      child: SettingsPresentationScope(
-        showDescriptions: _showDescriptions,
-        animate: animate,
-        child: M3ETheme(
-          data: M3EThemeData.fromMaterial(theme),
-          child: LayoutBuilder(
-            builder: (context, constraints) {
-              // 留足内容宽度才切侧栏；沿用全应用的侧栏 / Dock 判据。
-              final wide =
-                  resolveNavigationLayout(
-                    sidebarCapable: true,
-                    width: constraints.maxWidth,
-                    autoSwitchOnNarrow: true,
-                    narrowWidth: 720,
-                  ) ==
-                  NavigationLayout.sidebar;
-              _extent.maxHeight = constraints.maxHeight;
-              _extent.animate = animate;
-              return AnimatedBuilder(
-                animation: _extent.motion,
-                builder: (context, _) {
-                  final fraction = constraints.maxHeight < 480
-                      ? 1.0
-                      : _extent.fraction;
-                  final fullProgress = ((fraction - .9) / .1).clamp(0.0, 1.0);
-                  final cardWidth = constraints.maxWidth.clamp(0.0, 1120.0);
-                  return _ReaderSettingsExtentScope(
-                    extent: _extent,
-                    child: SizedBox(
-                      key: const ValueKey('reader-settings-panel'),
-                      width:
-                          cardWidth +
-                          (constraints.maxWidth - cardWidth) * fullProgress,
-                      height: constraints.maxHeight * fraction,
-                      child: Material(
-                        color: theme.colorScheme.surfaceContainerLow,
-                        borderRadius: BorderRadius.circular(
-                          28 * (1 - fullProgress),
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: SafeArea(
-                          top: fraction > .95,
-                          child: Column(
-                            children: [
-                              _ReaderSettingsHeader(
-                                expanded: fraction > .97,
-                                onToggleExpanded: () =>
-                                    _extent.snapTo(fraction > .97 ? .72 : 1),
-                                onDragUpdate: _extent.dragBy,
-                                onDragEnd: _extent.settle,
-                                showDescriptions: _showDescriptions,
-                                onToggleDescriptions: () => setState(
-                                  () => _showDescriptions = !_showDescriptions,
-                                ),
-                              ),
-                              Expanded(
-                                child: Row(
-                                  children: [
-                                    if (wide)
-                                      NavigationSidebar(
-                                        key: const ValueKey(
-                                          'reader-settings-sidebar',
-                                        ),
-                                        destinations: [
-                                          for (final tab in tabs)
-                                            SidebarDestination(
-                                              glyph: tab.icon,
-                                              label: tab.label,
-                                            ),
-                                        ],
-                                        selectedIndex: selectedIndex,
-                                        expanded: _sidebarExpanded,
-                                        onSelected: (index) => setState(
-                                          () => _selectedIndex = index,
-                                        ),
-                                        onToggle: () => setState(
-                                          () => _sidebarExpanded =
-                                              !_sidebarExpanded,
-                                        ),
-                                      ),
-                                    Expanded(
-                                      child: Column(
-                                        children: [
-                                          if (!wide)
-                                            NavigationDock(
-                                              key: const ValueKey(
-                                                'reader-settings-dock',
-                                              ),
-                                              destinations: [
-                                                for (final tab in tabs)
-                                                  NavigationDockDestination(
-                                                    glyph: tab.icon,
-                                                    label: tab.label,
-                                                  ),
-                                              ],
-                                              selectedIndex: selectedIndex,
-                                              onSelected: (index) => setState(
-                                                () => _selectedIndex = index,
-                                              ),
-                                            ),
-                                          Expanded(
-                                            child: VenireRetainedPanelSwitcher(
-                                              key: _panelsKey,
-                                              selectedId:
-                                                  tabs[selectedIndex].name,
-                                              children: {
-                                                for (final tab in tabs)
-                                                  tab.name: tab.body(
-                                                    widget.args,
-                                                  ),
-                                              },
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ),
-                  );
-                },
-              );
-            },
-          ),
+    return SafeArea(
+      top: false,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 8, 12, 12),
+        child: Stack(
+          children: [
+            // 卡片外部的空白点击直接关闭（框体自身占满全屏，默认遮罩点不透）。
+            Positioned.fill(
+              child: GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTap: () => Navigator.of(context).maybePop(),
+                child: const SizedBox.expand(),
+              ),
+            ),
+            Align(
+              alignment: Alignment.bottomCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 760),
+                child: SizedBox(
+                  height: maxHeight,
+                  child: _ReaderSettingsCard(
+                    isAndroidPhone: isAndroidPhone,
+                    onLandscapeChanged: onLandscapeChanged,
+                    source: source,
+                    comicId: comicId,
+                  ),
+                ),
+              ),
+            ),
+          ],
         ),
       ),
     );
   }
 }
 
-class _SettingsTabContent extends StatefulWidget {
+class _ReaderSettingsCard extends StatelessWidget {
+  final bool isAndroidPhone;
+  final ValueChanged<bool>? onLandscapeChanged;
+  final String source;
+  final String comicId;
+
+  const _ReaderSettingsCard({
+    required this.isAndroidPhone,
+    this.onLandscapeChanged,
+    this.source = '',
+    this.comicId = '',
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+
+    final perComicAvailable =
+        source.trim().isNotEmpty && comicId.trim().isNotEmpty;
+    final tabLength = perComicAvailable ? 4 : 3;
+
+    return Container(
+      decoration: BoxDecoration(
+        color: c.surface,
+        borderRadius: BorderRadius.circular(24),
+        border: Border.all(color: c.border),
+        boxShadow: c.shadowMd,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: DefaultTabController(
+        length: tabLength,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            _ReaderSettingsHeader(showPerComicTab: perComicAvailable),
+            Expanded(
+              child: TabBarView(
+                children: [
+                  _ReaderSettingsReadTab(
+                    onLandscapeChanged: onLandscapeChanged,
+                    source: source,
+                    comicId: comicId,
+                  ),
+                  _ReaderSettingsGestureTab(isAndroidPhone: isAndroidPhone),
+                  const _ReaderSettingsInfoTab(),
+                  if (perComicAvailable)
+                    _ReaderSettingsPerComicTab(
+                      onLandscapeChanged: onLandscapeChanged,
+                      source: source,
+                      comicId: comicId,
+                      isAndroidPhone: isAndroidPhone,
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// 设置页头部：抓手 + 轻盈 TabBar（阅读页入口多一个“本漫”tab）。
+class _ReaderSettingsHeader extends StatelessWidget {
+  final bool showPerComicTab;
+
+  const _ReaderSettingsHeader({this.showPerComicTab = false});
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => Navigator.of(context).maybePop(),
+            child: Center(
+              child: Container(
+                width: 38,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: c.borderStrong,
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 8),
+          child: TabBar(
+            isScrollable: true,
+            tabAlignment: TabAlignment.start,
+            padding: EdgeInsets.zero,
+            dividerHeight: 0,
+            indicatorColor: c.accent,
+            indicatorSize: TabBarIndicatorSize.label,
+            indicatorWeight: 2,
+            splashFactory: NoSplash.splashFactory,
+            overlayColor: const WidgetStatePropertyAll<Color>(
+              Colors.transparent,
+            ),
+            labelColor: c.text,
+            unselectedLabelColor: c.text3,
+            labelPadding: EdgeInsets.symmetric(
+              horizontal: m.isMobile ? 14 : 12,
+            ),
+            labelStyle: TextStyle(
+              fontSize: m.titleSmall,
+              fontWeight: FontWeight.w600,
+            ),
+            unselectedLabelStyle: TextStyle(
+              fontSize: m.titleSmall,
+              fontWeight: FontWeight.w500,
+            ),
+            tabs: [
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.settings),
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.gesture),
+              Tab(height: m.isMobile ? 48 : 40, text: t.reader.infoBar),
+              if (showPerComicTab)
+                Tab(
+                  height: m.isMobile ? 48 : 40,
+                  text: t.reader.perComicThisComic,
+                ),
+            ],
+          ),
+        ),
+        Divider(height: 1, thickness: 1, color: c.border),
+      ],
+    );
+  }
+}
+
+class _SettingsNoticeCard extends StatelessWidget {
+  final String text;
+  final CalmTone tone;
+
+  const _SettingsNoticeCard({required this.text, this.tone = CalmTone.info});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 10),
+      child: CalmStatusBanner(title: text, tone: tone),
+    );
+  }
+}
+
+class _SettingsTabContent extends StatelessWidget {
   final Widget child;
 
   const _SettingsTabContent({required this.child});
 
   @override
-  State<_SettingsTabContent> createState() => _SettingsTabContentState();
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 20),
+      child: child,
+    ).withWindowsWheel();
+  }
 }
 
-class _SettingsTabContentState extends State<_SettingsTabContent> {
-  _ReaderSettingsExtent? _extent;
-  M3EBottomSheetScrollController? _controller;
+/// 阅读设置 sheet 内通用的“读目标值 + 按目标写”。
+/// 读：[watchTargetReadSetting]——本漫 tab 读有效值（patch 已合并），其余只读全局。
+/// 编辑目标的判定：只有 [_PerComicScope] 一个来源，与全局状态无关。
+///
+/// 外层恒包 `perComic: false`，第四个“本漫”tab 内层包 `perComic: true`，
+/// 里面所有控件读写全钉本漫。
+extension EffectiveReadSettingX on BuildContext {
+  /// 当前编辑目标是不是本漫：只看最近的 [_PerComicScope]，不回退读 notifier。
+  ///
+  /// 旧漫画的绑定状态漏不进全局页——全局入口与前三个 tab 恒为 false。
+  bool get isEditingPerComic => _PerComicScope.maybeOf(this)?.perComic ?? false;
+}
 
-  @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    final extent = _ReaderSettingsExtentScope.of(context);
-    if (identical(extent, _extent)) return;
-    _controller?.dispose();
-    _extent = extent;
-    _controller = M3EBottomSheetScrollController(sheet: extent);
+/// 当前编辑目标的读写入口（全部走 [WidgetRef]）。
+///
+/// 读：本漫 tab 读有效值（patch 已合并），其余只读全局。设置 UI 一律读这个，
+/// 保证“显示什么就改什么”；渲染层继续用
+/// [ComicReadPreferenceRefX.watchEffectiveReadSetting]。
+///
+/// 写：按当前编辑目标路由——改全局走 `GlobalSettingNotifier`，
+/// 改本漫走 `ComicReadPreferenceNotifier.updateField`，只写变化的 key。
+/// 需要震动反馈由调用方自己加；需要跳页（如切阅读模式）也由调用方自己调。
+/// 加新设置项只写一遍 Section，第四 tab 复用同一个，不写第二遍。
+extension EffectiveReadSettingRefX on WidgetRef {
+  ReadSettingState watchTargetReadSetting() {
+    if (context.isEditingPerComic) return watchEffectiveReadSetting();
+    return watch(
+      globalSettingNotifierProvider.select((state) => state.readSetting),
+    );
   }
 
-  @override
-  void dispose() {
-    _controller?.dispose();
-    super.dispose();
-  }
-
-  void _onPointerSignal(PointerSignalEvent event) {
-    if (event is! PointerScrollEvent) return;
-    final extent = _extent!;
-    final position = _controller!.position;
-    final delta = event.scrollDelta.dy;
-    // 鼠标滚轮和触控板也先扩面板；已滚进正文时仍交给原 ScrollPosition。
-    if (!extent.canDrag ||
-        position.pixels > position.minScrollExtent ||
-        delta == 0 ||
-        (delta > 0 && extent.isAtMax) ||
-        (delta < 0 && extent.fraction <= .5)) {
-      return;
+  /// 按编辑目标写入：本漫→patch（只含变化 key），全局→全局设置。
+  Future<Set<String>> updateEffectiveReadSetting(
+    ReadSettingState effective,
+    ReadSettingState Function(ReadSettingState current) fn,
+  ) {
+    if (context.isEditingPerComic) {
+      return read(comicReadPreferenceNotifierProvider.notifier)
+          .updateField(effective, fn);
     }
-    GestureBinding.instance.pointerSignalResolver.register(event, (_) {
-      extent.scrollBy(delta);
-    });
+    read(globalSettingNotifierProvider.notifier).updateReadSetting(fn);
+    return Future.value(const <String>{});
+  }
+}
+
+/// 钉死子树写目标：`perComic: true` 包住第四 tab，里面全写本漫。
+class _PerComicScope extends InheritedWidget {
+  final bool perComic;
+
+  const _PerComicScope({required this.perComic, required super.child});
+
+  static _PerComicScope? maybeOf(BuildContext context) {
+    return context.dependOnInheritedWidgetOfExactType<_PerComicScope>();
   }
 
   @override
-  Widget build(BuildContext context) => SingleChildScrollView(
-    key: const ValueKey('reader-settings-content-scroll'),
-    controller: _controller,
-    physics: const ClampingScrollPhysics(
-      parent: AlwaysScrollableScrollPhysics(),
-    ),
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-    child: Listener(
-      behavior: HitTestBehavior.opaque,
-      onPointerSignal: _onPointerSignal,
-      child: Align(
-        alignment: Alignment.topCenter,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
-          child: widget.child,
+  bool updateShouldNotify(_PerComicScope oldWidget) {
+    return perComic != oldWidget.perComic;
+  }
+}
+
+/// 一个设置分组：轻盈分组头 + 一张零内边距圆角卡片，行间用柔和细线分隔。
+///
+/// 卡内不再套卡：开关行 / 下拉行 / 滑块行都直接铺在卡片上，
+/// 芯片组与提示条作为带内边距的整块参与分隔。
+class _SettingsSection extends StatelessWidget {
+  final String title;
+  final List<Widget> children;
+
+  /// 标题行右侧动作（如本漫 tab 阅读模式旁的“跟随全局”）。
+  final Widget? trailing;
+
+  const _SettingsSection({
+    required this.title,
+    required this.children,
+    this.trailing,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final rows = <Widget>[];
+    for (var i = 0; i < children.length; i++) {
+      rows.add(children[i]);
+      if (i != children.length - 1) {
+        rows.add(
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: CalmDivider(),
+          ),
+        );
+      }
+    }
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        CalmSectionHeader(title: title, trailing: trailing),
+        const SizedBox(height: 8),
+        // 抽屉本身就是一张 surface 卡片，分组再用 surface 会变成“卡套卡”；
+        // 这里用画布色（bg）做柔和分组块，分割线 / 悬停 / 胶囊芯片都还能分层。
+        CalmCard(
+          color: c.bg,
+          padding: EdgeInsets.zero,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: rows,
+          ),
         ),
+      ],
+    );
+  }
+}
+
+/// 分组内的一排胶囊芯片（阅读模式 / 主题 / 背景 / 位置等单选）。
+class _SettingsChipRow extends StatelessWidget {
+  final List<Widget> children;
+
+  const _SettingsChipRow(this.children);
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 12, 12, 11),
+      child: Wrap(spacing: 8, runSpacing: 8, children: children),
+    );
+  }
+}
+
+class _SettingsChoiceChip extends StatelessWidget {
+  final String title;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _SettingsChoiceChip({
+    required this.title,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CalmFilterChip(
+      label: title,
+      selected: selected,
+      onSelected: (_) => onTap(),
+    );
+  }
+}
+
+class _SettingsSwitchTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final bool value;
+  final ValueChanged<bool> onChanged;
+
+  const _SettingsSwitchTile({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CalmListTile(
+      title: title,
+      subtitle: subtitle,
+      onTap: () => onChanged(!value),
+      trailing: CalmSwitch(value: value, onChanged: onChanged),
+    );
+  }
+}
+
+class _SettingsDropdownTile extends StatelessWidget {
+  final String title;
+  final String subtitle;
+  final int value;
+  final List<int> values;
+  final ValueChanged<int> onChanged;
+
+  const _SettingsDropdownTile({
+    required this.title,
+    required this.subtitle,
+    required this.value,
+    required this.values,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return CalmListTile(
+      title: title,
+      subtitle: subtitle,
+      trailing: FluentDropdown<int>(
+        value: value,
+        displayValue: value.toString(),
+        items: {for (final option in values) option: option.toString()},
+        onChanged: onChanged,
       ),
-    ),
-  );
+    );
+  }
+}
+
+class _SettingsSliderCard extends StatelessWidget {
+  final String title;
+  final int value;
+  final int min;
+  final int max;
+  final int divisions;
+  final String suffix;
+  final bool enabled;
+  final ValueChanged<int> onChanged;
+
+  const _SettingsSliderCard({
+    required this.title,
+    required this.value,
+    required this.min,
+    required this.max,
+    required this.divisions,
+    required this.suffix,
+    this.enabled = true,
+    required this.onChanged,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final slider = CalmSlider(
+      label: title,
+      valueText: '$value $suffix',
+      value: value.clamp(min, max).toDouble(),
+      min: min.toDouble(),
+      max: max.toDouble(),
+      divisions: divisions,
+      onChanged: (newValue) {
+        final nextValue = newValue.round().clamp(min, max);
+        if (nextValue != value) {
+          HapticFeedback.selectionClick();
+          onChanged(nextValue);
+        }
+      },
+    );
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(12, 8, 12, 4),
+      child: enabled
+          ? slider
+          : IgnorePointer(child: Opacity(opacity: 0.45, child: slider)),
+    );
+  }
 }

@@ -1,22 +1,15 @@
-import 'dart:io';
-
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
-import 'package:zephyr/config/global/global.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/util/theme/expressive_theme_controller.dart';
-import 'package:venire_assets/venire_assets.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
-/// 桌面自定义标题栏（仅桌面平台使用）：
-/// - 支持 Rossi [transparent] 浮层透明模式与 `appDisplayName`；
-/// - 自动适配默认 MD3 Expressive 与可选 CalmUI 原版底色/边框。
+/// CalmUI 风格的自定义标题栏（仅桌面平台使用）。
+///
+/// 与正文同底色，仅用一条极淡的 1px 分隔线收口；窗口按钮悬停时给柔和底色，
+/// 关闭按钮沿用「危险语义」的玫瑰色。
 class CustomTitleBar extends StatefulWidget {
-  const CustomTitleBar({super.key, this.transparent = false});
-
-  /// 不画底色（浮在内容上的那一档）。
-  final bool transparent;
+  const CustomTitleBar({super.key});
 
   @override
   State<CustomTitleBar> createState() => _CustomTitleBarState();
@@ -45,6 +38,8 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
 
   void _handleWindowEvent(WindowEvent event) {
     switch (event) {
+      // nativeapi 的「还原」同时覆盖取消最大化和从最小化恢复，
+      // 因此统一回读窗口真实状态，而不是靠事件类型推断。
       case WindowMaximizedEvent():
       case WindowRestoredEvent():
         final maximized = mainWindow?.isMaximized ?? false;
@@ -61,6 +56,7 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
   void _toggleMaximize() {
     final window = mainWindow;
     if (window == null) return;
+    // 以窗口真实状态为准，避免本地 _isMaximized 与窗口脱节。
     if (window.isMaximized) {
       window.unmaximize();
     } else {
@@ -69,36 +65,47 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
   }
 
   void _handleClose() {
+    // 必须走 window.close() 而不是直接发 WM_CLOSE：只有前者会先询问
+    // 关闭监听（nativeapi 把裸 WM_CLOSE 当作不可取消的强制关闭）。
     mainWindow?.close();
   }
 
   @override
   Widget build(BuildContext context) {
-    final isCalm = ExpressiveThemeController.instance.isCalmTheme;
-    final theme = Theme.of(context);
-    final colorScheme = theme.colorScheme;
     final c = context.calm;
-    final isMacOS = Platform.isMacOS;
-    final titleColor = isCalm
-        ? (isMacOS ? c.text2 : c.text)
-        : (isMacOS
-              ? colorScheme.onSurface.withValues(alpha: 0.7)
-              : colorScheme.onSurface);
+    final isMacOS = BreezePlatform.isMacOS; // 检测是否为 macOS
+    final titleColor = isMacOS ? c.text2 : c.text;
+    // 标题栏位于 MaterialApp.builder 内、Navigator 之上，没有 Material 祖先，
+    // 普通 Text 会继承 WidgetsApp 的兜底样式（monospace + 黄色双下划线）。
+    // 用 RichText 显式指定样式，既保留主题字体，又不继承该兜底样式。
+    final title = RichText(
+      text: TextSpan(
+        text: 'Breeze',
+        style: (Theme.of(context).textTheme.titleSmall ?? const TextStyle())
+            .copyWith(
+              fontSize: 12.5,
+              fontWeight: FontWeight.w500,
+              color: titleColor,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+            ),
+      ),
+      textScaler: MediaQuery.textScalerOf(context),
+      strutStyle: calmStrut(12.5),
+      textHeightBehavior: kCalmTextHeightBehavior,
+    );
 
     return Container(
       height: 40,
-      color: widget.transparent || !isCalm
-          ? (widget.transparent ? Colors.transparent : colorScheme.surface)
-          : null,
-      decoration: !widget.transparent && isCalm
-          ? BoxDecoration(
-              color: c.bg,
-              border: Border(bottom: BorderSide(color: c.border)),
-            )
-          : null,
+      decoration: BoxDecoration(
+        color: c.bg,
+        border: Border(bottom: BorderSide(color: c.border)),
+      ),
       child: Row(
         children: [
-          if (isMacOS) const SizedBox(width: 80),
+          // --- macOS 专属占位 ---
+          if (isMacOS) const SizedBox(width: 80), // 为系统“红绿灯”按钮留出空间
+          // 1. 左侧和中间区域：负责拖拽和双击
           Expanded(
             child: GestureDetector(
               behavior: HitTestBehavior.translucent,
@@ -106,75 +113,47 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
               onDoubleTap: _toggleMaximize,
               child: Row(
                 children: [
+                  // 仅在非 macOS 平台（如 Windows）显示图标和标题
                   if (!isMacOS) ...[
                     const SizedBox(width: 12),
-                    // 应用内图标跟随设置实时切换（macOS 走系统原生标题栏，不需要这一枚）。
-                    ListenableBuilder(
-                      listenable: AppIconController.instance,
-                      builder: (context, _) {
-                        final expressive =
-                            AppIconController.instance.effectiveInternalIcon ==
-                            RossiAppIconStyle.expressive;
-                        return Image.asset(
-                          expressive
-                              ? VenireAssets.appIconIcoExpressive
-                              : VenireAssets.appIconIco,
-                          width: 18,
-                          height: 18,
-                          fit: BoxFit.contain,
-                        );
-                      },
+                    Image.asset(
+                      'asset/image/app_icon.ico',
+                      width: 18,
+                      height: 18,
+                      fit: BoxFit.contain,
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      appDisplayName,
-                      textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(12.5),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: titleColor,
-                        height: 1.2,
-                        leadingDistribution: TextLeadingDistribution.even,
-                      ),
-                    ),
+                    title,
                   ],
+
+                  // 如果是 macOS，可以让标题居中（可选）
                   if (isMacOS) const Spacer(),
-                  if (isMacOS)
-                    Text(
-                      appDisplayName,
-                      textHeightBehavior: kCalmTextHeightBehavior,
-                      strutStyle: calmStrut(12.5),
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: titleColor,
-                        height: 1.2,
-                        leadingDistribution: TextLeadingDistribution.even,
-                      ),
-                    ),
+                  if (isMacOS) title,
                   if (isMacOS) const Spacer(),
                 ],
               ),
             ),
           ),
+
+          // 2. 右侧按钮区域（仅在非 macOS 平台显示）
+          // macOS 的控制按钮在左边，所以右边的自定义按钮应该隐藏
           if (!isMacOS) ...[
             _TitleBarButton(
-              icon: AppGlyphs.windowMinimize,
+              icon: Icons.minimize_rounded,
               onPressed: _minimize,
               hoverColor: c.surfaceHover,
               iconColor: c.text2,
             ),
             _TitleBarButton(
               icon: _isMaximized
-                  ? AppGlyphs.windowRestore
-                  : AppGlyphs.windowMaximize,
+                  ? Icons.filter_none_rounded
+                  : Icons.crop_square_rounded,
               onPressed: _toggleMaximize,
               hoverColor: c.surfaceHover,
               iconColor: c.text2,
             ),
             _TitleBarButton(
-              icon: AppGlyphs.close,
+              icon: Icons.close_rounded,
               onPressed: _handleClose,
               hoverColor: c.danger,
               hoverIconColor: Colors.white,
@@ -189,7 +168,7 @@ class _CustomTitleBarState extends State<CustomTitleBar> {
 
 /// 标题栏上的单个按钮
 class _TitleBarButton extends StatefulWidget {
-  final Glyph icon;
+  final IconData icon;
   final VoidCallback onPressed;
   final Color hoverColor;
   final Color iconColor;
@@ -222,9 +201,11 @@ class _TitleBarButtonState extends State<_TitleBarButton> {
           curve: Curves.easeOut,
           width: 46,
           height: 40,
-          color: _isHovered ? widget.hoverColor : Colors.transparent,
+          color: _isHovered
+              ? widget.hoverColor
+              : widget.hoverColor.withValues(alpha: 0),
           alignment: Alignment.center,
-          child: GlyphIcon(
+          child: Icon(
             widget.icon,
             size: 18,
             color: _isHovered

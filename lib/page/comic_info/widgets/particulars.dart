@@ -1,94 +1,174 @@
-import 'package:venire_design_system/venire_design_system.dart';
-
 import 'dart:io';
 
-import 'package:path/path.dart' as p;
-import 'package:zephyr/main.dart';
-import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
-import 'package:zephyr/src/rust/api/simple.dart';
-import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/util/storage/get_path.dart';
-import 'package:zephyr/util/storage/path_util.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/config/global/global_setting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/page/comic_info/comic_info.dart';
-import 'package:zephyr/util/comic/favorite_artist_matcher.dart';
-import 'package:zephyr/util/comic/favorite_tag_matcher.dart';
-import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
-import 'package:zephyr/widgets/comic_simplify_entry/favorite_tag_badge.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     show ComicInfo, ComicInfoActionItem;
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
-import 'package:zephyr/service/download/download_storage_layout.dart';
-import 'package:zephyr/service/download/download_storage_summary.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
-import 'package:venire_design_system/icons.dart';
 class ComicParticularsWidget extends StatelessWidget {
-  final ComicInfo comicInfo;
+  final ComicCoverFlight? coverFlight;
+  final ComicInfo? comicInfo;
   final String from;
   final ComicEntryType type;
   final VoidCallback? onContinueRead;
   final VoidCallback? onCoverTap;
+  final bool wideDesktop;
+  final Widget? desktopPrimaryAction;
+  final Widget? desktopLeftExtra;
+  final Animation<double> reveal;
+  final Widget? desktopInlineActions;
+  final Widget? desktopDetails;
 
   const ComicParticularsWidget({
     super.key,
+    this.coverFlight,
     required this.comicInfo,
     required this.from,
     required this.type,
     this.onContinueRead,
     this.onCoverTap,
+    this.wideDesktop = false,
+    this.desktopPrimaryAction,
+    this.desktopLeftExtra,
+    this.reveal = kAlwaysCompleteAnimation,
+    this.desktopInlineActions,
+    this.desktopDetails,
   });
+
+  static double coverHeight(double width, {required bool wideDesktop}) =>
+      wideDesktop && width >= 820
+      ? 320
+      : width < 520
+      ? 220
+      : 230;
 
   @override
   Widget build(BuildContext context) {
-    final pictureInfo = PictureInfo(
-      from: from,
-      url: comicInfo.cover.url,
-      path: comicInfo.cover.path,
-      chapterId: '',
-      pictureType: PictureType.cover,
-      cartoonId: comicInfo.id,
-    );
+    final comic = comicInfo;
+    final pictureInfo = comic == null
+        ? null
+        : PictureInfo(
+            from: from,
+            url: comic.cover.url,
+            path: comic.cover.path,
+            chapterId: '',
+            pictureType: PictureType.cover,
+            cartoonId: comic.id,
+          );
 
     return SizedBox(
       width: double.infinity,
       child: LayoutBuilder(
         builder: (context, constraints) {
-          final compact = constraints.maxWidth < 520;
-          final info = _InfoColumn(
-            comicInfo: comicInfo,
-            from: from,
-            type: type,
-            onContinueRead: onContinueRead,
+          final isWide = wideDesktop && constraints.maxWidth >= 820;
+          final height = coverHeight(
+            constraints.maxWidth,
+            wideDesktop: wideDesktop,
           );
+          final framedCover = _framedCover(
+            context,
+            pictureInfo == null
+                ? SizedBox(
+                    width: height * .75,
+                    height: height,
+                    child: coverFlight?.canFly == true
+                        ? ClipRRect(
+                            borderRadius: BorderRadius.circular(16),
+                            child: coverFlight!.preview,
+                          )
+                        : CalmSkeletonBox(height: height, radius: 16),
+                  )
+                : Cover(
+                    pictureInfo: pictureInfo,
+                    preview: coverFlight?.canFly == true
+                        ? coverFlight!.preview
+                        : null,
+                    height: height,
+                    onTap: onCoverTap,
+                  ),
+          );
+          final info = comic == null
+              ? _PendingInfo(
+                  preview: coverFlight,
+                  inlineActions: isWide ? desktopInlineActions : null,
+                  from: from,
+                  largeTitle: isWide,
+                )
+              : _InfoColumn(
+                  comicInfo: comic,
+                  reveal: reveal,
+                  from: from,
+                  type: type,
+                  onContinueRead: onContinueRead,
+                  inlineActions: isWide ? desktopInlineActions : null,
+                  largeTitle: isWide,
+                );
+          if (isWide) {
+            // 320 * 3 / 4 = 240，确保封面、主阅读按钮与左侧创作者卡片严格等宽。
+            final coverWidth = height / 4 * 3;
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                SizedBox(
+                  width: coverWidth,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      framedCover,
+                      if (desktopPrimaryAction != null) ...[
+                        const SizedBox(height: 12),
+                        desktopPrimaryAction!,
+                      ],
+                      if (desktopLeftExtra != null) ...[
+                        const SizedBox(height: 12),
+                        desktopLeftExtra!,
+                      ],
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 24),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      info,
+                      if (desktopDetails != null) ...[
+                        const SizedBox(height: 14),
+                        desktopDetails!,
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            );
+          }
 
+          final compact = constraints.maxWidth < 520;
           if (compact) {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Align(
-                  child: _framedCover(
-                    context,
-                    Cover(
-                      pictureInfo: pictureInfo,
-                      height: 220,
-                      borderRadius: 16,
-                      onTap: onCoverTap,
-                    ),
-                  ),
-                ),
+                Align(child: framedCover),
                 const SizedBox(height: 16),
                 info,
               ],
@@ -98,15 +178,7 @@ class ComicParticularsWidget extends StatelessWidget {
           return Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _framedCover(
-                context,
-                Cover(
-                  pictureInfo: pictureInfo,
-                  height: 230,
-                  borderRadius: 16,
-                  onTap: onCoverTap,
-                ),
-              ),
+              framedCover,
               const SizedBox(width: 16),
               Expanded(child: info),
             ],
@@ -118,28 +190,32 @@ class ComicParticularsWidget extends StatelessWidget {
 
   /// 封面外框：柔和弥散投影，让封面从画布上“浮”起来一格。
   Widget _framedCover(BuildContext context, Widget cover) {
-    return Container(
-      decoration: BoxDecoration(
-        borderRadius: BorderRadius.circular(16),
-        boxShadow: context.calm.shadowMd,
-      ),
+    final framed = DecoratedBox(
+      decoration: comicCoverFrame(context),
       child: cover,
     );
+    return coverFlight?.destination(context, framed) ?? framed;
   }
 }
 
 class _InfoColumn extends StatefulWidget {
   const _InfoColumn({
     required this.comicInfo,
+    required this.reveal,
     required this.from,
     required this.type,
     required this.onContinueRead,
+    this.inlineActions,
+    this.largeTitle = false,
   });
 
   final ComicInfo comicInfo;
+  final Animation<double> reveal;
   final String from;
   final ComicEntryType type;
   final VoidCallback? onContinueRead;
+  final Widget? inlineActions;
+  final bool largeTitle;
 
   @override
   State<_InfoColumn> createState() => _InfoColumnState();
@@ -197,7 +273,9 @@ class _InfoColumnState extends State<_InfoColumn> {
     final roots = <String, String>{};
     void addRoot(String path) {
       final normalized = p.normalize(p.absolute(path));
-      final key = Platform.isWindows ? normalized.toLowerCase() : normalized;
+      final key = BreezePlatform.isWindows
+          ? normalized.toLowerCase()
+          : normalized;
       roots[key] = normalized;
     }
 
@@ -259,56 +337,68 @@ class _InfoColumnState extends State<_InfoColumn> {
 
   @override
   Widget build(BuildContext context) {
-    final displaySource = context.select<PluginRegistryCubit, String>(
-      (cubit) => cubit.state.pluginName(_normalizePluginId(widget.from)),
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _InfoHeading(
+          from: widget.from,
+          title: widget.comicInfo.title,
+          largeTitle: widget.largeTitle,
+          storageLabel: _storageSize == null
+              ? null
+              : _formatFileSize(_storageSize!),
+        ),
+        if (widget.comicInfo.titleMeta.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          FadeTransition(
+            opacity: widget.reveal,
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: widget.comicInfo.titleMeta
+                  .map((item) => _MetaPill(item: item))
+                  .toList(),
+            ),
+          ),
+        ],
+        if (widget.inlineActions != null) ...[
+          const SizedBox(height: 14),
+          widget.inlineActions!,
+        ],
+        _ContinueReadingBanner(onContinueRead: widget.onContinueRead),
+      ],
+    );
+  }
+}
+
+class _InfoHeading extends ConsumerWidget {
+  const _InfoHeading({
+    required this.from,
+    required this.title,
+    required this.largeTitle,
+    this.storageLabel,
+  });
+  final String from;
+  final String? title;
+  final bool largeTitle;
+  final String? storageLabel;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final displaySource = ref.watch(
+      pluginRegistryProvider.select(
+        (registry) => registry.pluginName(_normalizePluginId(from)),
+      ),
     );
     final c = context.calm;
     final m = context.calmMetrics;
     final titleStyle = TextStyle(
-      fontSize: m.isMobile ? m.titleLarge : 19,
-      fontWeight: FontWeight.w600,
-      height: 1.25,
+      fontSize: m.isMobile ? m.titleLarge : (largeTitle ? 21 : 19),
+      fontWeight: largeTitle ? FontWeight.w700 : FontWeight.w600,
+      height: largeTitle ? 1.28 : 1.25,
       letterSpacing: -0.2,
       color: c.text,
     );
-
-    final globalSetting = context.watch<GlobalSettingCubit>().state;
-    final favoriteSetting = globalSetting.favoriteArtistSetting;
-    // 详情页的 titleMeta 是「分类：／上传者：／语言：／页数：」这一排说明文字，
-    // 它们**不是**标签；画师与社团只从 metadata 的命名空间分桶里拿。
-    final buckets = FavoriteArtistBuckets();
-    for (final group in widget.comicInfo.metadata) {
-      buckets.addGroup(
-        type: group.type,
-        name: group.name,
-        values: group.value.map((v) => v.name),
-      );
-    }
-    final matchResult = favoriteSetting.highlightEnabled
-        ? FavoriteArtistMatcher.match(
-            title: widget.comicInfo.title,
-            artistTags: buckets.artistTags,
-            circleTags: buckets.circleTags,
-            creator: widget.comicInfo.creator.name,
-            favoriteArtists: favoriteSetting.artists,
-            circleMode: favoriteSetting.circleMode,
-          )
-        : null;
-    final isFavoriteArtist = matchResult?.isMatched ?? false;
-    // 收藏 tag 只看 metadata 的分桶值（`titleMeta` 那一排是「分类：／语言：／页数：」
-    // 这种说明文字，不是标签），外加标题括号里的写法。
-    final favoriteTagSetting = globalSetting.favoriteTagSetting;
-    final tagMatchResult = favoriteTagSetting.highlightEnabled
-        ? FavoriteTagMatcher.match(
-            tags: [
-              for (final group in widget.comicInfo.metadata)
-                ...group.value.map((v) => v.name),
-            ],
-            title: widget.comicInfo.title,
-            favoriteTags: favoriteTagSetting.tags,
-          )
-        : FavoriteTagMatchResult.notMatched;
-    final isFavoriteTag = tagMatchResult.isMatched;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -319,30 +409,15 @@ class _InfoColumnState extends State<_InfoColumn> {
           crossAxisAlignment: WrapCrossAlignment.center,
           children: [
             _InfoPill(icon: Icons.extension_outlined, label: displaySource),
-            if (_storageSize != null)
-              _InfoPill(
-                icon: Icons.storage_rounded,
-                label: formatDownloadBytes(_storageSize!),
-              ),
-            if (isFavoriteArtist)
-              FavoriteArtistBadge(artistName: matchResult?.matchedName),
-            if (isFavoriteTag) FavoriteTagBadge(tagName: tagMatchResult.label),
+            if (storageLabel != null)
+              _InfoPill(icon: Icons.storage_rounded, label: storageLabel!),
           ],
         ),
         const SizedBox(height: 12),
-        SelectableText(
-          widget.comicInfo.title.let(convertChineseForDisplay),
-          style: titleStyle,
-        ),
-        const SizedBox(height: 12),
-        Wrap(
-          spacing: 8,
-          runSpacing: 8,
-          children: widget.comicInfo.titleMeta
-              .map((item) => _MetaPill(item: item))
-              .toList(),
-        ),
-        _ContinueReadingBanner(onContinueRead: widget.onContinueRead),
+        if (title case final value?)
+          SelectableText(value.let(convertChineseForDisplay), style: titleStyle)
+        else
+          const CalmSkeletonBox(width: 152, height: 20),
       ],
     );
   }
@@ -356,10 +431,65 @@ class _InfoColumnState extends State<_InfoColumn> {
   }
 }
 
-class _ContinueReadingBanner extends StatelessWidget {
+class _PendingInfo extends StatelessWidget {
+  const _PendingInfo({
+    required this.preview,
+    required this.from,
+    required this.largeTitle,
+    this.inlineActions,
+  });
+  final ComicCoverFlight? preview;
+  final String from;
+  final bool largeTitle;
+  final Widget? inlineActions;
+
+  @override
+  Widget build(BuildContext context) {
+    final metrics = context.calmMetrics;
+    final chipHeight = metrics.isMobile ? metrics.chipHeight : 26.0;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        _InfoHeading(
+          from: from,
+          title: preview?.title.trim().isNotEmpty == true
+              ? preview!.title
+              : null,
+          largeTitle: largeTitle,
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 8,
+          runSpacing: 8,
+          children: [
+            for (final width in const [96.0, 72.0])
+              CalmSkeletonBox(
+                width: width,
+                height: chipHeight,
+                radius: chipHeight / 2,
+              ),
+          ],
+        ),
+        if (inlineActions != null) ...[
+          const SizedBox(height: 14),
+          inlineActions!,
+        ],
+      ],
+    );
+  }
+}
+
+class _ContinueReadingBanner extends StatefulWidget {
   const _ContinueReadingBanner({required this.onContinueRead});
 
   final VoidCallback? onContinueRead;
+
+  @override
+  State<_ContinueReadingBanner> createState() => _ContinueReadingBannerState();
+}
+
+class _ContinueReadingBannerState extends State<_ContinueReadingBanner> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
@@ -371,78 +501,112 @@ class _ContinueReadingBanner extends StatelessWidget {
         }
         final c = context.calm;
         final m = context.calmMetrics;
+        final clickable = widget.onContinueRead != null;
+        final hovering = _hovered && clickable;
         return Padding(
           padding: const EdgeInsets.only(top: 14),
           child: MouseRegion(
-            cursor: onContinueRead != null
+            cursor: clickable
                 ? SystemMouseCursors.click
                 : SystemMouseCursors.basic,
+            onEnter: (_) => setState(() => _hovered = true),
+            onExit: (_) => setState(() => _hovered = false),
             child: GestureDetector(
               behavior: HitTestBehavior.opaque,
-              onTap: onContinueRead,
-              child: SizedBox(
+              onTap: widget.onContinueRead,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 140),
+                curve: Curves.easeOut,
                 width: double.infinity,
-                child: CalmCard(
-                  radius: 14,
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 12,
-                    vertical: 10,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 10,
+                ),
+                decoration: BoxDecoration(
+                  color: hovering
+                      ? c.accent.withValues(alpha: 0.16)
+                      : c.accentSoft,
+                  borderRadius: BorderRadius.circular(14),
+                  border: Border.all(
+                    color: hovering
+                        ? c.accentBorder
+                        : c.accent.withValues(alpha: 0.14),
                   ),
-                  color: c.accentSoft,
-                  child: Row(
-                    children: [
-                      Container(
-                        width: m.isMobile ? 36 : 32,
-                        height: m.isMobile ? 36 : 32,
-                        alignment: Alignment.center,
-                        decoration: BoxDecoration(
-                          color: c.surface.withValues(alpha: 0.72),
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                        child: GlyphIcon(
-                          AppGlyphs.history,
-                          size: m.isMobile ? 20 : 18,
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: m.isMobile ? 36 : 32,
+                      height: m.isMobile ? 36 : 32,
+                      alignment: Alignment.center,
+                      decoration: BoxDecoration(
+                        color: c.surface.withValues(alpha: 0.72),
+                        borderRadius: BorderRadius.circular(10),
+                      ),
+                      child: Icon(
+                        Icons.history_rounded,
+                        size: m.isMobile ? 20 : 17,
+                        color: c.accent,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            t.comicInfo.readHistory,
+                            textHeightBehavior: kCalmTextHeightBehavior,
+                            strutStyle: calmStrut(m.micro),
+                            style: TextStyle(
+                              fontSize: m.micro,
+                              fontWeight: FontWeight.w600,
+                              color: c.accent,
+                              height: 1.2,
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            stringSelectDate,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textHeightBehavior: kCalmTextHeightBehavior,
+                            strutStyle: calmStrut(m.bodyCompact),
+                            style: TextStyle(
+                              fontSize: m.bodyCompact,
+                              fontWeight: FontWeight.w600,
+                              color: c.text,
+                              height: 1.2,
+                              leadingDistribution: TextLeadingDistribution.even,
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    if (clickable) ...[
+                      const SizedBox(width: 8),
+                      Text(
+                        t.comicInfo.continueRead,
+                        textHeightBehavior: kCalmTextHeightBehavior,
+                        strutStyle: calmStrut(m.label),
+                        style: TextStyle(
+                          fontSize: m.label,
+                          fontWeight: FontWeight.w600,
                           color: c.accent,
+                          height: 1.2,
+                          leadingDistribution: TextLeadingDistribution.even,
                         ),
                       ),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(
-                              t.comicInfo.readHistory,
-                              style: context.theme.textTheme.labelMedium
-                                  ?.copyWith(
-                                    color: c.accent,
-                                    fontWeight: FontWeight.w800,
-                                    letterSpacing: 0.2,
-                                  ),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              stringSelectDate,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              textHeightBehavior: kCalmTextHeightBehavior,
-                              strutStyle: calmStrut(m.bodyCompact),
-                              style: TextStyle(
-                                fontSize: m.bodyCompact,
-                                fontWeight: FontWeight.w600,
-                                color: c.text,
-                                height: 1.2,
-                                leadingDistribution:
-                                    TextLeadingDistribution.even,
-                              ),
-                            ),
-                          ],
-                        ),
+                      const SizedBox(width: 2),
+                      Icon(
+                        Icons.play_arrow_rounded,
+                        size: m.isMobile ? 20 : 18,
+                        color: c.accent,
                       ),
-                      const SizedBox(width: 4),
-                      GlyphIcon(AppGlyphs.play, size: 20, color: c.accent),
                     ],
-                  ),
+                  ],
                 ),
               ),
             ),
@@ -527,7 +691,7 @@ class _InfoPill extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.center,
         children: [
-          VenireAutoGlyphIcon.fromIconData(icon, size: m.isMobile ? 16 : 12, color: c.text3),
+          Icon(icon, size: m.isMobile ? 16 : 12, color: c.text3),
           const SizedBox(width: 5),
           Text(
             label,

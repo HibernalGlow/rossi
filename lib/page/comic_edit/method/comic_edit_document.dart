@@ -229,6 +229,30 @@ class ComicEditDocument {
     return ComicEditDocument._(nextDetail, nextChapters);
   }
 
+  /// 按章节身份删除一章，同步移除 `eps` 中对应条目并更新镜像。
+  ComicEditDocument removeChapter(String chapterId) {
+    final key = chapterId.trim();
+    final index = _findChapterIndex(chapters, key);
+    if (index < 0) {
+      throw StateError('chapter not found: $chapterId');
+    }
+    final nextChapters = _deepCopyList(chapters);
+    final removed = nextChapters.removeAt(index);
+    final removedKeys = _chapterKeys(removed)..add(key);
+
+    final nextDetail = _deepCopyMap(detail);
+    final nextEps = _asList(nextDetail['eps']);
+    final epIndex = nextEps.indexWhere(
+      (ep) => _epKeys(ep).any(removedKeys.contains),
+    );
+    if (epIndex >= 0) {
+      nextEps.removeAt(epIndex);
+    }
+    nextDetail['eps'] = nextEps;
+    _syncMirror(nextDetail, nextChapters);
+    return ComicEditDocument._(nextDetail, nextChapters);
+  }
+
   /// 按图片 `path` 删除某一章的图片。
   ComicEditDocument removeImages(String chapterId, List<String> imagePaths) {
     final key = chapterId.trim();
@@ -314,6 +338,7 @@ class ComicEditDocument {
     required String targetChapterId,
     required List<String> imagePaths,
     int? targetIndex,
+    Map<String, String> pathOverrides = const {},
   }) {
     final sourceIndex = _findChapterIndex(chapters, sourceChapterId.trim());
     final targetListIndex = _findChapterIndex(chapters, targetChapterId.trim());
@@ -352,6 +377,10 @@ class ComicEditDocument {
       0,
       targetImages.length,
     );
+    for (final image in moved) {
+      final name = pathOverrides[image['path']];
+      if (name != null) image['path'] = name;
+    }
     targetImages.insertAll(insertAt, moved);
     nextChapters[sourceIndex]['images'] = sourceImages;
     nextChapters[targetListIndex]['images'] = targetImages;

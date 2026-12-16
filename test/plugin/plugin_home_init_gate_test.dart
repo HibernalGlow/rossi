@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/plugin_home/cubit/plugin_home_cubit.dart';
@@ -87,13 +86,11 @@ void main() {
   });
 
   test('首页选中插件后不等待 init 成功，搜索 source 已可用', () async {
-    final registry = PluginRegistryCubit();
     final home = PluginHomeCubit(
       bundleFnPath: 'getPluginHomePagesBundle',
       capabilityFlag: 'haveHome',
       readMemory: () async => null,
       writeMemory: (_) async {},
-      registry: registry,
     );
 
     try {
@@ -106,20 +103,17 @@ void main() {
       expect(PluginRegistryService.I.isPluginInitOk(_uuid), isFalse);
     } finally {
       await home.close();
-      await registry.close();
     }
   });
 
   test('init 抛错不影响首页 bundle 加载', () async {
     await _useInitFailsScript();
 
-    final registry = PluginRegistryCubit();
     final home = PluginHomeCubit(
       bundleFnPath: 'getPluginHomePagesBundle',
       capabilityFlag: 'haveHome',
       readMemory: () async => null,
       writeMemory: (_) async {},
-      registry: registry,
     );
 
     try {
@@ -134,20 +128,17 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     } finally {
       await home.close();
-      await registry.close();
     }
   });
 
   test('init 抛错不影响云收藏页 bundle 加载', () async {
     await _useInitFailsScript();
 
-    final registry = PluginRegistryCubit();
     final page = PluginHomeCubit(
       bundleFnPath: 'getPluginCloudFavoritePagesBundle',
       capabilityFlag: 'haveCloudFavorite',
       readMemory: () async => null,
       writeMemory: (_) async {},
-      registry: registry,
     );
 
     try {
@@ -160,7 +151,6 @@ void main() {
       await Future<void>.delayed(const Duration(milliseconds: 100));
     } finally {
       await page.close();
-      await registry.close();
     }
   });
 }

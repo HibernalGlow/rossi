@@ -1,6 +1,7 @@
 import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:zephyr/database/sqlite_database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/plugin/plugin_bytecode_cache.dart';
@@ -78,7 +79,7 @@ void main() {
     expect(cached, isNotNull, reason: '首次 getInfo 后应后台编译出字节码');
 
     // 保留 revision，只把源码改成必然抛错；若第二次仍读源码会直接失败。
-    await database.execute(
+    await (database as SqlDatabase).execute(
       'UPDATE "PluginScript" SET "originScript" = ? WHERE "uuid" = ?',
       <Object?>['throw new Error("source-read");', _uuid],
     );

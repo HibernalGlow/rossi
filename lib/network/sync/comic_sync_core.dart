@@ -137,11 +137,9 @@ class ComicSyncCore {
   }
 
   static Future<List<int>> buildCompressedPayload({String passphrase = ''}) {
-    final handle = database.db.handle;
-    return runInIsolate(_buildCompressedPayloadInWorker, (
-      handle: handle,
-      passphrase: passphrase,
-    ));
+    return database.runInIsolateWithDb(
+      (db) => _buildCompressedPayload(db, passphrase: passphrase),
+    );
   }
 
   static Future<List<int>> _buildCompressedPayload(
@@ -157,14 +155,14 @@ class ComicSyncCore {
     final follows = await db.follows.getAll();
     follows.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
+    final searchSubscriptions = await db.searchSubscriptions.getAll();
+    searchSubscriptions.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
+
     final readPreferences = await db.readPreferences.getAll();
     readPreferences.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     final readChapters = await db.readChapters.getAll();
     readChapters.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
-
-    final chapterReadMarks = await db.chapterReadMarks.getAll();
-    chapterReadMarks.sort((a, b) => b.updatedAt.compareTo(a.updatedAt));
 
     final folders = (await db.folders.getAll())
         .where(
@@ -186,15 +184,15 @@ class ComicSyncCore {
       'favorites': favorites.map((e) => _stripLocalId(e.toJson())).toList(),
       'histories': histories.map((e) => _stripLocalId(e.toJson())).toList(),
       'follows': follows.map((e) => _stripLocalId(e.toJson())).toList(),
+      'searchSubscriptions': searchSubscriptions
+          .map((e) => _stripLocalId(e.toJson()))
+          .toList(),
       'folders': folders.map((e) => _stripLocalId(e.toJson())).toList(),
       'links': links.map((e) => _stripLocalId(e.toJson())).toList(),
       'readPreferences': readPreferences
           .map((e) => _stripLocalId(e.toJson()))
           .toList(),
       'readChapters': readChapters
-          .map((e) => _stripLocalId(e.toJson()))
-          .toList(),
-      'chapterReadMarks': chapterReadMarks
           .map((e) => _stripLocalId(e.toJson()))
           .toList(),
     };
@@ -294,7 +292,13 @@ class ComicSyncCore {
     String passphrase,
   ) async {
     final compressed = _decryptBytes(encryptedCompressedBytes, passphrase);
-    return decompressExtreme(data: compressed);
+    final raw = await decompressExtreme(data: compressed);
+    // 合法负载永远是 JSON 对象：错误密钥解出的随机字节偶尔会被 brotli 当成空流，
+    // 这里按解密失败处理，避免漏到 JSON 解析阶段报成格式错误。
+    if (raw.isEmpty) {
+      throw const SyncDecryptionException();
+    }
+    return raw;
   }
 
   /// 合并云端漫画数据到本地库。
@@ -305,12 +309,21 @@ class ComicSyncCore {
     Database database,
     Map<String, dynamic> data,
   ) {
-    final task = _SyncMergeTask(
-      handle: database.db.handle,
-      data: data,
-      deviceId: syncDeviceId,
+    final deviceId = syncDeviceId;
+    return database.runInWorkerWithDb(
+      (db) => _mergeUnifiedDataInWorker(db, data, deviceId),
     );
-    return runInWorker(() => _mergeUnifiedDataInWorker(task));
+  }
+
+  static Future<int> _mergeUnifiedDataInWorker(
+    Database db,
+    Map<String, dynamic> data,
+    String deviceId,
+  ) {
+    // 合并冲突会按设备 ID 提升版本向量；worker isolate 没有主 isolate 的
+    // Dart 侧缓存，这里显式继承任务携带的值，避免退化成 device_default。
+    syncDeviceId = deviceId;
+    return _mergeUnifiedData(db, data);
   }
 
   static Future<int> _mergeUnifiedData(
@@ -320,11 +333,12 @@ class ComicSyncCore {
     final localFavorites = await database.favorites.getAll();
     final localHistories = await database.histories.getAll();
     final localFollows = await database.follows.getAll();
+    final localSearchSubscriptions = await database.searchSubscriptions
+        .getAll();
     var localFolders = await database.folders.getAll();
     var localLinks = await database.links.getAll();
     final localReadPreferences = await database.readPreferences.getAll();
     final localReadChapters = await database.readChapters.getAll();
-    final localReadMarks = await database.chapterReadMarks.getAll();
 
     final cloudFavorites = _parseJsonList(data['favorites'])
         .map(UnifiedComicFavorite.fromJson)
@@ -334,6 +348,10 @@ class ComicSyncCore {
         .toList();
     final cloudFollows = _parseJsonList(data['follows'])
         .map(ComicFollow.fromJson)
+        .toList();
+    // 旧云端负载没有 searchSubscriptions 字段：按空列表处理。
+    final cloudSearchSubscriptions = _parseJsonList(data['searchSubscriptions'])
+        .map(SearchSubscription.fromJson)
         .toList();
     // 下载书架只属于本机：上传时已过滤，读取旧云端数据时也忽略。
     final downloadType = ComicFolderType.download.name;
@@ -350,9 +368,6 @@ class ComicSyncCore {
         .toList();
     final cloudReadChapters = _parseJsonList(data['readChapters'])
         .map(ComicReadChapter.fromJson)
-        .toList();
-    final cloudReadMarks = _parseJsonList(data['chapterReadMarks'])
-        .map(ComicChapterReadMark.fromJson)
         .toList();
 
     // 旧数据可能没有 syncId，先兜底补一遍，确保后续按 syncId 合并能正常进行。
@@ -380,6 +395,13 @@ class ComicSyncCore {
       keyOf: (item) => item.uniqueKey,
       updatedAtOf: (item) => item.updatedAt,
     );
+    // 搜索订阅：按 uniqueKey（图源 + 关键词 + 参数哈希）做 LWW。
+    final mergedSearchSubscriptions = _mergeByUniqueKey(
+      localSearchSubscriptions,
+      cloudSearchSubscriptions,
+      keyOf: (item) => item.uniqueKey,
+      updatedAtOf: (item) => item.updatedAt,
+    );
     // 单本阅读偏好：unix 时间戳更大的保留，相等保留本地。
     final mergedReadPreferences = _mergeByUniqueKey(
       localReadPreferences,
@@ -391,12 +413,6 @@ class ComicSyncCore {
     final mergedReadChapters = _mergeByUniqueKey(
       localReadChapters,
       cloudReadChapters,
-      keyOf: (item) => item.uniqueKey,
-      updatedAtOf: (item) => item.updatedAt,
-    );
-    final mergedReadMarks = _mergeByUniqueKey(
-      localReadMarks,
-      cloudReadMarks,
       keyOf: (item) => item.uniqueKey,
       updatedAtOf: (item) => item.updatedAt,
     );
@@ -478,13 +494,13 @@ class ComicSyncCore {
     for (final item in mergedFollows) {
       item.id = 0;
     }
+    for (final item in mergedSearchSubscriptions) {
+      item.id = 0;
+    }
     for (final item in mergedReadPreferences) {
       item.id = 0;
     }
     for (final item in mergedReadChapters) {
-      item.id = 0;
-    }
-    for (final item in mergedReadMarks) {
       item.id = 0;
     }
     for (final item in mergedFolders) {
@@ -494,50 +510,25 @@ class ComicSyncCore {
       item.id = 0;
     }
 
-    await database.transaction((_) async {
-      await database.favorites.removeAll();
-      await database.histories.removeAll();
-      await database.follows.removeAll();
-      await database.folders.removeAll();
-      await database.links.removeAll();
-      await database.readPreferences.removeAll();
-      await database.readChapters.removeAll();
-      await database.chapterReadMarks.removeAll();
-
-      if (mergedFavorites.isNotEmpty) {
-        await database.favorites.putMany(mergedFavorites);
-      }
-      if (mergedHistories.isNotEmpty) {
-        await database.histories.putMany(mergedHistories);
-      }
-      if (mergedFollows.isNotEmpty) {
-        await database.follows.putMany(mergedFollows);
-      }
-      if (mergedReadPreferences.isNotEmpty) {
-        await database.readPreferences.putMany(mergedReadPreferences);
-      }
-      if (mergedReadChapters.isNotEmpty) {
-        await database.readChapters.putMany(mergedReadChapters);
-      }
-      if (mergedReadMarks.isNotEmpty) {
-        await database.chapterReadMarks.putMany(mergedReadMarks);
-      }
-      if (mergedFolders.isNotEmpty) {
-        await database.folders.putMany(mergedFolders);
-      }
-      if (mergedLinks.isNotEmpty) {
-        await database.links.putMany(mergedLinks);
-      }
-    });
+    await database.replaceSyncedComicData(
+      favorites: mergedFavorites,
+      histories: mergedHistories,
+      follows: mergedFollows,
+      searchSubscriptions: mergedSearchSubscriptions,
+      readPreferences: mergedReadPreferences,
+      readChapters: mergedReadChapters,
+      folders: mergedFolders,
+      links: mergedLinks,
+    );
 
     return mergedFavorites.length +
         mergedHistories.length +
         mergedFollows.length +
+        mergedSearchSubscriptions.length +
         mergedFolders.length +
         mergedLinks.length +
         mergedReadPreferences.length +
-        mergedReadChapters.length +
-        mergedReadMarks.length;
+        mergedReadChapters.length;
   }
 
   static String extractFileName(String remotePath) {
@@ -1499,39 +1490,6 @@ class _RemoteFileData {
 
   final String path;
   final List<int> bytes;
-}
-
-class _SyncMergeTask {
-  const _SyncMergeTask({
-    required this.handle,
-    required this.data,
-    required this.deviceId,
-  });
-
-  final int handle;
-  final Map<String, dynamic> data;
-  final String deviceId;
-}
-
-Future<List<int>> _buildCompressedPayloadInWorker(
-  ({int handle, String passphrase}) task,
-) async {
-  await initRustLib();
-  return ComicSyncCore._buildCompressedPayload(
-    Database.fromHandle(task.handle),
-    passphrase: task.passphrase,
-  );
-}
-
-Future<int> _mergeUnifiedDataInWorker(_SyncMergeTask task) async {
-  await initRustLib();
-  // 合并冲突会按设备 ID 提升版本向量；worker isolate 没有主 isolate 的
-  // Dart 侧缓存，这里显式继承任务携带的值，避免退化成 device_default。
-  syncDeviceId = task.deviceId;
-  return ComicSyncCore._mergeUnifiedData(
-    Database.fromHandle(task.handle),
-    task.data,
-  );
 }
 
 Future<Map<String, dynamic>> _decodeCompressedPayloadInWorker(

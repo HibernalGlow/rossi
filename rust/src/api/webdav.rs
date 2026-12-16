@@ -1,53 +1,35 @@
-//! Rossi WebDAV FRB 适配层：传输逻辑在 `venire_sync_core`，这里只做
-//! HTTP 客户端注入（全局代理/TLS/超时）与 i18n 错误翻译。
+//! WebDAV 相关的 FRB 桥接层。
+//!
+//! 真正的实现（客户端构造、目录探测、列目录、下载重试、删除）都在
+//! [`breeze_core::webdav`]，与 `breeze-server` 的服务端云同步共用一份代码；
+//! 这里只负责「Dart 友好的入参 → core 调用 → `anyhow::Result`」的转换。
 
 use anyhow::{Result, anyhow};
+use breeze_core::webdav::{self, WebDavClient};
 use flutter_rust_bridge::frb;
-use rquickjs_playground::{BuildHttpClientOptions, build_http_client_ex, current_http_client_config};
-use std::time::Duration;
-use venire_sync_core::{ManagedRoots, SyncError, WebDavClient};
 
-fn tr_err(key: &'static str, e: SyncError) -> anyhow::Error {
-    match e {
-        SyncError::ConfigIncomplete => anyhow!(rquickjs_playground::tr!("webdav-configuration-incomplete")),
-        SyncError::EmptyPath => anyhow!(rquickjs_playground::tr!("remote-path-cannot-be-empty")),
-        SyncError::RetriesExhausted => {
-            anyhow!(rquickjs_playground::tr!("file-download-failed-retry-attempts-exhausted"))
-        }
-        other => anyhow!(rquickjs_playground::tr!(key, e = other)),
-    }
-}
-
-fn build_client(host: &str, username: &str, password: &str) -> Result<WebDavClient> {
-    let agent = build_http_client_ex(
-        &current_http_client_config(),
-        BuildHttpClientOptions {
-            no_proxy: false,
-            timeout: Some(Duration::from_secs(120)),
-            connect_timeout: Some(Duration::from_secs(10)),
-            follow_redirects: Some(true),
-            user_agent: None,
-            http1_only: false,
-        },
-    )
-    .map_err(|e| anyhow!(rquickjs_playground::tr!("failed-to-build-http-client", e = e)))?;
-    WebDavClient::new(agent, host, username, password)
-        .map_err(|e| tr_err("webdav-configuration-incomplete", e))
-}
-
-fn roots(sync_root: &str, legacy_data: &str, legacy_settings: &str) -> ManagedRoots {
-    ManagedRoots {
-        sync_root: sync_root.to_string(),
-        legacy_roots: vec![legacy_data.to_string(), legacy_settings.to_string()],
-    }
+/// 受管根目录：同步根 + 两个旧版根。
+fn managed_roots(
+    sync_root_name: &str,
+    legacy_data_root_name: &str,
+    legacy_settings_root_name: &str,
+) -> Vec<String> {
+    vec![
+        sync_root_name.to_string(),
+        legacy_data_root_name.to_string(),
+        legacy_settings_root_name.to_string(),
+    ]
 }
 
 #[frb]
-pub async fn webdav_test_connection(host: String, username: String, password: String) -> Result<()> {
-    build_client(&host, &username, &password)?
+pub async fn webdav_test_connection(
+    host: String,
+    username: String,
+    password: String,
+) -> Result<()> {
+    WebDavClient::new(&host, &username, &password)?
         .test_connection()
         .await
-        .map_err(|e| tr_err("webdav-connection-test-failed", e))
 }
 
 #[frb]
@@ -57,10 +39,9 @@ pub async fn webdav_ensure_remote_ready(
     password: String,
     sync_root_name: String,
 ) -> Result<()> {
-    build_client(&host, &username, &password)?
+    WebDavClient::new(&host, &username, &password)?
         .ensure_directory(&format!("/{sync_root_name}/"))
         .await
-        .map_err(|e| tr_err("directory-creation-failed", e))
 }
 
 #[frb]
@@ -73,11 +54,23 @@ pub async fn webdav_download_text(
     legacy_settings_root_name: String,
     remote_path: String,
 ) -> Result<String> {
-    let client = build_client(&host, &username, &password)?;
-    let r = roots(&sync_root_name, &legacy_data_root_name, &legacy_settings_root_name);
-    let path = r.resolve(&remote_path).map_err(|e| tr_err("md5-download-failed", e))?;
-    let bytes = client.download(&path).await.map_err(|e| tr_err("md5-download-failed", e))?;
-    Ok(bytes.map(|b| String::from_utf8_lossy(&b).trim().to_string()).unwrap_or_default())
+    let client = WebDavClient::new(&host, &username, &password)?;
+    let path = webdav::normalize_any_managed_path(
+        &remote_path,
+        &managed_roots(
+            &sync_root_name,
+            &legacy_data_root_name,
+            &legacy_settings_root_name,
+        ),
+    )?;
+    let Some(bytes) = client
+        .get_optional(&path)
+        .await
+        .map_err(|e| anyhow!(rquickjs_playground::tr!("md5-download-failed", e = e)))?
+    else {
+        return Ok(String::new());
+    };
+    Ok(String::from_utf8_lossy(&bytes).trim().to_string())
 }
 
 #[frb]
@@ -114,10 +107,16 @@ pub async fn webdav_list_remote_data_files(
     legacy_data_root_name: String,
     legacy_settings_root_name: String,
 ) -> Result<Vec<String>> {
-    build_client(&host, &username, &password)?
-        .list_managed(&roots(&sync_root_name, &legacy_data_root_name, &legacy_settings_root_name))
-        .await
-        .map_err(|e| tr_err("webdav-service-request-failed", e))
+    let client = WebDavClient::new(&host, &username, &password)?;
+    let roots: Vec<String> = managed_roots(
+        &sync_root_name,
+        &legacy_data_root_name,
+        &legacy_settings_root_name,
+    )
+    .iter()
+    .map(|root| format!("/{root}"))
+    .collect();
+    client.list_managed_files(&roots).await
 }
 
 #[frb]
@@ -130,13 +129,21 @@ pub async fn webdav_download_file(
     legacy_settings_root_name: String,
     remote_path: String,
 ) -> Result<Vec<u8>> {
-    let client = build_client(&host, &username, &password)?;
-    let r = roots(&sync_root_name, &legacy_data_root_name, &legacy_settings_root_name);
-    let path = r.resolve(&remote_path).map_err(|e| tr_err("file-download-failed", e))?;
-    match client.download(&path).await.map_err(|e| tr_err("file-download-failed", e))? {
-        Some(bytes) => Ok(bytes),
-        None => Err(anyhow!(rquickjs_playground::tr!("file-does-not-exist-status-code", code = 404))),
-    }
+    let client = WebDavClient::new(&host, &username, &password)?;
+    let request_path = webdav::normalize_any_managed_path(
+        &remote_path,
+        &managed_roots(
+            &sync_root_name,
+            &legacy_data_root_name,
+            &legacy_settings_root_name,
+        ),
+    )?;
+    client.get_optional(&request_path).await?.ok_or_else(|| {
+        anyhow!(rquickjs_playground::tr!(
+            "file-does-not-exist-status-code",
+            code = 404
+        ))
+    })
 }
 
 #[frb]
@@ -151,13 +158,16 @@ pub async fn webdav_upload_bytes(
     data: Vec<u8>,
     content_type: String,
 ) -> Result<()> {
-    let client = build_client(&host, &username, &password)?;
-    let r = roots(&sync_root_name, &legacy_data_root_name, &legacy_settings_root_name);
-    let path = r.resolve(&remote_path).map_err(|e| tr_err("file-upload-failed", e))?;
-    client
-        .upload(&path, data, &content_type)
-        .await
-        .map_err(|e| tr_err("file-upload-failed", e))
+    let client = WebDavClient::new(&host, &username, &password)?;
+    let path = webdav::normalize_any_managed_path(
+        &remote_path,
+        &managed_roots(
+            &sync_root_name,
+            &legacy_data_root_name,
+            &legacy_settings_root_name,
+        ),
+    )?;
+    client.put(&path, data, &content_type).await
 }
 
 #[frb]
@@ -170,11 +180,18 @@ pub async fn webdav_delete_remote_files(
     legacy_data_root_name: String,
     legacy_settings_root_name: String,
 ) -> Result<()> {
-    build_client(&host, &username, &password)?
-        .delete_many(
-            &roots(&sync_root_name, &legacy_data_root_name, &legacy_settings_root_name),
-            remote_paths,
-        )
-        .await
-        .map_err(|e| tr_err("file-deletion-failed", e))
+    let client = WebDavClient::new(&host, &username, &password)?;
+    let roots = managed_roots(
+        &sync_root_name,
+        &legacy_data_root_name,
+        &legacy_settings_root_name,
+    );
+    // 三个受管根目录本身永远不删，只删它们下面的条目。
+    let root_paths: Vec<String> = roots.iter().map(|root| format!("/{root}")).collect();
+    let normalized: Vec<String> = remote_paths
+        .into_iter()
+        .filter_map(|path| webdav::normalize_any_managed_path(&path, &roots).ok())
+        .filter(|path| !root_paths.contains(path))
+        .collect();
+    client.delete_paths(&normalized).await
 }

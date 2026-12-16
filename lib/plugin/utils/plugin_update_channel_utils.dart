@@ -1,10 +1,11 @@
 import 'dart:convert';
 
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
 import 'package:zephyr/plugin/utils/plugin_cloud_download_utils.dart';
+import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/i18n/strings.g.dart';
 
 /// 从 getInfo 结果读取 npmName。
 String readNpmNameFromInfo(Map<String, dynamic> info) {
@@ -31,10 +32,7 @@ Map<String, dynamic>? parseGetInfoJson(String raw) {
     return null;
   }
   try {
-    return requireJsonMap(
-      jsonDecode(text),
-      message: t.plugin.getInfoJsonBadFormat,
-    );
+    return requireJsonMap(jsonDecode(text), message: 'getInfoJson 格式错误');
   } catch (e, st) {
     logger.w('解析 getInfoJson 失败', error: e, stackTrace: st);
     return null;
@@ -50,6 +48,11 @@ Future<String> fetchNpmLatestVersion(String npmName) async {
   final name = npmName.trim();
   if (name.isEmpty) {
     throw ArgumentError('npmName 不能为空');
+  }
+
+  // C/S 模式：镜像链在服务端跑，代理 / DoH 与 CORS 都由服务端处理。
+  if (AppClientModeStore.isServerMode) {
+    return fetchServerPluginLatestVersion(npmName: name);
   }
 
   final encoded = Uri.encodeComponent(name);
@@ -108,7 +111,14 @@ Future<String> fetchNpmLatestVersion(String npmName) async {
 
 /// 通过 updateUrl 获取远端版本（GitHub Release 类 API 的 tag_name）。
 Future<String> fetchUpdateUrlLatestVersion(String updateUrl) async {
-  final release = await fetchReleaseData(updateUrl);
+  final resolved = updateUrl.trim();
+  if (resolved.isEmpty) {
+    throw ArgumentError('updateUrl 不能为空');
+  }
+  if (AppClientModeStore.isServerMode) {
+    return fetchServerPluginLatestVersion(updateUrl: resolved);
+  }
+  final release = await fetchReleaseData(resolved);
   final tagName = release['tag_name']?.toString().trim() ?? '';
   if (tagName.isNotEmpty) {
     return tagName;
@@ -117,21 +127,30 @@ Future<String> fetchUpdateUrlLatestVersion(String updateUrl) async {
   if (name.isNotEmpty) {
     return name;
   }
-  throw StateError('release 响应缺少 tag_name/name: $updateUrl');
+  throw StateError('release 响应缺少 tag_name/name: $resolved');
 }
 
 /// 解析插件自身更新通道的远端版本。
 ///
-/// 优先 npmName；否则走 updateUrl。
+/// 优先 npmName；否则走 updateUrl。C/S 模式下两者都由服务端解析（一次请求拿到结果）。
 Future<String> fetchSelfChannelLatestVersion({
   required String npmName,
   required String updateUrl,
 }) async {
   final resolvedNpm = npmName.trim();
+  final resolvedUrl = updateUrl.trim();
+  if (AppClientModeStore.isServerMode) {
+    if (resolvedNpm.isEmpty && resolvedUrl.isEmpty) {
+      throw StateError('插件未提供 npmName 或 updateUrl，无法检查更新');
+    }
+    return fetchServerPluginLatestVersion(
+      npmName: resolvedNpm,
+      updateUrl: resolvedUrl,
+    );
+  }
   if (resolvedNpm.isNotEmpty) {
     return fetchNpmLatestVersion(resolvedNpm);
   }
-  final resolvedUrl = updateUrl.trim();
   if (resolvedUrl.isNotEmpty) {
     return fetchUpdateUrlLatestVersion(resolvedUrl);
   }

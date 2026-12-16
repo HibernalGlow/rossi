@@ -70,6 +70,31 @@ class ComicLinkService {
     return database.links.listActiveByComic(comicUniqueKey, type.name);
   }
 
+  /// 漫画在某类型下第一条 active 链接所在的路径。
+  ///
+  /// 根目录返回 [kComicFolderRootPath]（空串），没有任何链接返回 null；
+  /// 文件夹已被软删除时按根目录处理，避免把悬空 syncId 当成有效路径。
+  static Future<String?> firstActivePath(
+    String comicUniqueKey,
+    ComicFolderType type, {
+    Database? db,
+  }) async {
+    final links = await (db ?? database).links.listActiveByComic(
+      comicUniqueKey,
+      type.name,
+    );
+    if (links.isEmpty) return null;
+    final folderSyncId = links.first.folderSyncId;
+    if (folderSyncId == null || folderSyncId.isEmpty) {
+      return kComicFolderRootPath;
+    }
+    final folders = await (db ?? database).folders.listActiveByType(type.name);
+    final syncIdMap = {for (final folder in folders) folder.syncId: folder};
+    final folder = syncIdMap[folderSyncId];
+    if (folder == null) return kComicFolderRootPath;
+    return ComicFolderService.folderPath(folder, syncIdMap: syncIdMap);
+  }
+
   /// 把漫画添加到指定路径
   static Future<ComicLink> addComic(
     String comicUniqueKey,
@@ -208,6 +233,31 @@ class ComicLinkService {
   }
 
   // ==================== 批量操作 ====================
+
+  /// 解散同级文件夹。先建立父目录链接，确保下载/收藏始终至少有一个引用。
+  static Future<void> dissolveFolders(
+    Set<String> paths,
+    ComicFolderType type,
+  ) async {
+    for (final path in paths) {
+      if (path.isEmpty) continue;
+      final parent = path.substring(0, path.lastIndexOf('/'));
+      if (parent.isNotEmpty &&
+          await ComicFolderService.folderSyncIdByPath(parent, type) == null) {
+        continue;
+      }
+      final id = await ComicFolderService.folderSyncIdByPath(path, type);
+      if (id == null) continue;
+      final links = await database.links.listActiveByFolder(id, type.name);
+      await batchMoveComics(
+        links.map((link) => link.comicUniqueKey).toSet(),
+        path,
+        parent,
+        type,
+      );
+      await ComicFolderService.dissolveEmptyParent(path, type);
+    }
+  }
 
   /// 批量移动漫画到目标路径。目标位置已存在则跳过。
   static Future<void> batchMoveComics(

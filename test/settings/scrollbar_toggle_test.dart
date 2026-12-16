@@ -1,19 +1,14 @@
 import 'package:flutter/foundation.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/global/appearance_setting_page.dart';
+import 'package:zephyr/ui/ui.dart';
 
-class _TestGlobalSettingCubit extends GlobalSettingCubit {
-  @override
-  void updateState(GlobalSettingState Function(GlobalSettingState) updates) {
-    emit(updates(state));
-  }
-}
+import '../support/global_setting_test_helper.dart';
 
 void main() {
   test('滚动条显示默认值按平台区分', () {
@@ -147,12 +142,9 @@ void main() {
     debugDefaultTargetPlatformOverride = TargetPlatform.android;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
 
-    final cubit = _TestGlobalSettingCubit();
+    final store = resetGlobalSettingForTest();
     await tester.pumpWidget(
-      BlocProvider<GlobalSettingCubit>.value(
-        value: cubit,
-        child: const MaterialApp(home: AppearanceSettingPage()),
-      ),
+      ProviderScope(child: const MaterialApp(home: AppearanceSettingPage())),
     );
 
     await tester.scrollUntilVisible(
@@ -160,15 +152,15 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text(t.settings.showScrollbar));
     await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, 180));
-    await tester.pumpAndSettle();
-    final showTile = find.widgetWithText(ListTile, t.settings.showScrollbar);
+    final showTile = find.widgetWithText(
+      CalmListTile,
+      t.settings.showScrollbar,
+    );
     expect(
       tester
-          .widget<M3ESwitch>(
-            find.descendant(of: showTile, matching: find.byType(M3ESwitch)),
+          .widget<CalmSwitch>(
+            find.descendant(of: showTile, matching: find.byType(CalmSwitch)),
           )
           .value,
       isFalse,
@@ -177,7 +169,7 @@ void main() {
 
     await tester.tap(find.text(t.settings.showScrollbar));
     await tester.pump();
-    expect(cubit.state.showScrollbar, isTrue);
+    expect(store.state.showScrollbar, isTrue);
     await tester.pump();
 
     await tester.scrollUntilVisible(
@@ -185,12 +177,9 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
-    await tester.ensureVisible(find.text(t.settings.alwaysShowScrollbar));
-    await tester.pumpAndSettle();
-    await tester.drag(find.byType(ListView).first, const Offset(0, 180));
     await tester.pumpAndSettle();
     await tester.tap(find.text(t.settings.alwaysShowScrollbar));
     await tester.pump();
-    expect(cubit.state.alwaysShowScrollbar, isTrue);
+    expect(store.state.alwaysShowScrollbar, isTrue);
   });
 }

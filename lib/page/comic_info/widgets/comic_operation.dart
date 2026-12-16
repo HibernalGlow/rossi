@@ -1,135 +1,100 @@
-import 'dart:async';
-
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:zephyr/config/global/global_setting.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zephyr/page/comic_info/models/favorite_workflow.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_info/models/collect_comic.dart';
-import 'package:zephyr/page/comic_info/models/comic_magnet.dart';
-import 'package:zephyr/page/comic_info/models/comic_source_page_url.dart';
-import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
-import 'package:zephyr/page/download/method/comic_download_entry.dart';
-import 'package:zephyr/page/download/widgets/comic_download_options_sheet.dart';
-import 'package:zephyr/page/download/models/unified_comic_download.dart';
-import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/service/download/download_queue_manager.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/provider/comic_follow_provider.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/page/comic_info/models/comic_info_link_menu_definition.dart';
+import 'package:zephyr/ui/ui.dart';
 
-import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
 import 'package:zephyr/widgets/dialog.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_target_picker.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/icons/icons.dart';
-part 'comic_operation_presentation.dart';
 
-class ComicOperationWidget extends StatefulWidget {
-  final NormalComicAllInfo normalInfo;
+class ComicOperationWidget extends ConsumerStatefulWidget {
+  final NormalComicAllInfo? normalInfo;
   final String from;
   final String? collectionTargetId;
   final String? collectionTargetName;
   final dynamic comicInfo;
 
-  /// 这本书有没有阅读历史（决定页内阅读入口写着「继续阅读」还是「开始阅读」）。
-  final bool hasHistory;
-
-  /// 页内「阅读」入口（桌面端贴在「下载」旁边）。
-  ///
-  /// **为空即不显示** —— 触摸端走右下角的悬浮按钮，那才是它的落点；
-  /// 落点由 [resolveComicInfoReadEntryPlacement] 判定，两个入口不并存。
-  final VoidCallback? onRead;
-
-  final bool inline;
-  final bool primaryActionsOnly;
+  /// 页面首帧的本地收藏状态，由详情 bloc 与详情一起读出；
+  /// 不再由本组件异步查库，避免先显示「未收藏」再跳变。
   final bool initialCollected;
+
+  /// 桌面端宽屏内联工具条模式：左对齐、按内容自适应宽度。
+  final bool inline;
 
   const ComicOperationWidget({
     super.key,
-    required this.normalInfo,
+    required NormalComicAllInfo this.normalInfo,
     required this.from,
     this.collectionTargetId,
     this.collectionTargetName,
     required this.comicInfo,
-    this.hasHistory = false,
-    this.onRead,
+    required this.initialCollected,
     this.inline = false,
-    this.primaryActionsOnly = false,
-    this.initialCollected = false,
   });
 
+  const ComicOperationWidget.pending({
+    super.key,
+    required this.from,
+    this.inline = false,
+  }) : normalInfo = null,
+       comicInfo = null,
+       initialCollected = false,
+       collectionTargetId = null,
+       collectionTargetName = null;
+
   @override
-  State<ComicOperationWidget> createState() => _ComicOperationWidgetState();
+  ConsumerState<ComicOperationWidget> createState() =>
+      _ComicOperationWidgetState();
 }
 
-class _ComicOperationWidgetState extends State<ComicOperationWidget> {
+class _ComicOperationWidgetState extends ConsumerState<ComicOperationWidget> {
   dynamic get comicInfo => widget.comicInfo;
-  NormalComicAllInfo get normalInfo => widget.normalInfo;
+  NormalComicAllInfo get normalInfo => widget.normalInfo!;
   ComicInfo get comicInfoView => normalInfo.comicInfo;
   late bool isCollected = widget.initialCollected;
   bool isLiked = false;
   bool isCloudCollected = false;
 
-  String? _taskStreamKey;
-  Stream<DownloadTask?>? _taskStream;
-
-  /// 这本书在原站的页面地址；空串 = 插件没给过，那颗卡整个不渲染。
-  String _sourcePageUrl = '';
-
   @override
   void initState() {
     super.initState();
-    isLiked = normalInfo.isLiked;
-    isCloudCollected = normalInfo.isFavourite;
-    _resolveSourcePageUrl();
+    isLiked = widget.normalInfo?.isLiked ?? false;
+    isCloudCollected = widget.normalInfo?.isFavourite ?? false;
   }
 
   @override
-  void didUpdateWidget(covariant ComicOperationWidget oldWidget) {
+  void didUpdateWidget(ComicOperationWidget oldWidget) {
     super.didUpdateWidget(oldWidget);
-    // 下拉刷新会换一份 normalInfo（插件可能这次才给链接），只在这时重算。
-    if (oldWidget.normalInfo != widget.normalInfo ||
-        oldWidget.from != widget.from) {
-      _resolveSourcePageUrl();
-    }
     // 刷新/重进后 bloc 会给出新的收藏快照；本组件未销毁时需要跟上。
+    if (oldWidget.normalInfo == null && widget.normalInfo != null) {
+      isLiked = normalInfo.isLiked;
+      isCloudCollected = normalInfo.isFavourite;
+    }
     if (oldWidget.initialCollected != widget.initialCollected) {
       isCollected = widget.initialCollected;
     }
   }
 
-  Future<void> _resolveSourcePageUrl() async {
-    final url = await resolveComicSourcePageUrl(
-      info: widget.normalInfo,
-      from: widget.from,
-      comicId: _downloadComicId,
-    );
-    if (!mounted || url == _sourcePageUrl) {
-      return;
-    }
-    setState(() {
-      _sourcePageUrl = url;
-    });
-  }
-
   Future<void> _autoFollowIfEnabled() async {
-    if (!context.read<GlobalSettingCubit>().state.autoFollowOnCollect) {
+    if (!ref.read(globalSettingNotifierProvider).autoFollowOnCollect) {
       return;
     }
-    final followCubit = context.read<ComicFollowCubit>();
+    final followNotifier = ref.read(comicFollowNotifierProvider.notifier);
     final comicId = comicInfoView.id;
-    if (followCubit.isFollowing(widget.from, comicId)) {
+    if (followNotifier.isFollowing(widget.from, comicId)) {
       return;
     }
-    await followCubit.addOrUpdateFollow(
+    await followNotifier.addOrUpdateFollow(
       source: widget.from,
       comicId: comicId,
       info: normalInfo,
@@ -141,9 +106,8 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   /// 云端是否已收藏以页面初始快照 [isCloudCollected] 为准；执行失败只提示不抛错，
   /// 不影响本地收藏结果。插件不支持云收藏时静默跳过。
   Future<void> _autoCloudCollectIfEnabled() async {
-    if (!context
-        .read<GlobalSettingCubit>()
-        .state
+    if (!ref
+        .read(globalSettingNotifierProvider)
         .autoCloudCollectOnLocalFavorite) {
       return;
     }
@@ -187,85 +151,47 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = context.theme.colorScheme;
-    final detailSetting = context
-        .watch<GlobalSettingCubit>()
-        .state
-        .comicDetailSetting;
-    // 双收藏位（上游口径）：星标 = 本地收藏，粉色云 = 云端收藏。
-    // 原「优先云端收藏」开关与菜单项互换逻辑已随设置一起移除。
+    final c = context.calm;
+    final detailSetting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.comicDetailSetting),
+    );
+    final info = widget.normalInfo;
+    final ready = info != null;
     final localCollectItem = _OperationItemData(
-      icon: AppGlyphs.star,
-      fillsWhenHighlighted: true,
-      text: isCollected ? t.comicInfo.collected : t.comicInfo.collect,
+      icon: isCollected ? Icons.star_rounded : Icons.star_border_rounded,
+      text: t.comicInfo.collect,
       highlighted: isCollected,
-      accentColor: Colors.amber,
-      enabled: true,
-      onTap: _toggleLocalFavorite,
-      onLongPress: (_) => _chooseLocalFavoriteFolders(),
+      accentColor: c.warning,
+      enabled: ready,
+      onTap: ready ? _toggleLocalFavorite : null,
+      onLongPress: ready ? _chooseLocalFavoriteFolders : null,
     );
     final cloudCollectItem = _OperationItemData(
-      icon: isCloudCollected ? AppGlyphs.cloudDone : AppGlyphs.cloud,
-      text: isCloudCollected
-          ? t.comicInfo.cloudCollected
-          : t.comicInfo.cloudCollect,
+      icon: isCloudCollected ? Icons.cloud_done_outlined : Icons.cloud_outlined,
+      text: t.comicInfo.cloudCollect,
       highlighted: isCloudCollected,
-      accentColor: colorScheme.primary,
-      enabled: true,
-      onTap: _toggleCloudFavorite,
+      accentColor: c.accent,
+      enabled: ready,
+      onTap: ready ? _toggleCloudFavorite : null,
     );
-    final magnet = comicMagnetOf(normalInfo);
-    final actions = [
-      _OperationItemData(
-        kind: _OperationKind.download,
-        icon: AppGlyphs.cloudDownload,
-        text: normalInfo.allowDownload
-            ? t.comicInfo.download
-            : t.comicInfo.downloadForbidden,
-        enabled: normalInfo.allowDownload,
-        onTap: _openDownload,
-        onLongPress: (_) => _openDownloadChapterPicker(),
-        onLongPressTooltip: t.reader.selectChapter,
-      ),
-      if (widget.onRead != null)
-        _OperationItemData(
-          icon: widget.hasHistory ? AppGlyphs.history : AppGlyphs.book,
-          text: widget.hasHistory
-              ? t.comicInfo.continueRead
-              : t.comicInfo.startRead,
-          onTap: widget.onRead,
-          primary: true,
-        ),
-      if (_sourcePageUrl.isNotEmpty)
-        _OperationItemData(
-          icon: AppGlyphs.openExternal,
-          text: t.comicInfo.openOnSource,
-          onTap: _openSourcePageInWebView,
-          onLongPress: _showSourcePageMenu,
-          onLongPressTooltip: t.webview.openInExternalBrowser,
-        ),
-      if (magnet.isNotEmpty)
-        _OperationItemData(
-          icon: AppGlyphs.link,
-          text: t.comicInfo.copyMagnetLink,
-          onTap: _copyMagnet,
-        ),
+    final actions = <_OperationItemData>[
       if (detailSetting.showLikeAction)
         _OperationItemData(
-          icon: AppGlyphs.heart,
-          fillsWhenHighlighted: true,
-          text: t.comicInfo.likes(count: normalInfo.totalLikes),
+          icon: isLiked
+              ? Icons.favorite_rounded
+              : Icons.favorite_border_rounded,
+          text: t.comicInfo.likes(count: info?.totalLikes ?? '…'),
           highlighted: isLiked,
-          accentColor: Colors.red,
-          enabled: normalInfo.allowLike,
-          onTap: _toggleCloudLike,
+          accentColor: c.danger,
+          enabled: info?.allowLike ?? false,
+          onTap: ready ? _toggleCloudLike : null,
         ),
       if (detailSetting.showCommentAction)
         _OperationItemData(
-          icon: AppGlyphs.comment,
-          text: t.comicInfo.comments(count: normalInfo.totalComments),
-          enabled: normalInfo.allowComments,
-          onTap: _openComments,
+          icon: Icons.mode_comment_outlined,
+          text: t.comicInfo.comments(count: info?.totalComments ?? '…'),
+          enabled: info?.allowComments ?? false,
+          onTap: ready ? _openComments : null,
         ),
       if (detailSetting.showLocalCollectAction) localCollectItem,
       if (detailSetting.showCloudCollectAction) cloudCollectItem,
@@ -276,25 +202,10 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
       return Wrap(
         spacing: 8,
         runSpacing: 8,
-        children: [
-          for (final item
-              in widget.primaryActionsOnly
-                  ? actions.where(
-                      (item) =>
-                          item.kind == _OperationKind.download || item.primary,
-                    )
-                  : actions)
-            item.kind == _OperationKind.download
-                ? _DownloadOperationCard(
-                    item: item,
-                    compact: true,
-                    inline: true,
-                    from: _downloadSource,
-                    comicId: _downloadComicId,
-                    taskStream: _downloadTaskStream,
-                  )
-                : _InlineOperationButton(item: item),
-        ],
+        alignment: WrapAlignment.start,
+        children: actions
+            .map((item) => _OperationCard(item: item, inline: true))
+            .toList(),
       );
     }
 
@@ -325,17 +236,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
                   .map(
                     (item) => SizedBox(
                       width: itemWidth,
-                      // 下载卡片要跟着下载状态走（未下载 / 下载中 / 已下载），
-                      // 其余卡片是纯静态项。
-                      child: item.kind == _OperationKind.download
-                          ? _DownloadOperationCard(
-                              item: item,
-                              compact: isDesktop,
-                              from: _downloadSource,
-                              comicId: _downloadComicId,
-                              taskStream: _downloadTaskStream,
-                            )
-                          : _OperationCard(item: item, compact: isDesktop),
+                      child: _OperationCard(item: item, compact: isDesktop),
                     ),
                   )
                   .toList(),
@@ -344,108 +245,6 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
         },
       ),
     );
-  }
-
-  Future<void> _copyMagnet() async {
-    final magnet = comicMagnetOf(normalInfo);
-    if (magnet.isEmpty) {
-      return;
-    }
-    await Clipboard.setData(ClipboardData(text: magnet));
-    if (!mounted) {
-      return;
-    }
-    showSuccessToast(
-      t.comicInfo.copiedToClipboard(name: magnet),
-      context: context,
-    );
-  }
-
-  /// 单击「在原站打开」：走内置 WebView —— 它与插件共享 Cookie，
-  /// 在应用里登录过的源不需要在系统浏览器里再登一遍。
-  void _openSourcePageInWebView() {
-    final url = _sourcePageUrl;
-    if (url.isEmpty) {
-      return;
-    }
-    context.pushRoute(WebViewRoute(info: [comicInfoView.title, url]));
-  }
-
-  /// 长按「在原站打开」：给外部浏览器和复制链接两个出口。
-  Future<void> _showSourcePageMenu(Offset position) async {
-    final url = _sourcePageUrl;
-    if (url.isEmpty) {
-      return;
-    }
-
-    // 走 [showContextMenu]（[CommonPopupRoute] 那份 FlClash 动画）：
-    // 托盘从长按那一点长出来，与工作台那排「更多」菜单同一套；
-    // 顺序/显隐/pin 由右键菜单的偏好层决定。
-    await showContextMenu(
-      context: context,
-      position: position,
-      definition: comicInfoLinkMenuDefinition,
-      viewOf: (entry) => switch (entry.id) {
-        'comicInfoLink.openExternal' => ContextMenuEntryView(
-          label: t.webview.openInExternalBrowser,
-          glyph: AppGlyphs.openExternal,
-          onPressed: () => unawaited(_openSourcePageExternally(url)),
-        ),
-        _ => ContextMenuEntryView(
-          label: t.common.copy,
-          glyph: AppGlyphs.copy,
-          onPressed: () => unawaited(_copySourcePageUrl(url)),
-        ),
-      },
-    );
-  }
-
-  /// 长按菜单里的「外部浏览器打开」：系统浏览器没有插件的 Cookie，
-  /// 所以它是**出口**而不是默认路径（默认那颗点击进的是内置 WebView）。
-  Future<void> _openSourcePageExternally(String url) async {
-    final uri = Uri.tryParse(url);
-    if (uri == null || !uri.hasScheme) {
-      if (mounted) {
-        showErrorToast(t.webview.invalidLink);
-      }
-      return;
-    }
-    if (await launchUrl(uri, mode: LaunchMode.externalApplication)) {
-      return;
-    }
-    if (mounted) {
-      showErrorToast(t.webview.cannotOpenLink(uri: url));
-    }
-  }
-
-  Future<void> _copySourcePageUrl(String url) async {
-    await Clipboard.setData(ClipboardData(text: url));
-    if (!mounted) {
-      return;
-    }
-    showSuccessToast(
-      t.comicInfo.copiedToClipboard(name: url),
-      context: context,
-    );
-  }
-
-  /// 与下载任务/下载记录一致的 source key。
-  String get _downloadSource => widget.from.trim();
-
-  /// 与下载任务/下载记录一致的 comic key。
-  String get _downloadComicId => comicInfoView.id.toString().trim();
-
-  /// 下载任务状态流按 key 缓存：`build` 里每次新建会让 StreamBuilder 反复重订阅。
-  Stream<DownloadTask?> get _downloadTaskStream {
-    final key = '$_downloadSource|$_downloadComicId';
-    if (_taskStreamKey != key) {
-      _taskStreamKey = key;
-      _taskStream = DownloadQueueManager.instance.watchTaskByComic(
-        _downloadSource,
-        _downloadComicId,
-      );
-    }
-    return _taskStream!;
   }
 
   void _openComments() {
@@ -466,52 +265,6 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
         comicTitle: comicInfoView.title,
       ),
     );
-  }
-
-  /// 单击「下载」。
-  ///
-  /// 已有下载记录/任务时点击语义是「管理已有下载」，直接进章节选择页；
-  /// 全新漫画也不再闷头把整本塞进队列 —— 弹一次三选（整本 / 最近 N 章 / 手动挑），
-  /// 因为 100+ 章的本误点一下就是 100 个任务，长按找入口的成本不该由用户付。
-  Future<void> _openDownload() async {
-    if (!normalInfo.allowDownload) return;
-
-    final action = resolveComicDownloadEntryAction(
-      hasDownloadRecord: await hasComicDownloadRecord(
-        from: _downloadSource,
-        comicId: _downloadComicId,
-      ),
-      hasDownloadTask: await hasComicDownloadTask(
-        from: _downloadSource,
-        comicId: _downloadComicId,
-      ),
-    );
-    if (action == ComicDownloadEntryAction.openChapterPicker) {
-      _openDownloadChapterPicker();
-      return;
-    }
-
-    if (!mounted) return;
-    final info = resolveUnifiedDownloadInfo(comicInfo, widget.from);
-    await promptAndRunComicDownload(
-      context,
-      from: _downloadSource,
-      comicId: _downloadComicId,
-      comicName: comicInfoView.title,
-      comicInfo: comicInfo,
-      chapterCount: info.chapters.length,
-      onOpenChapterPicker: () => _pushChapterPicker(info),
-    );
-  }
-
-  /// 长按「下载」：显式进入章节选择页。
-  void _openDownloadChapterPicker() {
-    if (!normalInfo.allowDownload) return;
-    _pushChapterPicker(resolveUnifiedDownloadInfo(comicInfo, widget.from));
-  }
-
-  void _pushChapterPicker(UnifiedComicDownloadInfo info) {
-    context.pushRoute(DownloadRoute(downloadInfo: info));
   }
 
   Future<void> _toggleLocalFavorite() async {
@@ -561,6 +314,13 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   /// 空选确认（仅剩根目录不勾时）视为取消收藏，需二次确认。
   Future<void> _chooseLocalFavoriteFolders() async {
     try {
+      final bookshelfSetting = ref
+          .read(globalSettingNotifierProvider)
+          .bookshelfSetting;
+      // 与收藏书架初始排序一致：未开启「记住排序」时使用默认的创建时间降序。
+      final favoriteSort = bookshelfSetting.rememberFavoriteSort
+          ? bookshelfSetting.favoriteSort
+          : 'dd';
       final initialSelected = await localComicFavoriteFolderPaths(
         from: widget.from,
         comicId: comicInfoView.id,
@@ -571,6 +331,7 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
         type: ComicFolderType.favorite,
         initialSelectedPaths: initialSelected,
         allowEmptyConfirm: true,
+        sortAscending: favoriteSort == 'da',
         title: t.comicInfo.chooseLocalFavoriteFolders,
       );
       if (picked == null || !mounted) return;
@@ -684,27 +445,33 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
   }
 
   Future<bool> _showUncollectConfirmDialog() async {
-    final result = await showPopupPanel<bool>(
-      context: context,
-      presentation: PopupPresentation.modal,
-      builder: (dialogContext) {
-        return PopupPanel(
-          title: Text(t.comicInfo.confirmUncollectTitle),
-          content: Text(t.comicInfo.confirmUncollectContent),
-          actions: [
-            TextButton(
-              onPressed: () => Navigator.of(dialogContext).pop(false),
-              child: Text(t.common.cancel),
-            ),
-            FilledButton(
-              onPressed: () => Navigator.of(dialogContext).pop(true),
-              child: Text(t.common.confirm),
-            ),
-          ],
-        );
-      },
+    final confirmed = await showCalmDialog<bool>(
+      context,
+      title: t.comicInfo.confirmUncollectTitle,
+      icon: Icons.star_border_rounded,
+      tone: CalmTone.warning,
+      bodyBuilder: (dialogContext) => Text(
+        t.comicInfo.confirmUncollectContent,
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.body,
+          color: dialogContext.calm.text2,
+          height: 1.5,
+        ),
+      ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.common.confirm,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
     );
-    return result == true;
+    return confirmed == true;
   }
 
   Future<void> _toggleCloudLike() async {
@@ -739,5 +506,137 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
         duration: const Duration(seconds: 5),
       );
     }
+  }
+}
+
+class _OperationItemData {
+  const _OperationItemData({
+    required this.icon,
+    required this.text,
+    this.onTap,
+    this.onLongPress,
+    this.enabled = true,
+    this.highlighted = false,
+    this.accentColor,
+  });
+
+  final IconData icon;
+  final String text;
+  final VoidCallback? onTap;
+  final VoidCallback? onLongPress;
+  final bool enabled;
+  final bool highlighted;
+  final Color? accentColor;
+}
+
+class _OperationCard extends StatefulWidget {
+  const _OperationCard({
+    required this.item,
+    this.compact = false,
+    this.inline = false,
+  });
+
+  final _OperationItemData item;
+  final bool compact;
+  final bool inline;
+
+  @override
+  State<_OperationCard> createState() => _OperationCardState();
+}
+
+class _OperationCardState extends State<_OperationCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final item = widget.item;
+    final compact = widget.compact;
+    final inline = widget.inline;
+    final iconSize = inline
+        ? (m.isMobile ? 18.0 : 16.0)
+        : (m.isMobile ? (compact ? 20.0 : 22.0) : (compact ? 17.0 : 19.0));
+    final accent = item.accentColor ?? c.accent;
+    final hovering = _hovered && item.enabled;
+    final background = item.highlighted
+        ? accent.withValues(alpha: hovering ? 0.18 : 0.12)
+        : hovering
+        ? c.surfaceHover
+        : c.surface;
+    final foreground = !item.enabled
+        ? c.text3
+        : item.highlighted
+        ? accent
+        : c.text;
+    final borderColor = item.highlighted
+        ? accent.withValues(alpha: hovering ? 0.45 : 0.28)
+        : hovering
+        ? c.borderStrong
+        : (inline ? c.border : c.borderStrong.withValues(alpha: 0));
+    final fontSize = inline
+        ? m.bodyCompact
+        : (compact ? m.bodyCompact : m.bodyLarge);
+
+    return MouseRegion(
+      cursor: item.enabled
+          ? SystemMouseCursors.click
+          : SystemMouseCursors.basic,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: item.onTap,
+        onLongPress: item.onLongPress,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          curve: Curves.easeOut,
+          decoration: BoxDecoration(
+            color: background,
+            borderRadius: BorderRadius.circular(inline ? 12 : 14),
+            border: Border.all(color: borderColor),
+            boxShadow: (item.highlighted || !item.enabled)
+                ? const []
+                : c.shadowSm,
+          ),
+          padding: inline
+              ? EdgeInsets.symmetric(
+                  horizontal: m.isMobile ? 14 : 12,
+                  vertical: m.isMobile ? 9 : 8,
+                )
+              : EdgeInsets.symmetric(
+                  horizontal: compact ? 8 : 10,
+                  vertical: compact ? 10 : 11,
+                ),
+          child: Row(
+            mainAxisSize: inline ? MainAxisSize.min : MainAxisSize.max,
+            mainAxisAlignment: inline
+                ? MainAxisAlignment.start
+                : MainAxisAlignment.center,
+            children: [
+              Icon(item.icon, size: iconSize, color: foreground),
+              SizedBox(width: inline ? 6 : 7),
+              Flexible(
+                child: Text(
+                  item.text,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textHeightBehavior: kCalmTextHeightBehavior,
+                  strutStyle: calmStrut(fontSize),
+                  style: TextStyle(
+                    fontSize: fontSize,
+                    color: foreground,
+                    fontWeight: FontWeight.w600,
+                    height: 1.2,
+                    leadingDistribution: TextLeadingDistribution.even,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
   }
 }

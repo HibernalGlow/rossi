@@ -10,25 +10,23 @@ class ReadModeTransitionStyle {
     required this.lineSpacing,
   });
 
-  /// 行模式：卡片在水平内边距中自适应，无固定尺寸。
+  /// 行模式：卡片在水平内边距中自适应。
   static const row = ReadModeTransitionStyle._(
     fixedCardSize: null,
-    outerPadding: null,
-    cardPadding: EdgeInsets.symmetric(horizontal: 24),
-    minHeight: 320,
-    lineSpacing: 34,
+    outerPadding: EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+    cardPadding: EdgeInsets.symmetric(horizontal: 24, vertical: 24),
+    minHeight: 0,
+    lineSpacing: 14,
   );
 
-  /// 列模式：卡片为固定正方形，便于在竖向滚动中保持视觉统一。
-  factory ReadModeTransitionStyle.column({required double shortEdge}) {
-    return ReadModeTransitionStyle._(
-      fixedCardSize: Size(shortEdge, shortEdge),
-      outerPadding: const EdgeInsets.symmetric(vertical: 18),
-      cardPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 20),
-      minHeight: 0,
-      lineSpacing: 24,
-    );
-  }
+  /// 列模式：紧凑横向卡片，宽度对齐阅读列并在垂直方向保持舒适留白。
+  static const column = ReadModeTransitionStyle._(
+    fixedCardSize: null,
+    outerPadding: EdgeInsets.symmetric(horizontal: 16, vertical: 24),
+    cardPadding: EdgeInsets.symmetric(horizontal: 22, vertical: 22),
+    minHeight: 0,
+    lineSpacing: 14,
+  );
 
   final Size? fixedCardSize;
   final EdgeInsets? outerPadding;

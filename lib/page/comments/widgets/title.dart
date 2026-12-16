@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 可横向滚动的单行标题（长标题不换行、不截断，鼠标可横向拖动）。
 class ScrollableTitle extends StatelessWidget {

@@ -1,14 +1,12 @@
-import 'dart:convert';
 import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:path/path.dart' as file_path;
-import 'package:zephyr/service/app_identity/freya_paths.dart';
-import 'package:zephyr/service/download/breeze_download_reader.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 资产在本地磁盘上的候选位置。
 ///
@@ -50,37 +48,16 @@ class DownloadAssetStore {
     return storageChapterId.isNotEmpty ? storageChapterId : chapterId;
   }
 
-  /// 读取时可用的章节目录 key。
-  ///
-  /// 下载任务写入的是 storage key（插件未提供时对章节 id 做 hash），
-  /// 而历史版本阅读器把原始章节 id 直接当作目录段写入过缓存与下载目录。
-  /// 查找需要同时覆盖两者，写入仍只用 [effectiveChapterId]。
-  List<String> get chapterKeyCandidates {
-    final keys = <String>{effectiveChapterId};
-    if (chapterId.isNotEmpty) keys.add(chapterId);
-    return keys.toList();
-  }
-
   /// 新布局只由 hash 片段组成，任何外部传入值都不会直接进入路径。
   Future<DownloadAssetCandidate> canonicalDownloadCandidate() async {
-    return (await canonicalDownloadCandidates()).first;
-  }
-
-  Future<DownloadAssetCandidate> canonicalCacheCandidate() async {
-    return (await canonicalCacheCandidates()).first;
-  }
-
-  /// 含全部章节 key 变体的下载目录候选，第一个是当前口径。
-  Future<List<DownloadAssetCandidate>> canonicalDownloadCandidates() async {
-    return _canonicalCandidates(
+    return _canonicalCandidate(
       await getDownloadPath(),
       DownloadAssetLocation.canonicalDownload,
     );
   }
 
-  /// 含全部章节 key 变体的缓存目录候选，第一个是当前口径。
-  Future<List<DownloadAssetCandidate>> canonicalCacheCandidates() async {
-    return _canonicalCandidates(
+  Future<DownloadAssetCandidate> canonicalCacheCandidate() async {
+    return _canonicalCandidate(
       await getCachePath(),
       DownloadAssetLocation.canonicalCache,
     );
@@ -95,7 +72,10 @@ class DownloadAssetStore {
     final pathHash = encodePath(path: path);
     final normalizedPathHash = encodePath(path: normalizedPath);
     final cartoonHash = encodePath(path: cartoonId);
-    final result = await canonicalDownloadCandidates();
+    final chapterKeys = <String>{effectiveChapterId};
+    if (chapterId.isNotEmpty) chapterKeys.add(chapterId);
+
+    final result = <DownloadAssetCandidate>[await canonicalDownloadCandidate()];
 
     void addLegacy(String candidatePath) {
       if (isWithinRoot(root, candidatePath) &&
@@ -110,7 +90,7 @@ class DownloadAssetStore {
     }
 
     // c703e334 以前的编码布局：from 未 hash，且包含 original。
-    for (final legacyChapterId in chapterKeyCandidates) {
+    for (final legacyChapterId in chapterKeys) {
       final encodedChapter = encodePath(path: legacyChapterId);
       addLegacy(
         _buildLegacyFilePath(
@@ -148,518 +128,12 @@ class DownloadAssetStore {
     return result;
   }
 
-  String? _sharedPixivPageIndex() {
-    if (pictureType != PictureType.page ||
-        from != 'pixiv' ||
-        storageChapterId != cartoonId ||
-        !RegExp(r'^[1-9][0-9]*$').hasMatch(cartoonId)) {
-      return null;
-    }
-    final page = RegExp('^${cartoonId}_p([0-9]+)\\.(jpg|png|webp|gif|mp4|webm)\$')
-        .firstMatch(path);
-    return page?[1];
-  }
-
-  /// Resolves the universal Freya shared slot name for static pages (`p0`),
-  /// Pixiv Ugoira animations (`ugoira`), and generic videos (`video`).
-  String? _sharedAssetSlot() {
-    if (pictureType != PictureType.page ||
-        from.isEmpty ||
-        cartoonId.isEmpty ||
-        storageChapterId != cartoonId) {
-      return null;
-    }
-    final lower = path.toLowerCase();
-    if (from == 'pixiv') {
-      if (lower.startsWith('ugoira_') ||
-          lower.contains('ptilo-ugoira') ||
-          lower == '${cartoonId}_p0.gif') {
-        return 'ugoira';
-      }
-      final page = _sharedPixivPageIndex();
-      if (page != null) return 'p$page';
-      return null;
-    }
-    if (lower.endsWith('.mp4') ||
-        lower.endsWith('.webm') ||
-        lower.endsWith('.mov') ||
-        lower.endsWith('.mkv')) {
-      return 'video';
-    }
-    final pageMatch = RegExp(r'_p([0-9]+)\.[a-z0-9]+$').firstMatch(lower);
-    return pageMatch != null ? 'p${pageMatch[1]}' : 'p0';
-  }
-
-  /// Freya shared Pixiv originals are addressed by work ID and page index,
-  /// not by the currently opened collection's logical chapter ID.
-  /// Ugoira works occupy the dedicated `ugoira` slot (`ugoira_<id>.gif`) and
-  /// must never collide with static `p0.jpg` page files.
-  String? sharedPixivPagePath(String extension) {
-    if (_sharedAssetSlot() == 'ugoira') return null;
-    final snapshot = currentFreyaRossiSnapshot;
-    final root = snapshot?.sharedDownloadsDir;
-    final pageIndex = _sharedPixivPageIndex();
-    if (snapshot == null ||
-        !snapshot.isActive ||
-        root == null ||
-        pageIndex == null) {
-      return null;
-    }
-    return file_path.join(
-      root,
-      'pixiv',
-      cartoonId,
-      '${cartoonId}_p$pageIndex.$extension',
-    );
-  }
-
-  /// Resolves the universal Freya shared download path for external sources
-  /// (Pixiv pages/ugoira and Booru/other Ptilo sources) so both Rossi and
-  /// Ptilo share the same physical file on disk.
-  String? sharedExternalAssetPath(String extension) {
-    final pixivPage = sharedPixivPagePath(extension);
-    if (pixivPage != null) return pixivPage;
-    final snapshot = currentFreyaRossiSnapshot;
-    final root = snapshot?.sharedDownloadsDir;
-    final slot = _sharedAssetSlot();
-    if (snapshot == null ||
-        !snapshot.isActive ||
-        root == null ||
-        slot == null) {
-      return null;
-    }
-    final safeSource = _sanitizeFreyaSegment(from.toLowerCase());
-    final safeWork = _sanitizeFreyaSegment(cartoonId);
-    final ext = _normalizeFreyaFormat(extension);
-    if (safeSource == 'pixiv' && slot == 'ugoira') {
-      return file_path.join(root, safeSource, safeWork, 'ugoira_$safeWork.$ext');
-    }
-    return file_path.join(root, safeSource, safeWork, '${safeWork}_$slot.$ext');
-  }
-
-  static final Map<String, Future<void>> _sharedIndexLocks =
-      <String, Future<void>>{};
-
-  static Future<void> _withSharedIndexLock(
-    String lockKey,
-    Future<void> Function() action,
-  ) {
-    final previous = _sharedIndexLocks[lockKey] ?? Future<void>.value();
-    final next = previous.catchError((_) {}).then((_) => action());
-    _sharedIndexLocks[lockKey] = next;
-    return next.whenComplete(() {
-      if (identical(_sharedIndexLocks[lockKey], next)) {
-        _sharedIndexLocks.remove(lockKey);
-      }
-    });
-  }
-
-  static String _sanitizeFreyaSegment(String raw) {
-    final trimmed = raw.trim();
-    if (trimmed.isEmpty) return 'unknown';
-    final cleaned = trimmed.replaceAll(RegExp(r'[^a-zA-Z0-9_.\-]'), '_');
-    if (cleaned.isEmpty ||
-        cleaned == '.' ||
-        cleaned == '..' ||
-        cleaned.contains('..')) {
-      return 'invalid';
-    }
-    return cleaned;
-  }
-
-  static String _normalizeFreyaFormat(String raw) {
-    final cleaned = raw.trim().replaceFirst(RegExp(r'^\.+'), '').toLowerCase();
-    if (cleaned.isNotEmpty &&
-        cleaned.length <= 8 &&
-        RegExp(r'^[a-z0-9]+$').hasMatch(cleaned)) {
-      return cleaned;
-    }
-    return 'bin';
-  }
-
-  static String _sharedMediaKindForExtension(String ext) {
-    return switch (_normalizeFreyaFormat(ext)) {
-      'gif' || 'apng' => 'animation',
-      'mp4' || 'webm' || 'mov' || 'mkv' || 'm4v' || 'avi' => 'video',
-      'zip' || 'cbz' || 'cbr' || '7z' || 'rar' || 'tar' => 'archive',
-      'txt' || 'epub' || 'pdf' || 'md' || 'html' => 'document',
-      'mp3' || 'wav' || 'flac' || 'ogg' || 'm4a' || 'aac' => 'audio',
-      _ => 'image',
-    };
-  }
-
-  static Future<void> _atomicWriteJsonFile(
-    String targetPath,
-    Map<String, dynamic> payload,
-  ) async {
-    final encoded = utf8.encode(jsonEncode(payload));
-    final tmpPath =
-        '$targetPath.part.${DateTime.now().microsecondsSinceEpoch}';
-    final tmpFile = File(tmpPath);
-    try {
-      await ensureParentDirectory(targetPath);
-      await tmpFile.writeAsBytes(encoded, flush: true);
-      await tmpFile.rename(targetPath);
-    } catch (_) {
-      await _deleteIfExists(tmpFile);
-      rethrow;
-    }
-  }
-
-  /// Registers a downloaded external asset into the universal Freya shared
-  /// download index (`.freya/shared/metadata/downloads/<source>/<workId>.json`)
-  /// so Ptilo and other Freya apps immediately see and reuse it.
-  Future<void> registerSharedDownloadAsset({
-    required String filePath,
-    required String format,
-    String? sourceUrl,
-  }) async {
-    final snapshot = currentFreyaRossiSnapshot;
-    final metaRoot = snapshot?.sharedMetadataDir;
-    final slot = _sharedAssetSlot();
-    if (snapshot == null ||
-        !snapshot.isActive ||
-        metaRoot == null ||
-        slot == null) {
-      return;
-    }
-    final file = File(filePath);
-    if (!await file.exists()) return;
-    final sizeBytes = await file.length();
-    if (sizeBytes <= 0) return;
-
-    final sourceClean = from.trim().toLowerCase();
-    final workClean = cartoonId.trim();
-    if (sourceClean.isEmpty || workClean.isEmpty) return;
-
-    final safeSource = _sanitizeFreyaSegment(sourceClean);
-    final safeWork = _sanitizeFreyaSegment(workClean);
-    final indexPath = file_path.join(
-      metaRoot,
-      'downloads',
-      safeSource,
-      '$safeWork.json',
-    );
-    final ext = _normalizeFreyaFormat(format);
-    final variant = (slot == 'ugoira' || slot == 'video') ? ext : 'original';
-    final assetKey = '$slot:$variant';
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-    final cleanUrl = sourceUrl?.trim() ?? '';
-
-    await _withSharedIndexLock('$safeSource:$safeWork', () async {
-      final indexFile = File(indexPath);
-      Map<String, dynamic> doc = <String, dynamic>{
-        'version': 1,
-        'source': sourceClean,
-        'workId': workClean,
-        'assets': <String, dynamic>{},
-      };
-      if (await indexFile.exists()) {
-        try {
-          final parsed = jsonDecode(await indexFile.readAsString());
-          if (parsed is Map) {
-            doc = Map<String, dynamic>.from(parsed);
-          }
-        } catch (_) {}
-      }
-      final assets = doc['assets'] is Map
-          ? Map<String, dynamic>.from(doc['assets'] as Map)
-          : <String, dynamic>{};
-      assets[assetKey] = <String, dynamic>{
-        'slot': slot,
-        'variant': variant,
-        'kind': _sharedMediaKindForExtension(ext),
-        'format': ext,
-        'path': filePath,
-        'sizeBytes': sizeBytes,
-        'updatedAtMs': nowMs,
-        if (cleanUrl.isNotEmpty) 'sourceUrl': cleanUrl,
-      };
-      doc['version'] = 1;
-      doc['source'] = sourceClean;
-      doc['workId'] = workClean;
-      doc['assets'] = assets;
-      await _atomicWriteJsonFile(indexPath, doc);
-
-      // Mirror legacy Pixiv page index for backward compatibility.
-      if (sourceClean == 'pixiv' &&
-          int.tryParse(workClean) != null &&
-          slot.startsWith('p')) {
-        final pageNum = slot.substring(1);
-        if (int.tryParse(pageNum) != null) {
-          final legacyPath = file_path.join(
-            metaRoot,
-            'pixiv_downloads',
-            '$workClean.json',
-          );
-          final legacyFile = File(legacyPath);
-          final pages = <String, dynamic>{};
-          if (await legacyFile.exists()) {
-            try {
-              final parsed = jsonDecode(await legacyFile.readAsString());
-              if (parsed is Map && parsed['pages'] is Map) {
-                pages.addAll(Map<String, dynamic>.from(parsed['pages'] as Map));
-              }
-            } catch (_) {}
-          }
-          pages[pageNum] = filePath;
-          await _atomicWriteJsonFile(legacyPath, <String, dynamic>{
-            'illustId': int.parse(workClean),
-            'pages': pages,
-          });
-        }
-      }
-    });
-  }
-
-  /// Writes/merges [SharedWorkMetadata] into the universal Freya shared
-  /// download index so Ptilo displays title, author, tags, and cross-app
-  /// origin markers (`downloadedBy: 'rossi'`, `originTags: ['Rossi 下载']`).
-  static Future<void> saveSharedDownloadMetadata({
-    required String source,
-    required String workId,
-    required String title,
-    required String authorName,
-    required List<String> tags,
-    required int pageCount,
-    String previewUrl = '',
-    List<String> pageUrls = const [],
-    String downloadedBy = 'rossi',
-    List<String> originTags = const ['Rossi 下载'],
-  }) async {
-    final snapshot = currentFreyaRossiSnapshot;
-    final metaRoot = snapshot?.sharedMetadataDir;
-    final sourceClean = source.trim().toLowerCase();
-    final workClean = workId.trim();
-    if (snapshot == null ||
-        !snapshot.isActive ||
-        metaRoot == null ||
-        sourceClean.isEmpty ||
-        workClean.isEmpty) {
-      return;
-    }
-    final safeSource = _sanitizeFreyaSegment(sourceClean);
-    final safeWork = _sanitizeFreyaSegment(workClean);
-    final indexPath = file_path.join(
-      metaRoot,
-      'downloads',
-      safeSource,
-      '$safeWork.json',
-    );
-    final nowMs = DateTime.now().millisecondsSinceEpoch;
-
-    await _withSharedIndexLock('$safeSource:$safeWork', () async {
-      final indexFile = File(indexPath);
-      Map<String, dynamic> doc = <String, dynamic>{
-        'version': 1,
-        'source': sourceClean,
-        'workId': workClean,
-        'assets': <String, dynamic>{},
-      };
-      if (await indexFile.exists()) {
-        try {
-          final parsed = jsonDecode(await indexFile.readAsString());
-          if (parsed is Map) {
-            doc = Map<String, dynamic>.from(parsed);
-          }
-        } catch (_) {}
-      }
-      final existingMeta = doc['metadata'] is Map
-          ? Map<String, dynamic>.from(doc['metadata'] as Map)
-          : <String, dynamic>{};
-
-      String pickNonEmpty(String? current, String fallback) {
-        final cur = (current ?? '').trim();
-        return cur.isNotEmpty ? cur : fallback.trim();
-      }
-
-      final existingTags = (existingMeta['tags'] is List)
-          ? List<dynamic>.from(existingMeta['tags'] as List)
-          : <dynamic>[];
-      final mergedTags = existingTags.isNotEmpty
-          ? existingTags
-          : <Map<String, dynamic>>[
-              for (final tag in tags)
-                if (tag.trim().isNotEmpty) {'name': tag.trim()},
-            ];
-
-      final existingOrigin = (existingMeta['originTags'] is List)
-          ? (existingMeta['originTags'] as List)
-                .map((e) => e.toString().trim())
-                .where((e) => e.isNotEmpty)
-                .toList()
-          : <String>[];
-      final mergedOrigin = <String>[...existingOrigin];
-      for (final tag in originTags) {
-        final clean = tag.trim();
-        if (clean.isNotEmpty && !mergedOrigin.contains(clean)) {
-          mergedOrigin.add(clean);
-        }
-      }
-
-      final mergedMeta = <String, dynamic>{
-        ...existingMeta,
-        'workId': workClean,
-        'source': sourceClean,
-        'title': pickNonEmpty(existingMeta['title']?.toString(), title),
-        'authorName': pickNonEmpty(
-          existingMeta['authorName']?.toString(),
-          authorName,
-        ),
-        'tags': mergedTags,
-        'workType': pickNonEmpty(
-          existingMeta['workType']?.toString(),
-          pageUrls.any((u) => u.startsWith('ptilo-ugoira://'))
-              ? 'ugoira'
-              : 'illust',
-        ),
-        'pageCount': (existingMeta['pageCount'] as num?)?.toInt() ??
-            (pageCount > 0 ? pageCount : 1),
-        'previewUrl': pickNonEmpty(
-          existingMeta['previewUrl']?.toString(),
-          previewUrl,
-        ),
-        'pageUrls': (existingMeta['pageUrls'] is List &&
-                (existingMeta['pageUrls'] as List).isNotEmpty)
-            ? existingMeta['pageUrls']
-            : pageUrls,
-        'downloadedBy': pickNonEmpty(
-          existingMeta['downloadedBy']?.toString(),
-          downloadedBy,
-        ),
-        'originTags': mergedOrigin,
-        'updatedAtMs': nowMs,
-      };
-      doc['version'] = 1;
-      doc['source'] = sourceClean;
-      doc['workId'] = workClean;
-      doc['assets'] = doc['assets'] is Map
-          ? Map<String, dynamic>.from(doc['assets'] as Map)
-          : <String, dynamic>{};
-      doc['metadata'] = mergedMeta;
-      await _atomicWriteJsonFile(indexPath, doc);
-    });
-  }
-
-  /// Looks up an image, Pixiv Ugoira animation (`gif`/`mp4`/`webp`/`zip`), or
-  /// generic video (`mp4`/`webm`/`mov`/`mkv`) registered in the universal Freya
-  /// shared download index (`.freya/shared/metadata/downloads/<source>/<id>.json`),
-  /// with backward-compatible fallback to `.freya/shared/metadata/pixiv_downloads/<id>.json`.
-  Future<DownloadAssetCandidate?> findSharedIndexedPixivPage() async {
-    final snapshot = currentFreyaRossiSnapshot;
-    final metaRoot = snapshot?.sharedMetadataDir;
-    final slot = _sharedAssetSlot();
-    if (snapshot == null ||
-        !snapshot.isActive ||
-        metaRoot == null ||
-        slot == null) {
-      return null;
-    }
-    final universalIndex = File(
-      file_path.join(metaRoot, 'downloads', from.toLowerCase(), '$cartoonId.json'),
-    );
-    try {
-      if (await universalIndex.exists()) {
-        final decoded = jsonDecode(await universalIndex.readAsString());
-        if (decoded is Map && decoded['assets'] is Map) {
-          final assets = (decoded['assets'] as Map).values.whereType<Map>();
-          final preferred = slot == 'ugoira'
-              ? const ['gif', 'mp4', 'webp']
-              : slot == 'video'
-              ? const ['mp4', 'webm', 'mov', 'mkv']
-              : const <String>[];
-          final matching = <Map>[];
-          for (final item in assets) {
-            if (item['slot'] == slot) matching.add(item);
-          }
-          if (preferred.isNotEmpty) {
-            for (final fmt in preferred) {
-              for (final item in matching) {
-                final f = (item['format'] as String?)?.toLowerCase();
-                final rawPath = (item['path'] as String?)?.trim() ?? '';
-                if (f == fmt && rawPath.isNotEmpty) {
-                  final target = File(rawPath);
-                  if (await target.exists() && await target.length() > 0) {
-                    return DownloadAssetCandidate(
-                      path: target.path,
-                      location: DownloadAssetLocation.canonicalDownload,
-                    );
-                  }
-                }
-              }
-            }
-          }
-          for (final item in matching) {
-            final rawPath = (item['path'] as String?)?.trim() ?? '';
-            if (rawPath.isEmpty) continue;
-            final target = File(rawPath);
-            if (await target.exists() && await target.length() > 0) {
-              return DownloadAssetCandidate(
-                path: target.path,
-                location: DownloadAssetLocation.canonicalDownload,
-              );
-            }
-          }
-        }
-      }
-    } catch (_) {
-      // Corrupt or mid-write index files never block normal reading.
-    }
-
-    // Backward-compatible legacy Pixiv page index lookup.
-    final pageIndex = _sharedPixivPageIndex();
-    if (pageIndex == null) return null;
-    final indexFile = File(
-      file_path.join(metaRoot, 'pixiv_downloads', '$cartoonId.json'),
-    );
-    try {
-      if (!await indexFile.exists()) return null;
-      final decoded = jsonDecode(await indexFile.readAsString());
-      if (decoded is! Map) return null;
-      final pages = decoded['pages'];
-      if (pages is! Map) return null;
-      final rawPath = pages[pageIndex];
-      if (rawPath is! String || rawPath.trim().isEmpty) return null;
-      final target = File(rawPath.trim());
-      if (await target.exists() && await target.length() > 0) {
-        return DownloadAssetCandidate(
-          path: target.path,
-          location: DownloadAssetLocation.canonicalDownload,
-        );
-      }
-    } catch (_) {
-      // Corrupt or mid-write index files never block normal reading.
-    }
-    return null;
-  }
-
   Future<DownloadAssetCandidate?> findExistingDownload() async {
-    final indexed = await findSharedIndexedPixivPage();
-    if (indexed != null) return indexed;
-    final isUgoiraSlot = _sharedAssetSlot() == 'ugoira';
-    final shared = await _findExisting([
-      if (isUgoiraSlot)
-        for (final ext in const ['gif', 'mp4', 'webp'])
-          if (sharedExternalAssetPath(ext) case final String file)
-            DownloadAssetCandidate(
-              path: file,
-              location: DownloadAssetLocation.canonicalDownload,
-            )
-      else
-        for (final ext in const ['jpg', 'png', 'gif', 'mp4', 'webp', 'webm'])
-          if (sharedPixivPagePath(ext) case final String file)
-            DownloadAssetCandidate(
-              path: file,
-              location: DownloadAssetLocation.canonicalDownload,
-            ),
-    ]);
-    return shared ??
-        await findCanonicalDownload() ??
-        await findLegacyDownload();
+    return await findCanonicalDownload() ?? await findLegacyDownload();
   }
 
   Future<DownloadAssetCandidate?> findCanonicalDownload() async {
-    return _findExisting(await canonicalDownloadCandidates());
+    return _findExisting([await canonicalDownloadCandidate()]);
   }
 
   Future<DownloadAssetCandidate?> findLegacyDownload() async {
@@ -690,40 +164,19 @@ class DownloadAssetStore {
     return null;
   }
 
-  /// 读取缓存时只检查新缓存布局（含章节 key 变体），不兼容旧缓存布局。
+  /// 读取缓存时只检查新缓存布局，不兼容旧缓存布局。
   Future<DownloadAssetCandidate?> findCanonicalCache() async {
-    return _findExisting(await canonicalCacheCandidates());
+    final candidate = await canonicalCacheCandidate();
+    final file = File(candidate.path);
+    try {
+      if (await file.exists() && await file.length() > 0) return candidate;
+    } catch (_) {}
+    return null;
   }
 
-  /// 读取本地图片时，先查受管下载，再查缓存；不暴露上游给修改调用方。
+  /// 读取本地图片时，先查下载目录，再查新缓存目录。
   Future<DownloadAssetCandidate?> findExisting() async {
     return await findExistingDownload() ?? await findCanonicalCache();
-  }
-
-  /// 仅阅读/导出可见的上游路径。不进入下载候选、编辑、迁移或清理流程。
-  Future<String?> findBreezeReadOnlyDownload() async {
-    final db = databaseOrNull;
-    if (db == null || path.isEmpty || from.isEmpty || cartoonId.isEmpty) {
-      return null;
-    }
-    final freya = await activeFreyaRossiRoot();
-    if (freya == null) return null;
-    final support = breezeApplicationSupportRoot(
-      Platform.operatingSystem,
-      Platform.environment,
-    );
-    if (support == null) return null;
-    final stored = await db.downloads.getActiveStorageRoot('$from:$cartoonId');
-    if (stored == null) return null;
-    for (final chapterKey in chapterKeyCandidates) {
-      final candidate = await resolveBreezeDownloadAsset(
-        applicationSupport: support,
-        storedBookRoot: stored,
-        assetSegments: _canonicalSegments(chapterKey),
-      );
-      if (candidate != null) return candidate;
-    }
-    return null;
   }
 
   /// 将旧下载文件迁移到新布局；删除源文件必须发生在目标文件确认完成之后。
@@ -752,37 +205,23 @@ class DownloadAssetStore {
     return (await canonicalCacheCandidate()).path;
   }
 
-  List<DownloadAssetCandidate> _canonicalCandidates(
-    String root,
-    DownloadAssetLocation location,
-  ) {
-    return [
-      for (final chapterKey in chapterKeyCandidates)
-        _canonicalCandidate(root, location, chapterKey),
-    ];
-  }
-
   DownloadAssetCandidate _canonicalCandidate(
     String root,
     DownloadAssetLocation location,
-    String chapterKey,
   ) {
-    final candidate = file_path.joinAll([
+    final segments = <String>[
       root,
-      ..._canonicalSegments(chapterKey),
-    ]);
+      encodePath(path: from),
+      encodePath(path: cartoonId),
+      encodePath(path: effectiveChapterId),
+      encodePath(path: normalizeStoredAssetPath(path)),
+    ];
+    final candidate = file_path.joinAll(segments);
     if (!isWithinRoot(root, candidate)) {
       throw StateError('生成的资产路径越出根目录: $candidate');
     }
     return DownloadAssetCandidate(path: candidate, location: location);
   }
-
-  List<String> _canonicalSegments(String chapterKey) => [
-    encodePath(path: from),
-    encodePath(path: cartoonId),
-    encodePath(path: chapterKey),
-    encodePath(path: normalizeStoredAssetPath(path)),
-  ];
 
   String _buildLegacyFilePath(
     String root, {
@@ -829,15 +268,13 @@ class DownloadAssetStore {
 
   /// 按 doc path 逐个删除已落盘的章节散图（取消下载时用）。
   ///
-  /// 只删该章节 key 候选命中的文件；共享目录（如 EH 的 Gallery）下
-  /// 其他章节的文件不受影响。[chapterId] 传原始章节 id，用于一并清掉
-  /// 历史版本阅读器按该 id 落过盘的位置，避免留下删不掉的孤儿文件。
+  /// 只删 canonical 下载路径命中的文件；共享目录（如 EH 的 Gallery）下
+  /// 其他章节的文件不受影响。
   static Future<void> deleteDownloadedFiles({
     required String from,
     required String cartoonId,
     required String effectiveStorageChapterId,
     required Iterable<String> docPaths,
-    String chapterId = '',
   }) async {
     for (final docPath in docPaths) {
       final trimmed = docPath.trim();
@@ -847,17 +284,13 @@ class DownloadAssetStore {
           from: from,
           path: trimmed,
           cartoonId: cartoonId,
-          chapterId: chapterId,
+          chapterId: '',
           storageChapterId: effectiveStorageChapterId,
           pictureType: PictureType.page,
         );
-        for (final candidate in await store.canonicalDownloadCandidates()) {
-          final file = File(candidate.path);
-          try {
-            if (await file.exists()) await file.delete();
-          } catch (_) {
-            // 单个位置删除失败不影响该页的其他候选。
-          }
+        final candidate = await store.findCanonicalDownload();
+        if (candidate != null) {
+          await File(candidate.path).delete();
         }
       } catch (e, st) {
         logger.e(e, stackTrace: st);
@@ -961,8 +394,8 @@ class DownloadAssetStore {
   static bool isWithinRoot(String rootPath, String candidatePath) {
     final root = file_path.normalize(file_path.absolute(rootPath));
     final candidate = file_path.normalize(file_path.absolute(candidatePath));
-    final normalizedRoot = Platform.isWindows ? root.toLowerCase() : root;
-    final normalizedCandidate = Platform.isWindows
+    final normalizedRoot = BreezePlatform.isWindows ? root.toLowerCase() : root;
+    final normalizedCandidate = BreezePlatform.isWindows
         ? candidate.toLowerCase()
         : candidate;
     return normalizedCandidate == normalizedRoot ||

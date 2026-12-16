@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 分页列表底部加载条。
 ///

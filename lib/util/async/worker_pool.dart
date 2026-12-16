@@ -17,8 +17,9 @@ bool _inWorkerTask = false;
 ///   `globalSetting` 等）：worker isolate 从未执行过 `main()`，这些是空的。
 ///   需要在 worker 里用的值（handle、参数、模型）必须在**调用方**先算好，
 ///   再作为闭包的捕获变量带过去。
-/// - 不要捕获 `Database`、`Cubit`、`BuildContext` 等对象；worker 内用
-///   `Database.fromHandle(handle)` + `initRustLib()` 重建。
+/// - 不要捕获 `Database`、`Cubit`、`BuildContext` 等对象；需要访问数据库时
+///   改用 `Database.runInWorkerWithDb` / `runInIsolateWithDb`，门面由数据库层
+///   在目标 isolate 内重建。
 /// - 已在池内时直接执行，不重复入池（池满时嵌套提交会死锁）。
 Future<R> runInWorker<R>(FutureOr<R> Function() task) {
   if (_inWorkerTask) return Future<R>.sync(task);

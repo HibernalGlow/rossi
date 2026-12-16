@@ -1,8 +1,7 @@
-import 'dart:io';
-
 import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/foundation.dart';
-import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 墨水屏阅读器识别。
 ///
@@ -26,7 +25,7 @@ class EinkDevice {
 
   static Future<bool>? _cached;
 
-  static bool get isDetectable => !kIsWeb && Platform.isAndroid;
+  static bool get isDetectable => !kIsWeb && BreezePlatform.isAndroid;
 
   static Future<bool> detect() => _cached ??= _detect();
 
@@ -51,10 +50,10 @@ class EinkDevice {
 /// 首启自动开启墨水屏模式。
 ///
 /// 只在检测未处理过时生效，用户之后手动关掉就不会每次启动都被翻回来。
-Future<void> applyEinkAutoDetection(GlobalSettingCubit cubit) async {
-  if (cubit.state.eInkSetting.detectionHandled) return;
+Future<void> applyEinkAutoDetection(GlobalSettingStore store) async {
+  if (store.state.eInkSetting.detectionHandled) return;
   final detected = await EinkDevice.detect();
-  cubit.updateState(
+  store.updateState(
     (current) => current.copyWith(
       eInkSetting: current.eInkSetting.copyWith(
         enabled: detected,

@@ -1,44 +1,28 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/setting_updated_at.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/service/operation_binding/operation_binding_migration.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
+import 'package:zephyr/provider/comic_follow_provider.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/search_subscription_provider.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 
 import 'package:zephyr/network/sync/comic_sync_core.dart';
-import 'package:zephyr/network/sync/freya_sync_gate.dart';
-import 'package:zephyr/service/app_identity/freya_paths.dart';
-import 'package:zephyr/src/rust/api/freya_sync.dart';
 import 'package:zephyr/network/sync/plugin_sync_merge.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/webdav_sync_service.dart';
-import 'package:zephyr/network/sync/workspace_sync_codec.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
-import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
-import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';
-import 'package:zephyr/workspace/service/workspace_layout_bridge.dart';
-import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
-import 'package:zephyr/workspace/service/library_presentation_store.dart';
-
-part 'parts/sync_service_rossi_part.dart';
-part 'parts/sync_service_entrypoints_part.dart';
-part 'parts/sync_service_library_presentation_part.dart';
 
 const String _settingsSyncSchemaVersion = 'v3';
-const String _settingsBlockMetaPrefsKey = 'sync.settings.block.meta.v3';
 
 const String _appearanceBlockName = 'appearance';
 const String _libraryBlockName = 'library';
 const String _readerBlockName = 'reader';
-
 const String _pluginsBlockName = 'plugins';
 
 /// 旧版客户端认识的三个设置块；新版仍会生成，用于向后兼容。
@@ -72,6 +56,107 @@ ComicSyncRemoteAdapter? createSyncAdapter(GlobalSettingState state) {
     case SyncServiceType.s3:
       return S3SyncService(state);
   }
+}
+
+Future<void> autoSync(
+  GlobalSettingState state, {
+  GlobalSettingStore? globalSettingStore,
+  ComicFollowNotifier? comicFollowNotifier,
+  SearchSubscriptionNotifier? searchSubscriptionNotifier,
+}) async {
+  final adapter = createSyncAdapter(state);
+  if (adapter == null) {
+    return;
+  }
+
+  await runComicSync(adapter, passphrase: state.syncSetting.encryptionKey);
+
+  // 同步后重新加载追更列表与搜索订阅，确保内存状态与数据库一致。
+  await comicFollowNotifier?.loadFromDatabase();
+  await searchSubscriptionNotifier?.loadFromDatabase();
+
+  if (!state.syncSetting.syncSettings && !state.syncSetting.syncPlugins) {
+    logger.d('设置同步和插件同步均未启用，跳过配置同步');
+    return;
+  }
+
+  await _syncSettings(
+    adapter,
+    globalSettingStore: globalSettingStore,
+    currentGlobalSetting: state,
+  );
+}
+
+/// 手动上传：漫画数据按本机覆盖云端；设置/插件按逐项同步逻辑合并后上传。
+///
+/// 包含漫画数据，以及开关已启用的设置 / 插件配置。
+Future<void> manualUploadToCloud({
+  required GlobalSettingState state,
+  GlobalSettingStore? globalSettingStore,
+  ComicFollowNotifier? comicFollowNotifier,
+  SearchSubscriptionNotifier? searchSubscriptionNotifier,
+  bool forceOverwrite = false,
+}) async {
+  final adapter = createSyncAdapter(state);
+  if (adapter == null) {
+    throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
+  }
+
+  final passphrase = state.syncSetting.encryptionKey;
+  if (!forceOverwrite) {
+    // 先确认现有云端数据能解密；失败时交给 UI 提示，不能静默覆盖。
+    await ComicSyncCore.verifyRemoteComicDecryptable(
+      adapter,
+      passphrase: passphrase,
+    );
+    if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+      await _verifyRemoteSettingsDecryptable(adapter, passphrase: passphrase);
+    }
+  }
+
+  await uploadComicData(adapter, passphrase: passphrase);
+  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+    await _syncSettings(
+      adapter,
+      globalSettingStore: globalSettingStore,
+      currentGlobalSetting: state,
+      overwriteRemote: forceOverwrite,
+    );
+  }
+
+  // 同步后重新加载追更列表与搜索订阅，确保内存状态与数据库一致。
+  await comicFollowNotifier?.loadFromDatabase();
+  await searchSubscriptionNotifier?.loadFromDatabase();
+}
+
+/// 手动下载：漫画数据合并到本机；设置/插件按逐项同步逻辑应用较新值。
+///
+/// 包含漫画数据，以及开关已启用的设置 / 插件配置。
+Future<void> manualDownloadFromCloud({
+  required GlobalSettingState state,
+  GlobalSettingStore? globalSettingStore,
+  ComicFollowNotifier? comicFollowNotifier,
+  SearchSubscriptionNotifier? searchSubscriptionNotifier,
+}) async {
+  final adapter = createSyncAdapter(state);
+  if (adapter == null) {
+    throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
+  }
+
+  await downloadComicData(adapter, passphrase: state.syncSetting.encryptionKey);
+  if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
+    await _syncSettings(
+      adapter,
+      globalSettingStore: globalSettingStore,
+      currentGlobalSetting: state,
+      uploadMerged: false,
+      cleanupRemote: false,
+    );
+  }
+
+  // 同步后重新加载追更列表与搜索订阅，确保内存状态与数据库一致。
+  await comicFollowNotifier?.loadFromDatabase();
+  await searchSubscriptionNotifier?.loadFromDatabase();
 }
 
 /// 只验证云端设置文件能否用当前密钥解密，不合并、不上传。
@@ -108,20 +193,14 @@ Future<void> _verifyRemoteSettingsDecryptable(
 Future<void> _syncSettings(
   ComicSyncRemoteAdapter adapter, {
   required GlobalSettingState currentGlobalSetting,
-  GlobalSettingCubit? globalSettingCubit,
+  GlobalSettingStore? globalSettingStore,
   bool uploadMerged = true,
   bool cleanupRemote = true,
   bool overwriteRemote = false,
-  FreyaSyncLease? lease,
 }) async {
-  final localGlobal = lease == null
-      ? globalSettingCubit?.state ?? currentGlobalSetting
-      : currentGlobalSetting;
+  final localGlobal = globalSettingStore?.state ?? currentGlobalSetting;
   final passphrase = localGlobal.syncSetting.encryptionKey;
-  final localSnapshot = await _buildLocalSettingsSnapshot(
-    localGlobal,
-    lease: lease,
-  );
+  final localSnapshot = await _buildLocalSettingsSnapshot(localGlobal);
   final localPayload = _buildSettingsPayload(localGlobal, localSnapshot);
   final localBytes = await ComicSyncCore.encodeEncryptedPayload(
     utf8.encode(jsonEncode(localPayload)),
@@ -140,7 +219,7 @@ Future<void> _syncSettings(
     await _updateLocalSettingsSyncTime(
       localGlobal,
       syncTime: localSnapshot.syncTime,
-      globalSettingCubit: globalSettingCubit,
+      globalSettingStore: globalSettingStore,
     );
     if (cleanupRemote) {
       await _cleanupRemoteSettingsFiles(adapter);
@@ -178,7 +257,7 @@ Future<void> _syncSettings(
     await _updateLocalSettingsSyncTime(
       localGlobal,
       syncTime: localSnapshot.syncTime,
-      globalSettingCubit: globalSettingCubit,
+      globalSettingStore: globalSettingStore,
     );
     return;
   }
@@ -204,7 +283,7 @@ Future<void> _syncSettings(
     await _updateLocalSettingsSyncTime(
       localGlobal,
       syncTime: localSnapshot.syncTime,
-      globalSettingCubit: globalSettingCubit,
+      globalSettingStore: globalSettingStore,
     );
     if (cleanupRemote) {
       await _cleanupRemoteSettingsFiles(adapter);
@@ -221,7 +300,6 @@ Future<void> _syncSettings(
     localGlobal,
     localSnapshot,
     remoteSnapshot,
-    lease: lease,
   );
 
   logger.d(
@@ -234,13 +312,13 @@ Future<void> _syncSettings(
     logger.d('[sync][settings] decision=apply_remote_blocks');
     await _applyMergedGlobalState(
       mergeResult.mergedState,
-      globalSettingCubit: globalSettingCubit,
+      globalSettingStore: globalSettingStore,
     );
   } else {
     await _updateLocalSettingsSyncTime(
       localGlobal,
       syncTime: mergeResult.syncTime,
-      globalSettingCubit: globalSettingCubit,
+      globalSettingStore: globalSettingStore,
     );
   }
 
@@ -248,17 +326,7 @@ Future<void> _syncSettings(
     await _applyPluginBlockData(mergeResult.pluginBlockData);
   }
 
-  if (mergeResult.shouldApplyWorkspace) {
-    await _applyWorkspaceBlockData(mergeResult.workspaceBlockData);
-  }
-
-  if (localGlobal.syncSetting.syncSettings) {
-    final block =
-        mergeResult.mergedSnapshot.blocks[_libraryPresentationBlockName];
-    if (block != null) await _applyLibraryPresentationBlockData(block.data);
-  }
-
-  await _persistLocalSettingsBlockMeta(mergeResult.localBlockMeta, lease);
+  await _persistLocalSettingsBlockMeta(mergeResult.localBlockMeta);
 
   if (!uploadMerged) {
     logger.d('[sync][settings] decision=skip_upload reason=download_only');
@@ -329,10 +397,9 @@ Map<String, dynamic> _buildSettingsPayload(
 }
 
 Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
-  GlobalSettingState globalSetting, {
-  FreyaSyncLease? lease,
-}) async {
-  final existingMeta = await _loadLocalSettingsBlockMeta(lease);
+  GlobalSettingState globalSetting,
+) async {
+  final existingMeta = await _loadLocalSettingsBlockMeta();
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(existingMeta);
   final blockPayloads = <String, _SettingsBlockPayload>{};
   final items = <String, SyncedSettingItem>{};
@@ -362,22 +429,6 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
     for (final entry in legacyBlocks.entries) {
       blockPayloads[entry.key] = entry.value;
       nextMeta[entry.key] = _LocalSettingsBlockMeta.fromBlock(entry.value);
-    }
-
-    // 工作台布局单独抽一次：它的真相在 `workspace_layout.json`（活的 cubit 优先），
-    // 不在 `GlobalSettingState` 里，所以上面那次 `_extractSyncableSettingsBlocks`
-    // 抽不到它。
-    await _appendLocalWorkspaceBlock(
-      blockPayloads,
-      nextMeta: nextMeta,
-      existingMeta: existingMeta,
-      nowMs: nowMs,
-    );
-    final presentationBlock = await _buildLocalLibraryPresentationBlock();
-    if (presentationBlock != null) {
-      blockPayloads[_libraryPresentationBlockName] = presentationBlock;
-      nextMeta[_libraryPresentationBlockName] =
-          _LocalSettingsBlockMeta.fromBlock(presentationBlock);
     }
   }
 
@@ -412,7 +463,7 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
     );
   }
 
-  await _persistLocalSettingsBlockMeta(nextMeta, lease);
+  await _persistLocalSettingsBlockMeta(nextMeta);
   return _SettingsSnapshot(items: items, blocks: blockPayloads);
 }
 
@@ -530,10 +581,7 @@ _SettingsSnapshot _snapshotFromPayload(
     blocks[entry.key] = _SettingsBlockPayload(
       name: entry.key,
       updatedAt: blockUpdatedAt,
-      fieldUpdatedAt:
-          entry.key == _pluginsBlockName ||
-              entry.key == _workspaceBlockName ||
-              entry.key == _libraryPresentationBlockName
+      fieldUpdatedAt: entry.key == _pluginsBlockName
           ? const <String, int>{}
           : settingTimestampsFromPayload(
               blockData: data,
@@ -669,12 +717,11 @@ Map<String, SyncedSettingItem> _synthesizeSyncedSettingItems({
 Future<_SettingsMergeResult> _mergeSettingsSnapshots(
   GlobalSettingState localGlobal,
   _SettingsSnapshot localSnapshot,
-  _SettingsSnapshot remoteSnapshot, {
-  FreyaSyncLease? lease,
-}) async {
+  _SettingsSnapshot remoteSnapshot,
+) async {
   final mergedBlocks = <String, _SettingsBlockPayload>{};
   final mergedItems = <String, SyncedSettingItem>{};
-  final localBlockMeta = await _loadLocalSettingsBlockMeta(lease);
+  final localBlockMeta = await _loadLocalSettingsBlockMeta();
   final nextMeta = Map<String, _LocalSettingsBlockMeta>.from(localBlockMeta);
   var shouldApplyLocalState = false;
 
@@ -759,70 +806,9 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
     );
   }
 
-  // 工作台布局：与上面几块同一套 LWW（比块时间戳，谁新用谁），
-  // 只是**落点不同** —— 不回到 `GlobalSettingState`，而是写回布局本身
-  // （见 `_applyWorkspaceBlockData`）。
-  Map<String, dynamic> workspaceBlockData = const <String, dynamic>{};
-  var shouldApplyWorkspace = false;
-  final localWorkspaceBlock = localSnapshot.blocks[_workspaceBlockName];
-  final remoteWorkspaceBlock = remoteSnapshot.blocks[_workspaceBlockName];
-
-  if (localGlobal.syncSetting.syncSettings) {
-    final mergedWorkspaceBlock = _pickPreferredBlock(
-      localWorkspaceBlock,
-      remoteWorkspaceBlock,
-    );
-    if (mergedWorkspaceBlock != null) {
-      mergedBlocks[_workspaceBlockName] = mergedWorkspaceBlock;
-      nextMeta[_workspaceBlockName] = _LocalSettingsBlockMeta.fromBlock(
-        mergedWorkspaceBlock,
-      );
-      if (!_sameBlock(localWorkspaceBlock, mergedWorkspaceBlock)) {
-        shouldApplyWorkspace = true;
-        workspaceBlockData = mergedWorkspaceBlock.data;
-      }
-    }
-    logger.d(
-      '[sync][workspace] merge localTs=${localWorkspaceBlock?.updatedAt ?? -1} '
-      'localHash=${localWorkspaceBlock?.contentMd5 ?? ''} '
-      'remoteTs=${remoteWorkspaceBlock?.updatedAt ?? -1} '
-      'remoteHash=${remoteWorkspaceBlock?.contentMd5 ?? ''} '
-      'apply=$shouldApplyWorkspace',
-    );
-  } else if (remoteWorkspaceBlock != null) {
-    // 关着同步设置时，云端那块原样带回去再传（与另外几块同一条 passthrough），
-    // 但**不**动本机布局。
-    mergedBlocks[_workspaceBlockName] = remoteWorkspaceBlock;
-  }
-
-  final presentationBlock = localGlobal.syncSetting.syncSettings
-      ? _mergeLibraryPresentationBlocks(
-          localSnapshot.blocks[_libraryPresentationBlockName],
-          remoteSnapshot.blocks[_libraryPresentationBlockName],
-        )
-      : remoteSnapshot.blocks[_libraryPresentationBlockName];
-  if (presentationBlock != null) {
-    mergedBlocks[_libraryPresentationBlockName] = presentationBlock;
-    if (localGlobal.syncSetting.syncSettings) {
-      nextMeta[_libraryPresentationBlockName] =
-          _LocalSettingsBlockMeta.fromBlock(presentationBlock);
-    }
-  }
-
   var mergedSyncTime = localGlobal.syncSetting.syncSettings
       ? maxSyncedItemUpdatedAt(mergedItems)
       : 0;
-  if (localGlobal.syncSetting.syncSettings) {
-    for (final extraName in const <String>[
-      _workspaceBlockName,
-      _libraryPresentationBlockName,
-    ]) {
-      final extraBlock = mergedBlocks[extraName];
-      if (extraBlock != null && extraBlock.updatedAt > mergedSyncTime) {
-        mergedSyncTime = extraBlock.updatedAt;
-      }
-    }
-  }
   final pluginBlock = mergedBlocks[_pluginsBlockName];
   if (localGlobal.syncSetting.syncPlugins &&
       pluginBlock != null &&
@@ -846,8 +832,6 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
     shouldApplyLocalState: shouldApplyLocalState,
     shouldApplyPluginData: shouldApplyPluginData,
     pluginBlockData: pluginBlockData,
-    shouldApplyWorkspace: shouldApplyWorkspace,
-    workspaceBlockData: workspaceBlockData,
     localBlockMeta: nextMeta,
   );
 }
@@ -857,25 +841,37 @@ Map<String, Map<String, dynamic>> _extractSyncableSettingsBlocks(
 ) {
   final json = _materializeJsonMap(state.toJson());
   return <String, Map<String, dynamic>>{
-    for (final entry in _settingsBlockKeys.entries)
-      entry.key: <String, dynamic>{
-        for (final key in entry.value)
-          if (json.containsKey(key))
-            key: _stripNestedExclusions(key, json[key]),
-      },
+    _appearanceBlockName: <String, dynamic>{
+      'dynamicColor': json['dynamicColor'],
+      'themeMode': json['themeMode'],
+      'isAMOLED': json['isAMOLED'],
+      'seedColor': json['seedColor'],
+      'locale': json['locale'],
+      'showPluginHome': json['showPluginHome'],
+      'showPluginCloudFavorite': json['showPluginCloudFavorite'],
+      'useLegacyNavigationBar': json['useLegacyNavigationBar'],
+      'welcomePageNum': json['welcomePageNum'],
+    },
+    _libraryBlockName: <String, dynamic>{
+      'maskedKeywords': json['maskedKeywords'],
+      'maskedCommentKeywords': json['maskedCommentKeywords'],
+      'comicChoice': json['comicChoice'],
+      'disableBika': json['disableBika'],
+      'updateAccelerate': json['updateAccelerate'],
+      'retryDownloadUntilSuccess': json['retryDownloadUntilSuccess'],
+      'keepDownloadHistory': json['keepDownloadHistory'],
+      'searchHistory': json['searchHistory'],
+    },
     _readerBlockName: _toJsonMap(json['readSetting']),
   };
 }
 
 Future<Map<String, dynamic>> _buildPluginBlockData() {
-  final handle = database.db.handle;
-  return runInIsolate(buildPluginBlockDataInWorker, handle);
+  return database.runInIsolateWithDb(buildPluginBlockDataInWorker);
 }
 
 /// 后台 isolate 内组装插件同步块：`with-scripts` 查询与逐条 `toJson` 都不占 UI。
-Future<Map<String, dynamic>> buildPluginBlockDataInWorker(int handle) async {
-  await initRustLib();
-  final db = Database.fromHandle(handle);
+Future<Map<String, dynamic>> buildPluginBlockDataInWorker(Database db) async {
   // 同步负载必须带脚本，只有这条路径使用 with-scripts 查询。
   final infos = await db.plugins.listInfosWithScripts();
   final configs = await db.plugins.listConfigs();
@@ -945,15 +941,6 @@ GlobalSettingState _applySettingItemsToState(
     enableMemoryDebug: localState.enableMemoryDebug,
     blockRustHttpRequests: localState.blockRustHttpRequests,
     logAddress: localState.logAddress,
-    showLayoutOverflowStripes: localState.showLayoutOverflowStripes,
-    showRestrictedSources: localState.showRestrictedSources,
-    fileManagerSetting: merged.fileManagerSetting.copyWith(
-      homePath: localState.fileManagerSetting.homePath,
-    ),
-    operationBindingSetting: merged.operationBindingSetting.copyWith(
-      bindingsMigrationBackupJson:
-          localState.operationBindingSetting.bindingsMigrationBackupJson,
-    ),
     windowWidth: localState.windowWidth,
     windowHeight: localState.windowHeight,
     windowX: localState.windowX,
@@ -968,18 +955,15 @@ GlobalSettingState _applySettingItemsToState(
 
 Future<void> _applyMergedGlobalState(
   GlobalSettingState value, {
-  required GlobalSettingCubit? globalSettingCubit,
+  required GlobalSettingStore? globalSettingStore,
 }) async {
-  if (globalSettingCubit != null) {
-    await globalSettingCubit.applySyncedState(value);
+  if (globalSettingStore != null) {
+    globalSettingStore.applySyncedState(value);
     return;
   }
 
   final user = await database.userSettings.getOrCreate();
-  user.globalSetting = migrateOperationBindingsInSettings(
-    value,
-    fallback: user.globalSetting,
-  );
+  user.globalSetting = value;
   await database.userSettings.put(user);
 }
 
@@ -1014,29 +998,15 @@ Future<void> _applyPluginBlockData(Map<String, dynamic> pluginBlockData) async {
 
 /// 通过 worker 池应用云端插件块。
 ///
-/// [runInWorker] 的闭包在 worker isolate 执行；worker 里没有 `main.dart`
-/// 的全局 [database]（`_database` 为 null），因此 handle 必须在调用方
-/// isolate 取好再作为纯数据带进去。
+/// 数据库门面由 `Database.runInWorkerWithDb` 在 worker isolate 内重建；
+/// 入参只剩可以跨 isolate 发送的纯 JSON 数据。
 @visibleForTesting
 Future<PluginBlockApplyResult> applyPluginBlockDataViaWorker(
   Map<String, dynamic> pluginBlockData,
 ) {
-  final handle = database.db.handle;
-  return runInWorker(
-    () => applyPluginBlockDataInWorker(
-      PluginBlockApplyTask(handle: handle, pluginBlockData: pluginBlockData),
-    ),
+  return database.runInWorkerWithDb(
+    (db) => applyPluginBlockDataInWorker(db, pluginBlockData),
   );
-}
-
-class PluginBlockApplyTask {
-  const PluginBlockApplyTask({
-    required this.handle,
-    required this.pluginBlockData,
-  });
-
-  final int handle;
-  final Map<String, dynamic> pluginBlockData;
 }
 
 /// worker 池内应用到数据库后的统计；UI 侧只负责日志与注册表 reconcile。
@@ -1065,11 +1035,9 @@ class PluginBlockApplyResult {
 }
 
 Future<PluginBlockApplyResult> applyPluginBlockDataInWorker(
-  PluginBlockApplyTask task,
+  Database db,
+  Map<String, dynamic> pluginBlockData,
 ) async {
-  await initRustLib();
-  final db = Database.fromHandle(task.handle);
-  final pluginBlockData = task.pluginBlockData;
   final pluginConfigJsonList = _toJsonMapList(pluginBlockData['pluginConfigs']);
   final pluginInfoJsonList = _toJsonMapList(pluginBlockData['pluginInfos']);
   final warnings = <String>[];
@@ -1200,15 +1168,16 @@ Future<PluginBlockApplyResult> applyPluginBlockDataInWorker(
   );
 }
 
-Future<Map<String, _LocalSettingsBlockMeta>> _loadLocalSettingsBlockMeta(
-  FreyaSyncLease? lease,
-) async {
-  final raw = lease != null
-      ? await lease.readSettingsMeta()
-      : (await SharedPreferences.getInstance()).getString(
-          _settingsBlockMetaPrefsKey,
-        );
-  if (raw == null || raw.trim().isEmpty) return {};
+Future<Map<String, _LocalSettingsBlockMeta>>
+_loadLocalSettingsBlockMeta() async {
+  final raw = (await LocalPreferenceStore.ensureLoaded())
+      .state
+      .sync
+      .settingsBlockMetaJson;
+  if (raw.trim().isEmpty) {
+    return <String, _LocalSettingsBlockMeta>{};
+  }
+
   try {
     final json = _toJsonMap(jsonDecode(raw));
     return json.map(
@@ -1216,37 +1185,32 @@ Future<Map<String, _LocalSettingsBlockMeta>> _loadLocalSettingsBlockMeta(
           MapEntry(key, _LocalSettingsBlockMeta.fromJson(_toJsonMap(value))),
     );
   } catch (e) {
-    if (lease != null) rethrow;
     logger.w('[sync][settings] 本地块元数据读取失败，已忽略: $e');
-    return {};
+    return <String, _LocalSettingsBlockMeta>{};
   }
 }
 
 Future<void> _persistLocalSettingsBlockMeta(
   Map<String, _LocalSettingsBlockMeta> nextMeta,
-  FreyaSyncLease? lease,
 ) async {
-  final payload = jsonEncode({
+  final payload = {
     for (final entry in nextMeta.entries) entry.key: entry.value.toJson(),
-  });
-  if (lease != null) {
-    await lease.writeSettingsMeta(json: payload);
-  } else {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_settingsBlockMetaPrefsKey, payload);
-  }
+  };
+  await LocalPreferenceStore.instance.setSyncSettingsBlockMetaJson(
+    jsonEncode(payload),
+  );
 }
 
 Future<void> _updateLocalSettingsSyncTime(
   GlobalSettingState localGlobal, {
   required int syncTime,
-  required GlobalSettingCubit? globalSettingCubit,
+  required GlobalSettingStore? globalSettingStore,
 }) async {
   final merged = localGlobal.copyWith(
     syncSetting: localGlobal.syncSetting.copyWith(settingsSyncTime: syncTime),
   );
-  if (globalSettingCubit != null) {
-    await globalSettingCubit.applySyncedState(merged);
+  if (globalSettingStore != null) {
+    globalSettingStore.applySyncedState(merged);
   } else {
     final user = await database.userSettings.getOrCreate();
     user.globalSetting = merged;
@@ -1601,7 +1565,7 @@ class _SettingsBlockPayload {
   _SettingsBlockPayload({
     required this.name,
     required this.updatedAt,
-    this.fieldUpdatedAt = const <String, int>{},
+    required this.fieldUpdatedAt,
     required this.data,
   }) : contentMd5 = _calculateStructuredMd5(data);
 
@@ -1653,8 +1617,6 @@ class _SettingsMergeResult {
     required this.shouldApplyLocalState,
     required this.shouldApplyPluginData,
     required this.pluginBlockData,
-    required this.shouldApplyWorkspace,
-    required this.workspaceBlockData,
     required this.localBlockMeta,
   });
 
@@ -1664,8 +1626,6 @@ class _SettingsMergeResult {
   final bool shouldApplyLocalState;
   final bool shouldApplyPluginData;
   final Map<String, dynamic> pluginBlockData;
-  final bool shouldApplyWorkspace;
-  final Map<String, dynamic> workspaceBlockData;
   final Map<String, _LocalSettingsBlockMeta> localBlockMeta;
 }
 

@@ -1,3 +1,3 @@
-pub mod memory_tracker;
+//! Rust 侧内存统计：实现全部在 `breeze_core::memory`。
 
-pub use memory_tracker::*;
+pub use breeze_core::memory::*;

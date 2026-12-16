@@ -1,18 +1,22 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 
 @RoutePage()
-class ComicDetailSettingPage extends StatelessWidget {
+class ComicDetailSettingPage extends ConsumerWidget {
   const ComicDetailSettingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final state = cubit.state.comicDetailSetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(
+      globalSettingNotifierProvider.select(
+        (current) => current.comicDetailSetting,
+      ),
+    );
+    final notifier = ref.read(globalSettingNotifierProvider.notifier);
 
     return SettingPageShell(
       title: t.settings.comicDetail,
@@ -30,7 +34,7 @@ class ComicDetailSettingPage extends StatelessWidget {
               title: t.settings.comicDetailShowLike,
               subtitle: t.settings.comicDetailShowLikeSubtitle,
               value: state.showLikeAction,
-              onChanged: (value) => cubit.updateComicDetailSetting(
+              onChanged: (value) => notifier.updateComicDetailSetting(
                 (current) => current.copyWith(showLikeAction: value),
               ),
             ),
@@ -39,7 +43,7 @@ class ComicDetailSettingPage extends StatelessWidget {
               title: t.settings.comicDetailShowComment,
               subtitle: t.settings.comicDetailShowCommentSubtitle,
               value: state.showCommentAction,
-              onChanged: (value) => cubit.updateComicDetailSetting(
+              onChanged: (value) => notifier.updateComicDetailSetting(
                 (current) => current.copyWith(showCommentAction: value),
               ),
             ),
@@ -48,7 +52,7 @@ class ComicDetailSettingPage extends StatelessWidget {
               title: t.settings.comicDetailShowLocalCollect,
               subtitle: t.settings.comicDetailShowLocalCollectSubtitle,
               value: state.showLocalCollectAction,
-              onChanged: (value) => cubit.updateComicDetailSetting(
+              onChanged: (value) => notifier.updateComicDetailSetting(
                 (current) => current.copyWith(showLocalCollectAction: value),
               ),
             ),
@@ -57,7 +61,7 @@ class ComicDetailSettingPage extends StatelessWidget {
               title: t.settings.comicDetailShowCloudCollect,
               subtitle: t.settings.comicDetailShowCloudCollectSubtitle,
               value: state.showCloudCollectAction,
-              onChanged: (value) => cubit.updateComicDetailSetting(
+              onChanged: (value) => notifier.updateComicDetailSetting(
                 (current) => current.copyWith(showCloudCollectAction: value),
               ),
             ),

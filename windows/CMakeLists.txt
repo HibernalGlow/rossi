@@ -1,10 +1,10 @@
 # Project-level configuration.
 cmake_minimum_required(VERSION 3.14)
-project(rossi LANGUAGES CXX)
+project(zephyr LANGUAGES CXX)
 
 # The name of the executable created for the application. Change this to change
 # the on-disk name of your application.
-set(BINARY_NAME "rossi")
+set(BINARY_NAME "zephyr")
 
 # Explicitly opt in to modern CMake behaviors to avoid warnings with recent
 # versions of CMake.
@@ -78,12 +78,6 @@ set(CMAKE_VS_INCLUDE_INSTALL_TO_DEFAULT_BUILD 1)
 if(CMAKE_INSTALL_PREFIX_INITIALIZED_TO_DEFAULT)
   set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
 endif()
-# 2026-09-16：仅靠上面的分支，实测会出现 prefix 被冻结成默认 `C:/Program Files/zephyr`
-# 的情况（INITIALIZED_TO_DEFAULT 在这条 configure 顺序下不成立），INSTALL 步骤因写不进
-# Program Files 必报 MSB3073 —— build/windows 每次全新 configure 都复现。
-# 这里无条件再 FORCE 一次：值与模板一致（bundle 输出目录），install() 的
-# DESTINATION 支持生成器表达式，生成 install 脚本时会展开成 runner/Release。
-set(CMAKE_INSTALL_PREFIX "${BUILD_BUNDLE_DIR}" CACHE PATH "..." FORCE)
 
 set(INSTALL_BUNDLE_DATA_DIR "${CMAKE_INSTALL_PREFIX}/data")
 set(INSTALL_BUNDLE_LIB_DIR "${CMAKE_INSTALL_PREFIX}")
@@ -108,30 +102,6 @@ set(NATIVE_ASSETS_DIR "${PROJECT_BUILD_DIR}native_assets/windows/")
 install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
    COMPONENT Runtime)
-
-# === dav1d（AVIF 解码的**动态**依赖）===
-# wulfperl 的 `avif` feature 让 Rust 侧经 image/avif-native 链接 dav1d。
-# windcore.dll 在加载时就要解析它，所以 dav1d.dll 必须和 rossi.exe 同目录 ——
-# 少一个文件的表现不是「AVIF 解不开」，而是**App 直接起不来**。
-# 位置由构建环境给出（docs/windows-build/win-baseline-env.sh 会探测并 export），
-# 这里不硬编码任何机器路径；找不到只警告、不中断构建。
-if(NOT DAV1D_DLL)
-  set(DAV1D_DLL "$ENV{DAV1D_DLL}")
-endif()
-# 环境变量给的是反斜杠路径（CI 里 DAV1D_DLL=C:\vcpkg\installed\x64-windows\bin\dav1d.dll），
-# 而 install(FILES) 会把它原样抄进生成的 cmake_install.cmake —— `\v` 当场是非法转义。
-# 实测：cmake_install.cmake:414 报 "Invalid escape sequence \v"，宽松的 CMake 只给
-# warning（诊断步骤里同一条命令重跑 rc=0），构建用的 VS CMake 4.3 直接把 INSTALL 弄成 exit 1。
-file(TO_CMAKE_PATH "${DAV1D_DLL}" DAV1D_DLL)
-if(DAV1D_DLL AND EXISTS "${DAV1D_DLL}")
-  message(STATUS "dav1d: 随包安装 ${DAV1D_DLL}")
-  install(FILES "${DAV1D_DLL}" DESTINATION "${INSTALL_BUNDLE_LIB_DIR}"
-    COMPONENT Runtime)
-else()
-  message(WARNING
-    "dav1d: DAV1D_DLL 未设置或文件不存在 —— 产物会缺少 dav1d.dll，"
-    "AVIF 页运行时报错。见 docs/v0.1-local-core.md。")
-endif()
 
 # Fully re-copy the assets directory on each build to avoid having stale files
 # from a previous install.

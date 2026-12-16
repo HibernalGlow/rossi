@@ -1,66 +1,37 @@
-import 'package:venire_design_system/venire_design_system.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/i18n_helper.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/page/about/about.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
-import 'package:zephyr/page/setting/bookshelf/bookshelf_setting_page.dart';
-import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
-import 'package:zephyr/page/setting/common/setting_browser.dart';
-import 'package:zephyr/page/setting/common/setting_route.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
-import 'package:zephyr/util/theme/expressive_theme_controller.dart';
-import 'package:zephyr/page/setting/data_backup/data_backup_page.dart';
-import 'package:zephyr/page/setting/global/app_behavior_setting_page.dart';
-import 'package:zephyr/page/setting/global/appearance_setting_page.dart';
-import 'package:zephyr/page/setting/global/content_network_setting_page.dart';
-import 'package:zephyr/page/setting/global/context_menu_setting_page.dart';
-import 'package:zephyr/page/setting/global/debug_setting_page.dart';
-import 'package:zephyr/page/setting/global/eink_setting_page.dart';
-import 'package:zephyr/page/setting/global/file_manager_setting_page.dart';
-import 'package:zephyr/page/setting/global/notify_setting_page.dart';
-import 'package:zephyr/page/setting/global/permission_center_setting_page.dart';
-import 'package:zephyr/page/setting/global/storage_setting_page.dart';
-import 'package:zephyr/page/setting/global/swimlane_panel_setting_page.dart';
-import 'package:zephyr/page/setting/global/sync_setting_page.dart';
-import 'package:zephyr/page/setting/global/toast_setting_page.dart';
-import 'package:zephyr/page/setting/global/workspace_layout_setting_page.dart';
-import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart';
-import 'package:zephyr/page/setting/performance/performance_monitor_page.dart';
-import 'package:zephyr/page/setting/performance/performance_monitor_strings.dart';
-import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart';
+import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
-import 'package:zephyr/service/notify/notify_topic.dart';
-import 'package:zephyr/service/ocr/ocr_settings.dart';
-import 'package:zephyr/service/venire_workspace_scope.dart';
-import 'package:zephyr/util/ohos/platform.dart';
-import 'package:zephyr/workspace/model/workspace_startup.dart';
-
-part 'parts/global_setting_destinations.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 @RoutePage()
-class GlobalSettingPage extends StatefulWidget {
-  const GlobalSettingPage({super.key});
+class GlobalSettingPage extends ConsumerStatefulWidget {
+  const GlobalSettingPage({super.key, this.showServerEntriesOverride});
+
+  /// 测试覆盖是否展示 C/S 与服务端下载入口；为空时按 [shouldExposeClientServerEntry] 判定。
+  final bool? showServerEntriesOverride;
 
   @override
-  State<GlobalSettingPage> createState() => _GlobalSettingPageState();
+  ConsumerState<GlobalSettingPage> createState() => _GlobalSettingPageState();
 }
 
-class _GlobalSettingPageState extends State<GlobalSettingPage> {
+class _GlobalSettingPageState extends ConsumerState<GlobalSettingPage> {
   late final Future<bool> _realSrAvailable;
 
   @override
   void initState() {
     super.initState();
-    // OHOS 暂无 ncnn/Vulkan 超分后端，直接隐藏入口。
-    _realSrAvailable = isOhos
-        ? Future<bool>.value(false)
-        : RealSrSuperResolution.isDeviceSupported;
+    _realSrAvailable = RealSrSuperResolution.isDeviceSupported;
   }
 
   Future<void> _openSubPage(PageRouteInfo route) async {
@@ -86,89 +57,164 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
     return state.locale.toLanguageTag();
   }
 
-  /// 提示时长的简短展示：`0` 是常驻，其余按秒。
-  String _toastDurationLabel(int durationMs) {
-    if (durationMs <= 0) return t.settings.toastDurationPermanent;
-    return '${(durationMs / 1000).toStringAsFixed(1)}s';
-  }
-
-  /// 入口那一行读的是**当前真状态**，不写死一句介绍词：
-  /// 「总闸关了」和「单独静音了 N 项」是两件不同的事，用户在列表页就该分得清。
-  String _notifySummary(NotifySettingState setting) {
-    if (!setting.enabled) {
-      return t.settings.notifySummaryMasterOff;
-    }
-    final off = NotifyTopic.ambientTopics
-        .where((topic) => !topic.enabledIn(setting))
-        .length;
-    if (off == 0) return t.settings.notifySummaryAllOn;
-    return t.settings.notifySummaryOffCount(count: off);
-  }
-
-  /// 右键菜单入口那一行：已经改过几个菜单。全部出厂时给一句「尚未自定义」，
-  /// 与页内副标题同一口径。
-  String _contextMenuSummary(GlobalSettingState state) {
-    final count = state.contextMenuSetting.scopes.values
-        .where((layout) => !layout.isPristine)
-        .length;
-    return count == 0
-        ? t.contextMenu.nothingCustomized
-        : t.contextMenu.customizedCount(count: count);
+  /// 把若干入口行塞进一张零内边距 CalmCard，行间用细分割线。
+  Widget _categoryCard(List<Widget> tiles) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: settingCardGroup(tiles),
+    );
   }
 
   @override
   Widget build(BuildContext context) {
-    final state = context.watch<GlobalSettingCubit>().state;
+    final state = ref.watch(globalSettingNotifierProvider);
 
-    return ListenableBuilder(
-      listenable: Listenable.merge([
-        RossiSettingsUiController.instance,
-        ExpressiveThemeController.instance,
-      ]),
-      builder: (context, _) {
-        final useModernUi =
-            !RossiSettingsUiController.instance.useLegacySettingsUi;
-
-        return FutureBuilder<bool>(
-          future: _realSrAvailable,
-          builder: (context, snapshot) {
-            final browser = SettingBrowser(
-              summary:
-                  '${_languageLabel(state)} · ${_themeLabel(state.themeMode)}',
-              groups: _destinationGroups(state, snapshot.data == true),
-              showBackButton: Navigator.of(context).canPop(),
-              onBack: () => Navigator.of(context).maybePop(),
-            );
-
-            if (useModernUi) {
-              return Scaffold(body: browser);
-            }
-
-            return SettingPageShell(
-              title: t.settings.globalTitle,
-              // 一级页：下面就是双栏总览，不再挂一个大标题。
-              collapsingTitle: false,
-              maxWidth: 1440,
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 12),
-                  child: Tooltip(
-                    message: t.settings.settingsSwitchToModernUi,
-                    child: FilledButton.tonalIcon(
-                      key: const ValueKey('rossi_settings_modern_toggle'),
-                      onPressed: () => RossiSettingsUiController.instance
-                          .setUseLegacySettingsUi(false),
-                      icon: const GlyphIcon(AppGlyphs.sparkle, size: 18),
-                      label: Text(t.settings.settingsNewCanvasUi),
-                    ),
+    return SettingPageShell(
+      title: t.settings.globalTitle,
+      child: ListView(
+        padding: kSettingPagePadding,
+        children: [
+          FutureBuilder<bool>(
+            future: _realSrAvailable,
+            builder: (context, snapshot) {
+              final realSrAvailable = snapshot.data == true;
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  settingSectionTitle(
+                    context,
+                    t.settings.sectionDisplayAndReading,
+                    icon: Icons.palette_outlined,
                   ),
+                  _categoryCard([
+                    settingCategoryTile(
+                      icon: Icons.palette_outlined,
+                      title: t.settings.appearance,
+                      subtitle:
+                          '${_languageLabel(state)} · ${_themeLabel(state.themeMode)}',
+                      onTap: () => _openSubPage(const AppearanceSettingRoute()),
+                    ),
+                    settingCategoryTile(
+                      icon: Icons.menu_book_outlined,
+                      title: t.reader.settings,
+                      subtitle:
+                          '${t.reader.readingMode} · ${t.reader.doubleTapAction}',
+                      onTap: () => showReaderSettingsSheet(context),
+                    ),
+                    if (realSrAvailable)
+                      settingCategoryTile(
+                        icon: Icons.auto_fix_high_outlined,
+                        title: t.settings.realSr,
+                        subtitle:
+                            '${t.realSr.autoUpscale} · ${t.realSr.modelManagementSection}',
+                        onTap: () => _openSubPage(const RealSrSettingRoute()),
+                      ),
+                    // 墨水屏刷新依赖原生平台通道，浏览器里没有对应能力。
+                    if (!isWeb)
+                      settingCategoryTile(
+                        icon: Icons.tablet_mac_outlined,
+                        title: t.settings.eink,
+                        subtitle: state.eInkSetting.enabled
+                            ? '${t.settings.einkEnabled} · ${state.eInkSetting.refreshMode.label}'
+                            : t.settings.einkSubtitle,
+                        onTap: () => _openSubPage(const EInkSettingRoute()),
+                      ),
+                  ]),
+                ],
+              );
+            },
+          ),
+          settingSectionTitle(
+            context,
+            t.settings.sectionGeneralAndNetwork,
+            icon: Icons.tune_outlined,
+          ),
+          _categoryCard([
+            settingCategoryTile(
+              icon: Icons.collections_bookmark_outlined,
+              title: t.settings.bookshelf,
+              subtitle: t.settings.bookshelfSubtitle,
+              onTap: () => _openSubPage(const BookshelfSettingRoute()),
+            ),
+            settingCategoryTile(
+              icon: Icons.settings_outlined,
+              title: t.settings.appBehavior,
+              subtitle: '${t.settings.splashPage} · ${t.settings.appLock}',
+              onTap: () => _openSubPage(const AppBehaviorSettingRoute()),
+            ),
+            settingCategoryTile(
+              icon: Icons.tune_outlined,
+              title: t.settings.contentAndNetwork,
+              subtitle: '${t.settings.maskedKeywords} · ${t.settings.proxy}',
+              onTap: () => _openSubPage(const ContentNetworkSettingRoute()),
+            ),
+          ]),
+          settingSectionTitle(
+            context,
+            t.settings.sectionDataAndStorage,
+            icon: Icons.storage_outlined,
+          ),
+          _categoryCard([
+            settingCategoryTile(
+              icon: Icons.storage_outlined,
+              title: t.settings.storage,
+              subtitle: '${t.settings.cache} · ${t.settings.dataBackup}',
+              onTap: () => _openSubPage(const StorageSettingRoute()),
+            ),
+          ]),
+          // 因精力问题，Web / 服务端 C/S 模式目前暂停推进，非开发模式下隐藏此入口。
+          if (widget.showServerEntriesOverride ??
+              shouldExposeClientServerEntry(
+                isDebug: kDebugMode,
+                isWeb: isWeb,
+                isServerMode: AppClientModeStore.isServerMode,
+              )) ...[
+            settingSectionTitle(
+              context,
+              t.settings.sectionRemoteDownload,
+              icon: Icons.cloud_download_outlined,
+            ),
+            _categoryCard([
+              settingCategoryTile(
+                icon: Icons.devices_other_outlined,
+                title: t.settings.clientModeTitle,
+                subtitle: AppClientModeStore.isServerMode
+                    ? t.settings.clientModeServer
+                    : t.settings.clientModeLocal,
+                onTap: () => _openSubPage(ClientModeSettingRoute()),
+              ),
+              serverUrlEdit(context, ref, state),
+              ServerConnectionTestTile(
+                serverUrl: AppClientModeStore.serverUrl.isNotEmpty
+                    ? AppClientModeStore.serverUrl
+                    : state.serverUrl,
+              ),
+              // 完整 C/S 模式全量走服务端，没有「下载落盘目标」这个选择。
+              if (!AppClientModeStore.isServerMode)
+                downloadTargetTile(
+                  context,
+                  state,
+                  ref.read(globalSettingNotifierProvider.notifier),
                 ),
-              ],
-              child: browser,
-            );
-          },
-        );
-      },
+            ]),
+          ],
+          settingSectionTitle(
+            context,
+            t.settings.sectionAdvanced,
+            icon: Icons.bug_report_outlined,
+          ),
+          _categoryCard([
+            settingCategoryTile(
+              icon: Icons.bug_report_outlined,
+              title: t.settings.debug,
+              subtitle: '${t.settings.logAddress} · ${t.settings.memoryDebug}',
+              onTap: () => _openSubPage(const DebugSettingRoute()),
+            ),
+          ]),
+          const SizedBox(height: 32),
+        ],
+      ),
     );
   }
 }

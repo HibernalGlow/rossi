@@ -4,7 +4,7 @@ import 'package:zephyr/page/bookshelf/method/comic_search_text.dart';
 import 'package:zephyr/page/bookshelf/method/comic_shelf_resolver.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/page/bookshelf/service/folder_cover_service.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 
@@ -18,18 +18,18 @@ const int _maxSparsePages = 5;
 /// 书架加载任务：只携带可跨 isolate 传递的简单参数。
 class ShelfLoadTask {
   const ShelfLoadTask({
-    required this.handle,
     required this.mode,
     required this.currentPath,
     required this.keyword,
     required this.sort,
     required this.sources,
     this.hideFolders = false,
+    this.hideFolderComics = false,
+    this.foldersOnly = false,
     this.offset = 0,
     this.limit = 2000,
   });
 
-  final int handle;
   final String mode;
   final String currentPath;
   final String keyword;
@@ -38,6 +38,12 @@ class ShelfLoadTask {
 
   /// 平铺模式：不列文件夹，漫画跨文件夹混排（等价于“关闭文件夹功能”）。
   final bool hideFolders;
+
+  /// 隐藏文件夹及内部漫画：不列文件夹，且仅显示根目录漫画。
+  final bool hideFolderComics;
+
+  /// 只更新文件夹计数与封面，保留书架已经加载的漫画分页。
+  final bool foldersOnly;
 
   /// 主列表（链接/历史）的起始行偏移。
   final int offset;
@@ -78,11 +84,12 @@ class ShelfLoadResult {
 /// 分页按原始行（ComicLink / UnifiedComicHistory）计数；单页解不出漫画时
 /// （链接失效、搜索不匹配）会在同一个 isolate 内最多续翻 5 页。
 ///
-/// 注意：不能引用 UI 全局状态（`database`、`globalSetting`、`BuildContext`）；
-/// RustLib 需要在本 isolate 内初始化。
-Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
-  await initRustLib();
-  final db = Database.fromHandle(task.handle);
+/// [db] 由 `Database.runInIsolateWithDb` 在目标 isolate 内重建，因此这里
+/// 不能引用 UI 全局状态（`globalSetting`、`BuildContext`）。
+Future<ShelfLoadResult> loadShelfInIsolate(
+  Database db,
+  ShelfLoadTask task,
+) async {
   final mode = ShelfPageMode.values.byName(task.mode);
   final folderType = comicFolderTypeOf(mode);
   final keyword = task.keyword;
@@ -104,11 +111,15 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
     );
   }
 
-  // 文件夹与计数只在第一页计算；搜索或平铺模式下不展示文件夹，
-  // 漫画查询也不按目录过滤，直接跨所有文件夹混排。
-  final flat = isSearching || task.hideFolders;
+  // 文件夹与计数只在第一页计算；搜索、平铺或隐藏文件夹内容模式下均不展示文件夹。
+  // 当 hideFolderComics 为 true 时，无论是否搜索都只查根目录漫画（allFolders=false, folderSyncId=null）；
+  // 否则搜索或 hideFolders 时跨所有文件夹平铺展示。
+  final hideFolderComics = task.hideFolderComics;
+  final hideFolders = task.hideFolders || hideFolderComics;
+  final flat = !hideFolderComics && (isSearching || hideFolders);
   final isFirstPage = task.offset == 0;
-  final folders = isFirstPage && !flat
+  final showFolders = isFirstPage && !isSearching && !hideFolders;
+  final folders = showFolders
       ? await ComicFolderService.listChildFolders(
           task.currentPath,
           folderType,
@@ -119,7 +130,7 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
   // 文件夹数量按「自身 + 所有未删除子孙文件夹」递归统计：根目录的 /test
   // 需要把 /test/test1 里的漫画也算进去，否则父文件夹看起来是空的。
   var folderComicCounts = const <String, int>{};
-  if (isFirstPage && !isSearching && folders.isNotEmpty) {
+  if (showFolders && folders.isNotEmpty) {
     final directCounts = await db.links.countActiveByFolder(
       folderType.name,
       sources: task.sources,
@@ -141,49 +152,37 @@ Future<ShelfLoadResult> loadShelfInIsolate(ShelfLoadTask task) async {
   }
 
   var folderCovers = const <String, ComicSimplifyEntryInfo>{};
-  if (isFirstPage && !isSearching && folders.isNotEmpty) {
+  if (showFolders && folders.isNotEmpty) {
     String pathOf(ComicFolder folder) => task.currentPath.isEmpty
         ? '/${folder.name}'
         : '${task.currentPath}/${folder.name}';
-    final latestKeys = await db.links.latestComicKeyByFolder(
-      folderType.name,
+    final coversBySyncId = await FolderCoverService.resolveFolderCovers(
+      folders,
+      folderType,
       sources: task.sources,
+      db: db,
     );
-    final autoKeys = <String, String>{
+    folderCovers = <String, ComicSimplifyEntryInfo>{
       for (final folder in folders)
-        if ((latestKeys[folder.syncId] ?? '').isNotEmpty)
-          folder.syncId: latestKeys[folder.syncId]!,
+        pathOf(folder): ?coversBySyncId[folder.syncId],
     };
-    final explicitKeys = <String, String>{
-      for (final folder in folders)
-        if ((folder.coverComicUniqueKey ?? '').trim().isNotEmpty)
-          folder.syncId: folder.coverComicUniqueKey!.trim(),
-    };
-    final keys = <String>{...autoKeys.values, ...explicitKeys.values};
-    if (keys.isNotEmpty) {
-      final resolved = await resolveShelfComicsByKeys(
-        folderType,
-        keys.toList(),
-        db,
-      );
-      final covers = <String, ComicSimplifyEntryInfo>{};
-      for (final folder in folders) {
-        final explicit = explicitKeys[folder.syncId];
-        final auto = autoKeys[folder.syncId];
-        final info =
-            (explicit == null ? null : resolved[explicit]) ??
-            (auto == null ? null : resolved[auto]);
-        if (info != null) {
-          covers[pathOf(folder)] = info.info;
-        }
-      }
-      folderCovers = covers;
-    }
+  }
+
+  if (task.foldersOnly) {
+    return ShelfLoadResult(
+      folders: folders,
+      folderComicCounts: folderComicCounts,
+      folderCovers: folderCovers,
+      comics: const [],
+      searchTexts: const {},
+      nextOffset: 0,
+      hasMore: false,
+    );
   }
 
   // ComicLink.folderSyncId 存的是文件夹 syncId，而 currentPath 是显示路径，
   // 进入子文件夹时必须先解析，否则一条链接都匹配不到。
-  final folderSyncId = !flat && task.currentPath.isNotEmpty
+  final folderSyncId = !hideFolders && !flat && task.currentPath.isNotEmpty
       ? await ComicFolderService.folderSyncIdByPath(
           task.currentPath,
           folderType,

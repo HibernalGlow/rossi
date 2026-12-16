@@ -6,7 +6,6 @@ import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_read/method/get_local_info.dart';
 import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 
 import '../test_helper.dart';
 
@@ -185,11 +184,10 @@ void main() {
     );
 
     // 生产路径：详情页把整段读取+解析交给后台 isolate。
-    final task = DownloadComicInfoTask(
-      handle: database.db.handle,
-      downloadKey: 'test:123',
+    final task = DownloadComicInfoTask(downloadKey: 'test:123');
+    final result = await database.runInIsolateWithDb(
+      (db) => readDownloadedComicInfoInWorker(db, task),
     );
-    final result = await runInIsolate(readDownloadedComicInfoInWorker, task);
 
     expect(result.record?.uniqueKey, 'test:123');
     expect(result.info?.comicInfo.title, '漫画');
@@ -199,9 +197,11 @@ void main() {
       'c3',
     ]);
 
-    final missing = await runInIsolate(
-      readDownloadedComicInfoInWorker,
-      DownloadComicInfoTask(handle: task.handle, downloadKey: 'test:404'),
+    final missing = await database.runInIsolateWithDb(
+      (db) => readDownloadedComicInfoInWorker(
+        db,
+        const DownloadComicInfoTask(downloadKey: 'test:404'),
+      ),
     );
     expect(missing.record, isNull);
     expect(missing.info, isNull);

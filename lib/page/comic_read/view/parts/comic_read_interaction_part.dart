@@ -2,7 +2,7 @@ part of '../comic_read.dart';
 
 extension _ComicReadInteractionPart on _ComicReadPageState {
   Widget _columnModeWidget({required bool enableDoublePage}) {
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     final isRtl = isReverseRowReadMode(readSetting.readMode);
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
@@ -32,7 +32,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           }
           return;
         }
-        await _jumpChapter.jumpToChapter(context, true);
+        _jumpChapter.jumpToChapter(context, true);
       },
       onNext: () async {
         if (!mounted) return;
@@ -49,10 +49,13 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           }
           return;
         }
-        await _jumpChapter.jumpToChapter(context, false);
+        _jumpChapter.jumpToChapter(context, false);
       },
       builder: (context, physics) {
         return ColumnModeWidget(
+          key: ValueKey(
+            'col_${enableDoublePage}_${readSetting.doublePageLeadingBlank}',
+          ),
           comicId: comicId,
           entries: entries,
           enableDoublePage: enableDoublePage,
@@ -64,16 +67,11 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           disableScroll: _isScrollLockedByMultiTouch,
           preserveScrollPhysics: _inputController.zoomedContinuousScrollActive,
           volumeController: _volumeController,
+          shouldIgnoreSlotSync: () => _suppressViewportSlotSync,
           onUserScrollActiveChanged: (active) => _isUserScrollActive = active,
           onGlobalSlotChanged: seamlessEnabled
               ? (globalSlot) async {
                   _prefetchImagesAroundSlot(globalSlot, readSetting);
-                  // 自然翻页只走这条回调，`_jumpToGlobalSlot` 不参与；
-                  // 不同步到会话总线的话「切换提示 → 翻页提示」开关永远不会触发。
-                  ReaderSessionCoordinator.instance.updateProgress(
-                    currentSlot: globalSlot,
-                    totalSlots: seamlessCubit.resolveTotalSlots(readSetting),
-                  );
                   final result = await seamlessCubit.onGlobalSlotObserved(
                     globalSlot,
                     readSetting,
@@ -86,13 +84,8 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
                     );
                   }
                 }
-              : (globalSlot) {
-                  _prefetchImagesAroundSlot(globalSlot, readSetting);
-                  ReaderSessionCoordinator.instance.updateProgress(
-                    currentSlot: globalSlot,
-                    totalSlots: seamlessCubit.resolveTotalSlots(readSetting),
-                  );
-                },
+              : (globalSlot) =>
+                    _prefetchImagesAroundSlot(globalSlot, readSetting),
           onTransitionAction: seamlessEnabled
               ? (nextOrder) async {
                   final result = await seamlessCubit.onTransitionAction(
@@ -113,9 +106,8 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
     );
   }
 
-  Widget _rowModeWidget() => Builder(
-    builder: (context) {
-      final readSetting = context.watchEffectiveReadSetting();
+  Widget _rowModeWidget() {
+    final readSetting = ref.watchEffectiveReadSetting();
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
     final entries = seamlessCubit.buildRowEntries(readSetting);
@@ -132,27 +124,23 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
       pageController: _pageController,
       scrollPhysics: _isScrollLockedByMultiTouch
           ? const NeverScrollableScrollPhysics()
-          : context
-                .watch<GlobalSettingCubit>()
-                .state
-                .eInkSetting
-                .shouldRemoveScrollBounce
+          : ref.watch(
+              globalSettingNotifierProvider.select(
+                (state) => state.eInkSetting.shouldRemoveScrollBounce,
+              ),
+            )
           ? const ClampingScrollPhysics()
           : const BouncingScrollPhysics(),
       onPageDragStart: _inputController.restoreScaleForPageDrag,
       from: widget.from,
       jumpChapter: _jumpChapter,
       volumeController: _volumeController,
+      shouldIgnoreSlotSync: () => _suppressViewportSlotSync,
       havePrev: canLoadPrev,
       haveNext: canLoadNext,
       onGlobalSlotChanged: seamlessEnabled
           ? (globalSlot) async {
               _prefetchImagesAroundSlot(globalSlot, readSetting);
-              // 见列模式同名回调处的注释：自然翻页必须显式喂会话总线。
-              ReaderSessionCoordinator.instance.updateProgress(
-                currentSlot: globalSlot,
-                totalSlots: seamlessCubit.resolveTotalSlots(readSetting),
-              );
               final result = await seamlessCubit.onGlobalSlotObserved(
                 globalSlot,
                 readSetting,
@@ -165,13 +153,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
                 );
               }
             }
-          : (globalSlot) {
-              _prefetchImagesAroundSlot(globalSlot, readSetting);
-              ReaderSessionCoordinator.instance.updateProgress(
-                currentSlot: globalSlot,
-                totalSlots: seamlessCubit.resolveTotalSlots(readSetting),
-              );
-            },
+          : (globalSlot) => _prefetchImagesAroundSlot(globalSlot, readSetting),
       onEdgePrevious: seamlessEnabled
           ? () async {
               final result = await seamlessCubit.triggerBoundary(
@@ -216,5 +198,5 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
             }
           : (_) {},
     );
-  });
+  }
 }

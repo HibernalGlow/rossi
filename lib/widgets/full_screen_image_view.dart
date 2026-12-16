@@ -10,11 +10,13 @@ import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/comic_info/method/export_comic.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/util/io/local_image.dart';
 
 @RoutePage()
 class FullScreenImagePage extends StatelessWidget {
@@ -37,7 +39,9 @@ class FullScreenImagePage extends StatelessWidget {
         children: [
           // 图片部分
           PhotoView(
-            imageProvider: FileImage(File(imagePath)),
+            imageProvider:
+                localImageProvider(imagePath) ??
+                const AssetImage(kLocalImageFallbackAsset),
             minScale: PhotoViewComputedScale.contained,
             maxScale: PhotoViewComputedScale.covered * 2,
             initialScale: PhotoViewComputedScale.contained,
@@ -121,7 +125,9 @@ class FullScreenImagePage extends StatelessWidget {
   Future<void> _saveImage() async {
     logger.d("download image");
 
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (BreezePlatform.isWindows ||
+        BreezePlatform.isLinux ||
+        BreezePlatform.isMacOS) {
       // 桌面端使用文件选择器
       try {
         final result = await _saveImageWithSelector(imagePath);
@@ -136,7 +142,7 @@ class FullScreenImagePage extends StatelessWidget {
           ),
         );
       }
-    } else if (Platform.isAndroid || Platform.isIOS || isOhos) {
+    } else if (BreezePlatform.isAndroid || BreezePlatform.isIOS || isOhos) {
       // 移动端 (iOS & Android) 使用 gal 插件保存到相册
       await _saveImageMobile(imagePath);
     }
@@ -213,7 +219,7 @@ class FullScreenImagePage extends StatelessWidget {
         // 将图片放入相册
         await Gal.putImage(
           tempFile.path,
-          album: Platform.isIOS ? null : appName,
+          album: BreezePlatform.isIOS ? null : appName,
         );
         showSuccessToast(t.reader.imageSavedToAlbum);
       } finally {

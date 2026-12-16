@@ -2,10 +2,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 
-import 'package:venire_design_system/icons.dart';
 class CloudPluginCard extends StatelessWidget {
   const CloudPluginCard({
     super.key,
@@ -201,7 +200,11 @@ class _CloudPluginIcon extends StatelessWidget {
         alignment: Alignment.center,
         child: PluginIcon(
           url: iconUrl,
-          placeholder: GlyphIcon(AppGlyphs.puzzle, size: context.calmMetrics.isMobile ? 22 : 19, color: c.text3),
+          placeholder: Icon(
+            Icons.extension_outlined,
+            size: context.calmMetrics.isMobile ? 22 : 19,
+            color: c.text3,
+          ),
         ),
       ),
     );

@@ -760,110 +760,6 @@ void main() {
       expect((await database.links.getAll()).length, count);
     });
   });
-
-  // 章节标记是全库第一张「按章计数」的同步表，合并错了就是用户手动判决被洗掉，
-  // 所以这四条各自的失败模式都要单独钉住。
-  group('ComicSyncCore.mergeUnifiedData 章节标记', () {
-    test('云端载荷里没有这一项时保留本地标记（旧客户端不抹标记）', () async {
-      await putAll(database, readMarks: [createReadMark('c7')]);
-
-      // buildPayload() 不带 chapterReadMarks —— 模拟还没这个功能的对端。
-      await runMerge(database, buildPayload());
-
-      final rows = await database.chapterReadMarks.getAll();
-      expect(rows.single.chapterId, 'c7');
-      expect(rows.single.markedRead, isTrue);
-    });
-
-    test('两边标了不同章 ⇒ 取并集，不是互相覆盖', () async {
-      await putAll(database, readMarks: [createReadMark('c7')]);
-      final data = buildPayload(
-        chapterReadMarks: [createReadMark('c8', chapterOrder: 8).toJson()],
-      );
-
-      await runMerge(database, data);
-
-      final ids =
-          (await database.chapterReadMarks.getAll())
-              .map((e) => e.chapterId)
-              .toList()
-            ..sort();
-      expect(ids, ['c7', 'c8']);
-    });
-
-    test('同一章两边判决不同 ⇒ 时间新的赢，相等保留本地', () async {
-      final local = createReadMark(
-        'c7',
-        markedRead: false,
-        updatedAt: DateTime.utc(2026, 10, 13, 10),
-      );
-      await putAll(database, readMarks: [local]);
-      final cloudNewer = createReadMark(
-        'c7',
-        markedRead: true,
-        updatedAt: local.updatedAt.add(const Duration(hours: 1)),
-      );
-
-      await runMerge(
-        database,
-        buildPayload(chapterReadMarks: [cloudNewer.toJson()]),
-      );
-
-      expect(
-        (await database.chapterReadMarks.getAll()).single.markedRead,
-        isTrue,
-      );
-
-      await database.chapterReadMarks.removeAll();
-      final tie = createReadMark(
-        'c8',
-        markedRead: false,
-        updatedAt: DateTime.utc(2026, 10, 13, 10),
-      );
-      final tieCloud = createReadMark(
-        'c8',
-        markedRead: true,
-        updatedAt: tie.updatedAt,
-      );
-      await putAll(database, readMarks: [tie]);
-
-      await runMerge(
-        database,
-        buildPayload(chapterReadMarks: [tieCloud.toJson()]),
-      );
-
-      expect(
-        (await database.chapterReadMarks.getAll()).single.markedRead,
-        isFalse,
-        reason: '时间戳相等时按既有口径保留本地',
-      );
-    });
-
-    test('本机撤销留下的墓碑不被对端那份活跃行复活', () async {
-      // 场景：两台设备都标过第 7 话已读，本机随后撤销（写墓碑）。
-      // 若撤销是物理删行，合并时本机这一章已经没有任何行，对端的活跃行会直接回来。
-      final peerActive = createReadMark(
-        'c7',
-        updatedAt: DateTime.utc(2026, 10, 1, 9),
-      );
-      final localTombstone = createReadMark(
-        'c7',
-        updatedAt: DateTime.utc(2026, 10, 13, 9),
-        deleted: true,
-      );
-      await putAll(database, readMarks: [localTombstone]);
-
-      await runMerge(
-        database,
-        buildPayload(chapterReadMarks: [peerActive.toJson()]),
-      );
-
-      final rows = await database.chapterReadMarks.getAll();
-      final row = rows.single;
-      expect(row.deleted, isTrue, reason: '撤销必须赢：墓碑行的 updatedAt 更新');
-      expect(rows.length, 1);
-    });
-  });
 }
 
 // ==================== 测试工具函数 ====================
@@ -874,7 +770,6 @@ Map<String, dynamic> buildPayload({
   List<Map<String, dynamic>> folders = const [],
   List<Map<String, dynamic>> links = const [],
   List<Map<String, dynamic>> readChapters = const [],
-  List<Map<String, dynamic>>? chapterReadMarks,
 }) {
   return {
     'version': 'v1',
@@ -883,7 +778,6 @@ Map<String, dynamic> buildPayload({
     'folders': folders,
     'links': links,
     'readChapters': readChapters,
-    if (chapterReadMarks != null) 'chapterReadMarks': chapterReadMarks,
   };
 }
 
@@ -894,34 +788,12 @@ Future<void> putAll(
   List<ComicFolder> folders = const [],
   List<ComicLink> links = const [],
   List<ComicReadChapter> readChapters = const [],
-  List<ComicChapterReadMark> readMarks = const [],
 }) async {
   await database.favorites.putMany(favorites);
   await database.histories.putMany(histories);
   await database.folders.putMany(folders);
   await database.links.putMany(links);
   await database.readChapters.putMany(readChapters);
-  await database.chapterReadMarks.putMany(readMarks);
-}
-
-ComicChapterReadMark createReadMark(
-  String chapterId, {
-  bool markedRead = true,
-  int chapterOrder = 7,
-  DateTime? updatedAt,
-  bool deleted = false,
-}) {
-  final now = updatedAt ?? DateTime.utc(2026, 10, 13, 9);
-  return ComicChapterReadMark(
-    uniqueKey: 'test:comic1:$chapterId',
-    source: 'test',
-    comicId: 'comic1',
-    chapterId: chapterId,
-    chapterOrder: chapterOrder,
-    markedRead: markedRead,
-    updatedAt: now,
-    deleted: deleted,
-  );
 }
 
 ComicReadChapter createReadChapter(

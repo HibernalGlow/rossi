@@ -133,6 +133,56 @@ void main() {
     expect(state.localCollected, isTrue);
   });
 
+  test('已读表写入后 bloc 直接跟随数据库刷新已读集合', () async {
+    final record = createTestDownload('test:c4')
+      ..comicId = 'c4'
+      ..detailJson = jsonEncode(
+        _detail(
+          title: 'Reactive',
+          coverPath: 'c4.jpg',
+          eps: <Map<String, dynamic>>[
+            <String, dynamic>{'id': 'ch1', 'name': '第1话', 'order': 1},
+          ],
+        ),
+      );
+    await database.downloads.put(record);
+
+    final bloc = GetComicInfoBloc(StringSelectCubit());
+    addTearDown(bloc.close);
+    bloc.add(
+      const GetComicInfoEvent(
+        comicId: 'c4',
+        from: 'test',
+        type: ComicEntryType.download,
+      ),
+    );
+    var state = await bloc.stream.firstWhere(
+      (s) => s.status == GetComicInfoStatus.success,
+    );
+    expect(state.readChapterIds, isEmpty);
+
+    // 先订阅再写库，避免变更事件在订阅前到达导致用例空等。
+    final refreshed = bloc.stream.firstWhere(
+      (s) => s.readChapterIds.contains('ch1'),
+    );
+    final now = DateTime.now().toUtc();
+    await database.readChapters.put(
+      ComicReadChapter(
+        uniqueKey: comicReadChapterUniqueKey('test', 'c4', 'ch1'),
+        source: 'test',
+        comicId: 'c4',
+        chapterId: 'ch1',
+        chapterTitle: '第1话',
+        chapterOrder: 1,
+        readAt: now,
+        updatedAt: now,
+      ),
+    );
+
+    state = await refreshed;
+    expect(state.readChapterIds, {'ch1'});
+  });
+
   test('阅读历史摘要与已读章节随详情同一次 success 返回', () async {
     final readAt = DateTime.utc(2026, 1, 2, 3, 4, 5);
     final record = createTestDownload('test:c3')

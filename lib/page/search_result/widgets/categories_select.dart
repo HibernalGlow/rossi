@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 
 /// 分类多选弹窗：高密度复选行 + 全选/全不选 + 已选计数。
@@ -75,7 +75,7 @@ Future<Map<String, bool>?> showCategoryDialog(
                     },
                   );
                 },
-              ),
+              ).withWindowsWheel(),
             ),
           ],
         );

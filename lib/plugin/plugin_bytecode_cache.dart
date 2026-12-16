@@ -5,9 +5,10 @@ import 'package:flutter/foundation.dart';
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
-import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
-import 'package:zephyr/src/rust/qjs.dart';
+import 'package:zephyr/src/rust/qjs/frb_types.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
@@ -34,11 +35,11 @@ class FrbPluginBytecodeBackend implements PluginBytecodeBackend {
   const FrbPluginBytecodeBackend();
 
   @override
-  int bytecodeVersion() => qjsBytecodeVersion();
+  int bytecodeVersion() => PluginRuntimeBridge.I.bytecodeVersion();
 
   @override
   void setAppVersion(String version) =>
-      qjsSetBytecodeAppVersion(version: version);
+      PluginRuntimeBridge.I.setBytecodeAppVersion(version: version);
 
   @override
   String hashPluginId(String pluginId) => encodePath(path: pluginId);
@@ -47,7 +48,10 @@ class FrbPluginBytecodeBackend implements PluginBytecodeBackend {
   Future<List<int>> compile({
     required String bundleName,
     required String source,
-  }) => qjsCompileBundleBytecode(bundleName: bundleName, source: source);
+  }) => PluginRuntimeBridge.I.compileBundleBytecode(
+    bundleName: bundleName,
+    source: source,
+  );
 }
 
 /// 插件字节码缓存：`getFilePath()/plugin_bytecode/<字节码版本>_<id hash>.bc`。
@@ -74,7 +78,7 @@ class PluginBytecodeCache {
   int? _bytecodeVersion;
 
   static Future<String> _defaultDirectory() async {
-    return getPluginBytecodePath();
+    return p.join(await getFilePath(), directoryName);
   }
 
   /// 读取该插件的字节码缓存；不存在、读取失败、插件调试模式或
@@ -84,7 +88,8 @@ class PluginBytecodeCache {
     required bool pluginDebug,
     required String revision,
   }) async {
-    if (pluginDebug || revision.trim().isEmpty) {
+    if (isWeb || pluginDebug || revision.trim().isEmpty) {
+      // Web 没有本地文件系统，字节码缓存整体关闭。
       return null;
     }
     try {
@@ -117,7 +122,10 @@ class PluginBytecodeCache {
     required String revision,
     required QjsBundleInstallResult result,
   }) {
-    if (pluginDebug || result.usedBytecode || revision.trim().isEmpty) {
+    if (isWeb ||
+        pluginDebug ||
+        result.usedBytecode ||
+        revision.trim().isEmpty) {
       return Future<void>.value();
     }
     final bytecodeError = result.bytecodeError?.trim();

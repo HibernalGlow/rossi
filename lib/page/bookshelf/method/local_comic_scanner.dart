@@ -53,6 +53,9 @@ class LocalComicScanner {
     'webp',
     'gif',
     'bmp',
+    'heic',
+    'heif',
+    'avif',
   };
 
   static const Set<String> archiveExtensions = <String>{

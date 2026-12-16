@@ -1,12 +1,9 @@
-import 'dart:io';
-
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
-
-import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 轻量独立入口：跳过 Rust / 数据库 / 后台服务，秒启秒热重载，专用于打磨基础组件视觉。
 /// 启动命令：flutter run -t lib/main_ui_demo.dart
@@ -15,7 +12,10 @@ void main() {
   runApp(const CalmUiDemoApp());
   // Breeze 的 Windows runner 创建的是隐藏窗口（无 WS_VISIBLE），
   // 需等首帧进入消息循环后再调 show()，避免冷启动双击 exe 时窗口句柄尚未就绪。
-  if (!kIsWeb && (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
+  if (!kIsWeb &&
+      (BreezePlatform.isWindows ||
+          BreezePlatform.isMacOS ||
+          BreezePlatform.isLinux)) {
     WidgetsBinding.instance.addPostFrameCallback((_) => _revealDesktopWindow());
   }
 }
@@ -770,7 +770,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               ],
             ),
           const SizedBox(height: 16),
-          VenireDivider(height: 1, color: c.border),
+          Divider(height: 1, color: c.border),
           const SizedBox(height: 14),
           if (isWide)
             Row(
@@ -927,7 +927,11 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                       borderRadius: BorderRadius.circular(10),
                     ),
                     alignment: Alignment.center,
-                    child: GlyphIcon(AppGlyphs.bell, size: 16, color: c.accent),
+                    child: Icon(
+                      Icons.notifications_none_rounded,
+                      size: 16,
+                      color: c.accent,
+                    ),
                   ),
                   title: '定时检查书架更新',
                   subtitle: '每 12 小时静默检查一次 · 仅在 Wi-Fi 下执行',
@@ -939,12 +943,16 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                         style: TextStyle(fontSize: 11.5, color: c.text3),
                       ),
                       const SizedBox(width: 2),
-                      GlyphIcon(AppGlyphs.chevronForward, size: 16, color: c.text3),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 16,
+                        color: c.text3,
+                      ),
                     ],
                   ),
                   onTap: () => _toast('打开更新周期设置'),
                 ),
-                VenireDivider(height: 1, indent: 12, endIndent: 12, color: c.border),
+                Divider(height: 1, indent: 12, endIndent: 12, color: c.border),
                 CalmListTile(
                   title: '自动跳过重复汉化组章节',
                   subtitle: '读完同一话后自动同步标为已读',
@@ -953,7 +961,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
                     onChanged: (v) => setState(() => _swAutoCrop = v),
                   ),
                 ),
-                VenireDivider(height: 1, indent: 12, endIndent: 12, color: c.border),
+                Divider(height: 1, indent: 12, endIndent: 12, color: c.border),
                 CalmExpansionTile(
                   title: '可折叠高级网络选项 (ExpansionTile)',
                   initiallyExpanded: true,
@@ -1989,7 +1997,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               ),
               child: Row(
                 children: [
-                  GlyphIcon(AppGlyphs.mouse, size: 16, color: c.accent),
+                  Icon(Icons.mouse_rounded, size: 16, color: c.accent),
                   const SizedBox(width: 8),
                   Expanded(
                     child: Text(
@@ -2053,7 +2061,7 @@ class _DemoHomePageState extends State<_DemoHomePage> {
               children: [leftCol, const SizedBox(height: 16), rightCol],
             ),
           const SizedBox(height: 16),
-          VenireDivider(height: 1, color: c.border),
+          Divider(height: 1, color: c.border),
           const SizedBox(height: 12),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,

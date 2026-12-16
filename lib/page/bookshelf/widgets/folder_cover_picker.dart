@@ -4,10 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/service/folder_cover_service.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 封面选择结果。null key 表示恢复“自动”。
 class FolderCoverChoice {
   const FolderCoverChoice.auto() : comicUniqueKey = null;
@@ -60,7 +59,11 @@ Future<FolderCoverChoice?> showFolderCoverPicker(
                     color: c.surface2,
                     borderRadius: BorderRadius.circular(8),
                   ),
-                  child: GlyphIcon(AppGlyphs.refresh, size: m.isMobile ? 22 : 20, color: c.accent),
+                  child: Icon(
+                    Icons.autorenew_rounded,
+                    size: m.isMobile ? 22 : 20,
+                    color: c.accent,
+                  ),
                 ),
                 onTap: () =>
                     Navigator.of(dialogContext)
@@ -97,7 +100,10 @@ Future<FolderCoverChoice?> showFolderCoverPicker(
                         .pop(FolderCoverChoice.comic(candidate.comicUniqueKey)),
                   ),
             ];
-            return ListView(padding: EdgeInsets.zero, children: rows);
+            return ListView(
+              padding: EdgeInsets.zero,
+              children: rows,
+            ).withWindowsWheel();
           },
         ),
       );
@@ -134,7 +140,7 @@ class _CoverPickerRow extends StatelessWidget {
       duration: const Duration(milliseconds: 140),
       margin: const EdgeInsets.only(bottom: 4),
       decoration: BoxDecoration(
-        color: selected ? c.accentSoft : Colors.transparent,
+        color: selected ? c.accentSoft : c.accentSoft.withValues(alpha: 0),
         borderRadius: BorderRadius.circular(12),
       ),
       child: CalmListTile(
@@ -142,7 +148,11 @@ class _CoverPickerRow extends StatelessWidget {
         leading: leading,
         onTap: onTap,
         trailing: selected
-            ? GlyphIcon(AppGlyphs.check, size: m.isMobile ? 20 : 17, color: c.accent)
+            ? Icon(
+                Icons.check_rounded,
+                size: m.isMobile ? 20 : 17,
+                color: c.accent,
+              )
             : null,
       ),
     );

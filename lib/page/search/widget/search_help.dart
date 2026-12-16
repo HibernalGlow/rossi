@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 搜索语法速查弹窗：三张语气色标签卡 + 示例胶囊。
 void showSearchHelp(BuildContext context) {
   showCalmDialog<void>(
@@ -73,7 +72,7 @@ Widget _buildTipCard(
         Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            VenireAutoGlyphIcon.fromIconData(icon, size: m.isMobile ? 18 : 15, color: fg),
+            Icon(icon, size: m.isMobile ? 18 : 15, color: fg),
             const SizedBox(width: 6),
             Expanded(
               child: Text(

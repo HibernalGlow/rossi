@@ -3,11 +3,12 @@ import 'dart:convert';
 
 import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/object_box/model_json_codec.dart';
+import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
+import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
@@ -17,16 +18,12 @@ import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
-import 'package:zephyr/service/download/download_metadata_writer.dart';
 import 'package:zephyr/service/download/download_progress_reporter.dart';
 import 'package:zephyr/service/download/download_retry.dart';
-import 'package:zephyr/service/download/download_speed_meter.dart';
-import 'package:zephyr/service/download/download_task_progress.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/download/image_download.dart';
-import 'package:zephyr/service/download/external_comic_download.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
@@ -39,8 +36,9 @@ import 'package:zephyr/util/storage/get_path.dart';
 /// 因此中断恢复不需要章节内 checkpoint。
 Future<void> unifiedDownloadTask(
   DownloadProgressReporter reporter,
-  DownloadTaskJson task,
-) async {
+  DownloadTaskJson task, {
+  required int taskId,
+}) async {
   logger.d('unifiedDownloadTask received taskKey=${task.taskKey}');
   final pluginId = (task.from).trim();
   final from = pluginId;
@@ -56,28 +54,15 @@ Future<void> unifiedDownloadTask(
       false;
   bool shouldRetryUntilSuccess() => retryUntilSuccess;
 
-  int resolveConcurrency() {
-    final val = globalSetting.downloadConcurrency;
-    return (val >= 1 && val <= kMaxImageConcurrency) ? val : 3;
-  }
-
-  Duration resolveRequestDelay() {
-    final ms = globalSetting.downloadDelayMs;
-    return Duration(
-      milliseconds: (ms >= 0 && ms <= kMaxDownloadDelayMs) ? ms : 150,
-    );
-  }
-
   Timer? progressTimer;
   bool running = true;
-  final speedMeter = DownloadSpeedMeter();
   // 1s Timer 与逐图 ensureTaskRunning 都会读库；状态未变时跳过写、存活检查
   // 1s 节流。取消仍走同步的 cancel signal，不依赖这里。
   String? lastEnqueuedStatus;
   DateTime? lastLivenessCheck;
 
   Future<DownloadTask?> findCurrentTask() async {
-    final current = await taskRepository.findByTaskKey(taskKey);
+    final current = await database.downloadTasks.getById(taskId);
     if (current == null || !current.isDownloading) return null;
     return current;
   }
@@ -86,7 +71,7 @@ Future<void> unifiedDownloadTask(
     if (status == lastEnqueuedStatus) return;
     lastEnqueuedStatus = status;
     final dbTask = await findCurrentTask();
-    if (dbTask == null) return;
+    if (dbTask == null || dbTask.isCompleted) return;
     // 高频状态同步走后台写，避免阻塞下载循环。
     await taskRepository.putTaskWriteBackground(
       taskKey: taskKey,
@@ -103,7 +88,7 @@ Future<void> unifiedDownloadTask(
     DownloadTaskJson Function(DownloadTaskJson payload) update, {
     String? status,
   }) async {
-    final dbTask = await taskRepository.findByTaskKey(taskKey);
+    final dbTask = await database.downloadTasks.getById(taskId);
     if (dbTask == null) return;
     // payload 在主线程拼好，写库时只覆盖 payload / status；串行排队保证有序。
     final payload = taskRepository.readPayload(dbTask) ?? task;
@@ -117,7 +102,7 @@ Future<void> unifiedDownloadTask(
   }
 
   Future<DownloadTaskJson> currentPayload() async {
-    final current = await taskRepository.findByTaskKey(taskKey);
+    final current = await database.downloadTasks.getById(taskId);
     return taskRepository.readPayload(current ?? DownloadTask()) ?? task;
   }
 
@@ -144,13 +129,8 @@ Future<void> unifiedDownloadTask(
     throw const DownloadTaskCancelledException();
   }
 
-  final external = ExternalComicDownload.fromTask(task);
   const adapter = DownloadChapterAdapter();
-  final chapter = adapter.fromTaskRef(
-    external == null
-        ? task.chapterRef
-        : task.chapterRef.copyWith(extern: const {'isExternal': true}),
-  );
+  final chapter = adapter.fromTaskRef(task.chapterRef);
   // 上次尝试已落盘的图片路径：恢复时会快速复用，取消时需要一并清理。
   final completedPaths = <String>{...(await currentPayload()).imagePaths};
   // 真 404 而跳过的图片路径：落库时打标记，不计失败。
@@ -161,55 +141,36 @@ Future<void> unifiedDownloadTask(
       from: from,
       cartoonId: comicId,
       effectiveStorageChapterId: chapter.effectiveStorageId,
-      chapterId: chapter.id,
       docPaths: completedPaths,
     );
   }
 
-  /// 停止本章时的善后：取消要删掉已下的散图；暂停则保留，
-  /// 恢复时 downloadPicture 会按 existing 复用，进度不必从头再来。
-  Future<void> cleanupChapterFilesOnStop() async {
-    // 中断原因以信号为准（触发点同步写入，没有读写竞态）；DB 状态只作兜底。
-    var paused = downloadStopReason(taskKey) == DownloadStopReason.paused;
-    if (!paused) {
-      final current = await taskRepository.findByTaskKey(taskKey);
-      paused =
-          current != null &&
-          taskRepository.readPayload(current)?.stateCode == 'paused';
-    }
-    if (paused) {
-      logger.i('任务已暂停，保留本章已下载散图: taskKey=$taskKey');
-      return;
-    }
-    await deleteChapterFiles();
-  }
-
   try {
+    await ensureQjsRuntimeReady(pluginId: pluginId);
     await ensureTaskRunning();
-    if (external == null) {
-      await ensureQjsRuntimeReady(pluginId: pluginId);
-      await updateCheckpoint(
-        (payload) => payload.copyWith(
-          stateCode: 'running',
-          phaseCode: 'preparingRuntime',
-        ),
-      );
-      await preparePluginDownloadRuntime(
-        from: from,
-        pluginId: pluginId,
-        runtimeName: runtimeName,
-        taskGroupKey: taskKey,
-      );
-    }
+    await updateCheckpoint(
+      (payload) =>
+          payload.copyWith(stateCode: 'running', phaseCode: 'preparingRuntime'),
+    );
+    await preparePluginDownloadRuntime(
+      from: from,
+      pluginId: pluginId,
+      runtimeName: runtimeName,
+      taskGroupKey: taskKey,
+    );
 
     // 本地已有本漫画记录时跳过详情和封面，直下本章。
     var existing = await taskRepository.findDownloadRecord(from, comicId);
+    // 这次选了别的下载文件夹：先把已有链接搬过去，让书架立刻反映新位置，
+    // 而不是等整本章节下完（中途失败会留下两个位置）。
+    await _relocateExistingDownloadIfNeeded(
+      comicKey: buildDownloadTaskKey(from, comicId),
+      existing: existing,
+      targetFolderPaths: task.targetFolderPaths,
+    );
     late normal.NormalComicAllInfo normalInfo;
     List<Map<String, dynamic>>? onlineCatalog;
-    if (external != null) {
-      normalInfo = external.detail;
-      onlineCatalog = buildChapterCatalog(normalInfo.eps);
-    } else if (existing == null) {
+    if (existing == null) {
       await updateCheckpoint(
         (payload) => payload.copyWith(
           phaseCode: 'fetchingComicInfo',
@@ -309,14 +270,9 @@ Future<void> unifiedDownloadTask(
     }
 
     progressTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (!running) return;
-      // 速度每秒回写一次：窗口内没有新样本时它会自然衰减，
-      // UI 才能看出「卡住了」而不是停在最后一个速度值上。
-      updateCheckpoint(
-        (payload) =>
-            payload.copyWith(bytesPerSecond: speedMeter.bytesPerSecond.round()),
-        status: reporter.message,
-      );
+      if (running) {
+        updateTaskStatus(reporter.message);
+      }
     });
 
     await ensureTaskRunning();
@@ -329,7 +285,6 @@ Future<void> unifiedDownloadTask(
         completedImages: 0,
         reusedImages: 0,
         totalImages: 0,
-        bytesPerSecond: 0,
       ),
     );
 
@@ -338,21 +293,19 @@ Future<void> unifiedDownloadTask(
     logger.d(
       'download getChapter plugin=$pluginId comicId=$comicId chapter.id=${chapter.id} order=${chapter.order} requestChapterId=$requestChapterId storageChapterId=${chapter.effectiveStorageId} extern=$chapterExtern',
     );
-    final response =
-        external?.chapter ??
-        await retryDownloadOperation<UnifiedPluginChapterResponse>(
-          operation: '获取章节 ${chapter.displayName}',
-          ensureTaskRunning: ensureTaskRunning,
-          shouldRetryUntilSuccess: shouldRetryUntilSuccess,
-          action: () => _getChapterByPlugin(
-            from: from,
-            pluginId: pluginId,
-            comicId: comicId,
-            chapterId: requestChapterId,
-            runtimeName: runtimeName,
-            extern: {...chapterExtern, 'chapterId': requestChapterId},
-          ),
-        );
+    final response = await retryDownloadOperation<UnifiedPluginChapterResponse>(
+      operation: '获取章节 ${chapter.displayName}',
+      ensureTaskRunning: ensureTaskRunning,
+      shouldRetryUntilSuccess: shouldRetryUntilSuccess,
+      action: () => _getChapterByPlugin(
+        from: from,
+        pluginId: pluginId,
+        comicId: comicId,
+        chapterId: requestChapterId,
+        runtimeName: runtimeName,
+        extern: {...chapterExtern, 'chapterId': requestChapterId},
+      ),
+    );
     final jobs = <DownloadImageJob>[];
     for (final doc in response.chapter.docs) {
       jobs.add(
@@ -362,11 +315,7 @@ Future<void> unifiedDownloadTask(
           cartoonId: comicId,
           chapterId: response.chapter.epId,
           storageChapterId: chapter.effectiveStorageId,
-          extern: {
-            ...doc.extern,
-            if (external != null)
-              ExternalComicDownload.pictureHeadersKey: external.headers,
-          },
+          extern: doc.extern,
         ),
       );
     }
@@ -377,7 +326,10 @@ Future<void> unifiedDownloadTask(
         totalImages: jobs.length,
       ),
     );
-    reporter.updateMessage(t.download.statusDownloadProgress(percent: 0));
+    reporter.updateMessage(
+      t.download.statusDownloadProgress(percent: 0),
+      percent: 0,
+    );
 
     var lastPersistedImages = 0;
     var lastPersistedAt = DateTime.now();
@@ -391,27 +343,12 @@ Future<void> unifiedDownloadTask(
         ensureTaskRunning: ensureTaskRunning,
         shouldRetryUntilSuccess: shouldRetryUntilSuccess,
         reporter: reporter,
-        // 上游让插件决定并发；插件没表态时按用户设置走，表态了就把用户值压低。
-        concurrency: resolveEffectiveImageConcurrency(
-          pluginLimit: external != null
-              ? null
-              : await resolveDownloadConcurrency(
-                  from: from,
-                  pluginId: pluginId,
-                ),
-          userTarget: resolveConcurrency(),
+        concurrency: await resolveDownloadConcurrency(
+          from: from,
+          pluginId: pluginId,
         ),
-        requestDelay: resolveRequestDelay(),
-        speedMeter: speedMeter,
         onProgress:
-            (
-              completed,
-              downloaded,
-              reused,
-              completedJob,
-              jobSkipped,
-              bytesPerSecond,
-            ) async {
+            (completed, downloaded, reused, completedJob, jobSkipped) async {
               if (completedJob.path.trim().isNotEmpty) {
                 completedPaths.add(completedJob.path);
                 // 真 404 的图记下来，落库时打跳过标记（不再按失败处理）。
@@ -423,16 +360,12 @@ Future<void> unifiedDownloadTask(
               if (currentPercent > lastReportedPercent ||
                   completed == jobs.length) {
                 lastReportedPercent = currentPercent;
-                final message = downloadPagesProgressText(
-                  completedImages: completed,
-                  totalImages: jobs.length,
-                  bytesPerSecond: bytesPerSecond,
+                final message = t.download.statusDownloadProgress(
+                  percent: currentPercent,
                 );
                 // 进度只走内存 + 通知流，不写库（1s Timer 负责同步 status）。
                 // 之前这里每张图写库，主线程约 13ms，是卡顿主因。
-                if (message.isNotEmpty) {
-                  reporter.updateMessage(message);
-                }
+                reporter.updateMessage(message, percent: currentPercent);
               }
 
               final now = DateTime.now();
@@ -448,16 +381,14 @@ Future<void> unifiedDownloadTask(
                   completedImages: completed,
                   reusedImages: reused,
                   totalImages: jobs.length,
-                  bytesPerSecond: bytesPerSecond.round(),
                   imagePaths: completedPaths.toList(),
                 ),
               );
             },
       );
     } on DownloadTaskCancelledException {
-      // 取消本章：删掉已下的散图后继续向上抛，队列会删任务记录并继续下一章；
-      // 暂停则保留散图，恢复时复用。
-      await cleanupChapterFilesOnStop();
+      // 取消本章：删掉已下的散图后继续向上抛，队列会删任务记录并继续下一章。
+      await deleteChapterFiles();
       rethrow;
     }
 
@@ -472,77 +403,32 @@ Future<void> unifiedDownloadTask(
       chapterResponse: response,
       onlineCatalog: onlineCatalog,
       skippedPaths: skippedPaths,
+      targetFolderPaths: task.targetFolderPaths,
     );
-    if (external != null) {
-      try {
-        final comicInfo = normalInfo.comicInfo;
-        final rawTags = <String>[
-          for (final group in comicInfo.metadata)
-            if (group.type == 'tags')
-              for (final item in group.value)
-                if (item.name.trim().isNotEmpty &&
-                    item.name.trim() != '来自 Ptilo' &&
-                    !item.name.trim().startsWith('Ptilo:'))
-                  item.name.trim(),
-        ];
-        final pageUrls = response.chapter.docs
-            .map((d) => d.url.trim())
-            .where((u) => u.isNotEmpty)
-            .toList();
-        await DownloadAssetStore.saveSharedDownloadMetadata(
-          source: from,
-          workId: comicId,
-          title: comicInfo.title,
-          authorName: comicInfo.creator.name,
-          tags: rawTags,
-          pageCount: response.chapter.docs.length,
-          previewUrl: comicInfo.cover.url,
-          pageUrls: pageUrls,
-          downloadedBy: 'rossi',
-          originTags: const ['Rossi 下载'],
-        );
-      } catch (e) {
-        logger.w('写入 Freya 共享下载元数据失败: from=$from comicId=$comicId, error=$e');
-      }
-    }
 
-    await updateCheckpoint(
-      (payload) => payload.copyWith(
-        stateCode: 'completed',
-        phaseCode: 'completed',
-        completedImages: jobs.length,
-        totalImages: jobs.length,
-        bytesPerSecond: 0,
-        imagePaths: completedPaths.toList(),
-      ),
+    reporter.updateMessage(
+      t.download.statusDownloadProgressComplete,
+      percent: 100,
     );
-    reporter.updateMessage(t.download.statusDownloadProgressComplete);
-    await _markTaskCompleted(taskKey);
-    // 单章节任务模型下每章完成都会重写一次整本元数据，写的是同一份目录描述文件。
-    await _writeDownloadMetadataIfNeeded(from: from, comicId: comicId);
+    final keepDownloadHistory =
+        (await database.userSettings.get())
+            ?.globalSetting
+            .keepDownloadHistory ??
+        true;
+    await finalizeCompletedDownloadTask(
+      taskId: taskId,
+      taskKey: taskKey,
+      completedImages: jobs.length,
+      totalImages: jobs.length,
+      keepDownloadHistory: keepDownloadHistory,
+    );
   } on DownloadTaskCancelledException {
-    // 检查点之间的取消同样要清理散图（暂停时 cleanupChapterFilesOnStop 会跳过）。
-    await cleanupChapterFilesOnStop();
+    // 检查点之间的取消同样要清理散图。
+    await deleteChapterFiles();
     rethrow;
   } finally {
     running = false;
     progressTimer?.cancel();
-  }
-}
-
-/// 按开关把元数据 JSON 落在下载目录里。
-///
-/// 放在标记完成**之后**，且失败只记日志：图片与数据库此时都已落盘，
-/// 元数据写不进去不该把一次成功的下载报成失败。
-Future<void> _writeDownloadMetadataIfNeeded({
-  required String from,
-  required String comicId,
-}) async {
-  if (!globalSetting.writeDownloadMetadataFile) return;
-  try {
-    await writeDownloadComicMetadata(buildDownloadTaskKey(from, comicId));
-  } catch (e) {
-    logger.w('写入下载元数据文件失败: from=$from comicId=$comicId, error=$e');
   }
 }
 
@@ -572,6 +458,9 @@ Future<void> _saveUnifiedDownloadChapter({
   required UnifiedPluginChapterResponse chapterResponse,
   List<Map<String, dynamic>>? onlineCatalog,
   Set<String> skippedPaths = const {},
+
+  /// 用户在下载前选择的下载书架文件夹路径（空列表 = 未指定）。
+  List<String> targetFolderPaths = const <String>[],
 }) async {
   final now = DateTime.now().toUtc();
   final key = buildDownloadTaskKey(from, comicId);
@@ -645,12 +534,77 @@ Future<void> _saveUnifiedDownloadChapter({
     deleted: false,
     schemaVersion: 2,
   );
-  await database.downloadTasks.saveDownloadRecordWithRootLink(
+  await database.downloadTasks.saveDownloadRecordWithLinks(
     record: record,
-    linkUniqueKey: '$key||${ComicFolderType.download.name}',
     linkComicKey: key,
+    targetFolderSyncIds: await _resolveTargetFolderSyncIds(targetFolderPaths),
     deviceId: syncDeviceId,
   );
+}
+
+/// 已有下载记录时，把它的下载书架链接搬到新选择的目标文件夹。
+///
+/// 只在用户显式指定了目标文件夹（[targetFolderPaths] 非空）时动作：
+/// 旧行为是任何下载都挂在根目录，所以这里用「当前路径 != 目标路径」判断
+/// 是否真的需要搬，避免每次续传都重复写链接。
+Future<void> _relocateExistingDownloadIfNeeded({
+  required String comicKey,
+  required UnifiedComicDownload? existing,
+  required List<String> targetFolderPaths,
+}) async {
+  if (existing == null || targetFolderPaths.isEmpty) return;
+  final targetPath = targetFolderPaths.first.trim();
+  try {
+    final currentPath = await ComicLinkService.firstActivePath(
+      comicKey,
+      ComicFolderType.download,
+    );
+    // 没有 active 链接时不用搬：落库时会按目标文件夹补一条。
+    if (currentPath == null) return;
+    if (currentPath == targetPath) return;
+    await ComicLinkService.moveComicFromAll(
+      comicKey,
+      targetPath.isEmpty ? null : targetPath,
+      ComicFolderType.download,
+    );
+  } catch (e, st) {
+    // 搬家失败不应阻塞下载本身，落库时还会再按目标文件夹校正一次。
+    logger.w('切换下载目标文件夹失败: $comicKey -> $targetPath', error: e, stackTrace: st);
+  }
+}
+
+/// 把目标文件夹路径解析成 syncId（`null` 表示下载书架根目录）。
+///
+/// 用户选了子文件夹、但下载完成前这些文件夹全被删掉时兜底成根目录，
+/// 否则漫画会既没有链接也没有目录，变成一个点不到的孤儿下载。
+Future<List<String?>> _resolveTargetFolderSyncIds(
+  List<String> targetFolderPaths,
+) async {
+  final requested = <String>[
+    for (final path in targetFolderPaths)
+      if (path.trim().isNotEmpty) path.trim(),
+  ];
+  if (targetFolderPaths.isEmpty) return const <String?>[];
+
+  final syncIds = <String?>[];
+  for (final path in targetFolderPaths) {
+    final trimmed = path.trim();
+    if (trimmed.isEmpty) {
+      // 空串是用户显式选择的根目录。
+      syncIds.add(null);
+      continue;
+    }
+    final syncId = await ComicFolderService.folderSyncIdByPath(
+      trimmed,
+      ComicFolderType.download,
+    );
+    if (syncId != null) syncIds.add(syncId);
+  }
+  if (requested.isNotEmpty && syncIds.isEmpty) {
+    logger.w('目标下载文件夹全部失效，退回下载书架根目录: $requested');
+    return const <String?>[null];
+  }
+  return syncIds;
 }
 
 /// 后台 isolate 里拼下载记录 JSON（纯计算，无 DB/IO/logger）。
@@ -951,12 +905,23 @@ Map<String, dynamic> _normalizeStoredCreatorMap(Map<String, dynamic> creator) {
   return map;
 }
 
-Future<void> _markTaskCompleted(String taskKey) async {
+/// 落库下载任务完成态；关闭保留下载历史时直接删除记录，避免闪现到历史列表。
+Future<void> finalizeCompletedDownloadTask({
+  required int taskId,
+  required String taskKey,
+  required int completedImages,
+  required int totalImages,
+  required bool keepDownloadHistory,
+}) async {
   const repository = DownloadTaskRepository();
   // 先排空在途的 checkpoint 写，再落完成态，防止旧写覆盖。
   await repository.flushTaskWrites(taskKey);
-  final task = await repository.findByTaskKey(taskKey);
-  if (task == null) return;
+  final task = await database.downloadTasks.getById(taskId);
+  if (task == null || task.isCompleted) return;
+  if (!keepDownloadHistory) {
+    await database.downloadTasks.removeById(taskId);
+    return;
+  }
   final payload = repository.readPayload(task);
   task
     ..isCompleted = true
@@ -966,6 +931,9 @@ Future<void> _markTaskCompleted(String taskKey) async {
     task.taskInfo = payload.copyWith(
       stateCode: 'completed',
       phaseCode: 'completed',
+      completedImages: completedImages,
+      totalImages: totalImages,
+      imagePaths: const [],
     );
   }
   await database.downloadTasks.put(task);

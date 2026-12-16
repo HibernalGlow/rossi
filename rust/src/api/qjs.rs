@@ -28,7 +28,9 @@ pub async fn qjs_replace_bundle(
     bundle_js: String,
     bundle_bytecode: Option<Vec<u8>>,
 ) -> Result<QjsBundleInstallResult> {
-    crate::qjs::qjs_replace_bundle(runtime_name, bundle_name, bundle_js, bundle_bytecode).await
+    crate::qjs::qjs_replace_bundle(runtime_name, bundle_name, bundle_js, bundle_bytecode)
+        .await
+        .map(Into::into)
 }
 
 /// 当前引擎的字节码格式版本（quickjs `BC_VERSION`）。
@@ -139,7 +141,9 @@ pub async fn qjs_cancel_tasks_by_group(
     runtime_name: String,
     task_group_key: String,
 ) -> Result<QjsCancelTasksByGroupResult> {
-    crate::qjs::qjs_cancel_tasks_by_group(runtime_name, task_group_key).await
+    crate::qjs::qjs_cancel_tasks_by_group(runtime_name, task_group_key)
+        .await
+        .map(Into::into)
 }
 
 #[frb]
@@ -243,7 +247,9 @@ pub async fn is_qjs_runtime_initialized(name: String) -> Result<bool> {
 
 #[frb]
 pub async fn build_qjs_runtime(request: QjsRuntimeBuildRequest) -> Result<QjsBundleInstallResult> {
-    crate::qjs::build_qjs_runtime(request).await
+    crate::qjs::build_qjs_runtime(request.into())
+        .await
+        .map(Into::into)
 }
 
 #[frb(sync)]

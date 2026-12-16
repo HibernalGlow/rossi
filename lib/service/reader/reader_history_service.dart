@@ -5,18 +5,11 @@ import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
-import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
-import 'package:zephyr/page/comic_read/model/plugin_read_launch.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
-import 'package:zephyr/service/reader/external_reader_media.dart';
-import 'package:path/path.dart' as p;
-import 'package:zephyr/util/async/worker_pool.dart';
 
 /// 供 [ReaderHistoryService] 周期性保存时使用的快照。
 class HistorySnapshot {
@@ -35,13 +28,9 @@ class HistorySnapshot {
 ///
 /// 封装 ObjectBox 历史记录查询、后台写入与序列化逻辑，
 /// 通过 [statusStream] 把左下角状态文本暴露给 controller，自身不依赖任何 cubit。
-///
-/// **一个阅读会话一份实例**（由 `ReaderHistoryController` 持有），不是单例。
-/// 这里的每个字段（`_source` / `_comicId` / `_history`）都是「当前这本」的状态，
-/// 而读写都是异步的：单例形态下，上一本在途的写入会落在下一本的 `loadHistory`
-/// 之后，把上一本的页码交给下一本（症状：换书后停在中间/最后一页）。
 class ReaderHistoryService {
-  ReaderHistoryService();
+  static final ReaderHistoryService instance = ReaderHistoryService._();
+  ReaderHistoryService._();
 
   final _statusController = StreamController<String>.broadcast();
   Stream<String> get statusStream => _statusController.stream;
@@ -50,20 +39,12 @@ class ReaderHistoryService {
   String? _comicId;
   normal.ComicInfo? _comicInfo;
   UnifiedComicHistory? _history;
-  ExternalReaderMediaEntry? _externalEntry;
-  int? _lastReportedExternalPage;
   Timer? _timer;
   DateTime? _lastUpdateTime;
   bool _isInserting = false;
   bool _isLoading = true;
   HistorySnapshot Function()? _snapshotProvider;
   String? _markedChapterId;
-
-  /// 绑定代次：每 [loadHistory] 加一。
-  ///
-  /// 异步结果回来时若代次已经变了，说明这条结果属于上一次绑定，**不许**再写回
-  /// [_history] —— 否则新会话读到的是上一次绑定的页码。
-  int _generation = 0;
 
   ComicImage _cachedCover = const ComicImage(id: '', url: '', name: '');
   Creator _cachedCreator = const Creator(
@@ -85,40 +66,17 @@ class ReaderHistoryService {
     required String comicId,
     required dynamic comicInfo,
   }) async {
-    final int generation = ++_generation;
-    final isLocal = isLocalComicSource(source, comicId);
-    final resolvedComicId = isLocal
-        ? normalizeLocalComicPath(comicId)
-        : comicId;
-
     _source = source;
-    _comicId = resolvedComicId;
-    _externalEntry = ExternalReaderMediaRegistry.instance.lookup(
-      source,
-      resolvedComicId,
-    );
-    _lastReportedExternalPage = null;
-    final resolvedComicInfo = await _resolveComicInfo(
+    _comicId = comicId;
+    _comicInfo = await _resolveComicInfo(
       source: source,
-      comicId: resolvedComicId,
+      comicId: comicId,
       comicInfo: comicInfo,
     );
-    if (generation != _generation) return;
-    _comicInfo = resolvedComicInfo;
     _isLoading = true;
     _markedChapterId = null;
 
-    // ADR-0015：外部来源（如 Ptilo）默认不读写 Rossi 本地漫画历史表，防止跨库污染。
-    if (_externalEntry != null && !_externalEntry!.persistInHostHistory) {
-      _history = null;
-      return;
-    }
-
-    final loadedHistory = await database.histories.getByKey(
-      '$source:$resolvedComicId',
-    );
-    if (generation != _generation) return;
-    _history = loadedHistory;
+    _history = await database.histories.getByKey('$source:$comicId');
 
     final info = _comicInfo;
     if (info != null) {
@@ -148,13 +106,7 @@ class ReaderHistoryService {
   }
 
   /// 上次加载到的历史页码，未加载或为 null 时返回 0。
-  int get lastPageIndex {
-    final ext = _externalEntry;
-    if (ext != null && !ext.persistInHostHistory) {
-      return ext.initialPage;
-    }
-    return _history?.pageIndex ?? 0;
-  }
+  int get lastPageIndex => _history?.pageIndex ?? 0;
 
   /// 标记数据加载完成，可以开始写入。
   void markLoaded() => _isLoading = false;
@@ -171,9 +123,6 @@ class ReaderHistoryService {
     NormalComicEpInfo epInfo,
     int chapterOrder,
   ) async {
-    if (_externalEntry != null && !_externalEntry!.persistInHostHistory) {
-      return;
-    }
     final source = _source;
     final comicId = _comicId;
     final chapterId = epInfo.epId.trim();
@@ -206,37 +155,19 @@ class ReaderHistoryService {
     });
   }
 
-  /// 立即停止周期性保存，并执行一次退出前的最后历史写入。
-  Future<void> stop() async {
-    _timer?.cancel();
-    _timer = null;
-    await _writeHistory(force: true);
-  }
+  /// 立即停止周期性保存。
+  void stop() => _timer?.cancel();
 
-  Future<void> _writeHistory({bool force = false}) async {
+  Future<void> _writeHistory() async {
     if (_isLoading || _comicInfo == null) return;
     if (_isInserting) return;
-    if (!force &&
-        _lastUpdateTime != null &&
+    if (_lastUpdateTime != null &&
         DateTime.now().difference(_lastUpdateTime!).inMilliseconds < 100) {
       return;
     }
 
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;
-
-    // ADR-0015：外部来源不落 Rossi 历史库，改为把 0-based 页码与总页数回调给内容源。
-    final ext = _externalEntry;
-    if (ext != null && !ext.persistInHostHistory) {
-      final totalPages = snapshot.epInfo.docs.length;
-      final zeroBasedPage = (snapshot.pageIndex - 1).clamp(0, totalPages);
-      if (force || _lastReportedExternalPage != zeroBasedPage) {
-        _lastReportedExternalPage = zeroBasedPage;
-        ext.onProgressChanged?.call(zeroBasedPage, totalPages);
-      }
-      _lastUpdateTime = DateTime.now();
-      return;
-    }
 
     await _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
 
@@ -322,83 +253,19 @@ class ReaderHistoryService {
     required dynamic comicInfo,
   }) async {
     if (comicInfo is UnifiedComicDownload) {
-      final handle = database.db.handle;
-      final info = await runInIsolate(
-        _resolveDownloadComicInfoInWorker,
-        _HistoryDetailTask(handle: handle, downloadKey: '$source:$comicId'),
+      final task = _HistoryDetailTask(downloadKey: '$source:$comicId');
+      final info = await database.runInIsolateWithDb(
+        (db) => _resolveDownloadComicInfoInWorker(db, task),
       );
       if (info == null) {
         throw StateError('本地下载信息不存在: $source:$comicId');
       }
       return info;
     }
-    if (isLocalComicSource(source, comicId) || comicInfo is String) {
-      final localPath = normalizeLocalComicPath(
-        comicInfo is String && comicInfo.trim().isNotEmpty
-            ? comicInfo
-            : comicId,
-      );
-      final title = p.basenameWithoutExtension(localPath);
-      final coverPath = await ensureLocalComicCover(localPath) ?? '';
-      return normal.ComicInfo(
-        id: localPath,
-        title: title,
-        titleMeta: const [],
-        creator: const normal.Creator(
-          id: 'local',
-          name: '本地',
-          avatar: normal.ComicImage(id: '', url: '', name: ''),
-        ),
-        description: localPath,
-        cover: normal.ComicImage(
-          id: localPath,
-          url: '',
-          name: title,
-          path: coverPath,
-          extern: {'isLocal': true, 'localPath': coverPath},
-        ),
-        metadata: const [],
-      );
-    }
-    if (comicInfo is PluginReadLaunch) {
-      final externalEntry = ExternalReaderMediaRegistry.instance.lookup(
-        source,
-        comicId,
-      );
-      if (externalEntry != null) {
-        return externalEntry.toNormalComicInfo();
-      }
-      final comic = comicInfo.snapshot.comic;
-      return normal.ComicInfo(
-        id: comic.id.isNotEmpty ? comic.id : comicId,
-        title: comic.title.isNotEmpty ? comic.title : comicId,
-        titleMeta: const [],
-        creator: normal.Creator(
-          id: source,
-          name: comic.extern['artistName']?.toString() ?? source,
-          avatar: const normal.ComicImage(id: '', url: '', name: ''),
-        ),
-        description: '',
-        cover: normal.ComicImage(
-          id: comic.id.isNotEmpty ? comic.id : comicId,
-          url: comic.extern['coverUrl']?.toString() ?? '',
-          name: comic.title,
-          path: '${comicId}_cover.jpg',
-          extern: {'from': source},
-        ),
-        metadata: const [],
-      );
-    }
     return _resolveNormalComicInfo(comicInfo);
   }
 
   normal.ComicInfo _resolveNormalComicInfo(dynamic comicInfo) {
-    if (comicInfo is normal.ComicInfo) {
-      return comicInfo;
-    }
-    if (comicInfo is normal.NormalComicAllInfo) {
-      return comicInfo.comicInfo;
-    }
     if (comicInfo is PluginComicDetailSource) {
       return comicInfo.normalInfo.comicInfo;
     }
@@ -439,19 +306,17 @@ class ReaderHistoryService {
 }
 
 class _HistoryDetailTask {
-  const _HistoryDetailTask({required this.handle, required this.downloadKey});
+  const _HistoryDetailTask({required this.downloadKey});
 
-  final int handle;
   final String downloadKey;
 }
 
 /// 只读 detailJson 并解析：阅读页打开时那次 2ms 的同步解析移到这里。
 Future<normal.ComicInfo?> _resolveDownloadComicInfoInWorker(
+  Database db,
   _HistoryDetailTask task,
 ) async {
-  await initRustLib();
-  final detailJson = await Database.fromHandle(task.handle).downloads
-      .getDetailJson(task.downloadKey);
+  final detailJson = await db.downloads.getDetailJson(task.downloadKey);
   if (detailJson == null || detailJson.isEmpty) return null;
   final detail = jsonDecode(detailJson) as Map<String, dynamic>;
   return normal.NormalComicAllInfo.fromJson(detail).comicInfo;

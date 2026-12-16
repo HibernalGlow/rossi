@@ -24,8 +24,34 @@ abstract class ComicListState with _$ComicListState {
     @Default({}) Map<String, dynamic> resolvedUiParams,
     @Default({}) Map<String, dynamic> resolvedFilterCore,
     @Default({}) Map<String, dynamic> resolvedFilterExtern,
+    @Default(1) int startPage,
+    @Default(1) int currentPage,
+    @Default(0) int pageJumpNonce,
   }) = _ComicListState;
 
   bool get requiresFilter => scene?.filter != null;
   bool get hasResolvedFilter => filterBundle != null;
+  bool get canOpenFilter =>
+      scene?.body.request != null &&
+      scene!.body.request!.fnPath.trim().isNotEmpty &&
+      !sceneLoading &&
+      sceneError == null;
+
+  /// 当前筛选或跳页是否偏离默认状态（用于顶栏筛选入口的激活态）。
+  bool get hasActiveFilter {
+    if (startPage > 1) {
+      return true;
+    }
+    final bundle = filterBundle;
+    if (bundle == null || filterSelections.isEmpty) {
+      return false;
+    }
+    final defaults = bundle.defaultSelections;
+    for (final entry in filterSelections.entries) {
+      if (defaults[entry.key] != entry.value) {
+        return true;
+      }
+    }
+    return false;
+  }
 }

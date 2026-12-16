@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/global/setting_updated_at.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
 
@@ -89,6 +90,8 @@ Map<String, dynamic> _itemsPayload(GlobalSettingState state) {
 
 void main() {
   setUp(() {
+    // 块元数据现在存在统一的本机偏好 JSON 里，每个用例都要丢掉单例缓存。
+    LocalPreferenceStore.resetForTest();
     SharedPreferences.setMockInitialValues(<String, Object>{});
   });
 

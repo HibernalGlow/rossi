@@ -1,7 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/util/theme/expressive_theme.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 启动阶段（第一次 `runApp` 之前）失败时的兜底界面。
 ///
@@ -24,21 +23,12 @@ class StartupFailureApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: toMaterialUiThemeData(
-        CalmTheme.build(brightness: Brightness.light),
-      ),
-      darkTheme: toMaterialUiThemeData(
-        CalmTheme.build(brightness: Brightness.dark),
-      ),
-      // ignore: deprecated_member_use
-      home: MaterialUiCompatibilityBridge(
-        child: CalmColorsThemeBridge(
-          child: _StartupFailureView(
-            stage: stage,
-            error: error,
-            stackTrace: stackTrace,
-          ),
-        ),
+      theme: CalmTheme.build(brightness: Brightness.light),
+      darkTheme: CalmTheme.build(brightness: Brightness.dark),
+      home: _StartupFailureView(
+        stage: stage,
+        error: error,
+        stackTrace: stackTrace,
       ),
     );
   }
@@ -60,7 +50,8 @@ class _StartupFailureView extends StatelessWidget {
   Future<void> _copy(BuildContext context) async {
     await Clipboard.setData(ClipboardData(text: _details));
     if (!context.mounted) return;
-    CalmToast.show(context, title: '已复制启动错误', tone: CalmTone.success);
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text('已复制启动错误')));
   }
 
   @override

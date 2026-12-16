@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_filter_dialog.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 记录弹窗回来的结果：`completed` 用来区分「取消返回 null」与「还没关」。
 class _SheetOutcome {
@@ -20,6 +20,7 @@ class _SheetHost extends StatelessWidget {
     required this.availableSources,
     required this.sourceOptions,
     required this.initialHideFolders,
+    this.initialHideFolderComics = false,
     this.initialGridColumns = 0,
   });
 
@@ -30,6 +31,7 @@ class _SheetHost extends StatelessWidget {
   final List<String> availableSources;
   final List<BookshelfFilterSourceOption> sourceOptions;
   final bool initialHideFolders;
+  final bool initialHideFolderComics;
   final int initialGridColumns;
 
   @override
@@ -46,6 +48,7 @@ class _SheetHost extends StatelessWidget {
               availableSources: availableSources,
               sourceOptions: sourceOptions,
               initialHideFolders: initialHideFolders,
+              initialHideFolderComics: initialHideFolderComics,
               initialGridColumns: initialGridColumns,
             );
             outcome
@@ -89,6 +92,7 @@ void main() {
     List<BookshelfFilterSourceOption> sourceOptions =
         const <BookshelfFilterSourceOption>[],
     bool initialHideFolders = false,
+    bool initialHideFolderComics = false,
     int initialGridColumns = 0,
     CalmLayoutMode? layoutMode,
   }) async {
@@ -117,6 +121,7 @@ void main() {
           availableSources: availableSources,
           sourceOptions: sourceOptions,
           initialHideFolders: initialHideFolders,
+          initialHideFolderComics: initialHideFolderComics,
           initialGridColumns: initialGridColumns,
         ),
       ),
@@ -216,6 +221,7 @@ void main() {
     expect(find.byType(CalmSwitch), findsOneWidget);
     expect(find.text(t.bookshelf.display), findsOneWidget);
     expect(find.text(t.bookshelf.hideFolders), findsOneWidget);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
 
     await openSheet(
       tester,
@@ -226,6 +232,7 @@ void main() {
     expect(find.byType(CalmRadioTile<String>), findsNWidgets(4));
     expect(find.text(t.bookshelf.viewSortDesc), findsOneWidget);
     expect(find.byType(CalmSwitch), findsOneWidget);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
 
     await openSheet(
       tester,
@@ -241,6 +248,7 @@ void main() {
     expect(find.byType(CalmSwitch), findsNothing);
     expect(find.text(t.bookshelf.display), findsNothing);
     expect(find.text(t.bookshelf.hideFolders), findsNothing);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
   });
 
   testWidgets('点选排序 / 开关 / 反选漫画源后应用，返回准确草稿', (tester) async {
@@ -256,7 +264,7 @@ void main() {
 
     await tester.tap(find.text(t.bookshelf.sortAsc));
     await tester.pumpAndSettle();
-    await tester.tap(find.byType(CalmSwitch));
+    await tester.tap(find.byType(CalmSwitch).first);
     await tester.pumpAndSettle();
     await tapOption(tester, find.widgetWithText(CalmFilterChip, '源c'));
 
@@ -268,10 +276,67 @@ void main() {
     expect(result, isNotNull);
     expect(result!.sort, 'da');
     expect(result.hideFolders, isTrue);
+    expect(result.hideFolderComics, isFalse);
     expect(result.sources.length, 2);
     expect(result.sources.contains('a'), isTrue);
     expect(result.sources.contains('b'), isTrue);
     expect(find.byType(BottomSheet), findsNothing);
+  });
+
+  testWidgets('隐藏文件夹及内部漫画开关仅在开启不显示文件夹后出现并联动', (tester) async {
+    final outcome = await openSheet(
+      tester,
+      availableSources: const <String>['a'],
+      sourceOptions: <BookshelfFilterSourceOption>[_option('a')],
+    );
+
+    // 初始仅展示「不显示文件夹」开关，「隐藏文件夹及内部漫画」不显示。
+    expect(find.byType(CalmSwitch), findsOneWidget);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
+
+    // 开启「不显示文件夹」后，「隐藏文件夹及内部漫画」出现且默认关闭。
+    await tester.tap(find.byType(CalmSwitch).first);
+    await tester.pumpAndSettle();
+    expect(find.byType(CalmSwitch), findsNWidgets(2));
+    expect(find.text(t.bookshelf.hideFolderComics), findsOneWidget);
+    expect(
+      tester.widget<CalmSwitch>(find.byType(CalmSwitch).at(0)).value,
+      isTrue,
+    );
+    expect(
+      tester.widget<CalmSwitch>(find.byType(CalmSwitch).at(1)).value,
+      isFalse,
+    );
+
+    // 开启「隐藏文件夹及内部漫画」。
+    await tester.tap(find.byType(CalmSwitch).at(1));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CalmSwitch>(find.byType(CalmSwitch).at(1)).value,
+      isTrue,
+    );
+
+    // 关闭「不显示文件夹」后，「隐藏文件夹及内部漫画」隐藏且状态同步清空。
+    await tester.tap(find.byType(CalmSwitch).at(0));
+    await tester.pumpAndSettle();
+    expect(find.byType(CalmSwitch), findsOneWidget);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
+
+    // 再次开启「不显示文件夹」时，第二个开关回到关闭状态，需重新勾选。
+    await tester.tap(find.byType(CalmSwitch).first);
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<CalmSwitch>(find.byType(CalmSwitch).at(1)).value,
+      isFalse,
+    );
+    await tester.tap(find.byType(CalmSwitch).at(1));
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(CalmButton, t.common.apply));
+    await tester.pumpAndSettle();
+
+    expect(outcome.result, isNotNull);
+    expect(outcome.result!.hideFolders, isTrue);
+    expect(outcome.result!.hideFolderComics, isTrue);
   });
 
   testWidgets('取消全选清空漫画源后计数为 0/N 且应用禁用，勾选后恢复', (tester) async {
@@ -545,7 +610,9 @@ void main() {
     );
     expect(find.text('3/3'), findsOneWidget);
     expect(find.text(t.bookshelf.deselectAll), findsOneWidget);
-    // 隐藏文件夹开关也一并回到关闭状态。
+    // 重置后隐藏第二个开关，仅保留「不显示文件夹」且处于关闭状态。
+    expect(find.byType(CalmSwitch), findsOneWidget);
+    expect(find.text(t.bookshelf.hideFolderComics), findsNothing);
     expect(tester.widget<CalmSwitch>(find.byType(CalmSwitch)).value, isFalse);
 
     await tester.tap(find.widgetWithText(CalmButton, t.common.apply));
@@ -554,6 +621,7 @@ void main() {
     expect(outcome.result, isNotNull);
     expect(outcome.result!.sort, 'dd');
     expect(outcome.result!.hideFolders, isFalse);
+    expect(outcome.result!.hideFolderComics, isFalse);
     expect(outcome.result!.sources.length, 3);
   });
 

@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/system/volume_key_handler.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 阅读器音量键服务。
 ///
@@ -23,7 +23,7 @@ class ReaderVolumeService {
 
   /// 启用音量键拦截（引用计数，可安全重复调用）。
   void enableInterception() {
-    if (!Platform.isAndroid && !isOhos) return;
+    if (!BreezePlatform.isAndroid && !isOhos) return;
     if (_interceptionCount == 0) {
       VolumeKeyHandler.enableVolumeKeyInterception();
     }
@@ -32,7 +32,7 @@ class ReaderVolumeService {
 
   /// 禁用音量键拦截（引用计数归零后才真正禁用）。
   void disableInterception() {
-    if (!Platform.isAndroid && !isOhos) return;
+    if (!BreezePlatform.isAndroid && !isOhos) return;
     if (_interceptionCount > 0) {
       _interceptionCount--;
       if (_interceptionCount == 0) {
@@ -43,7 +43,7 @@ class ReaderVolumeService {
 
   /// 强制禁用并清理引用计数，通常在页面 dispose 时调用。
   void dispose() {
-    if (!Platform.isAndroid && !isOhos) return;
+    if (!BreezePlatform.isAndroid && !isOhos) return;
     _interceptionCount = 0;
     VolumeKeyHandler.disableVolumeKeyInterception();
   }

@@ -3,7 +3,7 @@ import 'dart:io';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/plugin/plugin_bytecode_cache.dart';
-import 'package:zephyr/src/rust/qjs.dart';
+import 'package:zephyr/src/rust/qjs/frb_types.dart';
 
 class _FakeBackend implements PluginBytecodeBackend {
   _FakeBackend({this.publish = true});

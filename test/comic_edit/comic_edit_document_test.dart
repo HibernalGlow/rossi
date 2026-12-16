@@ -362,6 +362,24 @@ void main() {
     expect(doc.eps[2]['groupTitle'], 'v02');
   });
 
+  test('删除章节同步移除 chapters / eps / 镜像，并兼容旧 key', () {
+    final doc = _document().removeChapter('ch1');
+
+    expect(doc.chapterMaps.length, 1);
+    expect(doc.chapterMaps.single['logicalKey'], 'ch2');
+    expect(doc.eps.length, 1);
+    expect(doc.eps.single['logicalKey'], 'ch2');
+    final mirror = doc.detail['extern']['downloadChapters'] as List;
+    expect(mirror.length, 1);
+    expect((mirror.single as Map)['logicalKey'], 'ch2');
+
+    // 通过旧的 taskChapterId 也能匹配并删除最后一章。
+    final empty = doc.removeChapter('r2');
+    expect(empty.chapterMaps, isEmpty);
+    expect(empty.eps, isEmpty);
+    expect(empty.title, 'Original');
+  });
+
   test('非法 JSON 直接抛 FormatException', () {
     expect(
       () => ComicEditDocument.fromJson(chaptersJson: '[]', detailJson: '[]'),

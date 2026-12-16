@@ -5,7 +5,7 @@ extension _ComicReadEinkPart on _ComicReadPageState {
   ///
   /// 局刷攒到一定页数后残影会叠成一片，定期走一次全刷把它清掉。
   void _initEinkAutoRefresh() {
-    final globalSettingCubit = context.read<GlobalSettingCubit>();
+    final globalSettingStore = GlobalSettingStore.instance;
     _einkRefreshSubscription = context.read<ReaderCubit>().stream.listen((
       state,
     ) {
@@ -16,7 +16,7 @@ extension _ComicReadEinkPart on _ComicReadPageState {
       // 长图模式滚动时槽位会连续跳变，只在停下来的那次翻页上计次。
       if (state.isComicRolling || state.isSliderRolling) return;
 
-      final globalState = globalSettingCubit.state;
+      final globalState = globalSettingStore.state;
       final eink = globalState.eInkSetting;
       if (!eink.canFullRefresh || eink.autoRefreshTurns == 0) return;
       _einkTurnCount++;
@@ -36,29 +36,27 @@ extension _ComicReadEinkPart on _ComicReadPageState {
   }
 
   void _onEinkRefreshButtonTap() {
-    final globalState = context.read<GlobalSettingCubit>().state;
+    final globalState = ref.read(globalSettingNotifierProvider);
     if (!globalState.eInkSetting.canFullRefresh) return;
     _runEinkRefresh(globalState);
   }
 
   /// 手动整屏刷新按钮，放在自动阅读按钮的斜对角。
   Widget _einkRefreshControlWidget() {
-    return BlocBuilder<GlobalSettingCubit, GlobalSettingState>(
-      buildWhen: (previous, current) =>
-          previous.eInkSetting.enabled != current.eInkSetting.enabled ||
-          previous.eInkSetting.refreshMode != current.eInkSetting.refreshMode ||
-          previous.eInkSetting.showRefreshButton !=
-              current.eInkSetting.showRefreshButton ||
-          previous.leftHandModeEnabled != current.leftHandModeEnabled,
-      builder: (context, globalSettingState) {
-        final eink = globalSettingState.eInkSetting;
+    return Consumer(
+      builder: (context, ref, _) {
+        // 只在影响刷新按钮的全局项变化时重建。
+        final (eink, leftHandMode) = ref.watch(
+          globalSettingNotifierProvider.select(
+            (state) => (state.eInkSetting, state.leftHandModeEnabled),
+          ),
+        );
         if (!eink.canFullRefresh || !eink.showRefreshButton) {
           return const Positioned.fill(
             child: IgnorePointer(child: SizedBox.shrink()),
           );
         }
 
-        final leftHandMode = globalSettingState.leftHandModeEnabled;
         return BlocSelector<ReaderCubit, ReaderState, bool>(
           selector: (state) => state.isMenuVisible,
           builder: (context, isMenuVisible) {
@@ -71,7 +69,7 @@ extension _ComicReadEinkPart on _ComicReadPageState {
                 heroTag: 'comic_eink_refresh',
                 tooltip: t.settings.einkRefreshNow,
                 onPressed: _onEinkRefreshButtonTap,
-                child: const GlyphIcon(AppGlyphs.refresh),
+                child: const Icon(Icons.refresh),
               ),
             );
           },

@@ -1,9 +1,45 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 
 void main() {
+  testWidgets('手机下拉框文字与箭头居中并保留间距', (tester) async {
+    for (final scale in [1.0, 2.0]) {
+      tester.platformDispatcher.textScaleFactorTestValue = scale;
+      addTearDown(tester.platformDispatcher.clearTextScaleFactorTestValue);
+      await tester.pumpWidget(
+        MaterialApp(
+          theme: CalmTheme.build(
+            brightness: Brightness.light,
+            layoutMode: CalmLayoutMode.phone,
+          ),
+          home: Scaffold(
+            body: Center(
+              child: FluentDropdown<String>(
+                value: 'system',
+                displayValue: '跟随系统',
+                items: const {'system': '跟随系统'},
+                onChanged: (_) {},
+              ),
+            ),
+          ),
+        ),
+      );
+      final button = tester.getRect(find.byType(FluentDropdown<String>));
+      final label = tester.getRect(find.text('跟随系统'));
+      final arrow = tester.getRect(
+        find.byIcon(Icons.keyboard_arrow_down_rounded),
+      );
+      expect(arrow.center.dy, closeTo(button.center.dy, 0.01));
+      expect(label.center.dy, closeTo(arrow.center.dy, 0.01));
+      expect(arrow.left - label.right, closeTo(8, 0.01));
+      expect(label.top, greaterThan(button.top));
+      expect(label.bottom, lessThan(button.bottom));
+    }
+  });
+
   testWidgets(
     'scrolls to selected item, blocks outside scroll, closes on back',
     (tester) async {

@@ -66,21 +66,28 @@ void main() {
     });
   });
 
-  test('写入后按漫画 key 通知详情页刷新', () async {
+  test('已读表写入后通过数据库变更流通知详情页刷新', () async {
     final repo = ComicReadChapterRepository.instance;
     final change = repo.changes.first;
-    await repo.markRead(
-      source: 'src',
-      comicId: 'c3',
-      chapterId: 'ch1',
-      chapterTitle: '第 1 话',
-      chapterOrder: 1,
+    // 绕过 markRead 直接写库，证明订阅的是 SQLite 表变更而非内存通知。
+    final now = DateTime.now().toUtc();
+    await database.readChapters.put(
+      ComicReadChapter(
+        uniqueKey: comicReadChapterUniqueKey('src', 'c3', 'ch1'),
+        source: 'src',
+        comicId: 'c3',
+        chapterId: 'ch1',
+        chapterTitle: '第 1 话',
+        chapterOrder: 1,
+        readAt: now,
+        updatedAt: now,
+      ),
     );
-    expect(await change, 'src:c3');
+    await change.timeout(const Duration(seconds: 5));
   });
 
   test('阅读器就绪时把当前章节写入已读', () async {
-    final service = ReaderHistoryService();
+    final service = ReaderHistoryService.instance;
     await service.loadHistory(
       source: 'src',
       comicId: 'c9',
@@ -106,7 +113,7 @@ void main() {
     );
     service.markLoaded();
     service.markCurrentChapterRead();
-    await service.stop();
+    service.stop();
 
     Set<String> ids = const {};
     for (var i = 0; i < 40 && ids.isEmpty; i++) {
@@ -120,7 +127,7 @@ void main() {
   });
 
   test('周期保存直接写入历史', () async {
-    final service = ReaderHistoryService();
+    final service = ReaderHistoryService.instance;
     await service.loadHistory(
       source: 'src',
       comicId: 'c10',
@@ -155,7 +162,7 @@ void main() {
       expect(history, isNotNull);
       expect(history?.pageIndex, 4);
     } finally {
-      await service.stop();
+      service.stop();
     }
   });
 }

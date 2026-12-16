@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/network/http/plugin/unauthorized_payload.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
@@ -66,16 +66,22 @@ class PluginHomeCubit extends Cubit<PluginHomeState> {
     required this.capabilityFlag,
     required this.readMemory,
     required this.writeMemory,
-    required PluginRegistryCubit registry,
     PluginRegistryService? service,
-  }) : _registry = registry,
-       _service = service ?? PluginRegistryService.I,
+  }) : _service = service ?? PluginRegistryService.I,
+       _registry = PluginRegistryState.fromService(
+         service ?? PluginRegistryService.I,
+       ),
        super(
          PluginHomeState(
-           candidates: registry.state.capablePlugins(capabilityFlag),
+           candidates: PluginRegistryState.fromService(
+             service ?? PluginRegistryService.I,
+           ).capablePlugins(capabilityFlag),
          ),
        ) {
-    _registrySubscription = registry.stream.listen((_) => onRegistryChanged());
+    _registrySubscription = pluginRegistryStateStream(_service).listen((next) {
+      _registry = next;
+      onRegistryChanged();
+    });
   }
 
   final String bundleFnPath;
@@ -83,7 +89,8 @@ class PluginHomeCubit extends Cubit<PluginHomeState> {
   final Future<String?> Function() readMemory;
   final Future<void> Function(String pluginId) writeMemory;
 
-  final PluginRegistryCubit _registry;
+  /// 最近一次全局插件状态快照（与 `pluginRegistryProvider` 同源）。
+  PluginRegistryState _registry;
   final PluginRegistryService _service;
   late final StreamSubscription<PluginRegistryState> _registrySubscription;
 
@@ -299,7 +306,7 @@ class PluginHomeCubit extends Cubit<PluginHomeState> {
   }
 
   List<String> _resolveCandidates() {
-    return _registry.state.capablePlugins(capabilityFlag);
+    return _registry.capablePlugins(capabilityFlag);
   }
 
   Future<PluginHomeBundle> _loadBundle(String pluginId) async {

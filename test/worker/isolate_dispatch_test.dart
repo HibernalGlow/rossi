@@ -26,6 +26,10 @@ typedef _MapJob = ({int value, int Function(int) map});
 
 int _applyMap(_MapJob job) => job.map(job.value);
 
+T _identity<T>(T value) => value;
+
+Future<T> _identityAsync<T>(T value) async => value;
+
 Future<({SendPort direct, SendPort nested})> _nestedPorts(Object? _) async {
   final direct = Isolate.current.controlPort;
   final nested = await runInIsolate<SendPort, Object?>(_controlPort, null);
@@ -84,6 +88,18 @@ void main() {
     ));
 
     expect(result, 42);
+  });
+
+  test('release 分支的 compute 可发送泛型实例化回调', () async {
+    // 数据库 isolate 入口（`_runDbTask<R>`）就是以泛型实例化回调的形式入池的。
+    final value = await runInIsolateSpawned<int, int>(_identity<int>, 42);
+    expect(value, 42);
+
+    final text = await runInIsolateSpawned<String, String>(
+      _identityAsync<String>,
+      'ok',
+    );
+    expect(text, 'ok');
   });
 
   test('release 分支在 spawned isolate 内嵌套调用直接执行', () async {

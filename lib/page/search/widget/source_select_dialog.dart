@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 Future<Map<String, bool>?> showSourceSelectDialog(
   BuildContext context, {

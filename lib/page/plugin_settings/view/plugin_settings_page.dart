@@ -1,20 +1,16 @@
-import 'package:venire_design_system/venire_design_system.dart';
-
 import 'dart:async';
-import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:zephyr/plugin/utils/plugin_local_file_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
-import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/page/plugin_settings/cubit/plugin_settings_cubit.dart';
 import 'package:zephyr/page/plugin_settings/method/plugin_settings_web_login.dart';
-import 'package:zephyr/page/plugin_settings/widgets/delete_plugin_confirm_dialog.dart';
 import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_content.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
@@ -27,9 +23,8 @@ import 'package:zephyr/util/event/webview_observe_bus.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/database/plugin_config.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 @RoutePage()
 class PluginSettingsPage extends StatelessWidget {
@@ -60,7 +55,7 @@ class PluginSettingsPage extends StatelessWidget {
   }
 }
 
-class _PluginSettingsPageView extends StatefulWidget {
+class _PluginSettingsPageView extends ConsumerStatefulWidget {
   const _PluginSettingsPageView({
     required this.from,
     required this.pluginUuid,
@@ -74,11 +69,12 @@ class _PluginSettingsPageView extends StatefulWidget {
   final String pluginDisplayName;
 
   @override
-  State<_PluginSettingsPageView> createState() =>
+  ConsumerState<_PluginSettingsPageView> createState() =>
       _PluginSettingsPageViewState();
 }
 
-class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
+class _PluginSettingsPageViewState
+    extends ConsumerState<_PluginSettingsPageView> {
   StreamSubscription<WebViewObserveEvent>? _webLoginSub;
   PluginWebLoginFlowConfig? _activeWebLogin;
   bool _submittingWebCookie = false;
@@ -261,18 +257,15 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
     if (!mounted) {
       return;
     }
-    if (!(Platform.isWindows || Platform.isLinux || Platform.isMacOS)) {
+    if (!(BreezePlatform.isWindows ||
+        BreezePlatform.isLinux ||
+        BreezePlatform.isMacOS)) {
       showErrorToast(t.plugin.chromiumFallbackUnsupported);
       return;
     }
 
     showErrorToast(t.plugin.switchingToExternalBrowser);
-    // 在发现页的标签里时关的是这条标签。`context.router.maybePop()` 走的是根路由，
-    // 而根路由上没有「这一页」—— 工作台在场时它弹掉的是整个工作台。
-    popTabOrClose(
-      context,
-      otherwise: () => unawaited(context.router.maybePop()),
-    );
+    unawaited(context.router.maybePop());
 
     final session = await ExternalChromiumLoginSession.start(
       openUrl: config.openUrl,
@@ -456,54 +449,45 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
-    final pluginState = context
-        .watch<PluginRegistryCubit>()
-        .state
-        .plugins[widget.pluginUuid];
+    final pluginState = ref.watch(
+      pluginRegistryProvider.select(
+        (registry) => registry.plugins[widget.pluginUuid],
+      ),
+    );
     final debugEnabled = pluginState?.debug ?? false;
     final debugUrl = pluginState?.debugUrl ?? '';
     final deleted = pluginState?.isDeleted == true;
     final pluginVersion = pluginState?.version ?? '';
     final state = context.watch<PluginSettingsCubit>().state;
 
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(
-          t.plugin.pluginSettingsTitle(name: widget.pluginDisplayName),
-        ),
-        centerTitle: false,
-        elevation: 0,
-        backgroundColor: Colors.transparent,
-        actions: [
-          if (!deleted)
-            IconButton(
-              tooltip: t.plugin.sync,
-              onPressed: _syncPlugin,
-              icon: const GlyphIcon(AppGlyphs.sync),
-            ),
-        ],
-      ),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 680),
-          child: PluginSettingsContent(
-            from: widget.from,
-            pluginRuntimeName: widget.pluginRuntimeName,
-            state: state,
-            debugEnabled: debugEnabled,
-            debugUrl: debugUrl,
-            deleted: deleted,
-            pluginVersion: pluginVersion,
-            onUpdateDebugConfig: _updateDebugConfig,
-            onConfirmDeletePlugin: _confirmDeletePlugin,
-            onUpdatePlugin: _updatePlugin,
-            onOpenLoginPage: _openLoginPage,
-            onOpenDetailPage: _openDetailPage,
-            onCommitField: _commitField,
-            onRunAction: (action) => _runAction(context, action),
+    return SettingPageShell(
+      title: t.plugin.pluginSettingsTitle(name: widget.pluginDisplayName),
+      subtitle: pluginVersion.trim().isEmpty
+          ? null
+          : t.plugin.currentVersion(version: pluginVersion.trim()),
+      actions: [
+        if (!deleted)
+          CalmIconButton(
+            icon: Icons.sync_rounded,
+            tooltip: t.plugin.sync,
+            onPressed: _syncPlugin,
           ),
-        ),
+      ],
+      child: PluginSettingsContent(
+        from: widget.from,
+        pluginRuntimeName: widget.pluginRuntimeName,
+        state: state,
+        debugEnabled: debugEnabled,
+        debugUrl: debugUrl,
+        deleted: deleted,
+        pluginVersion: pluginVersion,
+        onUpdateDebugConfig: _updateDebugConfig,
+        onConfirmDeletePlugin: _confirmDeletePlugin,
+        onUpdatePlugin: _updatePlugin,
+        onOpenLoginPage: _openLoginPage,
+        onOpenDetailPage: _openDetailPage,
+        onCommitField: _commitField,
+        onRunAction: (action) => _runAction(context, action),
       ),
     );
   }
@@ -544,35 +528,40 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
   }
 
   Future<void> _updatePlugin() async {
-    final choice = await showPopupPanel<String>(
-      presentation: PopupPresentation.relative,
-      context: context,
-      builder: (dialogContext) => PopupPanel(
-        title: Text(t.plugin.updateChooseSource),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            FilledButton.tonalIcon(
-              icon: const GlyphIcon(AppGlyphs.cloudDownload),
-              label: Text(t.plugin.updateFromNetwork),
-              onPressed: () => Navigator.of(dialogContext).pop('network'),
-            ),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              icon: const GlyphIcon(AppGlyphs.folder),
-              label: Text(t.plugin.updateFromLocal),
-              onPressed: () => Navigator.of(dialogContext).pop('local'),
-            ),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(t.common.cancel),
+    final choice = await showCalmDialog<String>(
+      context,
+      title: t.plugin.updateChooseSource,
+      icon: Icons.system_update_alt_rounded,
+      bodyBuilder: (dialogContext) => Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          CalmButton(
+            label: t.plugin.updateFromNetwork,
+            icon: Icons.cloud_download_outlined,
+            variant: CalmButtonVariant.primary,
+            size: CalmButtonSize.md,
+            expand: true,
+            onPressed: () => Navigator.of(dialogContext).pop('network'),
+          ),
+          const SizedBox(height: 8),
+          CalmButton(
+            label: t.plugin.updateFromLocal,
+            icon: Icons.folder_open_rounded,
+            variant: CalmButtonVariant.secondary,
+            size: CalmButtonSize.md,
+            expand: true,
+            onPressed: () => Navigator.of(dialogContext).pop('local'),
           ),
         ],
       ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+      ],
     );
     if (choice == null || !mounted) {
       return;
@@ -624,27 +613,29 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
     required String hintText,
   }) async {
     final controller = TextEditingController();
-    final result = await showPopupPanel<String>(
-      presentation: PopupPresentation.relative,
-      context: context,
-      builder: (dialogContext) => PopupPanel(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          decoration: InputDecoration(hintText: hintText),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(),
-            child: Text(t.common.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-            child: Text(t.plugin.startInstall),
-          ),
-        ],
+    final result = await showCalmDialog<String>(
+      context,
+      title: title,
+      icon: Icons.link_rounded,
+      bodyBuilder: (dialogContext) => CalmTextField(
+        controller: controller,
+        hintText: hintText,
+        prefixIcon: Icons.link_rounded,
+        keyboardType: TextInputType.url,
+        onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
       ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+        CalmButton(
+          label: t.plugin.startInstall,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+        ),
+      ],
     );
     controller.dispose();
     return result;
@@ -690,15 +681,31 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
   }
 
   Future<void> _confirmDeletePlugin() async {
-    final deleteRelatedData = await showDeletePluginConfirmDialog(context);
-    if (deleteRelatedData == null) {
+    final ok = await showCalmDialog<bool>(
+      context,
+      title: t.plugin.deletePlugin,
+      subtitle: t.plugin.confirmDeletePlugin,
+      icon: Icons.delete_outline_rounded,
+      tone: CalmTone.danger,
+      bodyBuilder: (_) => const SizedBox.shrink(),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.common.confirm,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
+    );
+    if (ok != true) {
       return;
     }
     try {
-      await PluginRegistryService.I.deletePlugin(
-        widget.pluginUuid,
-        deleteRelatedData: deleteRelatedData,
-      );
+      await PluginRegistryService.I.deletePlugin(widget.pluginUuid);
     } catch (e) {
       logger.e(e);
       if (!mounted) {
@@ -711,9 +718,7 @@ class _PluginSettingsPageViewState extends State<_PluginSettingsPageView> {
       return;
     }
     showSuccessToast(t.plugin.pluginDeleted);
-    // 在发现页的标签里时关的是这条标签；根路由上没有「这一页」，裸 pop
-    // 弹掉的是导航栏那层壳 —— 删除成功后整页黑屏。
-    popTabOrClose(context, otherwise: () => Navigator.of(context).pop());
+    Navigator.of(context).pop();
   }
 
   Future<void> _runAction(

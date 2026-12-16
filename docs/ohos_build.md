@@ -162,7 +162,7 @@ HarmonyOS 模拟器上 Impeller 会白屏。`--hap` 加 `--no-impeller` 可临�
   避免 native 传输缺失导致事件静默丢失。
 - **WebView**：`lib/page/webview_page.dart` 在 OHOS 显示“暂不支持内置网页视图”页面，
   不构建 `InAppWebView`；页面提供“外部浏览器打开”按钮，复用系统 `startAbility`。
-- **超分**：`GlobalSettingPage` 在 OHOS 直接隐藏 RealSR 入口（`isOhos` 时 future=false）。
+- **超分**：OHOS 通过 Dart FFI 调用 ncnn waifu2x（默认优先 Vulkan GPU 加速，支持在设置页打开「使用 CPU 超分」回退到 CPU 推理），支持设置页开关、分辨率阈值、并发和分块大小。模型不随 HAP 分发，首次使用在设置页下载 `realsr-android.7z`（约 22MB）并解压到 `<files>/super_resolution/`；支持删除、手动下载和 7z 导入。构建脚本默认下载并打包 Vulkan 版 `libncnn.so`（同时包含 CPU 实现）以及 `libomp.so`、`libc++_shared.so` 到 `ohos/entry/libs/<abi>`；`--ncnn-cpu` 可改打包纯 CPU 版。
 - **保存到相册**：`zephyr/ohos_file` 通道 + `photoAccessHelper.showAssetsCreationDialog`，
   已验证弹出“允许 Breeze 保存 1 张图片?”系统确认框。
 - **打开文件**：`openFileWithSystem` → OHOS `startAbility(action.viewData)`；

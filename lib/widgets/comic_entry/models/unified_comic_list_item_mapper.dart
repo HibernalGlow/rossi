@@ -1,12 +1,10 @@
 import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/service/comic_source_page/comic_source_page_store.dart';
 import 'package:zephyr/page/search_result/models/unified_plugin_search.dart';
 import 'package:zephyr/util/json/json_sanitize.dart';
 import 'package:zephyr/util/storage/path_util.dart';
 
 import 'package:zephyr/widgets/comic_entry/models/unified_comic_list_item.dart';
-import 'package:zephyr/i18n/strings.g.dart';
 
 UnifiedComicListItem unifiedComicFromPluginSearchItem(
   UnifiedPluginSearchItem item,
@@ -50,16 +48,11 @@ UnifiedComicListItem unifiedComicFromUnifiedFavorite(
 }
 
 UnifiedComicListItem unifiedComicFromUnifiedHistory(UnifiedComicHistory comic) {
-  final isLocal = isLocalComicSource(comic.source, comic.comicId);
-  final subtitle = isLocal && comic.pageIndex > 0
-      ? t.comicEntry.seenAtPage(page: comic.pageIndex)
-      : comic.chapterTitle;
-
   return UnifiedComicListItem(
     source: comic.source,
     id: comic.comicId,
     title: comic.title,
-    subtitle: subtitle,
+    subtitle: comic.chapterTitle,
     finished: false,
     likesCount: 0,
     viewsCount: _viewCountFromTitleMeta(comic.titleMeta),
@@ -239,14 +232,5 @@ UnifiedComicListItem _requireUnifiedPluginItem(
   if (item['cover'] is! Map || item['metadata'] is! List) {
     throw StateError('插件返回非统一漫画结构: $context');
   }
-  final parsed = UnifiedComicListItem.fromJson(item)
-      .copyWith(source: source.trim());
-  // 插件只在**列表项**里给过原站页面链接（详情 payload 里没有），所以链接在
-  // 这一刻进宿主，得当场记下来，否则详情页与书架都无从可查。
-  ComicSourcePageStore.instance.remember(
-    source: parsed.source,
-    comicId: parsed.id,
-    extern: parsed.extern,
-  );
-  return parsed;
+  return UnifiedComicListItem.fromJson(item).copyWith(source: source.trim());
 }

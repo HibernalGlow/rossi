@@ -1,11 +1,11 @@
 import 'dart:developer' as developer;
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:vm_service/vm_service.dart';
 import 'package:vm_service/vm_service_io.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class MemoryInfo {
   final int dartHeapUsed;
@@ -158,7 +158,7 @@ class MemoryMonitor {
 
   // 获取系统级内存信息
   static Future<Map<String, int>> _getSystemMemoryInfo() async {
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (BreezePlatform.isAndroid || BreezePlatform.isIOS) {
       try {
         final result = await _channel.invokeMethod<Map>('getMemoryInfo');
         return Map<String, int>.from(result ?? {});
@@ -172,7 +172,7 @@ class MemoryMonitor {
 
   // 获取 Dart 内存信息（通过 Platform Channel）
   static Future<Map<String, int>> _getDartMemoryInfo() async {
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (BreezePlatform.isAndroid || BreezePlatform.isIOS) {
       try {
         final result = await _channel.invokeMethod<Map>('getDartMemoryInfo');
         return Map<String, int>.from(result ?? {});

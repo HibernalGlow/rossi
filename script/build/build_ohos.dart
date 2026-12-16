@@ -6,6 +6,7 @@ import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:archive/archive.dart';
 import 'package:code_assets/code_assets.dart';
 import 'package:path/path.dart' as p;
 
@@ -83,6 +84,8 @@ class _Options {
   bool noImpeller = false;
   bool rustLog = false;
   bool noRust = false;
+  bool noPub = false;
+  bool ncnnVulkan = true;
   bool help = false;
   String entry = 'lib/main.dart';
   String arch = 'arm64';
@@ -109,6 +112,12 @@ class _Options {
           options.rustLog = true;
         case '--no-rust':
           options.noRust = true;
+        case '--no-pub':
+          options.noPub = true;
+        case '--ncnn-vulkan':
+          options.ncnnVulkan = true;
+        case '--ncnn-cpu' || '--no-ncnn-vulkan':
+          options.ncnnVulkan = false;
         case '--help' || '-h':
           options.help = true;
         case '--entry':
@@ -459,23 +468,32 @@ Future<void> _hap(String projectRoot, _Options options) async {
       arch: options.arch,
     );
     if (exitCode != 0) return;
+    await _stageNcnn(
+      projectRoot,
+      arch: options.arch,
+      nativeDir: nativeDir,
+      vulkan: options.ncnnVulkan,
+    );
+    if (exitCode != 0) return;
     // 自己先跑 pub get，构建时用 --no-pub：OHOS Flutter 的 hvigorconfig.ts 会读
     // `.flutter-plugins-dependencies` 的 `plugins.ohos`；官方 Flutter 的 pub get 重写
     // 该文件时不带 ohos 键（本应用没有 OHOS 平台插件），hvigor 会报
     // “Cannot read properties of undefined (reading 'filter')”。这里补一个空列表再打包。
     for (var attempt = 0; ; attempt++) {
-      final pubCode = await _runCommand(
-        flutter,
-        <String>['pub', 'get'],
-        workingDirectory: projectRoot,
-        environment: _ohosToolEnvironment(
-          nativeDir,
-          flutterRoot: flutterRoot,
-        ),
-      );
-      if (pubCode != 0) {
-        exitCode = pubCode;
-        return;
+      if (!options.noPub) {
+        final pubCode = await _runCommand(
+          flutter,
+          <String>['pub', 'get'],
+          workingDirectory: projectRoot,
+          environment: _ohosToolEnvironment(
+            nativeDir,
+            flutterRoot: flutterRoot,
+          ),
+        );
+        if (pubCode != 0) {
+          exitCode = pubCode;
+          return;
+        }
       }
       _ensureOhosPluginList(projectRoot);
       code = await _runCommand(
@@ -493,10 +511,7 @@ Future<void> _hap(String projectRoot, _Options options) async {
           if (Platform.environment['BREEZE_OHOS_VERBOSE'] == '1') '--verbose',
         ],
         workingDirectory: projectRoot,
-        environment: _ohosToolEnvironment(
-          nativeDir,
-          flutterRoot: flutterRoot,
-        ),
+        environment: _ohosToolEnvironment(nativeDir, flutterRoot: flutterRoot),
       );
       // IDE 在构建期间对临时 pubspec 跑官方 Flutter 的 pub get 时，会把
       // package_config.json 改成官方 SDK，AOT 随即报 ui.Hyphens 缺失。
@@ -587,7 +602,9 @@ void _ensureOhosPluginList(String projectRoot) {
 
   final match = RegExp(r'"plugins"\s*:\s*\{').firstMatch(content);
   if (match == null) return;
-  file.writeAsStringSync(content.replaceRange(match.end, match.end, '"ohos":[],'));
+  file.writeAsStringSync(
+    content.replaceRange(match.end, match.end, '"ohos":[],'),
+  );
   _printColor('.flutter-plugins-dependencies 缺少 ohos 列表，已补齐', _yellow);
 }
 
@@ -694,13 +711,126 @@ Future<void> _stageWindcore(
   );
 }
 
+/// 把 ncnn 及其 OpenMP/C++ 运行库放进 OHOS native libs。
+///
+/// 默认使用官方 Vulkan 共享库（同时包含 CPU 实现）；`--ncnn-cpu` 换用纯 CPU 版。
+/// 库缓存到 `build/ohos/ncnn/`，重复构建不会重复下载。
+Future<void> _stageNcnn(
+  String projectRoot, {
+  required String arch,
+  required String nativeDir,
+  required bool vulkan,
+}) async {
+  final abi = arch == 'x64' ? 'x86_64' : 'arm64-v8a';
+  final triple = arch == 'x64' ? 'x86_64-linux-ohos' : 'aarch64-linux-ohos';
+  final variant = vulkan ? 'harmonyos-vulkan-shared' : 'harmonyos-shared';
+  const version = '20261020';
+  final archiveName = 'ncnn-$version-$variant.zip';
+  final url =
+      'https://github.com/Tencent/ncnn/releases/download/$version/$archiveName';
+
+  _printColor('\n== 打包 ncnn ($abi, ${vulkan ? 'Vulkan' : 'CPU'}) ==', _cyan);
+
+  final cacheDir = Directory(p.join(projectRoot, 'build', 'ohos', 'ncnn'));
+  await cacheDir.create(recursive: true);
+  final zipFile = File(p.join(cacheDir.path, archiveName));
+  if (!await zipFile.exists()) {
+    try {
+      _printColor('下载 $url', _yellow);
+      await _downloadFile(Uri.parse(url), zipFile);
+    } catch (error) {
+      if (await zipFile.exists()) await zipFile.delete();
+      _printColor('下载 ncnn 失败: $error', _red);
+      exitCode = 66;
+      return;
+    }
+  }
+
+  final libsDir = Directory(p.join(projectRoot, 'ohos', 'entry', 'libs', abi));
+  await libsDir.create(recursive: true);
+
+  try {
+    final archive = ZipDecoder().decodeBytes(await zipFile.readAsBytes());
+    final ncnnEntries = archive.files
+        .where(
+          (entry) =>
+              entry.isFile &&
+              entry.name.contains('/$abi/lib/') &&
+              p.basename(entry.name).startsWith('libncnn.so'),
+        )
+        .toList();
+    if (ncnnEntries.isEmpty) {
+      throw StateError('压缩包中找不到 $abi/lib/libncnn.so');
+    }
+    // 官方 zip 里的 libncnn.so 是符号链接（内容只有目标文件名），
+    // 取同一目录下体积最大的实际库（libncnn.so.1.0.xxx）。
+    ncnnEntries.sort((a, b) => b.content.length.compareTo(a.content.length));
+    await File(p.join(libsDir.path, 'libncnn.so'))
+        .writeAsBytes(ncnnEntries.first.content, flush: true);
+  } catch (error) {
+    _printColor('解压 ncnn 失败: $error', _red);
+    exitCode = 66;
+    return;
+  }
+
+  final llvmLib = Directory(p.join(ohosLlvmBase(nativeDir), 'lib', triple));
+  for (final name in <String>['libomp.so', 'libc++_shared.so']) {
+    final source = File(p.join(llvmLib.path, name));
+    if (!await source.exists()) {
+      _printColor('找不到 OHOS 运行库: ${source.path}', _red);
+      exitCode = 66;
+      return;
+    }
+    await source.copy(p.join(libsDir.path, name));
+  }
+
+  // 防止另一个 ABI 的 ncnn 被 hvigor 一起打进 HAP。
+  final targetAbi = abi;
+  for (final otherAbi in <String>['arm64-v8a', 'x86_64']) {
+    if (otherAbi == targetAbi) continue;
+    for (final name in <String>[
+      'libncnn.so',
+      'libomp.so',
+      'libc++_shared.so',
+    ]) {
+      final stale = File(
+        p.join(projectRoot, 'ohos', 'entry', 'libs', otherAbi, name),
+      );
+      if (await stale.exists()) await stale.delete();
+    }
+  }
+
+  final sizeMb =
+      (await File(p.join(libsDir.path, 'libncnn.so')).length()) / 1024 / 1024;
+  _printColor('libs/$abi/libncnn.so (${sizeMb.toStringAsFixed(1)} MB)', _green);
+}
+
+Future<void> _downloadFile(Uri uri, File target) async {
+  final client = HttpClient();
+  try {
+    final request = await client.getUrl(uri);
+    request.headers.set(HttpHeaders.userAgentHeader, 'Breeze OHOS build');
+    final response = await request.close();
+    if (response.statusCode != HttpStatus.ok) {
+      throw HttpException('HTTP ${response.statusCode}', uri: uri);
+    }
+    final sink = target.openWrite();
+    await response.pipe(sink);
+  } finally {
+    client.close(force: true);
+  }
+}
+
 /// OHOS Flutter/hvigor 需要的环境变量：DevEco SDK 根目录和内置工具链。
 ///
 /// [flutterRoot] 用于覆盖外部注入的 `FLUTTER_ROOT`：用 `puro dart` 启动脚本时，puro 会把
 /// 自己的 3.50 SDK 塞进环境，OHOS 的 flutter.bat 会照着它解析 framework/sky_engine，
 /// 于是 package_config 指向官方 SDK（AOT 报 `ui.Hyphens` 缺失），
 /// `.flutter-plugins-dependencies` 也按官方格式重写（缺 `ohos` 键，hvigor 直接崩溃）。
-Map<String, String> _ohosToolEnvironment(String nativeDir, {String? flutterRoot}) {
+Map<String, String> _ohosToolEnvironment(
+  String nativeDir, {
+  String? flutterRoot,
+}) {
   final environment = <String, String>{};
   if (flutterRoot != null && flutterRoot.isNotEmpty) {
     environment['FLUTTER_ROOT'] = flutterRoot;
@@ -862,9 +992,12 @@ Future<_PubBackup?> _prepareOhosPubspec(
 
   var trimmed = content;
   final overrideEntries = forkOverrides.join();
-  if (trimmed.contains('dependency_overrides:\n')) {
+  final overrideMarker = RegExp(r'dependency_overrides:\r?\n');
+  if (overrideMarker.hasMatch(trimmed)) {
+    // Windows 工作区可能是 CRLF，不能只匹配 '\n'，否则会再追加一个
+    // dependency_overrides 键，pub 解析直接报 Duplicate mapping key。
     trimmed = trimmed.replaceFirst(
-      'dependency_overrides:\n',
+      overrideMarker,
       'dependency_overrides:\n$overrideEntries',
     );
   } else {
@@ -1053,6 +1186,9 @@ void _printUsage() {
   --all              check + rust + hap
   --debug            Rust / HAP 使用 debug 模式（不 strip）
   --no-rust          --hap 时跳过 Rust 编译，直接用已有产物
+  --no-pub           跳过 pub get，使用现有 package_config（离线调试用）
+  --ncnn-vulkan      打包 ncnn Vulkan 库（默认已启用，同时支持 CPU 回退）
+  --ncnn-cpu         打包纯 CPU 版 ncnn 库（跳过 Vulkan 支持）
   --entry <path>     HAP 入口，默认 lib/main.dart
   --arch <abi>       arm64（默认）或 x64（模拟器）
   --no-impeller      构建期间关闭 Impeller（模拟器白屏时用，构建后恢复）

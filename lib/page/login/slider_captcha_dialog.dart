@@ -5,10 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
-
-import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart';
 
 /// 拼图滑块题目（插件 createFnPath 返回）。
 class SliderChallenge {
@@ -421,11 +419,8 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
         setState(() => _error = normalizeSearchErrorMessage(e));
         if (_phase == _SliderPhase.ready) {
           // 新题已就绪，仅提示上次失败原因。
-          CalmToast.show(
-            context,
-            title: t.login.sliderFailed,
-            tone: CalmTone.danger,
-          );
+          ScaffoldMessenger.maybeOf(context)
+              ?.showSnackBar(SnackBar(content: Text(t.login.sliderFailed)));
         }
       }
     }
@@ -518,7 +513,11 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            GlyphIcon(AppGlyphs.brokenImage, size: m.isMobile ? 26 : 22, color: c.danger),
+            Icon(
+              Icons.broken_image_outlined,
+              size: m.isMobile ? 26 : 22,
+              color: c.danger,
+            ),
             const SizedBox(height: 6),
             Text(
               t.login.sliderLoadFailed,
@@ -611,7 +610,11 @@ class _SliderCaptchaBodyState extends State<_SliderCaptchaBody> {
                     ? SizedBox(
                         width: 16,
                         height: 16,
-                        child: M3ELoadingIndicator(size: 20, color: c.accentFg),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          strokeCap: StrokeCap.round,
+                          color: c.accentFg,
+                        ),
                       )
                     : Text(
                         '➜',

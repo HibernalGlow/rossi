@@ -17,6 +17,7 @@ import fs from '@ohos.file.fs';
 import photoAccessHelper from '@ohos.file.photoAccessHelper';
 import picker from '@ohos.file.picker';
 import notificationManager from '@ohos.notificationManager';
+import backgroundTaskManager from '@ohos.resourceschedule.backgroundTaskManager';
 import bundleManager from '@ohos.bundle.bundleManager';
 import batteryInfo from '@ohos.batteryInfo';
 import dataPreferences from '@ohos.data.preferences';
@@ -45,6 +46,8 @@ export default class BreezeOhosPlugin implements FlutterPlugin {
   private volumeUpCallback: ((event: KeyEvent) => void) | null = null;
   private volumeDownCallback: ((event: KeyEvent) => void) | null = null;
   private sharedPreferences: OhosSharedPreferences | null = null;
+  private backgroundTaskNotificationId = -1;
+  private backgroundTaskRunning = false;
 
   constructor(context: common.UIAbilityContext) {
     this.context = context;
@@ -66,6 +69,8 @@ export default class BreezeOhosPlugin implements FlutterPlugin {
           this.openFile(call, result);
         } else if (call.method === 'saveImage') {
           this.saveImage(call, result);
+        } else if (call.method === 'pickPhotos') {
+          this.pickPhotos(call, result);
         } else if (call.method === 'pickFile') {
           this.pickDocuments(call, result, false);
         } else if (call.method === 'pickFiles') {
@@ -102,6 +107,12 @@ export default class BreezeOhosPlugin implements FlutterPlugin {
           this.publishNotification(call, result);
         } else if (call.method === 'cancelNotification') {
           this.cancelNotification(call, result);
+        } else if (call.method === 'startBackgroundDownload') {
+          this.startBackgroundDownload(call, result);
+        } else if (call.method === 'updateBackgroundDownload') {
+          this.updateBackgroundDownload(call, result);
+        } else if (call.method === 'stopBackgroundDownload') {
+          this.stopBackgroundDownload(result);
         } else {
           result.notImplemented();
         }
@@ -226,6 +237,19 @@ export default class BreezeOhosPlugin implements FlutterPlugin {
     return cachePath;
   }
 
+  private async pickPhotos(call: MethodCall, result: MethodResult): Promise<void> {
+    try {
+      const options = new photoAccessHelper.PhotoSelectOptions();
+      options.MIMEType = photoAccessHelper.PhotoViewMIMETypes.IMAGE_TYPE;
+      options.maxSelectNumber = (call.argument('multiple') as boolean) ? 50 : 1;
+      const selected = await new photoAccessHelper.PhotoViewPicker().select(options);
+      result.success(selected.photoUris.map((uri: string) =>
+        this.copyUriToCache(uri, this.fileNameFromUri(uri))));
+    } catch (error) {
+      result.error('pick_failed', `${error}`, null);
+    }
+  }
+
   private async pickDocuments(
     call: MethodCall,
     result: MethodResult,
@@ -346,6 +370,113 @@ export default class BreezeOhosPlugin implements FlutterPlugin {
     } catch (error) {
       result.error('cancel_notification_failed', `${error}`, null);
     }
+  }
+
+  /// 申请 dataTransfer 长时任务，并通过系统 live view 通知展示下载进度。
+  private async startBackgroundDownload(call: MethodCall, result: MethodResult): Promise<void> {
+    const title = (call.argument('title') as string) ?? '';
+    const fileName = (call.argument('fileName') as string) ?? '';
+    const text = (call.argument('text') as string) ?? '';
+    const progress = (call.argument('progress') as number) ?? 0;
+    let startedHere = false;
+    try {
+      if (!this.backgroundTaskRunning) {
+        const agent = await wantAgent.getWantAgent({
+          wants: [{
+            bundleName: this.context.abilityInfo.bundleName,
+            abilityName: this.context.abilityInfo.name
+          }],
+          actionType: wantAgent.OperationType.START_ABILITY,
+          requestCode: 0x425A,
+          actionFlags: [wantAgent.WantAgentFlags.UPDATE_PRESENT_FLAG]
+        });
+        const notification = await backgroundTaskManager.startBackgroundRunning(
+          this.context, ['dataTransfer'], agent);
+        this.backgroundTaskNotificationId = notification.notificationId;
+        this.backgroundTaskRunning = true;
+        startedHere = true;
+      }
+      await this.publishBackgroundDownload(title, fileName, text, progress);
+      result.success(true);
+    } catch (error) {
+      if (startedHere) {
+        await this.stopBackgroundDownloadQuietly();
+        this.resetBackgroundDownloadState();
+      }
+      result.error('start_background_download_failed', `${error}`, null);
+    }
+  }
+
+  private async updateBackgroundDownload(call: MethodCall, result: MethodResult): Promise<void> {
+    if (!this.backgroundTaskRunning || this.backgroundTaskNotificationId < 0) {
+      result.success(false);
+      return;
+    }
+    const title = (call.argument('title') as string) ?? '';
+    const fileName = (call.argument('fileName') as string) ?? '';
+    const text = (call.argument('text') as string) ?? '';
+    const progress = (call.argument('progress') as number) ?? 0;
+    try {
+      await this.publishBackgroundDownload(title, fileName, text, progress);
+      result.success(true);
+    } catch (error) {
+      result.error('update_background_download_failed', `${error}`, null);
+    }
+  }
+
+  private async stopBackgroundDownload(result: MethodResult): Promise<void> {
+    await this.stopBackgroundDownloadQuietly();
+    this.resetBackgroundDownloadState();
+    result.success(true);
+  }
+
+  private async publishBackgroundDownload(title: string, fileName: string,
+    text: string, progress: number): Promise<void> {
+    const notificationId = this.backgroundTaskNotificationId;
+    if (notificationId < 0) {
+      throw new Error('background download task is not running');
+    }
+    const safeTitle = title.length > 0 ? title : 'Breeze';
+    const safeFileName = fileName.length > 0 ? fileName : safeTitle;
+    const safeText = text.length > 0 ? text : safeFileName;
+    const progressValue = Math.max(0, Math.min(100, Math.round(progress)));
+    const request: notificationManager.NotificationRequest = {
+      id: notificationId,
+      notificationSlotType: notificationManager.SlotType.LIVE_VIEW,
+      content: {
+        notificationContentType:
+          notificationManager.ContentType.NOTIFICATION_CONTENT_SYSTEM_LIVE_VIEW,
+        systemLiveView: {
+          typeCode: 8,
+          title: safeTitle,
+          text: safeText
+        }
+      },
+      template: {
+        name: 'downloadTemplate',
+        data: {
+          'title': safeTitle,
+          'fileName': safeFileName,
+          'progressValue': progressValue
+        }
+      }
+    };
+    await notificationManager.publish(request);
+  }
+
+  private async stopBackgroundDownloadQuietly(): Promise<void> {
+    if (this.backgroundTaskRunning) {
+      try {
+        await backgroundTaskManager.stopBackgroundRunning(this.context);
+      } catch (error) {
+        console.error(`BREEZE_BACKGROUND stop failed: ${error}`);
+      }
+    }
+  }
+
+  private resetBackgroundDownloadState(): void {
+    this.backgroundTaskNotificationId = -1;
+    this.backgroundTaskRunning = false;
   }
 
   private getPath(call: MethodCall, result: MethodResult): void {

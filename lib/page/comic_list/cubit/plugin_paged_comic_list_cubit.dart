@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/unauthorized_payload.dart';
@@ -22,96 +23,53 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
     required this.fnPath,
     required this.coreBuilder,
     required this.externBuilder,
-    this.pageFetcher,
+    this.initialPage = 1,
+    this.onPageChanged,
     // 新两页内的列表传 true：登录错误不出全局弹窗，由外层出登录/刷新按钮。
     this.suppressNeedLoginEvent = false,
-  }) : super(const PluginPagedComicListState());
+  }) : assert(initialPage >= 1),
+       super(
+         PluginPagedComicListState(page: initialPage < 1 ? 1 : initialPage),
+       );
 
   final String pluginId;
   final String fnPath;
   final PluginPageCoreBuilder coreBuilder;
   final PluginPageExternBuilder externBuilder;
+  final int initialPage;
+  final ValueChanged<int>? onPageChanged;
   final bool suppressNeedLoginEvent;
 
-  /// 可注入请求消费者，分页策略测试不需要启动 QuickJS。
-  final Future<Map<String, dynamic>> Function(int page)? pageFetcher;
-  final _pageStarts = <int, int>{};
-  int _generation = 0;
-  int? totalPages;
-
-  int pageForIndex(int index) {
-    var page = _pageStarts.keys.firstOrNull ?? state.page;
-    for (final entry in _pageStarts.entries) {
-      if (index < entry.value) break;
-      page = entry.key;
-    }
-    return page;
-  }
-
-  /// 单次遍历生成条目所属页，避免累计多页后逐项重扫所有分页边界。
-  Map<String, int> get entryPages {
-    final starts = _pageStarts.entries.toList();
-    final pages = <String, int>{};
-    var boundary = 0;
-    for (var i = 0; i < state.list.length; i++) {
-      while (boundary + 1 < starts.length && starts[boundary + 1].value <= i) {
-        boundary++;
-      }
-      final item = state.list[i];
-      pages['${item.source.trim()}:${item.id}'] = starts.isEmpty
-          ? state.page
-          : starts[boundary].key;
-    }
-    return pages;
-  }
-
-  Future<void> loadInitial() => jumpToPage(1);
-
-  Future<void> jumpToPage(int page) async {
-    if (isClosed || page < 1 || (totalPages != null && page > totalPages!)) {
-      return;
-    }
-    final generation = ++_generation;
-    _pageStarts.clear();
-    totalPages = null;
+  Future<void> loadInitial() async {
+    final startPage = initialPage < 1 ? 1 : initialPage;
     _safeEmit(
       state.copyWith(
         status: PluginPagedComicListStatus.initial,
         list: const <UnifiedComicListItem>[],
         hasReachedMax: false,
-        page: page,
+        page: startPage,
         result: '',
         loginPluginId: '',
       ),
     );
-    await _fetchPage(page: page, append: false, generation: generation);
+    await _fetchPage(page: startPage, append: false);
   }
 
   Future<void> loadMore() async {
-    if (isClosed ||
-        state.hasReachedMax ||
-        (state.status != PluginPagedComicListStatus.success &&
-            state.status != PluginPagedComicListStatus.loadingMoreFailure)) {
+    if (state.hasReachedMax ||
+        state.status == PluginPagedComicListStatus.loadingMore) {
       return;
     }
 
     _safeEmit(state.copyWith(status: PluginPagedComicListStatus.loadingMore));
-    await _fetchPage(
-      page: state.page + 1,
-      append: true,
-      generation: _generation,
-    );
+    await _fetchPage(page: state.page + 1, append: true);
   }
 
   Future<void> retryLoadMore() async {
     await loadMore();
   }
 
-  Future<void> _fetchPage({
-    required int page,
-    required bool append,
-    required int generation,
-  }) async {
+  Future<void> _fetchPage({required int page, required bool append}) async {
     final currentList = append ? state.list : const <UnifiedComicListItem>[];
     final resolvedFnPath = fnPath.trim();
 
@@ -119,19 +77,13 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
       if (resolvedFnPath.isEmpty) {
         throw StateError('插件列表请求缺少 fnPath: pluginId=$pluginId');
       }
-      final UnifiedPluginResult pluginResponse = pageFetcher != null
-          ? UnifiedPluginResult(
-              source: pluginId,
-              data: await pageFetcher!(page),
-            )
-          : await callUnifiedComicPlugin(
-              pluginId: pluginId,
-              fnPath: resolvedFnPath,
-              core: coreBuilder(page),
-              extern: externBuilder(page),
-              suppressNeedLoginEvent: suppressNeedLoginEvent,
-            );
-      if (isClosed || generation != _generation) return;
+      final pluginResponse = await callUnifiedComicPlugin(
+        pluginId: pluginId,
+        fnPath: resolvedFnPath,
+        core: coreBuilder(page),
+        extern: externBuilder(page),
+        suppressNeedLoginEvent: suppressNeedLoginEvent,
+      );
       final envelope = UnifiedPluginEnvelope.fromMap(
         pluginResponse.data,
         source: pluginResponse.source,
@@ -166,18 +118,7 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
       }
 
       final mergedList = [...currentList, ...nextItems];
-      final rawTotal =
-          data['totalPages'] ??
-          data['pageCount'] ??
-          raw['totalPages'] ??
-          raw['pageCount'];
-      final parsedTotal = int.tryParse(rawTotal?.toString() ?? '');
-      if (parsedTotal != null && parsedTotal > 0) totalPages = parsedTotal;
-      final hasReachedMax =
-          data['hasReachedMax'] == true ||
-          nextItems.isEmpty ||
-          (totalPages != null && page >= totalPages!);
-      _pageStarts[page] = currentList.length;
+      final hasReachedMax = data['hasReachedMax'] == true || nextItems.isEmpty;
 
       _safeEmit(
         state.copyWith(
@@ -188,8 +129,10 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
           result: page.toString(),
         ),
       );
+      if (!isClosed) {
+        onPageChanged?.call(page);
+      }
     } catch (e, stackTrace) {
-      if (isClosed || generation != _generation) return;
       logger.e(e, stackTrace: stackTrace);
 
       // 只认类型化错误（callUnifiedComicPlugin 已识别好），不做二次解析。

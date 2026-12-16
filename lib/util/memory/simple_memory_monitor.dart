@@ -4,6 +4,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 简化的内存监控器，更可靠但功能较少
 class SimpleMemoryMonitor {
@@ -15,7 +16,7 @@ class SimpleMemoryMonitor {
     Map<String, int> dartMemory = {};
 
     // 移动端：通过平台通道获取（iOS/Android）
-    if (Platform.isAndroid || Platform.isIOS) {
+    if (BreezePlatform.isAndroid || BreezePlatform.isIOS) {
       try {
         final result = await _channel.invokeMethod<Map>('getMemoryInfo');
         systemMemory = Map<String, int>.from(result ?? {});
@@ -32,7 +33,9 @@ class SimpleMemoryMonitor {
     }
 
     // 桌面端：通过系统接口获取（Windows/Linux/macOS）
-    if (Platform.isWindows || Platform.isLinux || Platform.isMacOS) {
+    if (BreezePlatform.isWindows ||
+        BreezePlatform.isLinux ||
+        BreezePlatform.isMacOS) {
       try {
         final desktopSystem = await _getDesktopSystemMemory();
         if (desktopSystem.isNotEmpty) {
@@ -76,13 +79,13 @@ class SimpleMemoryMonitor {
 
   // 桌面端系统内存信息
   static Future<Map<String, int>> _getDesktopSystemMemory() async {
-    if (Platform.isWindows) {
+    if (BreezePlatform.isWindows) {
       return _getWindowsSystemMemory();
     }
-    if (Platform.isLinux) {
+    if (BreezePlatform.isLinux) {
       return _getLinuxSystemMemory();
     }
-    if (Platform.isMacOS) {
+    if (BreezePlatform.isMacOS) {
       return _getMacOsSystemMemory();
     }
     return {};

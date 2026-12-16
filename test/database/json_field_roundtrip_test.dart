@@ -177,6 +177,42 @@ void main() {
     expect(readBookmark!.extern, const {'category': 'x'});
     expect(readBookmark.anchorCover, cover);
 
+    final key = searchSubscriptionUniqueKey('test', 'kw', const {
+      'sort': 'new',
+      'filters': {'tag': 'x'},
+    });
+    final subscription = SearchSubscription(
+      uniqueKey: key,
+      source: 'test',
+      keyword: 'kw',
+      extern: const {
+        'sort': 'new',
+        'filters': {'tag': 'x'},
+      },
+      lastFirstComicId: 'c1',
+      lastFirstComicTitle: 'c1',
+      lastFirstChapterCount: 2,
+      detectedFirstComicId: 'c1',
+      detectedFirstComicTitle: 'c1',
+      detectedFirstChapterCount: 4,
+      cover: cover,
+      hasUpdate: true,
+      updateTime: now,
+      createdAt: now,
+      updatedAt: now,
+    );
+    await database.searchSubscriptions.put(subscription);
+    final readSubscription = await database.searchSubscriptions.getByKey(key);
+    expect(readSubscription!.uniqueKey, key);
+    expect(readSubscription.extern, subscription.extern);
+    expect(readSubscription.cover, cover);
+    expect(readSubscription.hasUpdate, isTrue);
+    expect(readSubscription.detectedFirstChapterCount, 4);
+    expect(readSubscription.lastCheckFailed, isFalse);
+    expect(await database.searchSubscriptions.count(), 1);
+    final active = await database.searchSubscriptions.listActive();
+    expect(active.single.uniqueKey, key);
+
     final payload = DownloadTaskJson(
       from: 'test',
       comicId: '1',

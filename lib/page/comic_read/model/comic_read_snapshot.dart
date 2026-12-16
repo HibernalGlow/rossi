@@ -98,9 +98,6 @@ class ComicReadSnapshotChapter {
     required this.name,
     required this.order,
     required this.pages,
-    this.requestId = '',
-    this.logicalKey = '',
-    this.storageChapterId = '',
     this.extern = const {},
   });
 
@@ -108,9 +105,6 @@ class ComicReadSnapshotChapter {
   final String name;
   final int order;
   final List<ComicReadSnapshotPage> pages;
-  final String requestId;
-  final String logicalKey;
-  final String storageChapterId;
   final Map<String, dynamic> extern;
 
   factory ComicReadSnapshotChapter.fromMap(Map<String, dynamic> map) {
@@ -121,11 +115,6 @@ class ComicReadSnapshotChapter {
       pages: _resolvePages(map)
           .map((item) => ComicReadSnapshotPage.fromMap(_asMap(item)))
           .toList(),
-      // 这三个 key 与目录里的 `<章节>` 同源：少了它们，阅读器算出来的章 key
-      // 命中不了这次快照，优化等于白做（下载 / 存储目录也会落成空串）。
-      requestId: map['requestId']?.toString().trim() ?? '',
-      logicalKey: map['logicalKey']?.toString().trim() ?? '',
-      storageChapterId: map['storageChapterId']?.toString().trim() ?? '',
       extern: _asMap(map['extern']),
     );
   }
@@ -136,18 +125,12 @@ class ComicReadSnapshotChapterRef {
     required this.id,
     required this.name,
     required this.order,
-    this.requestId = '',
-    this.logicalKey = '',
-    this.storageChapterId = '',
     this.extern = const {},
   });
 
   final String id;
   final String name;
   final int order;
-  final String requestId;
-  final String logicalKey;
-  final String storageChapterId;
   final Map<String, dynamic> extern;
 
   factory ComicReadSnapshotChapterRef.fromMap(Map<String, dynamic> map) {
@@ -155,9 +138,6 @@ class ComicReadSnapshotChapterRef {
       id: map['id']?.toString() ?? '',
       name: map['name']?.toString() ?? '',
       order: _toInt(map['order'], 0),
-      requestId: map['requestId']?.toString().trim() ?? '',
-      logicalKey: map['logicalKey']?.toString().trim() ?? '',
-      storageChapterId: map['storageChapterId']?.toString().trim() ?? '',
       extern: _asMap(map['extern']),
     );
   }

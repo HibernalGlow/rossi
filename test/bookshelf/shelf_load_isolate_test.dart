@@ -2,27 +2,32 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/bookshelf/method/shelf_load_isolate.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
+import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
+import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 
 import '../test_helper.dart';
 
 Future<ShelfLoadResult> _load(
   String mode, {
   String currentPath = '',
+  String sort = 'dd',
   int offset = 0,
   int limit = 2000,
   List<String> sources = const <String>[],
   bool hideFolders = false,
+  bool hideFolderComics = false,
+  String keyword = '',
 }) {
   return loadShelfInIsolate(
+    database,
     ShelfLoadTask(
-      handle: database.db.handle,
       mode: mode,
       currentPath: currentPath,
-      keyword: '',
-      sort: 'dd',
+      keyword: keyword,
+      sort: sort,
       sources: sources,
       hideFolders: hideFolders,
+      hideFolderComics: hideFolderComics,
       offset: offset,
       limit: limit,
     ),
@@ -102,6 +107,56 @@ void main() {
   tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
   tearDown(TestDatabaseHelper.cleanComicFolderBoxes);
 
+  for (final type in [ComicFolderType.favorite, ComicFolderType.download]) {
+    test('${type.name} 移入、解散后按本体时间分页，同毫秒顺序不变', () async {
+      for (final id in ['a', 'b', 'c']) {
+        final time = DateTime.utc(id == 'c' ? 2024 : 2020);
+        final key = 'test:$id';
+        if (type == ComicFolderType.favorite) {
+          await database.favorites.put(
+            createTestFavorite(key, updatedAt: time)..comicId = id,
+          );
+        } else {
+          await database.downloads.put(
+            createTestDownload(key, updatedAt: time)..comicId = id,
+          );
+        }
+        await ComicLinkService.addComic(key, null, type);
+      }
+
+      Future<void> checkOrder() async {
+        final first = await _load(type.name, limit: 2);
+        expect(first.comics.map((comic) => comic.id), ['c', 'b']);
+        final next = await _load(type.name, offset: first.nextOffset);
+        expect(next.comics.single.id, 'a');
+        final ascending = await _load(type.name, sort: 'da');
+        expect(ascending.comics.map((comic) => comic.id), ['a', 'b', 'c']);
+      }
+
+      await checkOrder();
+      await ComicFolderService.createFolder('', 'A', type);
+      await ComicLinkService.batchMoveComics(
+        {'test:b', 'test:a'},
+        null,
+        '/A',
+        type,
+      );
+      final inside = await _load(type.name, currentPath: '/A');
+      expect(inside.comics.map((comic) => comic.id), ['b', 'a']);
+      await ComicLinkService.dissolveFolders({'/A'}, type);
+      await checkOrder();
+      if (type == ComicFolderType.favorite) {
+        final item = (await database.favorites.getByKey('test:a'))!;
+        expect(item.createdAt.toUtc(), DateTime.utc(2020));
+        expect(item.updatedAt.toUtc(), DateTime.utc(2020));
+      } else {
+        final item = (await database.downloads.getByKey('test:a'))!;
+        expect(item.downloadedAt.toUtc(), DateTime.utc(2020));
+        expect(item.updatedAt.toUtc(), DateTime.utc(2020));
+      }
+    });
+  }
+
   test('收藏书架在 worker 内加载', () async {
     final favorite = createTestFavorite('test:fav');
     await database.favorites.put(favorite);
@@ -118,16 +173,17 @@ void main() {
     await database.favorites.put(favorite);
     await _addLink(favorite.uniqueKey, ComicFolderType.favorite.name);
 
-    // 生产路径：bloc 通过 runInIsolate 提交整个书架任务。
+    // 生产路径：bloc 通过 runInIsolateWithDb 提交整个书架任务。
     final task = ShelfLoadTask(
-      handle: database.db.handle,
       mode: 'favorite',
       currentPath: '',
       keyword: '',
       sort: 'dd',
       sources: const <String>[],
     );
-    final result = await runInIsolate(loadShelfInIsolate, task);
+    final result = await database.runInIsolateWithDb(
+      (db) => loadShelfInIsolate(db, task),
+    );
     expect(result.comics, hasLength(1));
     expect(result.comics.single.id, favorite.comicId);
     expect(result.searchTexts, isNotEmpty);
@@ -299,6 +355,36 @@ void main() {
       expect(++pages, lessThan(10));
     }
     expect(seen, hasLength(6));
+  });
+
+  test('隐藏文件夹及内部漫画时仅加载根目录漫画（搜索也不展示文件夹内漫画）', () async {
+    await _putFolder(syncId: 'sync-a', name: 'A');
+    await _putFolder(syncId: 'sync-b', name: 'B', parentSyncId: 'sync-a');
+    await _addComicsToFolder('onlyroot:root', 2, null);
+    await _addComicsToFolder('onlyroot:a', 3, 'sync-a');
+    await _addComicsToFolder('onlyroot:b', 4, 'sync-b');
+
+    final result = await _load('favorite', hideFolderComics: true);
+    expect(result.folders, isEmpty);
+    expect(result.folderComicCounts, isEmpty);
+    expect(result.folderCovers, isEmpty);
+    expect(result.comics, hasLength(2));
+    expect(
+      result.comics.every((c) => c.id.startsWith('onlyroot:root')),
+      isTrue,
+    );
+
+    final searched = await _load(
+      'favorite',
+      hideFolderComics: true,
+      keyword: 'onlyroot',
+    );
+    expect(searched.folders, isEmpty);
+    expect(searched.comics, hasLength(2));
+    expect(
+      searched.comics.every((c) => c.id.startsWith('onlyroot:root')),
+      isTrue,
+    );
   });
 
   test('文件夹漫画数跟随来源筛选并跳过已软删漫画', () async {

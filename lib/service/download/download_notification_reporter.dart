@@ -1,5 +1,3 @@
-import 'dart:io';
-
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
@@ -7,6 +5,7 @@ import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/notification.dart';
 import 'package:zephyr/service/download/download_progress_reporter.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 三端统一的下载完成/失败通知 reporter。
 ///
@@ -23,6 +22,8 @@ class DownloadNotificationReporter extends DownloadProgressReporter {
 
   @override
   Future<void> sendNotification(String title, String body) async {
+    // Web 端没有 flutter_local_notifications 实现，完成提示由应用内 toast 承担。
+    if (isWeb) return;
     try {
       if (isOhos) {
         await publishOhosNotification(
@@ -47,7 +48,7 @@ class DownloadNotificationReporter extends DownloadProgressReporter {
   }
 
   Future<NotificationDetails> _buildNotificationDetails() async {
-    if (Platform.isAndroid) {
+    if (BreezePlatform.isAndroid) {
       return NotificationDetails(
         android: AndroidNotificationDetails(
           'download_complete',
@@ -60,15 +61,15 @@ class DownloadNotificationReporter extends DownloadProgressReporter {
       );
     }
 
-    if (Platform.isWindows) {
+    if (BreezePlatform.isWindows) {
       return const NotificationDetails(windows: WindowsNotificationDetails());
     }
 
-    if (Platform.isLinux) {
+    if (BreezePlatform.isLinux) {
       return const NotificationDetails(linux: LinuxNotificationDetails());
     }
 
-    if (Platform.isMacOS || Platform.isIOS) {
+    if (BreezePlatform.isMacOS || BreezePlatform.isIOS) {
       return const NotificationDetails(
         iOS: DarwinNotificationDetails(
           presentAlert: true,

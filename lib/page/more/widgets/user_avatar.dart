@@ -1,15 +1,11 @@
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
-
-import 'package:venire_design_system/icons.dart';
-import 'package:venire_assets/venire_assets.dart';
+import 'package:zephyr/util/io/local_image.dart';
 
 /// 用户头像（CalmUI 版）：圆角描边环 + 柔和底色兜底，点击可看大图。
 class UserAvatar extends StatelessWidget {
@@ -42,17 +38,17 @@ class UserAvatar extends StatelessWidget {
                   child: _frame(
                     child: pictureInfo.url.contains('nopic-Male.gif')
                         ? Image.asset(
-                            VenireAssets.defaultCover,
+                            'asset/image/assets/default_cover.png',
                             fit: BoxFit.cover,
                           )
-                        : Image.file(File(state.imagePath!), fit: BoxFit.cover),
+                        : localImage(state.imagePath, fit: BoxFit.cover),
                   ),
                 );
               case PictureLoadStatus.failure:
                 if (state.result.toString().contains('404')) {
                   return _frame(
                     child: Image.asset(
-                      VenireAssets.defaultCover,
+                      'asset/image/assets/default_cover.png',
                       fit: BoxFit.cover,
                     ),
                   );
@@ -67,8 +63,8 @@ class UserAvatar extends StatelessWidget {
                             GetPicture(pictureInfo),
                           );
                         },
-                        child: GlyphIcon(
-                          AppGlyphs.refresh,
+                        child: Icon(
+                          Icons.refresh_rounded,
                           size: context.calmMetrics.isMobile ? 24 : 20,
                           color: c.text3,
                         ),

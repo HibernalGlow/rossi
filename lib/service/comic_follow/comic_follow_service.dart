@@ -4,14 +4,20 @@ import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/notification.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
-import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 const _kMaxRetryCount = 3;
 const _kComicUpdateChannelId = 'comic_update_channel';
 final _kComicUpdateChannelName = t.comicFollow.updateChannelName;
 final _kComicUpdateChannelDesc = t.comicFollow.updateChannelDesc;
+
+/// 追更页首屏读取结果。
+typedef ComicFollowLoadResult = ({
+  List<ComicFollow> follows,
+  Map<String, UnifiedComicHistory> histories,
+});
 
 class ComicFollowDetection {
   const ComicFollowDetection({
@@ -45,9 +51,15 @@ class ComicFollowService {
     await database.follows.put(follow);
   }
 
-  /// 查询全部未删除的追更记录
-  Future<List<ComicFollow>> listActiveFollows() async =>
-      database.follows.listActive();
+  /// 追更页首屏：追更列表与阅读历史由各自仓库决定是否在后台 isolate 读取。
+  Future<ComicFollowLoadResult> loadActiveInWorker() async {
+    final follows = await database.follows.listActiveInWorker();
+    final histories = await database.histories.listActiveInWorker();
+    return (
+      follows: follows,
+      histories: {for (final history in histories) history.uniqueKey: history},
+    );
+  }
 
   /// 查询未删除的阅读历史，供追更页关联阅读进度和最后阅读时间。
   Future<Map<String, UnifiedComicHistory>> listActiveHistories() async {
@@ -91,47 +103,44 @@ class ComicFollowService {
     return null;
   }
 
-  /// 发送更新通知与应用内提示。
-  ///
-  /// 两半各走各的通道，**口径不同且刻意如此**：
-  /// - 系统通知栏那一条本轮不动（`flutter_local_notifications`，见 ADR-0020 的
-  ///   「明确不做」）；
-  /// - 应用内那一条登记成 [NotifyTopic.followUpdate]，于是它能被逐事项开关关掉。
-  ///   关掉之后下拉栏仍会响 —— 这不是漏了一半，是两条通道的分界。
-  ///
-  /// [userInitiated] 由「手动刷新追更」传 `true`：那一次的提示是按钮的回应。
-  Future<void> notifyUpdate(
-    int updateCount, {
-    bool userInitiated = false,
-  }) async {
+  /// 发送更新通知与应用内提示
+  Future<void> notifyUpdate(int updateCount) async {
     final title = t.comicFollow.updateTitle;
     final body = updateCount == 1
         ? t.comicFollow.updatedComicsSingle
         : t.comicFollow.updatedComicsMultiple(count: updateCount);
 
-    try {
-      final id = DateTime.now().millisecondsSinceEpoch % 2147483647;
-      if (isOhos) {
-        await publishOhosNotification(id: id, title: title, body: body);
-      } else {
-        await flutterLocalNotificationsPlugin.show(
-          id: id,
-          title: title,
-          body: body,
-          notificationDetails: _notificationDetails(),
-        );
+    // 浏览器没有本地通知插件实现，追更结果只走下面的应用内 toast。
+    if (!isWeb) {
+      try {
+        final id = DateTime.now().millisecondsSinceEpoch % 2147483647;
+        if (isOhos) {
+          await publishOhosNotification(id: id, title: title, body: body);
+        } else {
+          await flutterLocalNotificationsPlugin.show(
+            id: id,
+            title: title,
+            body: body,
+            notificationDetails: _notificationDetails(),
+          );
+        }
+      } catch (e, s) {
+        logger.e('追更通知发送失败', error: e, stackTrace: s);
       }
-    } catch (e, s) {
-      logger.e('追更通知发送失败', error: e, stackTrace: s);
     }
 
-    notifyAmbient(
-      NotifyTopic.followUpdate,
-      body,
-      title: title,
-      duration: const Duration(seconds: 3),
-      userInitiated: userInitiated,
-    );
+    try {
+      eventBus.fire(
+        ToastEvent(
+          type: ToastType.info,
+          title: title,
+          message: body,
+          duration: const Duration(seconds: 3),
+        ),
+      );
+    } catch (e, s) {
+      logger.e('追更 Toast 发送失败', error: e, stackTrace: s);
+    }
   }
 
   NotificationDetails _notificationDetails() {

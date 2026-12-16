@@ -7,12 +7,10 @@ import 'package:device_info_plus/device_info_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:markdown_widget/widget/markdown_block.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    show showVenireDialog;
 import 'package:package_info_plus/package_info_plus.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_guard/permission_guard.dart';
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
@@ -23,17 +21,10 @@ import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
-
-/// 「一周内不再提醒」静默期截止时间的存储键（毫秒时间戳）。
-const String updateSnoozeUntilPrefsKey = 'update_snooze_until_ms';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 「一周内不再提醒」的静默时长。
 const Duration updateSnoozeDuration = Duration(days: 7);
-
-/// 用户已查看过更新日志的版本号存储键。
-const String changelogSeenVersionPrefsKey = 'changelog_seen_version';
 
 /// 检测到的可用更新；非空时「更新日志」条目展示 NEW 徽标。
 /// 只做界面提示，不额外发送通知。
@@ -43,8 +34,8 @@ final ValueNotifier<GithubReleaseJson?> pendingAppUpdate =
 /// 该版本的更新日志是否已看过（看过则不再展示 NEW 徽标）。
 Future<bool> isChangelogSeen(String version) async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    return prefs.getString(changelogSeenVersionPrefsKey) == version;
+    final state = (await LocalPreferenceStore.ensureLoaded()).state;
+    return state.update.changelogSeenVersion == version;
   } catch (e, stackTrace) {
     logger.e('读取更新日志已读版本失败', error: e, stackTrace: stackTrace);
     return false;
@@ -58,8 +49,7 @@ Future<void> markChangelogSeen([String? version]) async {
   pendingAppUpdate.value = null;
   if (seenVersion == null) return;
   try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(changelogSeenVersionPrefsKey, seenVersion);
+    await LocalPreferenceStore.instance.setChangelogSeenVersion(seenVersion);
   } catch (e, stackTrace) {
     logger.e('保存更新日志已读版本失败', error: e, stackTrace: stackTrace);
   }
@@ -68,9 +58,9 @@ Future<void> markChangelogSeen([String? version]) async {
 /// 更新提醒是否处于「一周内不再提醒」的静默期。
 Future<bool> isUpdateReminderSnoozed() async {
   try {
-    final prefs = await SharedPreferences.getInstance();
-    final untilMs = prefs.getInt(updateSnoozeUntilPrefsKey);
-    if (untilMs == null) return false;
+    final untilMs =
+        (await LocalPreferenceStore.ensureLoaded()).state.update.snoozeUntilMs;
+    if (untilMs <= 0) return false;
     return DateTime.now().millisecondsSinceEpoch < untilMs;
   } catch (e, stackTrace) {
     logger.e('读取更新提醒静默时间失败', error: e, stackTrace: stackTrace);
@@ -81,11 +71,10 @@ Future<bool> isUpdateReminderSnoozed() async {
 /// 设置「一周内不再提醒」。
 Future<bool> snoozeUpdateReminderForWeek() async {
   try {
-    final prefs = await SharedPreferences.getInstance();
     final untilMs = DateTime.now()
         .add(updateSnoozeDuration)
         .millisecondsSinceEpoch;
-    await prefs.setInt(updateSnoozeUntilPrefsKey, untilMs);
+    await LocalPreferenceStore.instance.setUpdateSnoozeUntilMs(untilMs);
     return true;
   } catch (e, stackTrace) {
     logger.e('保存更新提醒静默时间失败', error: e, stackTrace: stackTrace);
@@ -229,7 +218,7 @@ Future<void> installApk(String apkUrl) async {
 }
 
 Future<bool> _requestInstallPackagesPermission() async {
-  if (!Platform.isAndroid) return false;
+  if (!BreezePlatform.isAndroid) return false;
   try {
     final status = await Permission.requestInstallPackages.status;
     if (status.isGranted) {
@@ -265,13 +254,6 @@ bool _isGithubReleaseDownloadUrl(String url) {
 }
 
 Future<void> checkUpdate(BuildContext context) async {
-  // fork 构建默认跳过（见 `GlobalSettingState.skipUpdateCheck`）：本仓版本号永远
-  // 低于上游，弹出来的只会是 deretame/Breeze 的安装包。
-  if (globalSetting.skipUpdateCheck) {
-    logger.d('已开启「跳过更新检查」，本次不请求上游版本');
-    return;
-  }
-
   if (!context.mounted) return;
   // 静默期只抑制弹窗，仍然检测版本，好让「更新日志」保留 NEW 徽标。
   final snoozed = await isUpdateReminderSnoozed();
@@ -291,7 +273,7 @@ Future<void> checkUpdate(BuildContext context) async {
         arch = abis.first;
         logger.d(arch);
       }
-    } else if (Platform.isAndroid) {
+    } else if (BreezePlatform.isAndroid) {
       AndroidDeviceInfo androidInfo = await deviceInfo.androidInfo;
       List<String> abis = androidInfo.supportedAbis;
       if (abis.isNotEmpty) {
@@ -321,46 +303,50 @@ Future<void> checkUpdate(BuildContext context) async {
   final releaseNotes = releaseInfo;
   final releasePageUrl = url;
 
-  showVenireDialog<void>(
+  showDialog(
     context: context,
-    title: t.update.newVersion,
-    icon: Icons.system_update_rounded,
-    maxWidth: 540,
-    builder: (_) => MarkdownBlock(data: releaseNotes),
-    actionsBuilder: (dialogContext) => [
-      TextButton(
-        child: Text(t.update.snoozeWeek),
-        onPressed: () async {
-          dialogContext.pop();
-          if (await snoozeUpdateReminderForWeek()) {
-            showSuccessToast(t.update.snoozeWeekSuccess);
-          }
-        },
-      ),
-      TextButton(
-        child: Text(t.common.cancel),
-        onPressed: () => dialogContext.pop(),
-      ),
-      TextButton(
-        child: Text(t.update.goToGitHub),
-        onPressed: () {
-          openExternalUrl(Uri.parse(releasePageUrl));
-          dialogContext.pop();
-        },
-      ),
-      if (Platform.isAndroid)
-        FilledButton(
-          child: Text(t.update.downloadInstall),
-          onPressed: () async {
-            dialogContext.pop();
-            for (var apkUrl in temp.assets) {
-              if (apkUrl.browserDownloadUrl.contains(arch) &&
-                  !apkUrl.browserDownloadUrl.contains("skia")) {
-                await installApk(apkUrl.browserDownloadUrl);
-              }
-            }
-          },
+    builder: (context) {
+      return AlertDialog(
+        title: Text(t.update.newVersion),
+        content: SingleChildScrollView(
+          child: MarkdownBlock(data: releaseNotes),
         ),
-    ],
+        actions: [
+          TextButton(
+            child: Text(t.update.snoozeWeek),
+            onPressed: () async {
+              context.pop();
+              if (await snoozeUpdateReminderForWeek()) {
+                showSuccessToast(t.update.snoozeWeekSuccess);
+              }
+            },
+          ),
+          TextButton(
+            child: Text(t.common.cancel),
+            onPressed: () => context.pop(),
+          ),
+          TextButton(
+            child: Text(t.update.goToGitHub),
+            onPressed: () {
+              openExternalUrl(Uri.parse(releasePageUrl));
+              context.pop();
+            },
+          ),
+          if (BreezePlatform.isAndroid)
+            TextButton(
+              child: Text(t.update.downloadInstall),
+              onPressed: () async {
+                context.pop();
+                for (var apkUrl in temp.assets) {
+                  if (apkUrl.browserDownloadUrl.contains(arch) &&
+                      !apkUrl.browserDownloadUrl.contains("skia")) {
+                    await installApk(apkUrl.browserDownloadUrl);
+                  }
+                }
+              },
+            ),
+        ],
+      );
+    },
   );
 }

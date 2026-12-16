@@ -1,6 +1,8 @@
 import 'dart:convert';
 
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 
 List<String> mirrorBaseUrls = [
   "https://v4.gh-proxy.org/",
@@ -136,11 +138,23 @@ Future<Map<String, dynamic>> fetchReleaseData(String fullUrl) async {
 }
 
 /// 非 2xx 时返回响应本体，供上层按状态码与错误正文降级。
+///
+/// C/S 模式下这一次请求也走 `breeze-server`：服务端带回状态码与正文，
+/// 浏览器因此不会被 GitHub 的 CORS 拦住。两条路径的异常语义一致，
+/// 非 2xx 都转成响应本体交给调用方降级（404 / 限流判定依赖错误正文）。
 Future<FetchResponse> _fetchIncludingError(
   String url, {
   required Map<String, String> headers,
 }) async {
   try {
+    if (AppClientModeStore.isServerMode) {
+      final remote = await fetchPluginRemote(
+        url,
+        headers: headers,
+        receiveTimeout: const Duration(seconds: 30),
+      );
+      return remote.response;
+    }
     return await fetch(url, headers: headers);
   } on FetchException catch (e) {
     return e.response;

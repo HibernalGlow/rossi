@@ -8,11 +8,10 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
 import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/service/update/json/github_release_json.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/system/external_link.dart';
 
-import 'package:venire_design_system/icons.dart';
 const _proxyReleasesApiUrl =
     '$breezeGithubApi/repos/breeze-project-org/Breeze/releases';
 const _githubReleasesApiUrl =
@@ -27,7 +26,7 @@ class ChangelogPage extends StatefulWidget {
 }
 
 class _ChangelogPageState extends State<ChangelogPage> {
-  final ScrollController _scrollController = ScrollController();
+  final ScrollController _scrollController = CalmScrollController();
 
   List<GithubReleaseJson> _releases = [];
   bool _isLoading = true; // 首次加载状态
@@ -209,7 +208,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
               },
             ),
           ),
-        ),
+        ).withWindowsWheel(),
       );
     }
 
@@ -229,7 +228,7 @@ class _ChangelogPageState extends State<ChangelogPage> {
               ),
             ),
           ],
-        ),
+        ).withWindowsWheel(),
       );
     }
 
@@ -481,7 +480,11 @@ class _AttachmentChipState extends State<_AttachmentChip> {
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  GlyphIcon(AppGlyphs.download, size: m.isMobile ? 18 : 13.5, color: c.accent),
+                  Icon(
+                    Icons.download_rounded,
+                    size: m.isMobile ? 18 : 13.5,
+                    color: c.accent,
+                  ),
                   const SizedBox(width: 6),
                   Flexible(
                     child: Text(

@@ -1,7 +1,6 @@
 import 'dart:convert';
 
 import 'package:zephyr/database/database.dart';
-import 'package:zephyr/database/db.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart'
     show Doc;
@@ -11,20 +10,16 @@ import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
 
 /// 下载章节查找任务：在 worker isolate 内读库并解析 chapters JSON。
 class DownloadChapterLookupTask {
   const DownloadChapterLookupTask({
-    required this.handle,
     required this.downloadKey,
     this.chapterKeys = const <String>[],
     this.order,
     this.fallbackFirst = false,
     this.includeRecord = false,
   });
-
-  final int handle;
 
   /// `'$source:$comicId'`。
   final String downloadKey;
@@ -58,12 +53,12 @@ class DownloadChapterLookup {
 
 /// 在 worker isolate 内完成「下载记录读取 + chapters JSON 解析 + 目标章节匹配」。
 ///
-/// UI 侧只传 handle / key / 少量匹配参数，章节与图片的 JSON 解析不占 UI 线程。
+/// UI 侧只传 key / 少量匹配参数，章节与图片的 JSON 解析不占 UI 线程；
+/// [db] 由 `Database.runInIsolateWithDb` 在目标 isolate 内重建。
 Future<DownloadChapterLookup> lookupDownloadedChapterInIsolate(
+  Database db,
   DownloadChapterLookupTask task,
 ) async {
-  await initRustLib();
-  final db = Database.fromHandle(task.handle);
   // includeRecord 时一次取整行（避免先读 chapters 再读整行）；否则只读 chapters，
   // 仅当 chapters 里没有图片时才补读 detailJson 兜底。
   final record = task.includeRecord
@@ -127,13 +122,11 @@ Future<List<DownloadChapter>> _resolveChaptersFromDb(
 /// 本地（已下载）章节读取任务：返回该章的图片列表，供阅读页直接使用。
 class LocalChapterReadTask {
   const LocalChapterReadTask({
-    required this.handle,
     required this.pluginId,
     required this.comicId,
     required this.epsId,
   });
 
-  final int handle;
   final String pluginId;
   final String comicId;
   final int epsId;
@@ -143,10 +136,9 @@ class LocalChapterReadTask {
 ///
 /// 章节切换时每个章节都会调用；解析（含图片列表）全部在 worker 完成。
 Future<NormalComicEpInfo> readLocalChapterInIsolate(
+  Database db,
   LocalChapterReadTask task,
 ) async {
-  await initRustLib();
-  final db = Database.fromHandle(task.handle);
   final key = '${task.pluginId}:${task.comicId}';
   final chapters = await _resolveChaptersFromDb(db, key);
   if (chapters.isEmpty) {
@@ -186,12 +178,7 @@ Future<NormalComicEpInfo> readLocalChapterInIsolate(
 
 /// 下载入口详情任务：读完整下载记录并解析 detailJson。
 class DownloadComicInfoTask {
-  const DownloadComicInfoTask({
-    required this.handle,
-    required this.downloadKey,
-  });
-
-  final int handle;
+  const DownloadComicInfoTask({required this.downloadKey});
 
   /// `'$source:$comicId'`。
   final String downloadKey;
@@ -210,11 +197,10 @@ class DownloadComicInfo {
 /// 详情页原先在 UI 侧做 `getByKey` + `jsonDecode(detailJson)` + cover/creator
 /// 深拷贝（下载入口约 10ms 卡顿），这里整体搬进 worker。
 Future<DownloadComicInfo> readDownloadedComicInfoInWorker(
+  Database db,
   DownloadComicInfoTask task,
 ) async {
-  await initRustLib();
-  final record = await Database.fromHandle(task.handle).downloads
-      .getByKey(task.downloadKey);
+  final record = await db.downloads.getByKey(task.downloadKey);
   if (record == null) {
     return const DownloadComicInfo(record: null, info: null);
   }
@@ -247,12 +233,7 @@ Map<String, dynamic> _deepCopyMap(Object value) {
 
 /// 已下载章节 id 任务：只读章节载荷，解析在 worker 内完成。
 class DownloadChapterIdsTask {
-  const DownloadChapterIdsTask({
-    required this.handle,
-    required this.downloadKey,
-  });
-
-  final int handle;
+  const DownloadChapterIdsTask({required this.downloadKey});
 
   /// `'$source:$comicId'`。
   final String downloadKey;
@@ -263,19 +244,14 @@ class DownloadChapterIdsTask {
 /// 详情页章节角标只需要 id；图片信息多的漫画章节 JSON 很大，
 /// 解码与解析都不应落到 UI isolate，也不把整条记录搬回 UI。
 Future<Set<String>> readDownloadedChapterIdsInWorker(
+  Database db,
   DownloadChapterIdsTask task,
 ) async {
-  await initRustLib();
-  final rows = await BreezeDatabase.fromHandle(task.handle).query(
-    'SELECT "chapters","detailJson" FROM "UnifiedComicDownload" '
-    'WHERE "uniqueKey" = ? LIMIT 1',
-    <Object?>[task.downloadKey],
-  );
-  if (rows.isEmpty) return const <String>{};
-  final row = rows.single;
+  final payload = await db.downloads.getChapterPayload(task.downloadKey);
+  if (payload == null) return const <String>{};
   return resolveDownloadChaptersFromJson(
-    chaptersJson: row['chapters']?.toString() ?? '',
-    detailJson: row['detailJson']?.toString() ?? '',
+    chaptersJson: payload.chapters,
+    detailJson: payload.detailJson,
   ).map((chapter) => chapter.id).toSet();
 }
 

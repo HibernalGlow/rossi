@@ -43,10 +43,17 @@ class SearchBookmarkState {
   final bool sortAscending;
 
   /// 筛选+排序后的可见列表。
-  List<SearchBookmark> get visibleItems {
-    final filtered = selectedSources.isEmpty
-        ? items.toList()
-        : items.where((item) => selectedSources.contains(item.source)).toList();
+  List<SearchBookmark> visibleItems(String query) {
+    final filtered = items
+        .where(
+          (item) =>
+              (selectedSources.isEmpty ||
+                  selectedSources.contains(item.source)) &&
+              (query.isEmpty ||
+                  item.keyword.toLowerCase().contains(query) ||
+                  item.anchorTitle.toLowerCase().contains(query)),
+        )
+        .toList();
     filtered.sort(
       (a, b) => sortAscending
           ? a.updatedAt.compareTo(b.updatedAt)

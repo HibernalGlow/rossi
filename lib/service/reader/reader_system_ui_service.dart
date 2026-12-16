@@ -1,8 +1,8 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 阅读器系统 UI（状态栏/导航栏）服务。
 ///
@@ -18,9 +18,12 @@ class ReaderSystemUiService {
   bool? _lastMenuVisible;
   bool? _lastKeepStatusBar;
 
-  bool get _isAndroid => !kIsWeb && Platform.isAndroid;
+  bool get _isAndroid => !kIsWeb && BreezePlatform.isAndroid;
   bool get _isMobile =>
-      !kIsWeb && !(Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+      !kIsWeb &&
+      !(BreezePlatform.isWindows ||
+          BreezePlatform.isLinux ||
+          BreezePlatform.isMacOS);
 
   /// 延迟同步系统栏显隐。
   void scheduleSync(

@@ -1,12 +1,12 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:markdown_widget/markdown_widget.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/page/plugin_settings/models/plugin_detail.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/json/json_value.dart';
@@ -14,11 +14,10 @@ import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/main.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 新插件详情页（CalmUI 版）：简介 + 作者 + md 长文 + 主页入口。
 /// 长文按需调 `getPluginDetail` 获取，不在列表/设置页预取。
 @RoutePage()
-class PluginDetailPage extends StatefulWidget {
+class PluginDetailPage extends ConsumerStatefulWidget {
   const PluginDetailPage({
     super.key,
     required this.from,
@@ -31,10 +30,10 @@ class PluginDetailPage extends StatefulWidget {
   final String pluginDisplayName;
 
   @override
-  State<PluginDetailPage> createState() => _PluginDetailPageState();
+  ConsumerState<PluginDetailPage> createState() => _PluginDetailPageState();
 }
 
-class _PluginDetailPageState extends State<PluginDetailPage> {
+class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
   bool _loading = true;
   String? _error;
   PluginDetail? _detail;
@@ -54,7 +53,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
       _error = null;
     });
     try {
-      final registry = context.read<PluginRegistryCubit>().state;
+      final registry = ref.read(pluginRegistryProvider);
       final cached = registry.infos[widget.pluginUuid];
       final localVersion =
           registry.plugins[widget.pluginUuid]?.version.trim() ?? '';
@@ -205,7 +204,11 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
                     placeholder: Container(
                       color: c.surface2,
                       alignment: Alignment.center,
-                      child: GlyphIcon(AppGlyphs.puzzle, size: m.isMobile ? 34 : 30, color: c.text3),
+                      child: Icon(
+                        Icons.extension_outlined,
+                        size: m.isMobile ? 34 : 30,
+                        color: c.text3,
+                      ),
                     ),
                   ),
                 ),
@@ -412,7 +415,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
           borderRadius: BorderRadius.circular(12),
         ),
         alignment: Alignment.center,
-        child: GlyphIcon(AppGlyphs.account, size: 20, color: c.text3),
+        child: Icon(Icons.person_outline_rounded, size: 20, color: c.text3),
       );
     }
     return ClipRRect(
@@ -425,7 +428,7 @@ class _PluginDetailPageState extends State<PluginDetailPage> {
           placeholder: Container(
             color: c.surface2,
             alignment: Alignment.center,
-            child: GlyphIcon(AppGlyphs.account, size: 20, color: c.text3),
+            child: Icon(Icons.person_outline_rounded, size: 20, color: c.text3),
           ),
         ),
       ),

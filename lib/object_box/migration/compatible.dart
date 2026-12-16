@@ -3,10 +3,10 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:path/path.dart' as p;
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/database/database.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
 import 'package:zephyr/object_box/migration/migration_v1_to_v2.dart';
@@ -20,9 +20,39 @@ import 'package:zephyr/object_box/migration/migration_v8_to_v9.dart';
 import 'package:zephyr/object_box/migration/migration_v9_to_v10.dart';
 import 'package:zephyr/object_box/migration/migration_v10_to_v11.dart';
 import 'package:zephyr/object_box/migration/migration_v11_to_v12.dart';
+import 'package:zephyr/object_box/migration/migration_v12_to_v13.dart';
 
 const _defaultCompatibleVersion = 'v1';
-const _latestCompatibleVersion = 'v12';
+const _latestCompatibleVersion = 'v13';
+
+/// 解析兼容版本号（如 `'v12'` -> `12`），空或非法格式回退为 `1`。
+int parseCompatibleVersionNumber(String version) {
+  final trimmed = version.trim();
+  if (trimmed.isEmpty) return 1;
+  final digits = trimmed.startsWith('v') || trimmed.startsWith('V')
+      ? trimmed.substring(1)
+      : trimmed;
+  return int.tryParse(digits) ?? 1;
+}
+
+/// 无旧 ObjectBox 数据库时执行的全局设置兼容迁移（新安装与近期升级用户共用）。
+///
+/// 返回 `true` 表示确实执行了版本推进或迁移写入。
+Future<bool> runNonLegacyCompatibleMigration(Database database) async {
+  final version = await getCompatibleVersion(database);
+  if (version == _latestCompatibleVersion) {
+    return false;
+  }
+  if (parseCompatibleVersionNumber(version) < 13) {
+    await migrateV12ToV13(database);
+  }
+  await setCompatibleVersion(database, _latestCompatibleVersion);
+  logger.i(
+    '[compatible-migration] 未找到旧 ObjectBox 数据，已完成全局迁移并标记 '
+    '$_latestCompatibleVersion',
+  );
+  return true;
+}
 
 /// 旧 ObjectBox 数据库是否真实存在。
 ///
@@ -48,16 +78,9 @@ Future<void> ensureCompatibleMigration(BuildContext context) async {
   try {
     final dbRoot = await getDbPath();
     if (!hasLegacyObjectBoxDatabase(dbRoot)) {
-      final version = await getCompatibleVersion(database);
-      if (version != _latestCompatibleVersion) {
-        await setCompatibleVersion(database, _latestCompatibleVersion);
-        if (context.mounted) {
-          await _refreshGlobalSetting(context.read<GlobalSettingCubit>());
-        }
-        logger.i(
-          '[compatible-migration] 未找到旧 ObjectBox 数据，直接标记 '
-          '$_latestCompatibleVersion',
-        );
+      final changed = await runNonLegacyCompatibleMigration(database);
+      if (changed && context.mounted) {
+        await _refreshGlobalSetting();
       }
       return;
     }
@@ -143,25 +166,36 @@ Future<void> ensureCompatibleMigration(BuildContext context) async {
 
     if (version == 'v11') {
       await migrateV11ToV12(database);
-      await setCompatibleVersion(database, _latestCompatibleVersion);
+      await setCompatibleVersion(database, 'v12');
       migrated = true;
       version = 'v12';
     }
 
+    if (version == 'v12') {
+      await migrateV12ToV13(database);
+      await setCompatibleVersion(database, _latestCompatibleVersion);
+      migrated = true;
+      version = 'v13';
+    }
+
     if (migrated && context.mounted) {
-      await _refreshGlobalSetting(context.read<GlobalSettingCubit>());
+      await _refreshGlobalSetting();
     }
   } catch (e, stackTrace) {
     logger.e('Compatible migration failed', error: e, stackTrace: stackTrace);
   }
 }
 
-Future<void> _refreshGlobalSetting(GlobalSettingCubit cubit) async {
+/// 迁移后把数据库里的全局设置重新灌回进程级单例。
+///
+/// 这里没有 UI，直接走 [GlobalSettingStore.instance]；
+/// `GlobalSettingNotifier.updateALl` 本身也只是转发到这里。
+Future<void> _refreshGlobalSetting() async {
   final setting = await database.userSettings.get();
   if (setting == null) {
     return;
   }
-  cubit.updateALl(setting.globalSetting);
+  GlobalSettingStore.instance.updateALl(setting.globalSetting);
 }
 
 Future<String> getCompatibleVersion(Database database) async {

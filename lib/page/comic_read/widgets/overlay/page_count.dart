@@ -1,26 +1,28 @@
 import 'dart:async';
-import 'dart:io';
 import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/util/ohos/file_bridge.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/ohos/file_bridge.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
-import 'package:venire_design_system/icons.dart';
-class PageCountWidget extends StatefulWidget {
+class PageCountWidget extends ConsumerStatefulWidget {
   final String epPages;
   final int Function()? getCurrentChapterStartSlot;
   final int Function()? getCurrentChapterSlotCount;
   final bool Function(int globalSlot)? isTransitionSlot;
   final String transitionText;
+  final ReadSettingState? effectiveReadSetting;
 
   const PageCountWidget({
     super.key,
@@ -29,13 +31,14 @@ class PageCountWidget extends StatefulWidget {
     this.getCurrentChapterSlotCount,
     this.isTransitionSlot,
     this.transitionText = '',
+    this.effectiveReadSetting,
   });
 
   @override
-  State<PageCountWidget> createState() => _PageCountWidgetState();
+  ConsumerState<PageCountWidget> createState() => _PageCountWidgetState();
 }
 
-class _PageCountWidgetState extends State<PageCountWidget> {
+class _PageCountWidgetState extends ConsumerState<PageCountWidget> {
   StreamSubscription<List<ConnectivityResult>>? _connectivitySubscription;
   ConnectivityResult _connectivityResult = ConnectivityResult.none;
   String _currentTime = '';
@@ -153,16 +156,16 @@ class _PageCountWidgetState extends State<PageCountWidget> {
 
   IconData getBatteryIcon() {
     if (_batteryState == BatteryState.charging) {
-      return Icons.battery_charging_full_rounded;
+      return Icons.battery_charging_full;
     }
-    if (_batteryLevel >= 95) return Icons.battery_full_rounded;
-    if (_batteryLevel >= 80) return Icons.battery_6_bar_rounded;
-    if (_batteryLevel >= 60) return Icons.battery_5_bar_rounded;
-    if (_batteryLevel >= 50) return Icons.battery_4_bar_rounded;
-    if (_batteryLevel >= 30) return Icons.battery_3_bar_rounded;
-    if (_batteryLevel >= 20) return Icons.battery_2_bar_rounded;
-    if (_batteryLevel >= 10) return Icons.battery_1_bar_rounded;
-    return Icons.battery_alert_rounded;
+    if (_batteryLevel >= 95) return Icons.battery_full;
+    if (_batteryLevel >= 80) return Icons.battery_6_bar;
+    if (_batteryLevel >= 60) return Icons.battery_5_bar;
+    if (_batteryLevel >= 50) return Icons.battery_4_bar;
+    if (_batteryLevel >= 30) return Icons.battery_3_bar;
+    if (_batteryLevel >= 20) return Icons.battery_2_bar;
+    if (_batteryLevel >= 10) return Icons.battery_1_bar;
+    return Icons.battery_alert;
   }
 
   void _initConnectivity() async {
@@ -214,21 +217,21 @@ class _PageCountWidgetState extends State<PageCountWidget> {
   IconData _getNetworkStatusIcon(ConnectivityResult result) {
     switch (result) {
       case ConnectivityResult.bluetooth:
-        return Icons.bluetooth_rounded;
+        return Icons.bluetooth;
       case ConnectivityResult.wifi:
-        return Icons.wifi_rounded;
+        return Icons.wifi;
       case ConnectivityResult.ethernet:
-        return Icons.settings_ethernet_rounded;
+        return Icons.router;
       case ConnectivityResult.mobile:
-        return Icons.signal_cellular_alt_rounded;
+        return Icons.network_cell;
       case ConnectivityResult.satellite:
-        return Icons.satellite_alt_rounded;
+        return Icons.satellite_alt;
       case ConnectivityResult.none:
-        return Icons.wifi_off_rounded;
+        return Icons.signal_wifi_off;
       case ConnectivityResult.vpn:
-        return Icons.vpn_key_rounded;
+        return Icons.vpn_key;
       case ConnectivityResult.other:
-        return Icons.signal_cellular_nodata_rounded;
+        return Icons.signal_cellular_off;
     }
   }
 
@@ -265,9 +268,11 @@ class _PageCountWidgetState extends State<PageCountWidget> {
     final pageIndex = context.select<ReaderCubit, int>(
       (value) => value.state.currentSlot,
     );
-    final readSetting = context.select<GlobalSettingCubit, ReadSettingState>(
-      (cubit) => cubit.state.readSetting,
-    );
+    final ReadSettingState readSetting =
+        widget.effectiveReadSetting ??
+        ref.watch(
+          globalSettingNotifierProvider.select((state) => state.readSetting),
+        );
 
     final showPage = readSetting.pageInfoShowPage;
     final showNetwork = readSetting.pageInfoShowNetwork;
@@ -286,8 +291,8 @@ class _PageCountWidgetState extends State<PageCountWidget> {
         readSetting.pageInfoHorizontalPosition ==
             ReaderInfoHorizontalPosition.center
         ? 0.0
-        : (Platform.isIOS ? 22.0 : 12.0);
-    final verticalExtra = Platform.isIOS ? 6.0 : 2.0;
+        : (BreezePlatform.isIOS ? 22.0 : 12.0);
+    final verticalExtra = BreezePlatform.isIOS ? 6.0 : 2.0;
     final showInStatusBar =
         readSetting.pageInfoVerticalPosition ==
             ReaderInfoVerticalPosition.top &&
@@ -407,6 +412,8 @@ class _PageInfoPanel extends StatelessWidget {
     final alpha = (opacityPercent / 100).clamp(0.2, 1.0);
     final radius = BorderRadius.circular(10);
     final capsuleColor = c.surface.withValues(alpha: alpha);
+    // 胶囊底色始终是 c.surface（带透明度），字色必须与自身底色成对取 c.text，
+    // 避免浅色主题配黑色阅读背景时把白字画在半透明白底上。
     final ink = c.text;
     final mutedInk = ink.withValues(alpha: 0.74);
     final borderColor = ink.withValues(alpha: 0.14 * alpha);
@@ -429,14 +436,14 @@ class _PageInfoPanel extends StatelessWidget {
       items.add(Text(pageText, style: textStyle));
     }
     if (showNetwork) {
-      items.add(VenireAutoGlyphIcon.fromIconData(networkIcon, color: mutedInk, size: iconSize));
+      items.add(Icon(networkIcon, color: mutedInk, size: iconSize));
     }
     if (showBattery) {
       items.add(
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            VenireAutoGlyphIcon.fromIconData(batteryIcon, color: mutedInk, size: iconSize),
+            Icon(batteryIcon, color: mutedInk, size: iconSize),
             const SizedBox(width: 3),
             Text('$batteryLevel%', style: textStyle),
           ],

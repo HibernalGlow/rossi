@@ -5,7 +5,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/page/setting/data_backup/backup_restore.dart';
 
 import '../test_helper.dart';
 
@@ -26,12 +25,10 @@ void main() {
     await database.favorites.removeAll();
 
     // includeDownloads=false：恢复备份里的收藏，同时保留本机下载记录。
-    final restored = await importBackupData(
-      RestoreBackupTask(
-        handle: database.db.handle,
-        dataJsonPath: path,
-        includeDownloads: false,
-      ),
+    final restored = await database.restoreBackupData(
+      dataJsonPath: path,
+      includeDownloads: false,
+      deviceId: 'test-device',
     );
 
     expect(restored, isNotNull, reason: '备份里的 UserSetting 应恢复成功');
@@ -74,12 +71,10 @@ void main() {
     );
     await File(path).writeAsString(json);
 
-    final restored = await importBackupData(
-      RestoreBackupTask(
-        handle: database.db.handle,
-        dataJsonPath: path,
-        includeDownloads: false,
-      ),
+    final restored = await database.restoreBackupData(
+      dataJsonPath: path,
+      includeDownloads: false,
+      deviceId: 'test-device',
     );
 
     expect(restored, isNotNull);

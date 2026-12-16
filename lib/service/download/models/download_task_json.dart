@@ -71,13 +71,25 @@ abstract class DownloadTaskJson with _$DownloadTaskJson {
     @Default(0) int completedImages,
     @Default(0) int reusedImages,
     @Default(0) int totalImages,
-
-    /// 最近一次上报的下载速度（字节/秒）。只用于展示，中断/暂停后可能过期。
-    @Default(0) int bytesPerSecond,
     @Default(<String>[]) List<String> imagePaths,
     @Default(0) int attempt,
     @Default('') String lastErrorCode,
     @Default('') String lastErrorMessage,
+
+    /// 下载完成后要落到的目标文件夹路径。
+    ///
+    /// 语义与书架路径一致（`/a/b`），三种取值：
+    /// - `[]`：未指定，沿用旧行为（下载书架根目录）；
+    /// - `['']`：用户显式选择了根目录；
+    /// - `['/A/B']`：用户选择了子文件夹（多选时可能是多个）。
+    ///
+    /// 默认值为空列表以兼容旧 payload（`fromJson` 缺字段时不会抛错）。
+    @Default(<String>[]) List<String> targetFolderPaths,
+
+    /// 漫画封面元数据：批量下载时用户可能还没进过详情页，先把封面带上，
+    /// 落库时可直接复用，避免下载任务卡片只能显示占位图。
+    @Default('') String coverUrl,
+    @Default('') String coverPath,
   }) = _DownloadTaskJson;
 
   factory DownloadTaskJson.fromJson(Map<String, dynamic> json) =>

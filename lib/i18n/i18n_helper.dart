@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 import 'package:zephyr/i18n/strings.g.dart';
 
@@ -113,6 +114,9 @@ class I18nHelper {
   ///
   /// 传递 BCP-47 语言标签（如 `zh-CN`、`en-US`）。
   static void setRustErrorLanguage(AppLocale locale) {
+    // Web 端没有本地 QuickJS（插件在 breeze-server 上执行），
+    // 也就没有需要同步的错误消息语言。
+    if (isWeb) return;
     final flutterLocale = toFlutterLocale(locale);
     setQjsErrorMessageLanguage(lang: flutterLocale.toLanguageTag());
   }

@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 跳页输入弹窗：胶囊输入框 + 数字过滤 + 页码范围校验（>= 1）。
 ///

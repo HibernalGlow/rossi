@@ -19,17 +19,15 @@
 
 - 应用本身不包含具体漫画内容，漫画数据通过**插件**获取。
 - 插件运行在技术栈 `Dart → Flutter Rust Bridge → Rust → QuickJS` 的 Rust 侧运行时中。
-- 默认内置两个示例源插件，在 `rust/build.rs` 编译时从 CDN 下载并打包进二进制。
+- 默认内置插件（Bika、禁漫等）在 `rust/breeze-core/build.rs` 编译时从 CDN 下载（产物在 `rust/breeze-core/assets/`，已 gitignore）并打包进二进制。
 
 ### 1.2 主要仓库
 
 - **Dart/Flutter 应用**：`lib/`
-- **Rust FFI 库**：`rust/`（crate 名 `windcore`）
-- **本地阅读核心**：`rust/wulfperl/`（`wulfperl`，归档、解码、缩略图、文件浏览与纯策略）
-- **GPU 呈现 / OCR**：`rust/gpu_present/`、`rust/ocr_core/`；Flutter 桥接留在 `windcore`
-- **mImageViewer 上游**：Wulfperl 固定 revision；UnRAR 与源码快照由 Wulfperl 提供
-- **Rust 复用审计**：`docs/mimageviewer-reuse-audit.md`；逐项来源、差异与负责人见 `docs/mimageviewer-reuse-inventory.json`。同步检查 `python3 script/sync_vendored_modules.py` 同时检查源码引用、移植偏离与人工复核基线；不把同名模块或格式识别当作完整能力。
-- **QuickJS 运行时封装**：`rust/rquickjs_playground/`（独立子 crate，可整体抽离）
+- **Rust FFI 库**：`rust/`（workspace 根包，crate 名 `windcore`）
+- **纯 Rust 内核**：`rust/breeze-core/`（无 `flutter_rust_bridge`，App 与后端服务共用）
+- **后端服务**：`rust/breeze-server/`（单用户、无鉴权的 HTTP/WebSocket 服务，复用 breeze-core；**因精力问题，与 Web 瘦客户端 / C/S 模式一并暂停推进**）
+- **QuickJS 运行时封装**：`rust/rquickjs_playground/`（独立子 crate，可整体抽离，不在 workspace 内）
 - **HarmonyOS 宿主工程**：`ohos/`（ArkTS 入口、`BreezeOhosPlugin`、hvigor 配置）
 - **OHOS 调试探针**：`tool/ohos/`（运行期、通知、WebView、音量键等最小启动验证）
 - **Windows 安装器**：`windows-installer/breeze.iss`（Inno Setup 7）
@@ -49,10 +47,12 @@
 
 ### 2.2 Rust
 
-- **主库 crate**：`rust/` 下的 `windcore`
+- **workspace 布局**：`rust/Cargo.toml` 既是 `windcore` 的包清单，也是 workspace 根（`members = ["breeze-core", "breeze-server"]`）。
+  `flutter_rust_bridge.yaml` 的 `rust_root: rust/`、`hook/build.dart` 的 `RustBuilder`、`script/build/build_ohos.dart` 的 `cargo build -p windcore` 都依赖「rust/ 根包 = windcore」，因此不能改成虚拟 workspace
+- **主库 crate**：`rust/` 下的 `windcore`（FRB + 平台 FFI 外壳，业务实现全部在 `breeze-core`）
 - **Rust edition**：2024
 - **Rust 工具链**：由 `rust/rust-toolchain.toml` 固定为 **1.96.1**，并在该工具链下声明 Android / iOS / Windows / Linux / OHOS / macOS target；不要假设跟随系统 stable
-- **Flutter Rust Bridge**：`2.12.0`（Rust 侧通过 `=2.12.0` 精确锁定；代码生成器同版）
+- **Flutter Rust Bridge**：`2.13.0`（Rust 侧通过 `=2.13.0` 精确锁定）
 - **rquickjs**：`0.12.0`（见 `rust/rquickjs_playground/Cargo.toml`），用于执行 JS 插件；`rquickjs-sys` 额外打了 `fix/android-windows-bindgen` 分支 patch（Windows 交叉编译 Android 时 host 侧 bindgen 误用 NDK libclang，上游 issue `#709`，见 `rust/Cargo.toml` 底部）
 
 ### 2.3 状态管理与路由
@@ -64,7 +64,7 @@
 
 ### 2.4 数据持久化与网络
 
-- **本地数据库**：SQLite。Rust 侧 `rusqlite`（`rust/src/db/sql.rs`、`rust/src/api/database.rs`）负责连接/事务/执行，Dart 门面在 `lib/database/`（`BreezeDatabase` + 各领域 Repository）；初始化时只读导入旧 ObjectBox LMDB（`rust/src/db/obx_reader.rs`），完成后可归档 `data.mdb`
+- **本地数据库**：SQLite。建表/迁移、事务、全部业务 SQL 与行形状转换都在 `rust/breeze-core/src/db/`（`schema.rs`、`sql.rs`、`row.rs`、`repos/`），经 `rust/src/api/database.rs` 暴露为 FRB；Dart 侧 `lib/database/` 只是薄包装（`BreezeDatabase` + 各领域 Repository 负责把模型 `toJson()` 交给 Rust、把返回 JSON 交给 `fromJson`）。初始化时只读导入旧 ObjectBox LMDB（`rust/breeze-core/src/db/obx_reader.rs`），完成后可归档 `data.mdb`
 - **HTTP 客户端**：Rust `reqwest`（经 FRB 暴露为 `HttpClient` / Dart `WindHttp`）
 - **图片加载/缓存**：`photo_view`
 - **后台下载**：自研下载队列（`lib/service/download/`）
@@ -84,7 +84,7 @@
 .
 ├── lib/                        # Dart/Flutter 主代码
 │   ├── main.dart               # 应用入口
-│   ├── config/                 # 全局与业务配置（GlobalSetting、各源插件设置等）
+│   ├── config/                 # 全局与业务配置（GlobalSetting、Bika/JM 设置等）
 │   ├── cubit/                  # 全局轻量 Cubit
 │   ├── debug/                  # 调试页面
 │   ├── model/                  # 通用业务模型
@@ -97,19 +97,19 @@
 │   ├── util/                   # 工具类、路由、桌面端适配、下载队列等
 │   │   └── ohos/               # OHOS 平台实现（path_provider / shared_preferences / file_selector / 系统桥）
 │   └── widgets/                # 通用 UI 组件
-├── rust/                       # Cargo workspace；默认构建根包 windcore
-│   ├── wulfperl/             # 本地阅读核心与上游纯逻辑；upstream_sources.json 声明直接源码切片
-│   ├── gpu_present/            # Flutter C ABI / DXGI / IOSurface / wgpu 呈现
-│   ├── ocr_core/               # 独立 OCR / inpaint 管线
-│   ├── src/api/                # 暴露给 Dart 的 API
-│   ├── src/compressed/         # 压缩/打包（tar/zip/brotli/zstd）
-│   ├── src/db/                 # SQLite（rusqlite）、旧 ObjectBox LMDB 导入与归档
-│   ├── src/decode/             # 站点图片反混淆
-│   ├── src/memory/             # 内存统计
-│   ├── src/qjs/                # QuickJS runtime 管理
-│   ├── build.rs                # 编译时从 CDN 下载内置示例插件 bundle，失败回退缓存
+├── rust/                       # workspace 根：根包 = windcore（FRB + FFI 外壳）
+│   ├── src/api/                # 暴露给 Dart 的 API（FRB 签名保持不变）
+│   ├── src/{db,decode,compressed,memory,qjs}/
+│   │                           # 只做 `pub use breeze_core::…` 转发 + FRB 侧同构 DTO
+│   ├── build.rs                # 平台链接指令（Android --pack-dyn-relocs、Windows advapi32）
+│   ├── breeze-core/            # 纯 Rust 内核（无 FRB）：db/qjs/decode/compressed/memory/paths
+│   │   ├── build.rs            # 编译时从 CDN 下载内置插件 bundle（Bika/禁漫），失败回退缓存
+│   │   ├── src/db/schema_v3.sql # 唯一的建表脚本（schema.rs 负责版本迁移）
+│   │   ├── src/db/repos/        # 各领域仓库的全部业务 SQL（Dart 只做薄包装）
+│   │   └── assets/             # 编译期下载的 bundle（gitignore）
+│   ├── breeze-server/          # 单用户无鉴权 HTTP/WebSocket 服务（routes/ + services/ + db/；因精力问题，暂停推进）
 │   ├── rust-toolchain.toml     # 固定 Rust 1.96.1 与各平台 target
-│   ├── Cargo.toml
+│   ├── Cargo.toml              # workspace 根 + windcore 包清单
 │   └── rquickjs_playground/    # QuickJS 宿主运行时封装 crate（独立子 crate）
 ├── ohos/                       # HarmonyOS NEXT 宿主工程（ArkTS Ability + BreezeOhosPlugin）
 ├── tool/ohos/                  # OHOS 最小运行期/系统能力探针
@@ -155,12 +155,9 @@ page/comic_info/
 - **flutter_rust_bridge**：`lib/src/rust/frb_generated*.dart`、`lib/src/rust/api/*.dart`、`rust/src/frb_generated.rs`
 - **auto_route**：`lib/config/router/router.gr.dart`
 - **freezed / json_serializable**：各目录下的 `*.freezed.dart`、`*.g.dart`
-- **应用图标**：`macos/Runner/Assets.xcassets/AppIcon.appiconset/app_icon_*.png`、`asset/image/app-icon.png`、`asset/image/app_icon.ico`、`windows/runner/resources/app_icon.ico`、`android/app/src/main/res/mipmap-*/ic_launcher.png`、`android/app/src/main/res/playstore-icon.png`，均由 `script/build_app_icon.py` 从 `poc/mask-upright.svg` 生成
-- **启动画面**：`android/app/src/main/res/drawable-*/splash.png`（与 `ios/Runner/Assets.xcassets/LaunchImage.imageset/`、`web/`），由 `flutter_native_splash` 按 `pubspec.yaml` 末尾的 `flutter_native_splash:` 段生成；重跑命令 `dart run flutter_native_splash:create`（它一次出三端，只要安卓时在改动后单独还原 `ios/` 与 `web/`）
-- **macOS 菜单栏图标**：`asset/image/menu_bar_icon.png`（纯黑 + 透明底的模板图），由 `script/build_menu_bar_icon.py` 从 `poc/mask-upright.svg` 生成，请勿手改
 - **OHOS 插件注册**：`ohos/entry/src/main/ets/plugins/GeneratedPluginRegistrant.ets`（构建生成、已在 `.gitignore` 中忽略）
 
-> `lib/object_box/model.g.dart` 现在由 `json_serializable` 生成，只承载统一数据模型；SQLite 表结构是手写 SQL（`lib/database/schema.dart`），没有 ObjectBox 代码生成。
+> `lib/object_box/model.g.dart` 现在由 `json_serializable` 生成，只承载统一数据模型；SQLite 建表脚本与全部业务 SQL 都在 Rust（`rust/breeze-core/src/db/schema_v3.sql`、`src/db/repos/`），Dart 侧 `lib/database/` 只是薄包装，没有 ObjectBox 代码生成。
 
 ---
 
@@ -290,13 +287,6 @@ Android 端已彻底从 JNI + ncnn 共享库方案切换到 **waifu2x CLI** 方�
 
 旧版 ncnn 共享库脚本 `script/build_ncnn_android.py` 与 `script/download_android_ncnn_deps.dart` 已删除（CLI 方案不再需要）；`script/models/build_android_ncnn_models.py` 打包 `realsr-android.7z` 用，但其 `model_dirs`（`models-cunet` / `models-upconv_7_photo`，缺 `models-se`）与现 `AndroidNcnnModelConfig` 已脱节，下次打模型包前需先更新。
 
-Android 端另有**实验性 QNN（Qualcomm HTP NPU）超分后端**（移植自 mihon_img_upscale，来源与偏离登记见 `docs/upstream-sync.md` 的「Android QNN NPU 超分后端移植」条目）：进程内 JNI 推理（`librealsr_qnn.so`，源码在 `android/app/src/main/cpp/realsr_qnn/`），与外部 waifu2x CLI 的 Vulkan 路线互为独立引擎，由设置页的「超分引擎」选择。构建口径：
-
-- QNN 运行库（`libQnnHtp*.so` / `libQnnSystem.so`）来自 Maven Central 的 `com.qualcomm.qti:qnn-runtime:2.49.0` AAR，不需要本地 SDK。
-- `libQnnModelDlc.so`（DLC→context 设备端编译器）与编译期 QNN 头文件需本地 **QAIRT SDK 2.49.0.260730**（`local.properties` 写 `qnn.sdk.dir=...`）；无 SDK 时 stub 编译（`ROSSI_ENABLE_QNN=0`），CI 也能出包，运行时如实报「NPU 不可用」。
-- HTP Skel 运行库每档 13-19 MB，默认只打包 v69 / v79 两档（`-PqnnHtpArchitectures=all` 保留全部五档）。
-- NPU 模型为 FP16 DLC，**不随 APK 分发**，首用时下载 `realsr-qnn-android.7z` 到 `getFilePath()/super_resolution/qnn/`；打包脚本 `script/models/package_qnn_models.py`（含从上游 APK 重新提取 DLC 的方法），模型清单与 `lib/page/setting/real_sr/service/android_qnn_model_config.dart` 两处同步维护。
-
 ### 5.4 鸿蒙（OpenHarmony / HarmonyOS NEXT）
 
 完整平台适配与历史背景见 `docs/ohos_build.md`；这里只列日常构建必需信息。
@@ -366,38 +356,36 @@ dart ./script/build/sign_ohos_hap.dart \
 | hvigor 报 `00305010 Syntax Error` / `Cannot read properties of undefined (reading 'filter')` | `.flutter-plugins-dependencies` 缺 `plugins.ohos`（官方 Flutter 的 pub get 会这样重写）。`ohos/hvigorconfig.ts` 已 try/catch 跳过注入，`build_ohos.dart` 构建前也会补齐该键 |
 | AOT 报 `Type 'ui.Hyphens' not found` | `.dart_tool/package_config.json` 的 `flutter` / `sky_engine` 指向了官方 Flutter（IDE 在构建期间对临时 pubspec 跑了 pub get）。`build_ohos.dart` 已固定 `FLUTTER_ROOT` 并在检测到覆盖时重试一次；仍失败就关掉 IDE 的自动 pub get 再构建 |
 
-### 5.5 调试代理
+### 5.5 后端服务（breeze-server）
+
+> **状态说明**：因精力问题，后端服务（`breeze-server`）、Web 瘦客户端及完整 C/S 模式目前**暂停推进**，现有代码与测试保留在仓库中暂不继续迭代。
+
+单用户、无鉴权的 Rust 后端：复用 `breeze-core`，把插件运行时、下载库与用户数据
+以 HTTP + WebSocket 暴露给 C/S 原生客户端与 Web 瘦客户端。协议与部署细节见
+`rust/breeze-server/README.md`。
+
+```bash
+cd rust
+cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_data
+# 等价环境变量：BREEZE_HOST / BREEZE_PORT / BREEZE_DATA_DIR
+```
+
+- 数据库固定为 `<data-dir>/breeze.sqlite3`（v3 schema，与 App 同一个建表脚本）；
+  下载资产在 `<data-dir>/downloads`，按 `f_<hash(source)>/f_<hash(comicId)>/f_<hash(chapterId)>/f_<hash(key)>` 布局。
+- 首次启动会把内置插件（Bika / 禁漫）写进 `PluginInfo` + `PluginScript`。
+- 缓存 / 临时目录在 `<data-dir>/cache` 与 `<data-dir>/temp`：`GET /api/v1/storage/stats`
+  统计占用，`POST /api/v1/storage/clear-cache` 只清这两个目录（下载资产与数据库不动）。
+- 插件云端列表、插件资源、更新版本与 `getInfo` 都由服务端代抓
+  （`/api/v1/plugins/fetch-url` / `cloud-list` / `check-update` / `inspect`），
+  因此 C/S 模式下浏览器不直连第三方 CDN，服务端代理 / DoH 也一并生效。
+- 运行时网络配置（HTTP / SOCKS5 代理、DoH、TLS 校验、内网放行、请求阻断）由
+  `PUT /api/v1/runtime/network` 写入服务端 SQLite 的 `app_meta`（键
+  `server.network_config`），`AppState::new` 启动时读回并应用，重启后保留。
+- 不支持鉴权，**不要直接暴露到公网**；仅用于本机或可信局域网。
+
+### 5.6 调试代理
 
 开发模式下应用会读取 `.env.proxy` 资源文件中的 `proxy=` 配置，自动探测并设置 HTTP 代理，方便调试网络请求。
-
-### 5.5 Rust 构建缓存（`rust/target`）的三条口径
-
-`rust/target` 下会同时存在好几棵缓存树，这是结构性的，**不要试图合并 target 目录**：
-
-- Flutter 的 native-assets hook 恒定带 `--target <三元组>`（`native_toolchain_rust` 的
-  `build_runner.dart` 里写死），而终端里的 cargo 不带。带不带 `--target` 会改变 cargo 的
-  unit 元数据哈希 —— 实测同一批依赖在两边的「同名同哈希」产物是 **0 个**，所以合并目录
-  并不能互相复用，只会把两套缓存挤在一处。
-- hook 子进程的环境与终端不同（`CC`/`AR`/`PKG_CONFIG_PATH`/`CARGO_PROFILE_*`）。两边共用
-  一个目录时，`unrar_sys` / `libwebp-sys` / `libsqlite3-sys` 的 cc-rs 会因
-  `cargo:rerun-if-env-changed` 每次交替重编整条 C 子树，同一个坑的实测记录见
-  `script/build_macos_gpu_present.sh` 顶部注释。
-
-因此约定如下：
-
-1. **宿主构建不要在终端或脚本里加 `--target`**。加了的代价是多出一棵只有 `.rmeta` 的
-   check 树（本仓曾残留 2.3 GB，无消费方，已删）。交叉编译（Android/iOS/Windows）当然照旧要带。
-2. **过桥测试前跑 `./script/refresh_release_dylib.sh`，不要再跑
-   `cd rust && cargo build -p windcore --release`**。hook 已经编过一份 release，脚本把它搬到
-   `lib/src/rust/frb_generated.dart` 里 `ioDirectory` 指向的加载点即可；自己再编一次等于多养
-   一棵 5.1 GB 的 release 依赖树。内容哈希门禁照旧生效：搬来的产物若与当前生成物不同源，
-   `RustLib.init()` 会直接抛 `Content hash ... different from Rust side`，不会静默测旧代码。
-   脚本在「目标比来源更新」时会拒绝覆盖（要覆盖显式加 `--force`）。
-3. **`python3 script/prune_rust_cache.py` 回收 incremental 死账**（默认 dry-run，加
-   `--apply` 才删；本仓实测 242 个旧 session、13.55 GB）。rustc 每换一个 unit 元数据就新开
-   一个 incremental 目录且永不回收。判据是「多少天没被写过」，默认 7 天；**不要按 mtime 删
-   `deps/`** —— 产物构建后只读不写，mtime 不说明它还在不在用（实测按 fingerprint 在册关系判，
-   `debug/deps` 的无主产物是 0 个，全是热缓存，删了就是把热缓存砸了）。
 
 ---
 
@@ -429,25 +417,15 @@ dart ./script/build/sign_ohos_hap.dart \
 - OHOS 交叉编译所需环境变量由 `script/build/ohos_env.dart` 统一生成，不要在脚本外手写重复的 `CC_*` / `RUSTFLAGS` / `BINDGEN_EXTRA_CLANG_ARGS`。
 - FRB 导出函数使用 `#[frb]`、`#[frb(sync)]`、`#[frb(init)]` 等宏标记。
 
-### 6.5 文件体积与模块化
-
-- **单个源文件尽量不超过 1000 行**，接近上限就按职责拆分。
-- 新增功能优先落到新文件（沿用 `lib/page/<feature>/{bloc,view,widgets,models}` 的分层），通过 barrel 文件与最小挂载点接入，而不是往已经很大的文件末尾继续堆。
-- 修改 800 行以上的文件时，顺手把本次涉及的那块抽成独立文件；不要为了压行数做与当前任务无关的大范围重排。
-- 生成物（`*.g.dart`、`*.freezed.dart`、`frb_generated*`、`router.gr.dart` 等）不计入该约束。
-
-### 6.6 提交粒度
-
-- 每完成一个功能就及时提交，不要把多个功能的改动攒在同一次提交里。
-- 提交时**只暂存该功能相关的文件**（逐个 `git add <path>`，不要用 `git add -A` / `git add .`）；工作区中无关的修改即使已有改动，也保留在工作区不提交。
-- 提交前后各执行一次 `git status` 确认范围；无法判断某个文件是否属于本功能时，先询问而不是猜着提交。
-
 ---
 
 ## 7. 测试策略
 
 - **单元/widget 测试**：`test/`（`flutter test`），覆盖下载队列、同步核心、搜索框、漫画跟随/阅读、书架、设置等；`test/test_helper.dart` 为共享 fixture。`test/widget_test.dart` 仅为占位空壳。
-- **Rust 测试**：在 `rust/` 下运行 `cargo test`；涉及 `host-fronting` 等可选 feature 时，分别跑带/不带 feature 的配置。
+- **Rust 测试**：在 `rust/`（workspace 根）下按 crate 跑：
+  `cargo test -p breeze-core`（内核：schema/迁移、路径、QJS）、`cargo test -p breeze-server`（HTTP + 下载 worker 端到端，含本地 mock 图源与 ZIP 校验）、`cargo test -p windcore`（FRB 外壳）；
+  涉及 `host-fronting` 等可选 feature 时，分别跑带/不带 feature 的配置（`cargo check -p windcore --features host-fronting`）。
+  `rquickjs_playground` / `lmdb_vl32` 不在 workspace 内，需要时单独 `cargo test --manifest-path rquickjs_playground/Cargo.toml`。
 - **集成测试**：`integration_test/`（Android RealSR / CoreML 超分端到端验证）。
 - **OHOS 验证**：没有宿主机自动化覆盖 ArkTS 侧；先跑 `dart ./script/build/build_ohos.dart --check`，再构建 HAP 并用 `sign_ohos_hap.dart --install` 安装到模拟器/真机。系统能力可用 `tool/ohos/*_probe.dart` 作为 `--entry` 单独启动验证（例如 `runtime_probe`、`notification_probe`、`volume_probe`）。
 - **安装器**：`windows-installer/breeze.iss` 通过 `ISCC.exe` 编译；本地验证需运行 `dart ./script/build/build_windows.dart` 后执行生成的安装器，覆盖全新安装、旧 Tauri 版本升级、运行中安装与卸载。
@@ -469,28 +447,17 @@ dart ./script/build/sign_ohos_hap.dart \
 
 ### 8.2 发布前准备
 
-1. 更新 `pubspec.yaml` 中的 `version`；Windows 安装器由 `script/build/build_windows.dart` 从 `pubspec.yaml` 读取版本并传给 `windows-installer/breeze.iss`，无需再维护第二个版本字段。
-2. 在 `CHANGELOG.md` **末尾**按格式追加新版本日志（格式：`## [vX.Y.Z]`；本仓的日志是升序排列，新段落加在最后，不是顶部）。
-3. 提交并推送后手动触发 `release.yml`：**版本输入可以留空**，`preflight` 会从 `pubspec.yaml` 推导 `vX.Y.Z`，
-   并在任何构建开跑前校验 CHANGELOG 有该段且非空、已存在的 tag 必须指向本次提交（不合格会立刻红，不再烧完构建分钟才发现）。
-4. `publish` 对 `build-android/linux/windows/macos/ios/ohos` 全部 `needs`，**任何一条红就整条跳过**，
-   一个 Release 都不会生成；所以「push-build 绿」不等于「能发布」。HarmonyOS 由 `release.yml` 里的 `build-ohos` job 复用 `ohos-build.yml` 自动构建并随 Release 发布。
-5. dav1d 与 Windows 的 cargo 预编配方只在 `.github/actions/setup-dav1d-{macos,windows,android}/` 各存一份，
-   两条 workflow 都 `uses`；别再往 workflow 里塞第二份（这正是 10 月连续两轮发不出版的根因）。
-6. 安卓只出 `arm64-v8a`（`ort-sys` 没有 armv7/x86_64 的预编译产物，见 `docs/android-build.md` §5/§6）；
-   本仓 Actions secrets 为空，Android 走 debug 签名回退，Sentry / Telegram / Homebrew 步骤各自静默跳过。
-7. 查云端状态要带 `-R HibernalGlow/rossi`——本机 git 配了 `remote.upstream.gh-resolved=base`，
-   裸 `gh release list` / `gh run list` 读到的是上游 `deretame/Breeze`。
+1. 更新 `pubspec.yaml` 中的 `version`。
+2. 在 `CHANGELOG.md` 顶部按格式追加新版本日志（格式：`## [vX.Y.Z]`）。
+3. 提交并推送后手动触发 `release.yml`。
+4. HarmonyOS 由 `release.yml` 里的 `build-ohos` job 复用 `ohos-build.yml` 自动构建并随 Release 发布（`Breeze-ohos-arm64-<version>.hap`），不需要再手动触发或附加；不要试图用 OpenHarmony 测试证书替代零售机可用的 release 签名。需要 x64 / debug / 其他入口时再单独手动跑 `ohos-build.yml`。
 
 ### 8.3 敏感文件
 
-- Android release 签名材料由 **Infisical Cloud** 托管，仓库内不存任何副本；`android/key.properties` 与 `android/Breeze-key.keystore` 已加入 `.gitignore`。
-- CI 通过 `Infisical/secrets-action@v1.0.9` 的 GitHub **OIDC** 换取短期 token 拉取 secret（job 需 `permissions: id-token: write`，无静态密钥），再由 `script/android/prepare_signing_from_infisical.py` 在 gradle 前写出文件。所需 GitHub Variables：`INFISICAL_IDENTITY_ID`、`INFISICAL_PROJECT_SLUG`、`INFISICAL_ENV_SLUG`（默认 `prod`）。
-- Infisical 侧 secret：`ANDROID_KEYSTORE_B64`（keystore 的 base64）、`ANDROID_KEY_ALIAS`、`ANDROID_KEY_PASSWORD`、`ANDROID_STORE_PASSWORD`。
-- 本机首次配置：`infisical login` → `infisical init --project-id 1e80d249-9750-43b0-9c0e-16a2b74ef65d`；生成的 `.infisical.yaml` 只含 project-id、已入库，团队各自 login 即可。构建先跑 `infisical run --env=prod -- python3 script/android/prepare_signing_from_infisical.py`，再执行 `dart ./script/build/build_apk.dart`；与 CI 同源，签名不会漂移。
+- `android/key.properties` 与 `android/Breeze-key.keystore` 使用 **git-crypt** 加密。
+- CI 中通过 `secrets.GIT_CRYPT_KEY` 解密。
+- 未解密前请勿修改这些文件，避免破坏加密状态。
 - `ohos/local.properties` 由 Flutter 构建生成（含本机 SDK 路径与 versionCode），已在 `ohos/.gitignore` 中忽略；不要提交或依赖其中的路径。
-- 完整操作手册（OIDC Subject 绑定、密钥轮换、故障排查）：`docs/android-signing-infisical.md`。
-- Android 与桌面端独立安装标识、首次启动迁移与备份回退：`docs/app-identity-migration.md`。
 
 ### 8.4 Sentry 配置
 
@@ -516,25 +483,24 @@ dart ./script/build/sign_ohos_hap.dart \
 
 | 新增页面 / 路由 | `lib/page/`、`lib/config/router/router.dart`，然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
 | 新增数据源/插件支持 | `lib/network/http/plugin/unified_comic_plugin.dart`、`rust/src/api/qjs.rs` |
-| 修改数据库表结构 / 模型 | `lib/database/schema.dart`（表/索引）、`lib/database/app_database.dart`（schema 版本与迁移）、`lib/object_box/model.dart`（JSON 模型）、`rust/src/db/sql.rs`、`rust/src/api/database.rs`；改 Dart 模型后运行 codegen（§5.1） |
+| 修改数据库表结构 / 模型 | `rust/breeze-core/src/db/schema_v3.sql`（表/索引）、`rust/breeze-core/src/db/schema.rs`（schema 版本与迁移）、`rust/breeze-core/src/db/repos/`（领域 SQL）、`rust/breeze-core/src/db/row.rs`（列与模型 JSON 的形状）、`lib/object_box/model.dart`（JSON 模型）、`rust/src/api/database.rs`（FRB 签名）；改 Dart 模型后运行 codegen（§5.1） |
 | 修改全局设置 | `lib/config/global/global_setting.dart` |
+| 修改运行模式 / C/S 引导（暂停推进） | `lib/config/client_mode/app_client_mode.dart`（`SharedPreferences`，先于 `Database.open` 读取）、`lib/network/server/server_bootstrap.dart`、`lib/main.dart`（`_prepareNativeClientMode`） |
+| 修改 HTTP 客户端分层 | `lib/network/http/wind_http.dart`（门面）、`wind_http_io.dart` / `wind_http_web.dart`（平台实现）、`wind_http_client_adapter.dart`（`http.Client` 适配） |
 | 修改图片/下载逻辑 | `lib/service/download/`、`lib/network/http/picture/` |
-| 修改 Rust 侧能力 | `rust/src/api/`、`rust/src/qjs/`，然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
+| 修改 Rust 侧能力 | `rust/breeze-core/src/`（纯实现）+ `rust/src/api/`（FRB 签名），然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
+| 修改后端服务 / HTTP 协议（暂停推进） | `rust/breeze-server/src/{routes,services,db}/`、`rust/breeze-server/README.md`，补 `rust/breeze-server/tests/` 用例 |
+| 修改 SQLite 表结构 | `rust/breeze-core/src/db/schema_v3.sql`（唯一建表脚本），并同步 `rust/breeze-core/src/db/schema.rs` 的迁移分支与 `CURRENT_SCHEMA_VERSION`、`lib/database/app_database.dart` 的 `currentSchemaVersion` |
 | 修改国际化文案 | `lib/i18n/*.i18n.json`，然后运行 `dart ./script/codegen/code_generate.dart`（§5.1） |
 | 修改 OHOS 构建 / 签名 | `script/build/build_ohos.dart`、`script/build/ohos_env.dart`、`script/build/sign_ohos_hap.dart`、`ohos/`、`docs/ohos_build.md` |
 | 修改 OHOS 原生桥 / 平台实现 | `ohos/entry/src/main/ets/plugins/BreezeOhosPlugin.ets`、`lib/util/ohos/`、`lib/util/ohos/platform_plugins.dart`；用 `tool/ohos/*_probe.dart` 验证 |
 | 修改 OHOS 打包配置 | `ohos/build-profile.json5`、`ohos/entry/src/main/module.json5`、`ohos/AppScope/app.json5`；`versionCode` 实际来自构建生成的 `ohos/local.properties` |
 | 修改 Windows 安装器 | `windows-installer/breeze.iss`、`script/build/build_windows.dart` |
 | 修改 RealSR 超分逻辑 | `lib/page/setting/real_sr/service/real_sr_super_resolution.dart`、`lib/page/setting/real_sr/real_sr_setting_page.dart`、`rust/src/api/simple.rs` |
-| 修改 Android RealSR 原生依赖 / waifu2x CLI | `script/android/prepare_android_waifu2x_deps.py`、`script/android/build_ncnn_static_android.py`、`script/android/build_waifu2x_cli_android.py`、`android/app/src/main/cpp/waifu2x_cli/`、`lib/page/setting/real_sr/service/android_upscale_engines.dart` |
-| 修改 Android QNN NPU 超分 | `android/app/src/main/cpp/realsr_qnn/`、`android/app/src/main/kotlin/com/hibernalglow/rossi/realsr/`、`lib/page/setting/real_sr/service/android_qnn_engine.dart`、`lib/page/setting/real_sr/service/android_qnn_model_config.dart`（模型清单与 `script/models/package_qnn_models.py` 两处同步；带 NPU 的发布构建需 QAIRT SDK，见 §5.3） |
+| 修改 Android RealSR 原生依赖 / waifu2x CLI | `script/android/prepare_android_waifu2x_deps.py`、`script/android/build_ncnn_static_android.py`、`script/android/build_waifu2x_cli_android.py`、`android/app/src/main/cpp/waifu2x_cli/`、`lib/page/setting/real_sr/service/real_sr_super_resolution.dart` |
 | 修改桌面端 RealSR 策略/模型选择 | `lib/page/setting/real_sr/service/desktop_ncnn_model_config.dart`、`lib/page/setting/real_sr/service/real_sr_super_resolution.dart`、`lib/page/setting/real_sr/real_sr_setting_page.dart` |
 | 修改 CoreML 超分（iOS/macOS） | `packages/coreml_upscale/`、`lib/debug/coreml_upscale_debug_page.dart`、`script/models/convert_realcugan_coreml.py` |
 | 导入/导出应用数据 | `lib/page/setting/data_backup/`、`rust/src/api/data_backup.rs` |
-| 修改应用标识 / 与上游 Breeze 共存 | `docs/app-identity-migration.md`、`android/app/build.gradle.kts`、`ios/Runner.xcodeproj/`、`macos/Runner/Configs/AppInfo.xcconfig`、`linux/CMakeLists.txt`、`flatpak/`、`windows/CMakeLists.txt`、`lib/service/app_identity/` |
-| 修改 Android 签名 / 密钥托管 | `docs/android-signing-infisical.md`（操作手册）、`script/android/prepare_signing_from_infisical.py`、`.github/workflows/release.yml`、`push-build.yml`、`.infisical.yaml`；密钥在 Infisical Cloud，不在仓库 |
-| 修改应用图标（全平台） | `poc/mask-upright.svg`（主图源）、`script/build_app_icon.py`（生成脚本，产物不要手改）；启动画面见 `pubspec.yaml` 的 `flutter_native_splash:` 段 |
-| 修改 macOS 菜单栏图标 | `poc/mask-upright.svg`、`script/build_menu_bar_icon.py`、`lib/platform/desktop/system_tray.dart` |
 | 修改 CI/CD | `.github/workflows/`、`script/` |
 
 ---
@@ -546,46 +512,4 @@ dart ./script/build/sign_ohos_hap.dart \
 - **OHOS 构建与平台适配**：`docs/ohos_build.md`
 - **OHOS 构建辅助说明**：`third_party/README.md`
 - **Android RealSR 构建文档**：`docs/android_realsr_build.md`
-- **Android 签名与 Infisical 托管**：`docs/android-signing-infisical.md`
-- **上游优先口径**：`docs/adr/0023-upstream-implementation-first-for-overlap.md`（判定与例外）、`docs/upstream-sync.md`（每轮同步基准与验证）、`docs/local-core-vendored-modules.md`（vendored 模块台账）
 - **Flutter Rust Bridge 文档**：<https://cjycode.com/flutter_rust_bridge/>
-
----
-
-## 12. 版本控制规约
-
-- 使用普通 `git` 进行状态检查、差异查看、分支管理、提交及历史整理；提交范围遵循 §6.6。
-- 工作区可能有其他 agent 的并行改动，保留其未提交内容与分支；只处理本次任务相关改动。
-- 同步上游时保留真实 merge commit 与上游父节点，并在 `docs/upstream-sync.md` 登记集成范围和验证结果。
-- 改写已推送、已审阅、共享或归属不明确的历史前，先征得用户同意。
-- 推送和创建 PR 仅在用户要求时执行。
-- 提交信息与 PR 描述简洁说明改动、原因及重要取舍；同一文件的无关改动按 hunk 分开，测试随对应功能提交。
-
----
-
-## 13. 上游优先（重叠功能的取舍口径）
-
-本仓有两个上游：`deretame/Breeze`（Dart 侧 fork 来源）与 `MikageSawatari/mimageviewer`
-（`rust/wulfperl` 的策略模块来源）。**上游已经实现、且这份实现在本仓可用的重叠功能，一律用上游那份**，
-不要新写第二套平行实现——理由是维护成本：两套同功能实现各自演化，每次同步都要重判一遍，
-而且本地那份吃不到上游对判决逻辑的修正。决策记录见 `docs/adr/0023-upstream-implementation-first-for-overlap.md`。
-
-动 `lib/` 或 `rust/wulfperl` 前按这三句判：
-
-1. **上游有没有达成同一功能目标的实现、且在本仓可用？** 可用 → 采用上游的接口、状态与测试，
-   不保留本仓那份（判据是**功能目标**，不是文件名或数据结构）。
-2. **本仓需要的行为比上游多？** → 把多出来的行为做成挂在上游实现上的**薄适配或扩展点**，
-   并登记偏离：Rust 侧写进 `script/sync_vendored_modules.py` 的 `PORTS`，Dart 侧写进 `docs/upstream-sync.md`。
-3. **上游那份在本仓不可用？** → **不算重叠**，保留本地实现并在文档写明理由。不可用的三种形态：
-   依赖本仓没有的能力（上游导航层查转换缓存）、平台编不过（上游文件操作里的 Windows API）、
-   没有生产消费者（搬来即死代码）。已定先例：`folder_tree` 导航层、文件夹代表图顺序、`file_ops` 三份——
-   **别把这三条当成漂移「修回去」**，细节见 `docs/local-core-vendored-modules.md` §2.1 / §8。
-
-硬规矩：
-
-- **优先上游 ≠ 允许缩功能。** 换成上游实现后，本仓独有行为必须有回归测试兜住，缺测试就先别换；
-  这条与「安全合并而不是跳过功能」「移植取并集」同向。
-- **不追溯排查。** 已有的平行实现在下次同步、或下次因别的任务碰到该模块时顺带收敛，
-  不专门发起一轮全仓清理。
-- 若确实要另起一份上游已有的功能，在提交信息里写清**上游那份为什么不可用**，否则下次同步会被重复评估。
-- 同步口径不变的部分：允许破坏性重构、不承诺改动可上游化、不向上游提 PR（ADR-0002）。

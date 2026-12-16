@@ -5,12 +5,12 @@ import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/plugin/plugin_runtime_manager.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 
 final Map<String, Set<String>> _trackedRuntimesByGroup = {};
 
@@ -87,28 +87,6 @@ void _untrackRuntime({
   refs?.remove(runtimeName);
   if (refs != null && refs.isEmpty) {
     _trackedRuntimesByGroup.remove(groupId);
-  }
-}
-
-/// 封面卡悬停时把「读 bundle + QuickJS 编译执行」提前做掉，点击时只剩网络那一段。
-///
-/// 刻意不含插件 `init()`：那一步会抓发布页并逐域名测速，用户只是划过一张卡片，
-/// 不该替他去戳图源站点。重复悬停由 `PluginRuntimeManager` 挡掉，不会重编。
-Future<void> prewarmQjsRuntime(String pluginId) async {
-  final normalizedPluginId = pluginId.trim();
-  if (normalizedPluginId.isEmpty) return;
-  final runtimeName = runtimeNameForPluginId(normalizedPluginId);
-  try {
-    final pluginDebug =
-        PluginRegistryService.I.getByUuid(normalizedPluginId)?.debug == true;
-    await PluginRuntimeManager.I.ensureReady(
-      pluginId: normalizedPluginId,
-      runtimeName: runtimeName,
-      pluginDebug: pluginDebug,
-      loadSource: () => loadQjsBundleJs(normalizedPluginId),
-    );
-  } catch (e) {
-    logger.w('预建 QJS runtime 失败: $runtimeName', error: e);
   }
 }
 
@@ -215,7 +193,6 @@ Future<T> runQjsTask<T>({
   }
 
   // QJS 结果通过 FRB 返回，避免 Dart 与 Rust 共享堆内存。
-  final callSw = Stopwatch()..start();
   final waitFuture = call(
     runtimeName: resolvedRuntimeName,
     source: resolvedPluginId,
@@ -253,15 +230,7 @@ Future<T> runQjsTask<T>({
   }
 
   unawaited(
-    waitFuture
-        .then<void>((_) {
-          logger.d(
-            '[read-start] qjs-call $resolvedFnPath '
-            '${callSw.elapsedMilliseconds}ms',
-          );
-        })
-        .catchError((_) {})
-        .whenComplete(untrackOnce),
+    waitFuture.then<void>((_) {}).catchError((_) {}).whenComplete(untrackOnce),
   );
   // 注意：不要在 try/finally 里 return Future（会触发
   // unawaited_return_in_try_block）。untrack 已由上面的 whenComplete 在
@@ -285,7 +254,7 @@ Future<QjsCallResult> executeQjsCall({
     argsJson: argsJson,
     runtimeName: runtimeName,
     taskGroupKey: taskGroupKey,
-    call: qjsTaskCall,
+    call: PluginRuntimeBridge.I.taskCall,
   );
 }
 
@@ -336,7 +305,7 @@ Future<void> cancelTrackedQjsTasks({
   await Future.wait(
     runtimeNames.map((runtimeName) async {
       try {
-        final result = await qjsCancelTasksByGroup(
+        final result = await PluginRuntimeBridge.I.cancelTasksByGroup(
           runtimeName: runtimeName,
           taskGroupKey: taskGroupKey,
         );

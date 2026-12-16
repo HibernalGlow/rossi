@@ -2,79 +2,53 @@ import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/cubit/string_select.dart';
-import 'package:zephyr/main.dart';
-import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
-import 'package:zephyr/service/download/download_task_repository.dart';
+import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/config/router/router.gr.dart' show ComicReadRoute;
-import 'package:zephyr/service/reader/shelf_book_navigation.dart';
 
 import 'package:zephyr/page/comic_info/models/read_launch_adapter.dart';
+import 'package:zephyr/main.dart';
+import 'package:zephyr/widgets/toast.dart';
 
-/// 从详情页的「开始阅读」进阅读器。
-///
-/// 「有没有读过」在这里是问 [StringSelectCubit] —— 详情页就是从那套选择态里
-/// 拿到当前章节的，所以它非空即代表「带着进度进来」。
-/// 封面卡上的「直接阅读」按钮没有这个 Cubit，走 [pushComicReadRoute]，
-/// 并把「有没有读过」按数据库历史记录来回答。
 Future<void> goToComicRead(
   BuildContext context,
   String comicId,
   ComicEntryType type,
   dynamic allInfo,
-  String from, [
-  String? navigationToken,
-]) async {
+  String from,
+) async {
   try {
-    await pushComicReadRoute(
-      context,
-      allInfo: allInfo,
-      comicId: comicId,
-      from: from,
-      isDownload:
-          type == ComicEntryType.download ||
-          type == ComicEntryType.historyAndDownload,
-      hasHistory: context.read<StringSelectCubit>().state.isNotEmpty,
-      stringSelectCubit: context.read<StringSelectCubit>(),
-      navigationToken: navigationToken,
-    );
-  } catch (e, stackTrace) {
+    await _goToComicRead(context, comicId, type, allInfo, from);
+  } catch (e) {
     // 插件详情数据异常时不要让点击无反应，也不要冒到 FlutterError。
-    logger.e(e, stackTrace: stackTrace);
+    logger.e(e);
     showErrorToast(e.toString());
   }
 }
 
-/// 起读的唯一解析口径：章节目录、续读章节、eps 数、路由参数都在这里算一次。
-///
-/// [allInfo] 可以是插件详情（`PluginComicDetailSource`）或下载记录
-/// （`UnifiedComicDownload`），两者的章节解析都由
-/// [resolveUnifiedComicChapters] 负责，所以两条路的续读语义完全一致。
-/// 在线入口还会统一查库：目标章节已下载就直接读本地，见下面的 `readInfo` 分支。
-Future<void> pushComicReadRoute(
-  BuildContext context, {
-  required dynamic allInfo,
-  required String comicId,
-  required String from,
-  required bool isDownload,
-  required bool hasHistory,
-  required StringSelectCubit stringSelectCubit,
-  String? navigationToken,
-  bool replaceCurrent = false,
-}) async {
+Future<void> _goToComicRead(
+  BuildContext context,
+  String comicId,
+  ComicEntryType type,
+  dynamic allInfo,
+  String from,
+) async {
+  final isDownload =
+      type == ComicEntryType.download ||
+      type == ComicEntryType.historyAndDownload;
   final historyForChapter = await database.histories.getByKey('$from:$comicId');
-  const repository = DownloadTaskRepository();
+  final downloadService = DownloadServiceManager.instance;
   DownloadChapter? chapter;
   int? downloadChapterCount;
   if (isDownload && allInfo is UnifiedComicDownload) {
     // 下载入口：章节解析全部在 worker isolate，命中逻辑与 _resolveChapter 一致。
-    final lookup = await repository.lookupDownloadedChapter(
+    final lookup = await downloadService.lookupDownloadedChapter(
       from: from,
       comicId: comicId,
       chapterKeys: <String>[historyForChapter?.chapterId ?? ''],
@@ -82,7 +56,7 @@ Future<void> pushComicReadRoute(
       fallbackFirst: true,
     );
     chapter = lookup.chapter;
-    downloadChapterCount = lookup.chapterCount > 0 ? lookup.chapterCount : null;
+    downloadChapterCount = lookup.chapterCount;
   } else {
     chapter = _resolveChapter(allInfo, from, historyForChapter);
   }
@@ -94,7 +68,7 @@ Future<void> pushComicReadRoute(
   DownloadChapter? readChapter = chapter;
   var readEpsCount = 0;
   if (!isDownload && chapter != null) {
-    final lookup = await repository.lookupDownloadedChapter(
+    final lookup = await downloadService.lookupDownloadedChapter(
       from: from,
       comicId: comicId,
       chapterKeys: <String>[chapter.id, chapter.effectiveRequestId],
@@ -120,6 +94,7 @@ Future<void> pushComicReadRoute(
     readComicId = resolveReadComicId(allInfo, from, isDownload: true);
   }
   if (!context.mounted) return;
+  final hasHistory = context.read<StringSelectCubit>().state.isNotEmpty;
 
   final typeVal = hasHistory
       ? (readIsDownload
@@ -128,29 +103,24 @@ Future<void> pushComicReadRoute(
       : (readIsDownload ? ComicEntryType.download : ComicEntryType.normal);
   final orderVal = readChapter?.order ?? _resolveInitialOrder(readInfo, from);
 
-  final route = ComicReadRoute(
-    comicId: readComicId,
-    order: orderVal,
-    chapterId: readChapter?.id ?? '',
-    requestId: readChapter?.effectiveRequestId ?? '',
-    storageChapterId: readChapter?.effectiveStorageId ?? '',
-    logicalKey: readChapter?.id ?? '',
-    chapterExtern: {
-      ...ChapterExtern.from(readChapter?.extern ?? const <String, dynamic>{}),
-      if (navigationToken != null)
-        ShelfBookNavigationRegistry.contextKey: navigationToken,
-    },
-    epsNumber: readEpsCount,
-    from: from,
-    type: typeVal,
-    comicInfo: readInfo,
-    stringSelectCubit: stringSelectCubit,
+  context.pushRoute(
+    ComicReadRoute(
+      comicId: readComicId,
+      order: orderVal,
+      chapterId: readChapter?.id ?? '',
+      requestId: readChapter?.effectiveRequestId ?? '',
+      storageChapterId: readChapter?.storageId ?? '',
+      logicalKey: readChapter?.id ?? '',
+      chapterExtern: ChapterExtern.from(
+        readChapter?.extern ?? const <String, dynamic>{},
+      ),
+      epsNumber: readEpsCount,
+      from: from,
+      type: typeVal,
+      comicInfo: readInfo,
+      stringSelectCubit: context.read<StringSelectCubit>(),
+    ),
   );
-  if (replaceCurrent) {
-    context.router.replace(route);
-  } else {
-    context.pushRoute(route);
-  }
 }
 
 DownloadChapter? _resolveChapter(

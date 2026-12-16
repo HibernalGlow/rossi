@@ -1,37 +1,12 @@
-import 'dart:io';
-
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter/services.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:url_launcher/url_launcher.dart';
-import 'package:zephyr/config/global/global.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
-import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+
 import 'package:zephyr/service/update/check_update.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
-
-// --- 项目标识 ---
-// 本仓自己的仓库（origin），与上游 [kUpstreamRepo] 分开维护：
-// 项目地址 / Issues / 贡献者都指向前者，致谢卡片指向后者。
-const String kProjectRepo = 'HibernalGlow/rossi';
-const String kUpstreamRepo = 'deretame/Breeze';
-const String kProjectRepoUrl = 'https://github.com/$kProjectRepo';
-const String kUpstreamRepoUrl = 'https://github.com/$kUpstreamRepo';
-const String kProjectIssuesUrl = '$kProjectRepoUrl/issues';
-const String kProjectLicenseUrl = '$kProjectRepoUrl/blob/main/LICENSE';
-
-typedef AboutVersionLoader = Future<String> Function();
-typedef AboutContributorsLoader = Future<List<Map<String, dynamic>>> Function();
-typedef AboutUrlLauncher = Future<void> Function(String url);
+import 'package:zephyr/util/system/external_link.dart';
 
 @RoutePage()
 class AboutPage extends StatefulWidget {
@@ -54,21 +29,22 @@ class AboutPage extends StatefulWidget {
 
 class _AboutPageState extends State<AboutPage> {
   String _appVersion = t.about.loading;
-  List<Map<String, dynamic>> _contributors = const [];
+  List<Map<String, dynamic>> _contributors = [];
   bool _contributorsLoading = true;
   String? _contributorsError;
 
   @override
   void initState() {
     super.initState();
-    _initData();
+    _loadVersion();
+    _fetchContributors();
   }
 
-  Future<void> _initData() async {
-    final versionLoader = AboutPage.debugVersionLoader ?? getAppVersion;
-    versionLoader().then((version) {
-      if (!mounted) return;
-      setState(() => _appVersion = version);
+  Future<void> _loadVersion() async {
+    final version = await getAppVersion();
+    if (!mounted) return;
+    setState(() {
+      _appVersion = version;
     });
     await _fetchContributors();
   }
@@ -171,687 +147,729 @@ class _AboutPageState extends State<AboutPage> {
     _showDisclaimerDialog();
   }
 
+  Future<void> _fetchContributors() async {
+    const repoPath = '/repos/breeze-project-org/Breeze/contributors';
+    final urls = [
+      ...mirrorBaseUrls.map((base) => '${base}https://api.github.com$repoPath'),
+      'https://api.github.com$repoPath',
+    ];
+    try {
+      for (final url in urls) {
+        try {
+          final response = await fetch(
+            url,
+            headers: const {
+              'User-Agent': 'Breeze',
+              'Accept': 'application/vnd.github+json',
+            },
+            query: {'per_page': 20},
+          );
+          if (mounted) {
+            final data = response.json;
+            setState(() {
+              _contributors = List<Map<String, dynamic>>.from(
+                data is List ? data : const [],
+              );
+              _contributorsLoading = false;
+            });
+            return;
+          }
+        } catch (_) {
+          continue;
+        }
+      }
+      if (mounted) {
+        setState(() {
+          _contributorsError = t.about.fetchFailed;
+          _contributorsLoading = false;
+        });
+      }
+    } catch (e) {
+      logger.e(e);
+      if (mounted) {
+        setState(() {
+          _contributorsError = t.about.networkError;
+          _contributorsLoading = false;
+        });
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
     return SettingPageShell(
       title: t.about.title,
+      badge: _appVersion,
       child: ListView(
         padding: kSettingPagePadding,
         children: [
-          _buildHeroCard(context),
+          const SizedBox(height: 8),
+          _buildHeader(),
+          const SizedBox(height: 22),
+          _buildSection(
+            icon: Icons.folder_special_outlined,
+            title: t.about.projectAddress,
+            desc: t.about.projectAddressDesc,
+            linkText: t.about.projectLink,
+            url: 'https://github.com/breeze-project-org/Breeze',
+          ),
+          const SizedBox(height: 12),
+          _buildContributorsSection(),
+          const SizedBox(height: 12),
+          _buildContactSection(),
+          const SizedBox(height: 12),
+          _buildSection(
+            icon: Icons.build_outlined,
+            title: t.about.feedback,
+            desc: t.about.feedbackDesc,
+            linkText: t.about.feedbackLink,
+            url: 'https://github.com/breeze-project-org/Breeze/issues',
+          ),
           const SizedBox(height: 20),
-          SettingGroup(
-            sectionId: 'about.links',
-            children: [
-              _buildLinkTile(
-                context,
-                key: const ValueKey('about-link:project'),
-                icon: AppGlyphs.rocket,
-                tone: ExpressiveTone.primary,
-                sided: M3EShapeKind.cookie4Sided,
-                title: t.about.projectAddress,
-                description: t.about.projectAddressDesc,
-                linkText: t.about.projectLink,
-                onTap: () => _openUrl(kProjectRepoUrl),
-              ),
-              _buildLinkTile(
-                context,
-                key: const ValueKey('about-link:feedback'),
-                icon: AppGlyphs.bug,
-                tone: ExpressiveTone.secondary,
-                sided: M3EShapeKind.cookie6Sided,
-                title: t.about.feedback,
-                description: t.about.feedbackDesc,
-                linkText: t.about.feedbackLink,
-                onTap: () => _openUrl(kProjectIssuesUrl),
-              ),
-              _buildLinkTile(
-                context,
-                key: const ValueKey('about-link:upstream'),
-                icon: AppGlyphs.compass,
-                tone: ExpressiveTone.tertiary,
-                sided: M3EShapeKind.cookie4Sided,
-                title: t.about.upstream,
-                description: t.about.upstreamDesc,
-                linkText: t.about.upstreamLink,
-                onTap: () => _openUrl(kUpstreamRepoUrl),
-              ),
-            ],
+          Center(
+            child: CalmButton(
+              label: t.about.disclaimer,
+              icon: Icons.gavel_rounded,
+              variant: CalmButtonVariant.secondary,
+              onPressed: _showDisclaimerDialog,
+            ),
           ),
-          _buildContributorsGroup(context),
-          SettingGroup(
-            sectionId: 'about.legal',
-            children: [
-              _buildLinkTile(
-                context,
-                key: const ValueKey('about-link:license'),
-                icon: AppGlyphs.gavel,
-                tone: ExpressiveTone.primary,
-                sided: M3EShapeKind.cookie6Sided,
-                title: t.about.license,
-                description: t.about.licenseDesc,
-                linkText: t.about.licenseLink,
-                onTap: () => _openUrl(kProjectLicenseUrl),
+          const SizedBox(height: 20),
+          Center(
+            child: Text(
+              t.about.version(version: _appVersion),
+              textHeightBehavior: kCalmTextHeightBehavior,
+              strutStyle: calmStrut(m.caption),
+              style: TextStyle(
+                fontSize: m.caption,
+                color: c.text3,
+                height: 1.2,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontFeatures: const [FontFeature.tabularFigures()],
               ),
-              _buildDisclaimerTile(context),
-            ],
+            ),
           ),
-          const SizedBox(height: 24),
+          const SizedBox(height: 28),
         ],
       ),
     );
   }
 
-  /// 顶部 MD3 Expressive 品牌横幅：
-  /// 采用 `surfaceContainerLow` 语义容器与非对称圆角（`expressiveCornerLg`），
-  /// 搭配基于 `poc/mask-upright.svg` 动态着色的 [BrandAppIcon]（`primaryContainer` 底板 + `primary` 面具），
-  /// 不再使用静态位图、硬编码荧光蓝或重阴影，随全局种子色与明暗主题自适应。
-  Widget _buildHeroCard(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final animate =
-        !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context);
+  // --- 组件构建方法 ---
 
-    return Container(
-      key: const ValueKey('about-hero-card'),
-      padding: const EdgeInsets.all(24),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerLow,
-        borderRadius: expressiveCornerLg,
-        border: Border.all(
-          color: scheme.outlineVariant.withValues(alpha: 0.32),
-          width: 1,
-        ),
-      ),
-      child: LayoutBuilder(
-        builder: (context, constraints) {
-          final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
-          final compact = constraints.maxWidth < 420 * scale.clamp(1.0, 1.5);
-
-          final avatar = VenireElasticPress(
-            enabled: animate,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                BrandAppIcon(
-                  key: const ValueKey('about-brand-icon'),
-                  size: 84,
-                  foregroundColor: scheme.primary,
-                  backgroundColor: scheme.primaryContainer,
-                  borderColor: scheme.primary.withValues(alpha: 0.28),
-                ),
-                Positioned(
-                  right: -6,
-                  bottom: -6,
-                  child: M3EShapeContainer(
-                    kind: M3EShapeKind.cookie6Sided,
-                    width: 28,
-                    height: 28,
-                    color: scheme.primary,
-                    child: Center(
-                      child: GlyphIcon(
-                        AppGlyphs.sparkle,
-                        size: 15,
-                        color: scheme.onPrimary,
-                      ),
-                    ),
-                  ),
-                ),
-              ],
+  /// 顶部品牌区：圆角应用图标 + 标题 + 版本胶囊。
+  Widget _buildHeader() {
+    final c = context.calm;
+    return Column(
+      children: [
+        Container(
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(24),
+            boxShadow: c.shadowMd,
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(24),
+            child: Image.asset(
+              'asset/image/app-icon.png',
+              width: 84,
+              height: 84,
             ),
-          );
-
-          final info = Column(
-            crossAxisAlignment: compact
-                ? CrossAxisAlignment.center
-                : CrossAxisAlignment.start,
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                appDisplayName,
-                textAlign: compact ? TextAlign.center : TextAlign.start,
-                style: theme.textTheme.headlineMedium?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w800,
-                  letterSpacing: -0.3,
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                t.about.tagline,
-                textAlign: compact ? TextAlign.center : TextAlign.start,
-                style: theme.textTheme.bodyLarge?.copyWith(
-                  color: scheme.onSurfaceVariant,
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-              const SizedBox(height: 14),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: compact ? WrapAlignment.center : WrapAlignment.start,
-                children: [
-                  Container(
-                    key: const ValueKey('about-version-pill'),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: scheme.primary,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        GlyphIcon(
-                          AppGlyphs.info,
-                          size: 14,
-                          color: scheme.onPrimary,
-                        ),
-                        const SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            t.about.version(version: _appVersion),
-                            style: theme.textTheme.labelLarge?.copyWith(
-                              color: scheme.onPrimary,
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [
-                                FontFeature.tabularFigures(),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 6,
-                    ),
-                    decoration: ShapeDecoration(
-                      color: scheme.secondaryContainer,
-                      shape: const StadiumBorder(),
-                    ),
-                    child: Text(
-                      'MPL-2.0',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        color: scheme.onSecondaryContainer,
-                        fontWeight: FontWeight.w700,
-                        fontFeatures: const [FontFeature.tabularFigures()],
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          );
-
-          if (compact) {
-            return Column(
-              crossAxisAlignment: CrossAxisAlignment.center,
-              children: [avatar, const SizedBox(height: 16), info],
-            );
-          }
-
-          return Row(
-            crossAxisAlignment: CrossAxisAlignment.center,
-            children: [
-              avatar,
-              const SizedBox(width: 22),
-              Expanded(child: info),
-            ],
-          );
-        },
-      ),
-    );
-  }
-
-  Widget _buildLinkTile(
-    BuildContext context, {
-    required Key key,
-    required Glyph icon,
-    required ExpressiveTone tone,
-    required M3EShapeKind sided,
-    required String title,
-    required String description,
-    required String linkText,
-    required VoidCallback onTap,
-  }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return ListTile(
-      key: key,
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      leading: ExpressiveIconBadge(
-        icon: icon,
-        size: 44,
-        glyphSize: 22,
-        tone: tone,
-        sided: sided,
-      ),
-      title: Text(
-        title,
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w700,
+          ),
         ),
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
+        const SizedBox(height: 14),
+        Text(
+          'Breeze',
+          textHeightBehavior: kCalmTextHeightBehavior,
+          strutStyle: calmStrut(21),
+          style: TextStyle(
+            fontSize: 21,
+            fontWeight: FontWeight.w700,
+            color: c.text,
+            height: 1.2,
+            leadingDistribution: TextLeadingDistribution.even,
+          ),
+        ),
+        const SizedBox(height: 6),
+        Row(
           mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            Text(
-              description,
-              style: theme.textTheme.bodyMedium?.copyWith(
-                color: scheme.onSurfaceVariant,
-                height: 1.35,
-              ),
+            CalmBadge(
+              label: t.about.version(version: _appVersion),
+              tone: CalmBadgeTone.tonal,
+              icon: Icons.sell_outlined,
             ),
-            const SizedBox(height: 6),
-            Text(
-              linkText,
-              style: theme.textTheme.labelLarge?.copyWith(
-                color: scheme.primary,
-                fontWeight: FontWeight.w700,
-              ),
+            const SizedBox(width: 6),
+            CalmBadge(
+              label: 'windy',
+              tone: CalmBadgeTone.neutral,
+              icon: Icons.person_outline_rounded,
             ),
           ],
-        ),
-      ),
-      trailing: GlyphIcon(
-        AppGlyphs.openExternal,
-        size: 20,
-        color: scheme.onSurfaceVariant,
-      ),
-      onTap: onTap,
-    );
-  }
-
-  Widget _buildDisclaimerTile(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return ListTile(
-      key: const ValueKey('about-link:disclaimer'),
-      contentPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 10),
-      leading: const ExpressiveIconBadge(
-        icon: AppGlyphs.shield,
-        size: 44,
-        glyphSize: 22,
-        tone: ExpressiveTone.secondary,
-        sided: M3EShapeKind.cookie4Sided,
-      ),
-      title: Text(
-        t.about.disclaimer,
-        style: theme.textTheme.titleMedium?.copyWith(
-          color: scheme.onSurface,
-          fontWeight: FontWeight.w700,
-        ),
-      ),
-      subtitle: Padding(
-        padding: const EdgeInsets.only(top: 4),
-        child: Text(
-          t.about.disclaimerTitle,
-          style: theme.textTheme.bodyMedium?.copyWith(
-            color: scheme.onSurfaceVariant,
-            height: 1.35,
-          ),
-        ),
-      ),
-      trailing: GlyphIcon(
-        AppGlyphs.chevronForward,
-        size: 20,
-        color: scheme.onSurfaceVariant,
-      ),
-      onTap: _openDisclaimer,
-    );
-  }
-
-  Widget _buildContributorsGroup(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-
-    return SettingGroup(
-      sectionId: 'about.contributors',
-      children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  const ExpressiveIconBadge(
-                    icon: AppGlyphs.heart,
-                    size: 40,
-                    glyphSize: 20,
-                    tone: ExpressiveTone.primary,
-                    sided: M3EShapeKind.cookie6Sided,
-                  ),
-                  const SizedBox(width: 14),
-                  Expanded(
-                    child: Text(
-                      t.about.contributors,
-                      style: theme.textTheme.titleMedium?.copyWith(
-                        color: scheme.onSurface,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  ExpressiveStatusPill(
-                    text: t.about.contributorsCount(
-                      count: _contributors.length,
-                    ),
-                    tone: ExpressiveTone.secondary,
-                    dot: false,
-                    icon: AppGlyphs.account,
-                  ),
-                ],
-              ),
-              const SizedBox(height: 14),
-              if (_contributorsLoading)
-                ExpressiveStatusPill(
-                  text: t.about.loading,
-                  tone: ExpressiveTone.secondary,
-                  icon: AppGlyphs.hourglass,
-                  dot: false,
-                )
-              else if (_contributorsError != null)
-                Row(
-                  children: [
-                    Expanded(
-                      child: ExpressiveEmptyState(
-                        icon: AppGlyphs.wifiOff,
-                        text: _contributorsError!,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    VenireElasticButton(
-                      enabled:
-                          !eInkInstantRoutes &&
-                          !MediaQuery.disableAnimationsOf(context),
-                      child: FilledButton.tonal(
-                        key: const ValueKey('about-contributors-retry'),
-                        style: FilledButton.styleFrom(
-                          shape: const StadiumBorder(),
-                        ),
-                        onPressed: () {
-                          HapticFeedback.lightImpact();
-                          setState(() {
-                            _contributorsLoading = true;
-                            _contributorsError = null;
-                          });
-                          _fetchContributors();
-                        },
-                        child: Text(t.common.retry),
-                      ),
-                    ),
-                  ],
-                )
-              else if (_contributors.isEmpty)
-                ExpressiveEmptyState(
-                  icon: AppGlyphs.account,
-                  text: t.common.empty,
-                )
-              else
-                ActionBubbleRegion(
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 10,
-                    children: [
-                      for (final contributor in _contributors)
-                        _buildContributorChip(
-                          context,
-                          avatarUrl:
-                              (contributor['avatar_url'] as String?) ?? '',
-                          login: (contributor['login'] as String?) ?? '',
-                          contributions:
-                              (contributor['contributions'] as int?) ?? 0,
-                          htmlUrl: (contributor['html_url'] as String?) ?? '',
-                        ),
-                    ],
-                  ),
-                ),
-            ],
-          ),
         ),
       ],
     );
   }
 
-  Widget _buildContributorChip(
-    BuildContext context, {
+  Widget _buildSection({
+    required IconData icon,
+    required String title,
+    required String desc,
+    required String linkText,
+    required String url,
+  }) {
+    return CalmCard(
+      padding: EdgeInsets.zero,
+      child: _LinkCard(
+        icon: icon,
+        title: title,
+        desc: desc,
+        linkText: linkText,
+        onTap: () => _launchURL(url),
+      ),
+    );
+  }
+
+  Widget _buildContactSection() {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return CalmCard(
+      padding: EdgeInsets.zero,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: EdgeInsets.symmetric(
+              horizontal: 12,
+              vertical: c.rowVPadding,
+            ),
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: m.isMobile ? 38 : 32,
+                  height: m.isMobile ? 38 : 32,
+                  decoration: BoxDecoration(
+                    color: c.accentSoft,
+                    borderRadius: BorderRadius.circular(m.isMobile ? 12 : 10),
+                  ),
+                  alignment: Alignment.center,
+                  child: Icon(
+                    Icons.chat_bubble_outline_rounded,
+                    size: m.isMobile ? 20 : 16,
+                    color: c.accent,
+                  ),
+                ),
+                const SizedBox(width: 11),
+                Expanded(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        t.about.contact,
+                        style: TextStyle(
+                          fontSize: m.bodyLarge,
+                          fontWeight: FontWeight.w600,
+                          color: c.text,
+                          height: 1.3,
+                        ),
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        t.about.contactDesc,
+                        style: TextStyle(
+                          fontSize: m.label,
+                          color: c.text2,
+                          height: 1.45,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: CalmDivider(),
+          ),
+          _ContactLinkRow(
+            icon: Icons.send_outlined,
+            linkText: 'Telegram: @breeze_zh_cn',
+            subtitle: t.about.telegramDesc,
+            onTap: () => _launchURL('https://t.me/breeze_zh_cn'),
+          ),
+          const Padding(
+            padding: EdgeInsets.symmetric(horizontal: 12),
+            child: CalmDivider(),
+          ),
+          _ContactLinkRow(
+            icon: Icons.hub_outlined,
+            linkText: 'Matrix: @deretame:matrix.org',
+            subtitle: t.about.matrixDesc,
+            onTap: () => _launchURL('https://matrix.to/#/@deretame:matrix.org'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContributorsSection() {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return CalmCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.favorite_border_rounded,
+                size: m.isMobile ? 20 : 15,
+                color: c.accent,
+              ),
+              const SizedBox(width: 7),
+              Expanded(
+                child: Text(
+                  t.about.contributors,
+                  style: TextStyle(
+                    fontSize: m.bodyLarge,
+                    fontWeight: FontWeight.w600,
+                    color: c.text,
+                  ),
+                ),
+              ),
+              CalmBadge(
+                label: t.about.contributorsCount(count: _contributors.length),
+                tone: CalmBadgeTone.neutral,
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          const CalmDivider(),
+          const SizedBox(height: 12),
+          if (_contributorsLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: CalmLoading()),
+            )
+          else if (_contributorsError != null)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 10),
+              child: Center(
+                child: Text(
+                  _contributorsError!,
+                  style: TextStyle(fontSize: m.label, color: c.text3),
+                ),
+              ),
+            )
+          else
+            Wrap(
+              spacing: 10,
+              runSpacing: 10,
+              children: _contributors.map((contributor) {
+                return _buildContributorAvatar(
+                  avatarUrl: contributor['avatar_url'] ?? '',
+                  login: contributor['login'] ?? '',
+                  contributions: contributor['contributions'] ?? 0,
+                  htmlUrl: contributor['html_url'] ?? '',
+                );
+              }).toList(),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildContributorAvatar({
     required String avatarUrl,
     required String login,
     required int contributions,
     required String htmlUrl,
   }) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final tooltipText = t.about.contributionsTooltip(
-      login: login,
-      count: contributions,
-    );
-
     return Tooltip(
-      message: tooltipText,
-      child: ExpressiveTile(
-        key: ValueKey('about-contributor:$login'),
-        tone: ExpressiveTone.neutral,
-        radius: expressiveCornerSm,
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-        semanticLabel: tooltipText,
-        onTap: htmlUrl.isEmpty ? null : () => _openUrl(htmlUrl),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Container(
-              width: 32,
-              height: 32,
-              decoration: BoxDecoration(
-                color: scheme.primaryContainer,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(
-                  color: scheme.primary.withValues(alpha: 0.25),
-                  width: 1,
-                ),
-              ),
-              clipBehavior: Clip.antiAlias,
-              child: avatarUrl.isEmpty
-                  ? Center(
-                      child: GlyphIcon(
-                        AppGlyphs.account,
-                        size: 16,
-                        color: scheme.onPrimaryContainer,
-                      ),
-                    )
-                  : Image.network(
-                      avatarUrl,
-                      fit: BoxFit.cover,
-                      errorBuilder: (_, _, _) => Center(
-                        child: GlyphIcon(
-                          AppGlyphs.account,
-                          size: 16,
-                          color: scheme.onPrimaryContainer,
-                        ),
-                      ),
-                    ),
-            ),
-            const SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                login,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: theme.textTheme.labelLarge?.copyWith(
-                  color: scheme.onSurface,
-                  fontWeight: FontWeight.w600,
-                ),
-              ),
-            ),
-            const SizedBox(width: 6),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-              decoration: ShapeDecoration(
-                color: scheme.secondaryContainer,
-                shape: const StadiumBorder(),
-              ),
-              child: Text(
-                '$contributions',
-                style: theme.textTheme.labelSmall?.copyWith(
-                  color: scheme.onSecondaryContainer,
-                  fontWeight: FontWeight.w700,
-                  fontFeatures: const [FontFeature.tabularFigures()],
-                ),
-              ),
-            ),
-          ],
+      message: t.about.contributionsTooltip(login: login, count: contributions),
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => _launchURL(htmlUrl),
+          child: _ContributorAvatar(avatarUrl: avatarUrl, login: login),
         ),
       ),
     );
   }
 
-  /// 免责声明弹层：走全仓统一的 `showPopupPanel` + `PopupPanel`（`CommonPopupSurface`），
-  /// 不再使用硬编码深紫底色、青色荧光边框或 `Divider`。
+  // --- 免责声明弹窗 ---
   void _showDisclaimerDialog() {
-    final items = <(String, String)>[
-      (t.about.disclaimerItem1Title, t.about.disclaimerItem1Content),
-      (t.about.disclaimerItem2Title, t.about.disclaimerItem2Content),
-      (t.about.disclaimerItem3Title, t.about.disclaimerItem3Content),
-      (t.about.disclaimerItem4Title, t.about.disclaimerItem4Content),
-      (t.about.disclaimerItem5Title, t.about.disclaimerItem5Content),
-      (t.about.disclaimerItem6Title, t.about.disclaimerItem6Content),
-      (t.about.disclaimerItem7Title, t.about.disclaimerItem7Content),
-      (t.about.disclaimerItem8Title, t.about.disclaimerItem8Content),
-    ];
-
-    showPopupPanel<void>(
-      context: context,
-      presentation: PopupPresentation.modal,
-      builder: (ctx) {
-        final theme = Theme.of(ctx);
-        final scheme = theme.colorScheme;
-
-        return PopupPanel(
-          title: Row(
-            children: [
-              const ExpressiveIconBadge(
-                icon: AppGlyphs.shield,
-                size: 32,
-                glyphSize: 18,
-                tone: ExpressiveTone.primary,
-                sided: M3EShapeKind.cookie4Sided,
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  t.about.disclaimer,
-                  style: theme.textTheme.titleLarge?.copyWith(
-                    color: scheme.onSurface,
-                    fontWeight: FontWeight.w800,
-                  ),
-                ),
-              ),
-              IconButton(
-                tooltip: t.common.close,
-                icon: GlyphIcon(
-                  AppGlyphs.close,
-                  size: 18,
-                  color: scheme.onSurfaceVariant,
-                ),
-                onPressed: () => Navigator.of(ctx).pop(),
-              ),
-            ],
-          ),
-          content: ConstrainedBox(
-            constraints: const BoxConstraints(maxHeight: 440),
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  ExpressiveTile(
-                    tone: ExpressiveTone.primary,
-                    radius: expressiveCornerMd,
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 14,
-                      vertical: 12,
-                    ),
-                    child: Text(
-                      t.about.disclaimerTitle,
-                      style: theme.textTheme.titleSmall?.copyWith(
-                        color: scheme.onPrimaryContainer,
-                        fontWeight: FontWeight.w700,
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-                  for (final (itemTitle, itemContent) in items) ...[
-                    _DisclaimerItem(title: itemTitle, content: itemContent),
-                    const SizedBox(height: 8),
-                  ],
-                  const SizedBox(height: 4),
-                  ExpressiveTile(
-                    tone: ExpressiveTone.warning,
-                    radius: expressiveCornerMd,
-                    padding: const EdgeInsets.all(14),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            GlyphIcon(
-                              AppGlyphs.warning,
-                              size: 18,
-                              color: scheme.onErrorContainer,
-                            ),
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                t.about.disclaimerImportant,
-                                style: theme.textTheme.titleSmall?.copyWith(
-                                  color: scheme.onErrorContainer,
-                                  fontWeight: FontWeight.w800,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        Text(
-                          t.about.disclaimerImportantContent,
-                          style: theme.textTheme.bodyMedium?.copyWith(
-                            color: scheme.onErrorContainer,
-                            fontWeight: FontWeight.w600,
-                            height: 1.4,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
+    showCalmDialog<void>(
+      context,
+      title: t.about.disclaimerTitle,
+      subtitle: t.about.disclaimer,
+      icon: Icons.gavel_rounded,
+      maxWidth: 560,
+      bodyBuilder: (ctx) {
+        final c = ctx.calm;
+        final m = ctx.calmMetrics;
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            _DisclaimerItem(
+              t.about.disclaimerItem1Title,
+              t.about.disclaimerItem1Content,
             ),
-          ),
-          actions: [
-            VenireElasticButton(
-              enabled:
-                  !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(ctx),
-              child: FilledButton.tonal(
-                style: FilledButton.styleFrom(shape: const StadiumBorder()),
-                onPressed: () => Navigator.of(ctx).pop(),
-                child: Text(t.common.gotIt),
-              ),
+            _DisclaimerItem(
+              t.about.disclaimerItem2Title,
+              t.about.disclaimerItem2Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem3Title,
+              t.about.disclaimerItem3Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem4Title,
+              t.about.disclaimerItem4Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem5Title,
+              t.about.disclaimerItem5Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem6Title,
+              t.about.disclaimerItem6Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem7Title,
+              t.about.disclaimerItem7Content,
+            ),
+            _DisclaimerItem(
+              t.about.disclaimerItem8Title,
+              t.about.disclaimerItem8Content,
+            ),
+            const SizedBox(height: 8),
+            CalmStatusBanner(
+              title: t.about.disclaimerImportantContent,
+              tone: CalmTone.warning,
+            ),
+            const SizedBox(height: 4),
+            Text(
+              t.about.disclaimerImportant,
+              style: TextStyle(fontSize: m.caption, color: c.text3),
             ),
           ],
         );
       },
+      actionsBuilder: (ctx) => [
+        CalmButton(
+          label: t.common.close,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(ctx).pop(),
+        ),
+      ],
+    );
+  }
+
+  Future<void> _launchURL(String url) async {
+    final Uri uri = Uri.parse(url);
+    if (!await openExternalUrl(uri)) {
+      logger.e('无法打开链接: $url');
+    }
+  }
+}
+
+// 辅助组件：联系方式列表项（平台图标 + 链接标题 + 补充说明 + 外链箭头）
+class _ContactLinkRow extends StatefulWidget {
+  const _ContactLinkRow({
+    required this.icon,
+    required this.linkText,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String linkText;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  @override
+  State<_ContactLinkRow> createState() => _ContactLinkRowState();
+}
+
+class _ContactLinkRowState extends State<_ContactLinkRow> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: c.rowVPadding,
+          ),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? c.surface2.withValues(alpha: 0.7)
+                : c.surface2.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: m.isMobile ? 38 : 32,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 2),
+                  child: Icon(
+                    widget.icon,
+                    size: m.isMobile ? 18 : 15,
+                    color: c.accent,
+                  ),
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.linkText,
+                      style: TextStyle(
+                        fontSize: m.label,
+                        fontWeight: FontWeight.w600,
+                        color: c.accent,
+                        height: 1.35,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      widget.subtitle,
+                      style: TextStyle(
+                        fontSize: m.caption,
+                        color: c.text2,
+                        height: 1.45,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 2),
+                child: Icon(
+                  Icons.open_in_new_rounded,
+                  size: m.isMobile ? 20 : 15,
+                  color: c.text3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 辅助组件：项目信息卡片（图标 + 标题 + 描述 + 可点击链接行）
+class _LinkCard extends StatefulWidget {
+  const _LinkCard({
+    required this.icon,
+    required this.title,
+    required this.desc,
+    required this.linkText,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String title;
+  final String desc;
+  final String linkText;
+  final VoidCallback onTap;
+
+  @override
+  State<_LinkCard> createState() => _LinkCardState();
+}
+
+class _LinkCardState extends State<_LinkCard> {
+  bool _hovered = false;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        behavior: HitTestBehavior.opaque,
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 120),
+          padding: EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: c.rowVPadding,
+          ),
+          decoration: BoxDecoration(
+            color: _hovered
+                ? c.surface2.withValues(alpha: 0.7)
+                : c.surface2.withValues(alpha: 0),
+            borderRadius: BorderRadius.circular(14),
+          ),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: m.isMobile ? 38 : 32,
+                height: m.isMobile ? 38 : 32,
+                decoration: BoxDecoration(
+                  color: c.accentSoft,
+                  borderRadius: BorderRadius.circular(m.isMobile ? 12 : 10),
+                ),
+                alignment: Alignment.center,
+                child: Icon(
+                  widget.icon,
+                  size: m.isMobile ? 20 : 16,
+                  color: c.accent,
+                ),
+              ),
+              const SizedBox(width: 11),
+              Expanded(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      widget.title,
+                      style: TextStyle(
+                        fontSize: m.bodyLarge,
+                        fontWeight: FontWeight.w600,
+                        color: c.text,
+                        height: 1.3,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      widget.desc,
+                      style: TextStyle(
+                        fontSize: m.label,
+                        color: c.text2,
+                        height: 1.45,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Text(
+                      widget.linkText,
+                      style: TextStyle(
+                        fontSize: m.label,
+                        fontWeight: FontWeight.w600,
+                        color: c.accent,
+                        height: 1.35,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 3),
+                child: Icon(
+                  Icons.open_in_new_rounded,
+                  size: m.isMobile ? 20 : 15,
+                  color: c.text3,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+// 辅助组件：贡献者头像（网络头像 + 首字兜底 + 柔和描边环）
+class _ContributorAvatar extends StatelessWidget {
+  const _ContributorAvatar({required this.avatarUrl, required this.login});
+
+  final String avatarUrl;
+  final String login;
+
+  static const double _size = 42;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final fallback = CalmAvatar(
+      text: login,
+      size: _size,
+      backgroundColor: c.surface2,
+      foregroundColor: c.text2,
+    );
+    if (avatarUrl.trim().isEmpty) return fallback;
+
+    return Container(
+      width: _size,
+      height: _size,
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        color: c.surface2,
+        border: Border.all(color: c.accentBorder, width: 1.5),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Image.network(
+        avatarUrl,
+        fit: BoxFit.cover,
+        errorBuilder: (_, _, _) => fallback,
+      ),
+    );
+  }
+}
+
+// 辅助组件：免责声明条目
+class _DisclaimerItem extends StatelessWidget {
+  final String title;
+  final String content;
+  const _DisclaimerItem(this.title, this.content);
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            title,
+            style: TextStyle(
+              fontSize: m.bodyCompact,
+              fontWeight: FontWeight.w600,
+              color: c.text,
+              height: 1.35,
+            ),
+          ),
+          const SizedBox(height: 3),
+          Text(
+            content,
+            style: TextStyle(fontSize: m.label, color: c.text2, height: 1.5),
+          ),
+        ],
+      ),
     );
   }
 }

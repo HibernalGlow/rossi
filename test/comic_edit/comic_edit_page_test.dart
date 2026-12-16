@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/comic_edit/method/comic_edit_debug.dart';
 import 'package:zephyr/page/comic_edit/view/comic_edit_page.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 
@@ -99,8 +99,11 @@ void main() {
       await tester.runAsync(
         () => Future<void>.delayed(const Duration(milliseconds: 100)),
       );
-      await tester.pump();
-      if (find.byType(CircularProgressIndicator).evaluate().isEmpty) break;
+      await tester.pump(const Duration(milliseconds: 100));
+      if (find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          find.byType(CalmProgressBar).evaluate().isEmpty) {
+        break;
+      }
     }
     await tester.pumpAndSettle();
   }
@@ -147,21 +150,12 @@ void main() {
     await settleImages(tester);
 
     expect(find.text('编辑漫画'), findsOneWidget);
+    expect(find.text('保存标题'), findsNothing);
     expect(find.text('基本信息'), findsOneWidget);
     expect(find.text('章节'), findsOneWidget);
     expect(find.text('图片'), findsOneWidget);
     expect(find.text('Original'), findsOneWidget);
-    // 标题必须是多行文本域：长漫画标题要换行完整展示，不能单行截断。
-    expect(find.byType(CalmTextArea), findsOneWidget);
-    final titleField = tester.widget<TextField>(
-      find.descendant(
-        of: find.byType(CalmTextArea),
-        matching: find.byType(TextField),
-      ),
-    );
-    expect(titleField.minLines, 1);
-    expect(titleField.maxLines, 6);
-    expect(titleField.keyboardType, TextInputType.multiline);
+    expect(find.widgetWithText(CalmButton, '编辑'), findsOneWidget);
 
     await tester.tap(find.text('章节'));
     await tester.pumpAndSettle();
@@ -169,13 +163,91 @@ void main() {
     expect(find.text('导入章节'), findsOneWidget);
     expect(find.text('导入图片'), findsOneWidget);
     expect(find.byIcon(Icons.book_outlined), findsWidgets);
+    expect(find.byTooltip('删除章节'), findsNWidgets(2));
 
     await tester.tap(find.text('图片'));
     await settleImages(tester);
-    await tester.tap(find.byKey(const ValueKey('p1')));
+    await tester.tapAt(tester.getCenter(find.byKey(const ValueKey('p1'))));
     await tester.pumpAndSettle();
     expect(find.text('已选 1 张'), findsOneWidget);
     expect(find.byIcon(Icons.drive_file_move_outline), findsOneWidget);
+  });
+
+  testWidgets('标题通过弹窗修改并即时保存', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ComicEditPage(from: 'test', comicId: 'c1'),
+      ),
+    );
+    await settleImages(tester);
+
+    await tester.tap(find.widgetWithText(CalmButton, '编辑'));
+    await tester.pumpAndSettle();
+
+    // 标题较长时要在弹窗内换行编辑，仍保持多行文本域。
+    final titleField = find.descendant(
+      of: find.byType(CalmTextArea),
+      matching: find.byType(TextField),
+    );
+    expect(find.byType(CalmTextArea), findsOneWidget);
+    final field = tester.widget<TextField>(titleField);
+    expect(field.minLines, 1);
+    expect(field.maxLines, 6);
+    expect(field.controller?.text, 'Original');
+
+    await tester.enterText(titleField, '新的漫画标题');
+    await tester.tap(find.widgetWithText(CalmButton, '确定'));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 600));
+    expect(find.byType(CalmTextArea), findsNothing);
+    await settleImages(tester);
+
+    expect(find.text('新的漫画标题'), findsOneWidget);
+    expect(find.text('Original'), findsNothing);
+
+    final record = (await tester.runAsync(() => database.downloads.getAll()))!
+        .single;
+    expect(record.title, '新的漫画标题');
+    expect(record.titleOverride, '新的漫画标题');
+  });
+
+  testWidgets('删除章节即时生效并弹出确认对话框', (tester) async {
+    await tester.pumpWidget(
+      const MaterialApp(
+        home: ComicEditPage(from: 'test', comicId: 'c1'),
+      ),
+    );
+    await settleImages(tester);
+
+    await tester.tap(find.text('章节'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('删除章节').first);
+    await tester.pumpAndSettle();
+
+    expect(find.text('删除章节'), findsOneWidget);
+    await tester.tap(find.widgetWithText(CalmButton, '删除'));
+    await tester.pump();
+    for (var i = 0; i < 40; i++) {
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 50)),
+      );
+      await tester.pump(const Duration(milliseconds: 50));
+      if (find.text('第1话').evaluate().isEmpty &&
+          find.byType(CircularProgressIndicator).evaluate().isEmpty &&
+          find.byType(CalmProgressBar).evaluate().isEmpty) {
+        break;
+      }
+    }
+    await tester.pumpAndSettle();
+
+    expect(find.text('第1话'), findsNothing);
+    expect(find.text('第2话'), findsWidgets);
+
+    final record = (await tester.runAsync(() => database.downloads.getAll()))!
+        .single;
+    final chapters = jsonDecode(record.chapters) as List;
+    expect(chapters.length, 1);
+    expect((chapters.single as Map)['logicalKey'], 'ch2');
   });
 
   testWidgets('导入图片先选择章节并默认当前章节', (tester) async {

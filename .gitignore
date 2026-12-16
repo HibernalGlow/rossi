@@ -60,17 +60,6 @@ app.*.map.json
 .crashlytics
 # .env.proxy
 
-# 本机打包工具与安装器临时资源
-script/build/bin/
-windows-installer/src-tauri/resources
-
-# 本机插件源码副本（内置插件由 rust/build.rs 从 CDN 下载）
-/plugin/
-
-# Android release 签名材料：由 Infisical Cloud 或本机脚本生成，绝不入库。
-android/key.properties
-android/Breeze-key.keystore
-
 # Flatpak related
 build-flatpak/
 repo-flatpak/
@@ -86,19 +75,9 @@ rust/js/jm_http_bundle/package-lock.json
 
 .opencode/
 .you/
-
-# unlazy 技能每轮验收写的闸口台账与实测日志（结论随功能提交落档，产物本身不入库）
-.unlazy/
-
 # Third-party local clones
 third_party/llrt/
 third_party/Aidoku/
-
-# dav1d 安卓交叉编译的本机产物：由 third_party/build_dav1d_android.sh 现拉现编，
-# meson 跨编译配置也是脚本按本机 NDK 路径 cat 出来的，全部不入库。
-third_party/dav1d-src/
-third_party/android_sysroot/
-third_party/meson-android-aarch64.ini
 
 node_modules
 
@@ -115,18 +94,8 @@ realsr-win/
 realsr-linux/
 realsr-macos/
 
-# 本机 macOS 发布产物（task rel）
-/Breeze-macOS.dmg
-
 # Android NCNN runtime model package (upload to release hosting, do not commit)
 realsr-android.7z
-
-realsr-qnn-android.7z
-
-# QNN (Qualcomm NPU) FP16 DLC 模型与 manifest（Apache-2.0 上游 mihon_img_upscale
-# 的发布包提取，见 script/models/package_qnn_models.py；用于打 realsr-qnn-android.7z
-# 上传模型托管仓库，不入库）
-third_party/qnn-dlc/
 
 # Android NCNN native build dependencies
 third_party/android_ncnn_deps/
@@ -138,17 +107,6 @@ third_party/ncnn-src/
 compile_commands.json
 native/generated/ir.json
 
-# 本机构建基线生成物：Cargo 的 [env] 通道（含本机 vcpkg 路径），由
-# docs/windows-build/win-baseline-env.sh 写入。不入库 —— 见该脚本与
-# docs/v0.1-local-core.md §5.2。
-.cargo/config.toml
-
-# 真权重与真页测试夹具（`.local/ocr-test-data/`，约 644 MB）：
-# 不入库 —— 权重有再分发限制，样本页来自 Manga109（学术研究数据集，禁止再分发）。
-# 位置刻意在持久区而不是 $TMPDIR：dirhelper 每天清 tmp 会让这些验证静默变成 skip。
-# 见 docs/ocr-completed-page-acceptance.md 第 0 条与 test/ocr/completed_page_*_test.dart。
-.local/
-
 # Swift Package Manager 解析结果（由 Flutter/Xcode 构建时自动生成，不要提交）
 # 提交后一旦某个插件切换了 SPM 依赖源（如 sentry_flutter 10.3 从 sentry-cocoa 换成
 # sentry-apple-binaries），残留的旧 pin 会让 Xcode 同时拉取两个 manifest 同名的包
@@ -156,18 +114,7 @@ native/generated/ir.json
 #   insertObjects:atIndexes:]: count of array (16) differs from count of index set (15)
 **/xcshareddata/swiftpm/Package.resolved
 
-# 本地参考上游源码目录（如 FlClash / prism_ui），不入库
-ref/
-.perch/mcp.json
-.perch/PERCH.md
-
 # 本地手动导入测试夹具（ffmpeg/zip/tar/7z/rar 生成，不提交）
 /test/fixtures/manual_import/
 
 .tmp/
-
-# build_runner 生成物：由 `dart run build_runner build` 现生成，不入库。
-# 源文件（@freezed / @JsonSerializable / @injectable 注解所在 .dart）才入库。
-*.g.dart
-*.freezed.dart
-*.gr.dart

@@ -1,47 +1,27 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 
 /// 第一页 / 第二页各自独立的本机插件选中记忆，不进 ObjectBox。
+///
+/// 纯粹的薄包装：真正的存储在 [LocalPreferenceStore]，这里只保留既有的
+/// `read*/write*` 函数签名，供 [PluginHomeCubit] 以回调方式注入。
 class PluginHomeMemory {
   PluginHomeMemory._();
 
-  static const String homePluginKey = 'homePluginId';
-  static const String cloudFavoritePluginKey = 'cloudFavoritePluginId';
+  static Future<String?> readHomePluginId() async =>
+      (await LocalPreferenceStore.ensureLoaded())
+          .state
+          .pluginHome
+          .homePluginIdOrNull;
 
-  static String? _cachedHomePluginId;
-  static String? _cachedCloudFavoritePluginId;
-  static bool _loaded = false;
+  static Future<String?> readCloudFavoritePluginId() async =>
+      (await LocalPreferenceStore.ensureLoaded())
+          .state
+          .pluginHome
+          .cloudFavoritePluginIdOrNull;
 
-  static Future<void> _ensureLoaded() async {
-    if (_loaded) {
-      return;
-    }
-    final prefs = await SharedPreferences.getInstance();
-    _cachedHomePluginId = prefs.getString(homePluginKey);
-    _cachedCloudFavoritePluginId = prefs.getString(cloudFavoritePluginKey);
-    _loaded = true;
-  }
+  static Future<void> writeHomePluginId(String pluginId) =>
+      LocalPreferenceStore.instance.setHomePluginId(pluginId);
 
-  static Future<String?> readHomePluginId() async {
-    await _ensureLoaded();
-    return _cachedHomePluginId;
-  }
-
-  static Future<String?> readCloudFavoritePluginId() async {
-    await _ensureLoaded();
-    return _cachedCloudFavoritePluginId;
-  }
-
-  static Future<void> writeHomePluginId(String pluginId) async {
-    _cachedHomePluginId = pluginId;
-    _loaded = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(homePluginKey, pluginId);
-  }
-
-  static Future<void> writeCloudFavoritePluginId(String pluginId) async {
-    _cachedCloudFavoritePluginId = pluginId;
-    _loaded = true;
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(cloudFavoritePluginKey, pluginId);
-  }
+  static Future<void> writeCloudFavoritePluginId(String pluginId) =>
+      LocalPreferenceStore.instance.setCloudFavoritePluginId(pluginId);
 }

@@ -1,12 +1,11 @@
 import 'package:flutter/foundation.dart' show listEquals;
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 插件选择器（CalmUI 版）：只列出标准位支持的已启用插件，不预调用探测。
 ///
 /// 自适应弹窗（手机底部抽屉 / 大屏居中卡片）+ 选中项 accentSoft 高亮，
@@ -34,7 +33,7 @@ Future<String?> showPluginHomeSelector(
 }
 
 /// 插件列表：图标 + 名称 + 标识，点行即选中并关闭，打开时自动定位到已选源。
-class _PluginSelectorList extends StatefulWidget {
+class _PluginSelectorList extends ConsumerStatefulWidget {
   const _PluginSelectorList({
     required this.candidates,
     required this.selectedId,
@@ -44,10 +43,11 @@ class _PluginSelectorList extends StatefulWidget {
   final String selectedId;
 
   @override
-  State<_PluginSelectorList> createState() => _PluginSelectorListState();
+  ConsumerState<_PluginSelectorList> createState() =>
+      _PluginSelectorListState();
 }
 
-class _PluginSelectorListState extends State<_PluginSelectorList> {
+class _PluginSelectorListState extends ConsumerState<_PluginSelectorList> {
   static const double _maxListHeight = 360;
   static const double _estimatedItemHeight = 52;
   static const int _maxRevealAttempts = 5;
@@ -63,12 +63,12 @@ class _PluginSelectorListState extends State<_PluginSelectorList> {
     _selectedIndex = widget.candidates.indexOf(widget.selectedId);
     if (_selectedIndex >= 0) {
       _selectedKey = GlobalKey();
-      _scrollController = ScrollController(
+      _scrollController = CalmScrollController(
         initialScrollOffset: _estimatedInitialOffset(),
       );
       WidgetsBinding.instance.addPostFrameCallback((_) => _revealSelected());
     } else {
-      _scrollController = ScrollController();
+      _scrollController = CalmScrollController();
     }
   }
 
@@ -151,10 +151,9 @@ class _PluginSelectorListState extends State<_PluginSelectorList> {
     }
 
     // 名字与图标跟着全局 infos 热切换。
-    final infos = context
-        .select<PluginRegistryCubit, Map<String, Map<String, dynamic>>>(
-          (cubit) => cubit.state.infos,
-        );
+    final infos = ref.watch(
+      pluginRegistryProvider.select((registry) => registry.infos),
+    );
     String nameOf(String uuid) {
       final name = infos[uuid]?['name']?.toString().trim() ?? '';
       return name.isNotEmpty ? name : t.common.loading;
@@ -186,7 +185,11 @@ class _PluginSelectorListState extends State<_PluginSelectorList> {
               subtitle: uuid,
               leading: _PluginSelectorIcon(url: iconOf(uuid)),
               trailing: selected
-                  ? GlyphIcon(AppGlyphs.check, size: context.calmMetrics.iconButtonIconSize, color: c.accent)
+                  ? Icon(
+                      Icons.check_rounded,
+                      size: context.calmMetrics.iconButtonIconSize,
+                      color: c.accent,
+                    )
                   : null,
               onTap: () => Navigator.of(context).pop(uuid),
             ),
@@ -218,7 +221,11 @@ class _PluginSelectorIcon extends StatelessWidget {
           placeholder: Container(
             color: c.surface2,
             alignment: Alignment.center,
-            child: GlyphIcon(AppGlyphs.puzzle, size: m.isMobile ? 18 : 15, color: c.text3),
+            child: Icon(
+              Icons.extension_outlined,
+              size: m.isMobile ? 18 : 15,
+              color: c.text3,
+            ),
           ),
         ),
       ),

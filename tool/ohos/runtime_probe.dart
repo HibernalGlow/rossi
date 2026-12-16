@@ -5,7 +5,7 @@ import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
-import 'package:zephyr/database/database.dart';
+import 'package:zephyr/database/sqlite_database.dart';
 import 'package:zephyr/src/rust/api/simple.dart' as rust_simple;
 import 'package:zephyr/util/ohos/platform_plugins.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
@@ -79,7 +79,7 @@ class _ProbePageState extends State<_ProbePage> {
       if (dir is! Directory) return 'skipped (no support dir)';
       final dbDir = Directory(p.join(dir.path, 'probe_db'));
       await dbDir.create(recursive: true);
-      final db = await Database.open(
+      final db = await SqliteDatabase.open(
         path: p.join(dbDir.path, 'probe.sqlite3'),
         legacyObjectBoxDir: p.join(dbDir.path, 'legacy_obx'),
         archiveLegacyData: false,

@@ -11,6 +11,7 @@ class ComicEditState {
   const ComicEditState({
     this.loading = true,
     this.busy = false,
+    this.imageRevision = 0,
     this.locked = false,
     this.error = '',
     this.record,
@@ -21,6 +22,7 @@ class ComicEditState {
 
   final bool loading;
   final bool busy;
+  final Object imageRevision;
   final bool locked;
   final String error;
   final UnifiedComicDownload? record;
@@ -56,6 +58,7 @@ class ComicEditState {
   ComicEditState copyWith({
     bool? loading,
     bool? busy,
+    Object? imageRevision,
     bool? locked,
     String? error,
     UnifiedComicDownload? record,
@@ -66,6 +69,7 @@ class ComicEditState {
     return ComicEditState(
       loading: loading ?? this.loading,
       busy: busy ?? this.busy,
+      imageRevision: imageRevision ?? this.imageRevision,
       locked: locked ?? this.locked,
       error: error ?? this.error,
       record: record ?? this.record,
@@ -86,14 +90,17 @@ class ComicEditCubit extends Cubit<ComicEditState> {
   static const _service = ComicEditService();
 
   Future<void> load() async {
+    if (isClosed || state.busy) return;
     emit(state.copyWith(loading: true, error: ''));
     try {
       final record = await _service.findRecord(from, comicId);
+      if (isClosed) return;
       if (record == null) {
-        emit(state.copyWith(loading: false, error: t.comicEdit.notFound));
+        emit(ComicEditState(loading: false, error: t.comicEdit.notFound));
         return;
       }
       if (await _service.hasIncompleteDownload(from, comicId)) {
+        if (isClosed) return;
         emit(state.copyWith(loading: false, locked: true, record: record));
         return;
       }
@@ -102,6 +109,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         state.copyWith(
           loading: false,
           locked: false,
+          imageRevision: Object(),
           record: record,
           document: document,
           selectedChapterId: _resolveSelectedChapter(
@@ -112,7 +120,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         ),
       );
     } catch (e) {
-      emit(state.copyWith(loading: false, error: e.toString()));
+      if (!isClosed) emit(state.copyWith(loading: false, error: e.toString()));
     }
   }
 
@@ -131,6 +139,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
     return _run(
       () => _service.updateCover(from: from, comicId: comicId, source: file),
       successMessage: t.comicEdit.coverUpdated,
+      bumpImageRevision: true,
     );
   }
 
@@ -143,6 +152,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         imagePath: imagePath,
       ),
       successMessage: t.comicEdit.coverUpdated,
+      bumpImageRevision: true,
     );
   }
 
@@ -176,6 +186,19 @@ class ComicEditCubit extends Cubit<ComicEditState> {
     );
   }
 
+  Future<void> deleteChapter(String chapterId) async {
+    if (chapterId.trim().isEmpty) return;
+    await _run(
+      () => _service.deleteChapter(
+        from: from,
+        comicId: comicId,
+        chapterId: chapterId,
+      ),
+      successMessage: t.comicEdit.chapterDeleted,
+      bumpImageRevision: true,
+    );
+  }
+
   Future<void> setChapterVolume(String chapterId, String groupTitle) async {
     await _run(
       () => _service.setChapterVolume(
@@ -199,6 +222,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
       ),
       successMessage: t.comicEdit.imagesImported(count: files.length),
       selectChapter: (_) => chapterId,
+      bumpImageRevision: true,
     );
   }
 
@@ -218,13 +242,16 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         uncategorizedName: uncategorizedName,
       ),
       successMessage: t.comicEdit.chaptersImported,
+      bumpImageRevision: true,
     );
   }
 
   Future<void> reorderChapters(int oldIndex, int newIndex) async {
+    if (isClosed || state.busy || state.loading || state.locked) return;
     final chapters = state.chapters;
     if (oldIndex < 0 || oldIndex >= chapters.length) return;
     if (newIndex < 0 || newIndex >= chapters.length) return;
+    if (oldIndex == newIndex) return;
 
     final ordered = chapters.map(comicEditChapterId).toList();
     final moved = ordered.removeAt(oldIndex);
@@ -240,12 +267,13 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         orderedChapterIds: ordered,
       ),
     );
-    if (state.error.isNotEmpty) {
+    if (!isClosed && state.error.isNotEmpty) {
       await load();
     }
   }
 
   void selectChapter(String chapterId) {
+    if (isClosed || chapterId == state.selectedChapterId) return;
     emit(
       state.copyWith(
         selectedChapterId: chapterId,
@@ -255,6 +283,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
   }
 
   void toggleImage(String path) {
+    if (isClosed) return;
     final next = Set<String>.from(state.selectedImagePaths);
     if (!next.add(path)) {
       next.remove(path);
@@ -263,6 +292,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
   }
 
   void selectAllImages() {
+    if (isClosed) return;
     final paths = state.selectedImages
         .map((image) => image['path']?.toString() ?? '')
         .where((path) => path.isNotEmpty)
@@ -271,16 +301,23 @@ class ComicEditCubit extends Cubit<ComicEditState> {
   }
 
   void clearSelection() {
+    if (isClosed || state.selectedImagePaths.isEmpty) return;
     emit(state.copyWith(selectedImagePaths: const <String>{}));
   }
 
   Future<void> reorderImages(List<String> orderedPaths) async {
+    if (isClosed || state.busy || state.loading || state.locked) return;
     final document = state.document;
-    if (document == null) return;
-    final optimistic = document.reorderImages(
-      state.selectedChapterId,
-      orderedPaths,
-    );
+    final chapterId = state.selectedChapterId;
+    if (document == null || chapterId.isEmpty) return;
+
+    final currentPaths = state.selectedImages
+        .map((image) => image['path']?.toString() ?? '')
+        .where((path) => path.isNotEmpty)
+        .toList();
+    if (_listEquals(currentPaths, orderedPaths)) return;
+
+    final optimistic = document.reorderImages(chapterId, orderedPaths);
     emit(
       state.copyWith(
         document: optimistic,
@@ -291,11 +328,11 @@ class ComicEditCubit extends Cubit<ComicEditState> {
       () => _service.reorderImages(
         from: from,
         comicId: comicId,
-        chapterId: state.selectedChapterId,
+        chapterId: chapterId,
         orderedPaths: orderedPaths,
       ),
     );
-    if (state.error.isNotEmpty) {
+    if (!isClosed && state.error.isNotEmpty) {
       await load();
     }
   }
@@ -312,6 +349,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         imagePaths: paths,
       ),
       successMessage: t.comicEdit.deletedCount(count: paths.length),
+      bumpImageRevision: true,
     );
   }
 
@@ -329,6 +367,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
       ),
       successMessage: t.comicEdit.movedCount(count: paths.length),
       selectChapter: (_) => targetChapterId,
+      bumpImageRevision: true,
     );
   }
 
@@ -336,12 +375,15 @@ class ComicEditCubit extends Cubit<ComicEditState> {
     Future<ComicEditDocument> Function() action, {
     String? successMessage,
     String Function(ComicEditDocument document)? selectChapter,
+    bool bumpImageRevision = false,
   }) async {
-    if (state.busy) return;
+    if (isClosed || state.busy || state.loading || state.locked) return;
     emit(state.copyWith(busy: true, error: ''));
     try {
       final document = await action();
+      if (isClosed) return;
       final record = await _service.findRecord(from, comicId);
+      if (isClosed) return;
       final selectedChapterId =
           selectChapter?.call(document) ??
           _resolveSelectedChapter(document, state.selectedChapterId);
@@ -350,6 +392,7 @@ class ComicEditCubit extends Cubit<ComicEditState> {
           busy: false,
           record: record,
           document: document,
+          imageRevision: bumpImageRevision ? Object() : null,
           selectedChapterId: selectedChapterId,
           selectedImagePaths: const <String>{},
         ),
@@ -358,9 +401,9 @@ class ComicEditCubit extends Cubit<ComicEditState> {
         showSuccessToast(successMessage);
       }
     } on ComicEditLockedException {
-      emit(state.copyWith(busy: false, locked: true));
+      if (!isClosed) emit(state.copyWith(busy: false, locked: true));
     } catch (e) {
-      emit(state.copyWith(busy: false, error: e.toString()));
+      if (!isClosed) emit(state.copyWith(busy: false, error: e.toString()));
     }
   }
 
@@ -371,5 +414,13 @@ class ComicEditCubit extends Cubit<ComicEditState> {
       if (comicEditChapterId(chapter) == current) return current;
     }
     return comicEditChapterId(chapters.first);
+  }
+
+  bool _listEquals(List<String> a, List<String> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
   }
 }

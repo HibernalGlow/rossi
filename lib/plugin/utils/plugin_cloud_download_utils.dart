@@ -3,11 +3,14 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/utils/github_proxy.dart';
 import 'package:zephyr/network/http/plugin/qjs_call_exception.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
+import 'package:zephyr/plugin/utils/plugin_remote_fetch_utils.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/util/json/json_value.dart';
@@ -34,6 +37,11 @@ const _ghCdnMirrors = [
 ];
 
 Future<String> fetchCloudPluginListWithCdnFallback() async {
+  // C/S 模式：整条降级链在服务端执行，客户端只发一次请求。
+  if (AppClientModeStore.isServerMode) {
+    return fetchServerCloudPluginListPayload();
+  }
+
   final client = WindHttp(
     connectTimeout: const Duration(seconds: 8),
     receiveTimeout: const Duration(seconds: 15),
@@ -91,6 +99,11 @@ Future<String> fetchCloudPluginListWithCdnFallback() async {
 }
 
 Future<String> fetchCloudPluginListPayload(String sourceUrl) async {
+  // C/S 模式：候选镜像链交给服务端（代理 / DoH 生效，浏览器不受 CORS 限制）。
+  if (AppClientModeStore.isServerMode) {
+    return fetchServerCloudPluginListPayload(sourceUrl: sourceUrl);
+  }
+
   final requestUrls = buildCloudRequestCandidates(sourceUrl);
   final client = WindHttp(
     connectTimeout: const Duration(seconds: 12),
@@ -157,11 +170,8 @@ Future<String> downloadFromJsdelivrOrGitHub({
       for (final mirror in _cdnMirrors) {
         final url = '$mirror$assetPath';
         try {
-          final response = await downloadPluginAssetWithFallback(url);
-          final script = await decodeDownloadedPluginScript(
-            response: response,
-            resolvedUrl: url,
-          );
+          final payload = await downloadPluginAssetWithFallback(url);
+          final script = await decodeDownloadedPluginScript(payload: payload);
           final trimmed = script.trim();
           if (trimmed.isNotEmpty) {
             return trimmed;
@@ -185,11 +195,8 @@ Future<String> downloadFromJsdelivrOrGitHub({
     throw StateError('release 资产缺少 browser_download_url');
   }
 
-  final response = await downloadPluginAssetWithFallback(downloadUrl);
-  final script = await decodeDownloadedPluginScript(
-    response: response,
-    resolvedUrl: downloadUrl,
-  );
+  final payload = await downloadPluginAssetWithFallback(downloadUrl);
+  final script = await decodeDownloadedPluginScript(payload: payload);
   final trimmed = script.trim();
   if (trimmed.isEmpty) {
     throw StateError('下载到的插件脚本为空');
@@ -197,32 +204,61 @@ Future<String> downloadFromJsdelivrOrGitHub({
   return trimmed;
 }
 
-Future<FetchResponse> downloadPluginAssetWithFallback(String sourceUrl) async {
+/// 一次插件资源下载结果。
+///
+/// C/S 模式下正文由服务端按 `.br` 解压（[alreadyDecoded]），解码时不能再解一次。
+class PluginAssetPayload {
+  const PluginAssetPayload({
+    required this.response,
+    required this.resolvedUrl,
+    this.alreadyDecoded = false,
+  });
+
+  final FetchResponse response;
+
+  /// 命中的候选地址：`.br` 判定与错误文案都用它。
+  final String resolvedUrl;
+
+  /// 正文是否已被服务端解压。
+  final bool alreadyDecoded;
+
+  List<int> get body => response.body;
+
+  String? header(String name) => response.header(name);
+}
+
+Future<PluginAssetPayload> downloadPluginAssetWithFallback(
+  String sourceUrl,
+) async {
   final requestUrls = buildCloudRequestCandidates(sourceUrl);
-  final client = WindHttp(
-    connectTimeout: const Duration(seconds: 12),
-    receiveTimeout: const Duration(seconds: 30),
-    followRedirects: true,
-  );
 
   Object? lastError;
   for (final requestUrl in requestUrls) {
     try {
-      final response = await client.fetch(
+      // C/S 模式由服务端代抓；本地模式仍然是 Rust reqwest 直连。
+      final remote = await fetchPluginRemote(
         requestUrl,
-        headers: {'Accept': '*/*'},
+        headers: const {'Accept': '*/*'},
+        connectTimeout: const Duration(seconds: 12),
+        receiveTimeout: const Duration(seconds: 30),
+        followRedirects: true,
       );
-      if (response.body.isEmpty) {
+      final payload = PluginAssetPayload(
+        response: remote.response,
+        resolvedUrl: requestUrl,
+        alreadyDecoded: remote.brotliDecoded,
+      );
+      if (payload.body.isEmpty) {
         lastError = StateError('空响应: $requestUrl');
         continue;
       }
-      final htmlReason = _detectHtmlPluginResponse(response);
+      final htmlReason = _detectHtmlPluginResponse(payload);
       if (htmlReason != null) {
         lastError = StateError('$htmlReason: $requestUrl');
         logger.w('插件资源下载通道返回网页: $requestUrl ($htmlReason)');
         continue;
       }
-      return response;
+      return payload;
     } catch (e, stackTrace) {
       lastError = e;
       logger.w('插件资源下载通道失败: $requestUrl', error: e, stackTrace: stackTrace);
@@ -233,19 +269,21 @@ Future<FetchResponse> downloadPluginAssetWithFallback(String sourceUrl) async {
 }
 
 Future<String> decodeDownloadedPluginScript({
-  required FetchResponse response,
-  required String resolvedUrl,
+  required PluginAssetPayload payload,
 }) async {
-  final body = response.body;
+  final body = payload.body;
   if (body.isEmpty) {
     return '';
   }
 
+  final resolvedUrl = payload.resolvedUrl;
   final lowerUrl = resolvedUrl.toLowerCase();
-  final contentEncoding = (response.header('content-encoding') ?? '')
+  final contentEncoding = (payload.header('content-encoding') ?? '')
       .toLowerCase();
+  // 服务端已解压时不能再解一次，否则会把明文脚本当压缩流。
   final shouldUseBrotli =
-      lowerUrl.endsWith('.br') || contentEncoding.contains('br');
+      !payload.alreadyDecoded &&
+      (lowerUrl.endsWith('.br') || contentEncoding.contains('br'));
   final script = await decodePluginScriptFromBytes(
     bytes: body,
     shouldUseBrotli: shouldUseBrotli,
@@ -302,9 +340,13 @@ Map<String, dynamic>? pickPreferredPluginAsset(List<dynamic> rawAssets) {
 }
 
 Future<Map<String, dynamic>> callGetInfoByGlobalQjs(String bundleJs) async {
+  // C/S 模式没有本地 QJS：由服务端用一次性 runtime 跑 `getInfo`。
+  if (AppClientModeStore.isServerMode) {
+    return inspectPluginScriptViaServer(bundleJs);
+  }
   await PluginRegistryService.I.initializeGlobalRuntime();
   try {
-    final result = await qjsTaskCall(
+    final result = await PluginRuntimeBridge.I.taskCall(
       runtimeName: 'global',
       source: 'global',
       taskGroupKey: '',
@@ -403,16 +445,15 @@ bool _isHtmlDocumentText(String text) {
 }
 
 /// 检测插件资源响应是否为 HTML 错误页；是则返回原因，否则返回 null。
-String? _detectHtmlPluginResponse(FetchResponse response) {
-  final contentType = (response.header('content-type') ?? '').toLowerCase();
+String? _detectHtmlPluginResponse(PluginAssetPayload payload) {
+  final contentType = (payload.header('content-type') ?? '').toLowerCase();
   final declaresHtml =
       contentType.contains('text/html') ||
       contentType.contains('application/xhtml');
-  final prefixLength = response.body.length > 2048
-      ? 2048
-      : response.body.length;
+  final body = payload.body;
+  final prefixLength = body.length > 2048 ? 2048 : body.length;
   final prefix = utf8.decode(
-    response.body.sublist(0, prefixLength),
+    body.sublist(0, prefixLength),
     allowMalformed: true,
   );
   if (_isHtmlDocumentText(prefix)) {

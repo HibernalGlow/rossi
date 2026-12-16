@@ -1,11 +1,12 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/page/bookshelf/bloc/folder_shelf_bloc.dart';
 import 'package:zephyr/page/bookshelf/cubit/bookshelf_search_cubit.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
@@ -13,8 +14,10 @@ import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_page.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
+import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';
 
 void main() {
@@ -40,22 +43,25 @@ void main() {
     throw StateError('等待 $description 超时');
   }
 
-  Future<GlobalSettingCubit> pumpShelf(WidgetTester tester) async {
+  Future<GlobalSettingStore> pumpShelf(WidgetTester tester) async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
     addTearDown(LocaleSettings.useDeviceLocale);
-    final global = GlobalSettingCubit();
-    addTearDown(global.close);
+    final global = resetGlobalSettingForTest();
     await tester.pumpWidget(
-      MultiBlocProvider(
-        providers: [
-          BlocProvider<GlobalSettingCubit>.value(value: global),
-          BlocProvider<BookshelfSearchCubit>(
-            create: (_) => BookshelfSearchCubit(),
-          ),
-        ],
-        child: const MaterialApp(
-          home: Scaffold(
-            body: FolderShelfPage(mode: ShelfPageMode.favorite, isActive: true),
+      ProviderScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider<BookshelfSearchCubit>(
+              create: (_) => BookshelfSearchCubit(),
+            ),
+          ],
+          child: const MaterialApp(
+            home: Scaffold(
+              body: FolderShelfPage(
+                mode: ShelfPageMode.favorite,
+                isActive: true,
+              ),
+            ),
           ),
         ),
       ),
@@ -100,6 +106,30 @@ void main() {
     );
     expect(find.text('CoverFolder'), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
+  });
+
+  testWidgets('插入文件夹后补位的漫画沿用原封面状态', (tester) async {
+    const type = ComicFolderType.favorite;
+    await tester.runAsync(() async {
+      final comic = createTestFavorite('test:reflow')..comicId = 'reflow';
+      await database.favorites.put(comic);
+      await ComicLinkService.addComic(comic.uniqueKey, null, type);
+    });
+    await pumpShelf(tester);
+    final cover = find.byType(CoverWidget);
+    await waitFor(tester, () => cover.evaluate().isNotEmpty, description: '封面');
+    final original = tester.state(cover);
+    final origin = tester.getTopLeft(cover);
+    final bloc = tester.element(cover).read<FolderShelfBloc>();
+    bloc.add(const FolderShelfCreateFolder('Before'));
+    await waitFor(
+      tester,
+      () => find.text('Before').evaluate().isNotEmpty,
+      description: '新文件夹',
+    );
+    await tester.pumpAndSettle();
+    expect(tester.getTopLeft(cover), isNot(origin));
+    expect(tester.state(cover), same(original));
   });
 
   testWidgets('筛选的隐藏文件夹开关立即生效并平铺文件夹内漫画', (tester) async {
@@ -147,6 +177,17 @@ void main() {
     expect(find.text(rootComic.title), findsOneWidget);
     // 平铺模式：文件夹内的漫画直接混排到根列表。
     expect(find.text(folderComic.title), findsOneWidget);
+
+    global.updateBookshelfSetting(
+      (setting) => setting.copyWith(hideFavoriteFolderComics: true),
+    );
+    await waitFor(
+      tester,
+      () => find.text(folderComic.title).evaluate().isEmpty,
+      description: '文件夹内漫画隐藏',
+    );
+    expect(find.text('HideMe'), findsNothing);
+    expect(find.text(rootComic.title), findsOneWidget);
     await tester.pump(const Duration(seconds: 5));
   });
 

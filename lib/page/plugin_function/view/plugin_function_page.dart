@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/page/discover/view/discover_scheme_renderer.dart';
 import 'package:zephyr/page/plugin_function/cubit/plugin_function_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 @RoutePage()
 class PluginFunctionPage extends StatelessWidget {
@@ -19,7 +19,11 @@ class PluginFunctionPage extends StatelessWidget {
   final String from;
   final String functionId;
   final String title;
-  final Future<void> Function(Map<String, dynamic> action) onAction;
+  final Future<void> Function(
+    Map<String, dynamic> action, [
+    BuildContext? coverContext,
+  ])
+  onAction;
 
   @override
   Widget build(BuildContext context) {
@@ -51,7 +55,11 @@ class _PluginFunctionView extends StatelessWidget {
   final String from;
   final String title;
   final String functionId;
-  final Future<void> Function(Map<String, dynamic> action) onAction;
+  final Future<void> Function(
+    Map<String, dynamic> action, [
+    BuildContext? coverContext,
+  ])
+  onAction;
 
   @override
   Widget build(BuildContext context) {

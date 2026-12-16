@@ -1,26 +1,27 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/overlay/page_count.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
+
+import '../support/global_setting_test_helper.dart';
 
 void main() {
   Widget harness({
-    required GlobalSettingCubit globalCubit,
     required ReaderCubit readerCubit,
     Brightness brightness = Brightness.light,
   }) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider.value(value: globalCubit),
-        BlocProvider.value(value: readerCubit),
-      ],
-      child: MaterialApp(
-        theme: ThemeData(brightness: brightness),
-        home: const Scaffold(
-          body: Stack(children: [PageCountWidget(epPages: '12')]),
+    return ProviderScope(
+      child: BlocProvider.value(
+        value: readerCubit,
+        child: MaterialApp(
+          theme: ThemeData(brightness: brightness),
+          home: const Scaffold(
+            body: Stack(children: [PageCountWidget(epPages: '12')]),
+          ),
         ),
       ),
     );
@@ -40,16 +41,15 @@ void main() {
   }
 
   testWidgets('阅读器信息条背景透明度跟随 pageInfoOpacityPercent 变化并带高斯模糊', (tester) async {
-    final globalCubit = GlobalSettingCubit();
-    addTearDown(globalCubit.close);
+    final globalStore = resetGlobalSettingForTest();
     final readerCubit = ReaderCubit()
       ..updateTotalSlots(12)
       ..updateCurrentSlot(0);
     addTearDown(readerCubit.close);
 
-    globalCubit.emit(
-      globalCubit.state.copyWith(
-        readSetting: globalCubit.state.readSetting.copyWith(
+    globalStore.updateState(
+      (current) => current.copyWith(
+        readSetting: current.readSetting.copyWith(
           pageInfoShowPage: true,
           pageInfoShowNetwork: false,
           pageInfoShowBattery: false,
@@ -59,9 +59,7 @@ void main() {
       ),
     );
 
-    await tester.pumpWidget(
-      harness(globalCubit: globalCubit, readerCubit: readerCubit),
-    );
+    await tester.pumpWidget(harness(readerCubit: readerCubit));
     await tester.pump();
 
     expect(capsuleDecoration(tester).color!.a, closeTo(0.2, 0.01));
@@ -73,11 +71,9 @@ void main() {
       findsOneWidget,
     );
 
-    globalCubit.emit(
-      globalCubit.state.copyWith(
-        readSetting: globalCubit.state.readSetting.copyWith(
-          pageInfoOpacityPercent: 50,
-        ),
+    globalStore.updateState(
+      (current) => current.copyWith(
+        readSetting: current.readSetting.copyWith(pageInfoOpacityPercent: 50),
       ),
     );
     await tester.pump();
@@ -92,11 +88,9 @@ void main() {
       findsOneWidget,
     );
 
-    globalCubit.emit(
-      globalCubit.state.copyWith(
-        readSetting: globalCubit.state.readSetting.copyWith(
-          pageInfoOpacityPercent: 100,
-        ),
+    globalStore.updateState(
+      (current) => current.copyWith(
+        readSetting: current.readSetting.copyWith(pageInfoOpacityPercent: 100),
       ),
     );
     await tester.pump();
@@ -113,16 +107,15 @@ void main() {
   });
 
   testWidgets('浅色主题配合黑色阅读背景在 50% 透明度下仍使用深色文字与白底成对显示', (tester) async {
-    final globalCubit = GlobalSettingCubit();
-    addTearDown(globalCubit.close);
+    final globalStore = resetGlobalSettingForTest();
     final readerCubit = ReaderCubit()
       ..updateTotalSlots(12)
       ..updateCurrentSlot(0);
     addTearDown(readerCubit.close);
 
-    globalCubit.emit(
-      globalCubit.state.copyWith(
-        readSetting: globalCubit.state.readSetting.copyWith(
+    globalStore.updateState(
+      (current) => current.copyWith(
+        readSetting: current.readSetting.copyWith(
           readerBackgroundMode: ReaderBackgroundMode.black,
           pageInfoShowPage: true,
           pageInfoShowNetwork: false,
@@ -134,11 +127,7 @@ void main() {
     );
 
     await tester.pumpWidget(
-      harness(
-        globalCubit: globalCubit,
-        readerCubit: readerCubit,
-        brightness: Brightness.light,
-      ),
+      harness(readerCubit: readerCubit, brightness: Brightness.light),
     );
     await tester.pump();
 

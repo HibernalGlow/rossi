@@ -1,8 +1,7 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/comic_info/models/favorite_workflow.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -10,15 +9,9 @@ import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
-import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-
-part 'parts/collect_comic_rossi_part.dart';
 
 Future<bool> isLocalComicCollected({
   required String from,
@@ -83,6 +76,8 @@ Future<String> _ensureLocalFavoriteRecord({
   final now = DateTime.now().toUtc();
   final unified = await database.favorites.getByKey(key);
 
+  if (unified != null && !unified.deleted) return key;
+
   final downloadRows = await database.downloads.getShelfByKeys([key]);
   final download = downloadRows.isEmpty ? null : downloadRows.first;
   final titleOverride = download != null && !download.deleted
@@ -95,17 +90,6 @@ Future<String> _ensureLocalFavoriteRecord({
       ? download!.title
       : comicInfo.title;
   final effectiveCover = coverOverride ?? _normalizedCover(comicInfo.cover);
-
-  if (unified != null && unified.deleted == false) {
-    if (titleOverride.isNotEmpty || coverOverride != null) {
-      unified
-        ..title = effectiveTitle
-        ..cover = effectiveCover
-        ..updatedAt = now;
-      await database.favorites.put(unified);
-    }
-    return key;
-  }
 
   final createdAt = unified?.createdAt ?? now;
 
@@ -408,10 +392,10 @@ Future<FavoriteWorkflowExecutionResult> _runFavoriteWorkflow({
           throw StateError('收藏工作流等待交互时缺少 continuationToken 或 input');
         }
         if (!context.mounted) {
-          throw FavoriteWorkflowIncompleteException(
+          throw const FavoriteWorkflowIncompleteException(
             FavoriteWorkflowExecutionResult(
               status: FavoriteWorkflowStatus.cancelled,
-              message: t.comicInfo.pageClosedFavoriteCancelled,
+              message: '页面已关闭，收藏操作已取消',
             ),
           );
         }
@@ -623,7 +607,7 @@ class _FavoriteWorkflowSelectBodyState
       final trimmed = text?.trim() ?? '';
       if (trimmed.isEmpty) return const SizedBox.shrink();
       return Padding(
-        padding: const EdgeInsets.only(left: 26, bottom: 6),
+        padding: const EdgeInsets.only(left: 26),
         child: Text(
           trimmed,
           style: TextStyle(fontSize: m.caption, color: c.text3, height: 1.4),
@@ -646,7 +630,8 @@ class _FavoriteWorkflowSelectBodyState
         if (input.options.isNotEmpty)
           Column(
             children: [
-              for (final option in input.options)
+              for (final (index, option) in input.options.indexed) ...[
+                if (index > 0) const SizedBox(height: 6),
                 if (input.isMultiple)
                   CalmCheckboxTile(
                     label: option.label,
@@ -665,6 +650,7 @@ class _FavoriteWorkflowSelectBodyState
                   ),
                   optionDescription(option.description),
                 ],
+              ],
             ],
           ),
         if (input.allowCreate) ...[

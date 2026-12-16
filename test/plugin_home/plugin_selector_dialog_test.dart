@@ -1,26 +1,18 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_selector_dialog.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-
-class _StubPluginRegistryCubit extends Cubit<PluginRegistryState>
-    implements PluginRegistryCubit {
-  _StubPluginRegistryCubit(super.initialState);
-
-  @override
-  Future<void> refresh() async {}
-}
+import 'package:zephyr/ui/ui.dart';
 
 late BuildContext _ctx;
 
 Future<void> _pumpHost(
   WidgetTester tester, {
-  required PluginRegistryCubit registry,
+  required PluginRegistryState registry,
   Size size = const Size(400, 800),
 }) async {
   tester.view.physicalSize = size;
@@ -29,8 +21,8 @@ Future<void> _pumpHost(
   addTearDown(tester.view.resetDevicePixelRatio);
 
   await tester.pumpWidget(
-    BlocProvider<PluginRegistryCubit>.value(
-      value: registry,
+    ProviderScope(
+      overrides: [pluginRegistryProvider.overrideWithValue(registry)],
       child: MaterialApp(
         theme: CalmTheme.build(brightness: Brightness.light),
         home: Scaffold(
@@ -47,7 +39,7 @@ Future<void> _pumpHost(
   await tester.pump();
 }
 
-PluginRegistryCubit _buildRegistry(int count, {bool longUuid = false}) {
+PluginRegistryState _buildRegistry(int count, {bool longUuid = false}) {
   final infos = <String, Map<String, dynamic>>{};
   for (var i = 0; i < count; i++) {
     final id = longUuid
@@ -55,7 +47,7 @@ PluginRegistryCubit _buildRegistry(int count, {bool longUuid = false}) {
         : 'source-$i';
     infos[id] = {'name': '漫画源 $i'};
   }
-  return _StubPluginRegistryCubit(PluginRegistryState(infos: infos));
+  return PluginRegistryState(infos: infos);
 }
 
 void main() {
@@ -66,8 +58,7 @@ void main() {
 
   testWidgets('打开选择漫画源弹窗时自动定位到底部已选中的漫画源（手机底抽屉）', (tester) async {
     final registry = _buildRegistry(24);
-    addTearDown(registry.close);
-    final candidates = registry.state.infos.keys.toList();
+    final candidates = registry.infos.keys.toList();
     const selectedId = 'source-21';
 
     await _pumpHost(tester, registry: registry, size: const Size(400, 800));
@@ -99,8 +90,7 @@ void main() {
 
   testWidgets('长标题/多行副标题下也能通过重定位精准居中显示底部选中项（桌面弹窗）', (tester) async {
     final registry = _buildRegistry(30, longUuid: true);
-    addTearDown(registry.close);
-    final candidates = registry.state.infos.keys.toList();
+    final candidates = registry.infos.keys.toList();
     final selectedId = candidates[20];
 
     await _pumpHost(tester, registry: registry, size: const Size(900, 720));
@@ -128,8 +118,7 @@ void main() {
 
   testWidgets('短列表且选中最后一项时不会产生越界空白', (tester) async {
     final registry = _buildRegistry(3);
-    addTearDown(registry.close);
-    final candidates = registry.state.infos.keys.toList();
+    final candidates = registry.infos.keys.toList();
 
     await _pumpHost(tester, registry: registry);
 

@@ -1,22 +1,23 @@
-import 'package:flutter/services.dart';
+import 'package:material_ui/material_ui.dart';
+// flutter_colorpicker 仍基于已弃用的 package:flutter/material.dart：它的
+// TextField 校验的是 legacy Material 祖先，而应用已迁移到 material_ui。
+// MaterialUiCompatibilityBridge 只桥接 Theme/Localizations，因此这里补一个
+// 透明的 legacy Material，避免 "No Material widget found"。
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as legacy;
 import 'package:flutter_colorpicker/flutter_colorpicker.dart';
 import 'package:material_ui/material_ui.dart';
 
-/// 色环 + HSV 取色面 + 十六进制输入。
-///
-/// 这里刻意不用该包现成的 `HueRingPicker`：它内嵌的是 `flutter/material` 的
-/// `TextField`，而本应用的组件树来自 `material_ui`，两者是不同的类型，
-/// 于是找不到 Material 祖先与 MaterialLocalizations 会直接报错。
-/// 因此只复用它的画笔组件（色环、取色面、色块指示器），输入框交给 material_ui。
-class ColorPickerPage extends StatefulWidget {
-  final Color currentColor;
-  final Function(Color) onColorChanged;
-
+/// 自定义取色器（色环），外层放在 CalmCard 里即可与设置页风格统一。
+class ColorPickerPage extends StatelessWidget {
   const ColorPickerPage({
     super.key,
     required this.currentColor,
     required this.onColorChanged,
   });
+
+  final Color currentColor;
+  final ValueChanged<Color> onColorChanged;
 
   @override
   State<ColorPickerPage> createState() => _ColorPickerPageState();
@@ -62,78 +63,27 @@ class _ColorPickerPageState extends State<ColorPickerPage> {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = _hsvColor.toColor();
-    if (_hexShownColor != color) {
-      _hexShownColor = color;
-      _hexController.text = colorToHex(
-        color,
-        includeHashSign: true,
-        enableAlpha: false,
-      );
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(16.0),
-      child: Column(
-        children: [
-          Padding(
-            padding: const EdgeInsets.all(15.0),
-            child: Stack(
-              alignment: AlignmentDirectional.center,
-              children: [
-                SizedBox(
-                  width: _pickerSize,
-                  height: _pickerSize,
-                  child: ColorPickerHueRing(
-                    _hsvColor,
-                    _changeColor,
-                    displayThumbColor: true,
-                    strokeWidth: _hueRingStrokeWidth,
-                  ),
-                ),
-                SizedBox(
-                  width: _pickerSize / 1.6,
-                  height: _pickerSize / 1.6,
-                  child: ColorPickerArea(
-                    _hsvColor,
-                    _changeColor,
-                    PaletteType.hsv,
-                  ),
-                ),
-              ],
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        // 手机窄屏下色环收敛尺寸，避免撑破卡片；桌面端上限 240。
+        final ringSize = constraints.maxWidth.clamp(150.0, 240.0);
+        return Center(
+          // 透明 Material 只提供 legacy 祖先，不改变卡片背景与命中测试。
+          child: legacy.Material(
+            type: legacy.MaterialType.transparency,
+            child: HueRingPicker(
+              pickerColor: currentColor,
+              onColorChanged: onColorChanged,
+              displayThumbColor: true,
+              enableAlpha: false,
+              portraitOnly: true,
+              colorPickerHeight: ringSize,
+              hueRingStrokeWidth: 18,
+              pickerAreaBorderRadius: BorderRadius.circular(999),
             ),
           ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(15.0, 5.0, 10.0, 5.0),
-            child: Row(
-              children: [
-                ColorIndicator(_hsvColor),
-                const SizedBox(width: 10.0),
-                Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(0, 5, 0, 20),
-                    child: TextField(
-                      controller: _hexController,
-                      inputFormatters: [
-                        UpperCaseTextFormatter(),
-                        FilteringTextInputFormatter.allow(
-                          RegExp(kValidHexPattern),
-                        ),
-                      ],
-                      decoration: InputDecoration(
-                        isDense: true,
-                        label: const Text('Hex'),
-                        contentPadding: const EdgeInsets.symmetric(vertical: 5),
-                      ),
-                      onChanged: _changeHex,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
+        );
+      },
     );
   }
 }

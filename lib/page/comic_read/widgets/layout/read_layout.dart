@@ -2,18 +2,8 @@ import 'dart:math' as math;
 
 import 'package:material_ui/material_ui.dart';
 
-/// 阅读模式：条漫（竖向连续滚动，没有左右翻页方向可言）。
 const int kReadModeColumn = 0;
-
-/// 阅读模式：横翻单页，**下一页在右边**（`PageView` 不反转）。
-///
-/// 界面文案叫「右开」—— 向左翻是上一页。常量名按**阅读顺序**取（left-to-right），
-/// 与「左开/右开」这两个字的方向词**不是同一个坐标系**，别拿名字反推行为。
 const int kReadModeRowLtr = 1;
-
-/// 阅读模式：横翻单页，**下一页在左边**（`PageView(reverse: true)`，漫画排版）。
-///
-/// 界面文案叫「左开」—— 点左半边就是下一页。见 [isReverseRowReadMode]。
 const int kReadModeRowRtl = 2;
 
 /// 阅读器通用动画时长。
@@ -37,27 +27,22 @@ const double kReaderPanFriction = 0.00001;
 /// 缩放锁定阈值：超过此比例认为处于放大状态，需要锁定滚动。
 const double kScaleLockThreshold = 1.01;
 
+/// 放大高清解码阈值：超过此比例才触发当前活跃页切换为原图分辨率，避免轻微误触触发重解码。
+const double kZoomDecodeThreshold = 1.15;
+
 bool isColumnReadMode(int readMode) => readMode == kReadModeColumn;
 
 bool isReverseRowReadMode(int readMode) => readMode == kReadModeRowRtl;
 
-/// 单/双页模式下的槽位总数闭式公式。
-///
-/// [splitCount] 为要拆成两半的图片条目数：拆分只是把「一个条目」变成「两个展示
-/// 项」，配对仍在项上进行，所以先把项数算出来再套原来的公式。只在**行模式**传
-/// （条漫里宽图本就该占满宽，不拆），且调用方必须与渲染侧用同一份判据 ——
-/// 见 `test/comic_read/landscape_split_slot_agreement_test.dart` 那三方同源的钉子。
 int getReadModeSlotCount({
   required int imageCount,
   required bool enableDoublePage,
   bool insertLeadingBlank = false,
-  int splitCount = 0,
 }) {
   if (imageCount <= 0) return 0;
-  final itemCount = imageCount + (splitCount > 0 ? splitCount : 0);
-  if (!enableDoublePage) return itemCount;
-  if (insertLeadingBlank) return (itemCount + 2) ~/ 2;
-  return (itemCount + 1) ~/ 2;
+  if (!enableDoublePage) return imageCount;
+  if (insertLeadingBlank) return (imageCount + 2) ~/ 2;
+  return (imageCount + 1) ~/ 2;
 }
 
 int getDisplayPageNumber({
@@ -113,17 +98,6 @@ int getSlotIndexFromStoredHistoryPage({
   final displayPage = storedHistoryPage - 1;
   if (displayPage <= 1) return 0;
   return displayPage ~/ 2;
-}
-
-/// 跳页之后，画面是否真的落在目标槽位上。
-///
-/// `PageController.jumpToPage` 有几条**静默不落地**的路：控制器还没挂上、
-/// 视口尺寸还是 0（那一下只记进 `_cachedPage`，读回来的 page 是 NaN）、
-/// 位置越界被物理弹回。它不会告诉你发生了哪一种，只有跳完回读实际页才知道。
-bool didLandOnSlot({required double? actualPage, required int targetSlot}) {
-  return actualPage != null &&
-      actualPage.isFinite &&
-      (actualPage - targetSlot).abs() < 0.01;
 }
 
 /// 阅读器内容顶部偏移。

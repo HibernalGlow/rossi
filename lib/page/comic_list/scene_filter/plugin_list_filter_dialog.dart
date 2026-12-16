@@ -2,22 +2,54 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_list/scene_filter/plugin_choice_dropdown.dart';
 import 'package:zephyr/page/comic_list/scene_filter/plugin_list_filter_schema.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
+
+/// 插件列表筛选面板的返回值：包含筛选选中项与可选的跳页页码。
+class PluginListFilterResult {
+  const PluginListFilterResult({required this.selections, this.jumpPage});
+
+  final Map<String, String> selections;
+  final int? jumpPage;
+}
 
 /// 插件列表筛选面板（CalmUI）。
 ///
-/// 保持公开构造签名不变，外部仍可直接 `showDialog(builder: (_) =>
-/// PluginListFilterDialog(...))`。内部改为透明 [Dialog] + [CalmDialogSurface]：
-/// 手机贴底滑出（带抓手）、平板与桌面居中卡片，与 [showCalmDialog] 视觉一致。
+/// 通过 [PluginListFilterDialog.show] 打开，手机贴底，平板与桌面居中。
 class PluginListFilterDialog extends StatefulWidget {
   const PluginListFilterDialog({
     super.key,
     required this.scheme,
     required this.initialSelections,
+    this.currentPage = 1,
+    this.showPageJump = true,
+    this.isBottomSheet = false,
   });
 
+  final bool isBottomSheet;
   final PluginListFilterSchema scheme;
   final Map<String, String> initialSelections;
+  final int currentPage;
+  final bool showPageJump;
+
+  static Future<PluginListFilterResult?> show(
+    BuildContext context, {
+    required PluginListFilterSchema scheme,
+    required Map<String, String> initialSelections,
+    int currentPage = 1,
+    bool showPageJump = true,
+  }) {
+    return showCalmPanelDialog<PluginListFilterResult>(
+      context: context,
+      maxWidth: 440,
+      builder: (_, isBottomSheet) => PluginListFilterDialog(
+        isBottomSheet: isBottomSheet,
+        scheme: scheme,
+        initialSelections: initialSelections,
+        currentPage: currentPage,
+        showPageJump: showPageJump,
+      ),
+    );
+  }
 
   @override
   State<PluginListFilterDialog> createState() => _PluginListFilterDialogState();
@@ -25,6 +57,8 @@ class PluginListFilterDialog extends StatefulWidget {
 
 class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
   late final Map<String, String> _selections;
+  final TextEditingController _pageController = TextEditingController();
+  String? _pageError;
 
   @override
   void initState() {
@@ -32,51 +66,99 @@ class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
     _selections = Map<String, String>.from(widget.initialSelections);
   }
 
+  @override
+  void dispose() {
+    _pageController.dispose();
+    super.dispose();
+  }
+
   int get _activeCount =>
       _selections.values.where((value) => value.trim().isNotEmpty).length;
 
-  @override
-  Widget build(BuildContext context) {
-    final isPhone = MediaQuery.sizeOf(context).width < 600;
-    final title = widget.scheme.title.isNotEmpty
-        ? widget.scheme.title
-        : t.comicList.filter;
+  bool get _hasVisibleSchemaFields {
+    for (final field in widget.scheme.fields) {
+      if (field.isDropdownField) {
+        return true;
+      }
+      final visibleLevels = field.buildVisibleLevels(_selections[field.key]);
+      if (!(visibleLevels.length == 1 &&
+          visibleLevels.first.options.length <= 1)) {
+        return true;
+      }
+    }
+    return false;
+  }
 
-    return Dialog(
-      backgroundColor: Colors.transparent,
-      elevation: 0,
-      alignment: isPhone ? Alignment.bottomCenter : Alignment.center,
-      insetPadding: isPhone ? EdgeInsets.zero : const EdgeInsets.all(24),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 440),
-        child: CalmDialogSurface(
-          title: title,
-          icon: Icons.tune_rounded,
-          badge: _activeCount > 0 ? '$_activeCount' : null,
-          isBottomSheet: isPhone,
-          onClose: () => Navigator.of(context).pop(),
-          body: _buildBody(context),
-          actions: [
-            CalmButton(
-              label: t.common.cancel,
-              variant: CalmButtonVariant.ghost,
-              onPressed: () => Navigator.of(context).pop(),
-            ),
-            CalmButton(
-              label: t.common.ok,
-              variant: CalmButtonVariant.primary,
-              onPressed: () =>
-                  Navigator.of(context)
-                      .pop(Map<String, String>.from(_selections)),
-            ),
-          ],
-        ),
+  void _onPageChanged(String value) {
+    final digits = value.replaceAll(RegExp(r'\D'), '');
+    if (digits != value) {
+      _pageController.value = TextEditingValue(
+        text: digits,
+        selection: TextSelection.collapsed(offset: digits.length),
+      );
+    }
+    if (_pageError != null) {
+      setState(() => _pageError = null);
+    }
+  }
+
+  void _submit() {
+    int? jumpPage;
+    if (widget.showPageJump) {
+      final raw = _pageController.text.trim();
+      if (raw.isNotEmpty) {
+        final parsed = int.tryParse(raw);
+        if (parsed == null || parsed < 1) {
+          setState(() => _pageError = t.comicList.invalidPageNumber);
+          return;
+        }
+        jumpPage = parsed;
+      }
+    }
+
+    Navigator.of(context).pop(
+      PluginListFilterResult(
+        selections: Map<String, String>.from(_selections),
+        jumpPage: jumpPage,
       ),
     );
   }
 
-  Widget _buildBody(BuildContext context) {
-    if (widget.scheme.fields.isEmpty) {
+  @override
+  Widget build(BuildContext context) {
+    final hasFields = _hasVisibleSchemaFields;
+    final title = widget.scheme.title.isNotEmpty
+        ? widget.scheme.title
+        : (!hasFields && widget.showPageJump
+              ? t.comicList.jumpToPage
+              : t.comicList.filter);
+
+    return CalmDialogSurface(
+      title: title,
+      icon: !hasFields && widget.showPageJump
+          ? Icons.shortcut_rounded
+          : Icons.tune_rounded,
+      badge: _activeCount > 0 ? '$_activeCount' : null,
+      isBottomSheet: widget.isBottomSheet,
+      onClose: () => Navigator.of(context).pop(),
+      body: _buildBody(context, hasVisibleFields: hasFields),
+      actions: [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(context).pop(),
+        ),
+        CalmButton(
+          label: t.common.ok,
+          variant: CalmButtonVariant.primary,
+          onPressed: _submit,
+        ),
+      ],
+    );
+  }
+
+  Widget _buildBody(BuildContext context, {required bool hasVisibleFields}) {
+    if (!hasVisibleFields && !widget.showPageJump) {
       return CalmEmptyState(
         icon: Icons.filter_alt_off_rounded,
         title: t.comicList.filter,
@@ -87,7 +169,40 @@ class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         for (final field in widget.scheme.fields) _buildField(context, field),
+        if (widget.showPageJump) ...[
+          if (hasVisibleFields) ...[
+            Divider(height: 1, color: context.calm.border),
+            const SizedBox(height: 14),
+          ],
+          _buildPageJumpField(context),
+        ],
       ],
+    );
+  }
+
+  Widget _buildPageJumpField(BuildContext context) {
+    final safeCurrentPage = widget.currentPage < 1 ? 1 : widget.currentPage;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 4),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          _FieldLabel(
+            label: t.comicList.jumpToPage,
+            trailing: t.comicList.currentPage(page: safeCurrentPage),
+          ),
+          const SizedBox(height: 8),
+          CalmTextField(
+            controller: _pageController,
+            hintText: t.comicList.jumpPageHint,
+            prefixIcon: Icons.numbers_rounded,
+            errorText: _pageError,
+            keyboardType: TextInputType.number,
+            onChanged: _onPageChanged,
+            onSubmitted: (_) => _submit(),
+          ),
+        ],
+      ),
     );
   }
 
@@ -203,9 +318,10 @@ class _PluginListFilterDialogState extends State<PluginListFilterDialog> {
 
 /// 分组小标题：左侧 3px 主色竖条 + 文案，和 CalmSectionHeader 同一套语汇。
 class _FieldLabel extends StatelessWidget {
-  const _FieldLabel({required this.label});
+  const _FieldLabel({required this.label, this.trailing});
 
   final String label;
+  final String? trailing;
 
   @override
   Widget build(BuildContext context) {
@@ -239,6 +355,23 @@ class _FieldLabel extends StatelessWidget {
             ),
           ),
         ),
+        if (trailing != null && trailing!.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Text(
+            trailing!,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.micro),
+            style: TextStyle(
+              fontSize: m.micro,
+              color: c.text3,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ],
       ],
     );
   }

@@ -1,13 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class MacOSActivity {
   static const _channel = MethodChannel('com.breeze.macos/activity');
 
   static Future<void> start() async {
-    if (!Platform.isMacOS) return;
+    if (!BreezePlatform.isMacOS) return;
     try {
       await _channel.invokeMethod('startActivity');
     } catch (e) {
@@ -17,7 +16,7 @@ class MacOSActivity {
   }
 
   static Future<void> stop() async {
-    if (!Platform.isMacOS) return;
+    if (!BreezePlatform.isMacOS) return;
     try {
       await _channel.invokeMethod('stopActivity');
     } catch (e) {

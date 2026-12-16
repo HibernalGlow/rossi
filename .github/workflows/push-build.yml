@@ -29,29 +29,25 @@ env:
     secrets.BREEZE_PLUGIN_GITHUB_TOKEN || github.token }}
 
 jobs:
-  # Fork PR 拿不到 GitHub Variables，直接提示跳过原因，避免 UI 上只有一排灰色
-  # Skipped 让人困惑。Android 签名走 Infisical 的 GitHub OIDC，不需要 GitHub secret。
+  # secrets 上下文在 job 层 if 中不可用（该层只认 github/vars/needs 等），
+  # 所以先用一个轻量 job 在 step 内检测 secret，再经 needs 输出给下游 job 做 if 判断
   check-android-secret:
     runs-on: ubuntu-latest
     outputs:
       has_key: ${{ steps.check.outputs.has_key }}
     steps:
-      - name: 检查 Infisical OIDC 配置
+      - name: 检查 GIT_CRYPT_KEY 是否存在
         id: check
         env:
-          INFISICAL_IDENTITY_ID: ${{ vars.INFISICAL_IDENTITY_ID }}
-          EVENT_NAME: ${{ github.event_name }}
+          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
         run: |
-          # 未配 vars 时：push / workflow_dispatch 仍按 workflow 里的公开默认身份构建，
-          # 这样 fork 出来的新仓库零配置也能出 Android 包；pull_request（含 fork）无 vars
-          # 一律跳过 Android，避免不受信任代码触达签名密钥。
-          if [ -z "$INFISICAL_IDENTITY_ID" ] && [ "$EVENT_NAME" = "pull_request" ]; then
+          if [ -z "$GIT_CRYPT_KEY" ]; then
             echo "has_key=false" >> "$GITHUB_OUTPUT"
           else
             echo "has_key=true" >> "$GITHUB_OUTPUT"
           fi
 
-  # Fork 仓库 / Fork PR 拿不到 Variables，其他平台正常构建
+  # Fork 仓库 / Fork PR 拿不到 secrets，直接提示跳过原因，避免 UI 上只有一排灰色 Skipped 让人困惑
   android-skip-notice:
     runs-on: ubuntu-latest
     needs: check-android-secret
@@ -59,23 +55,19 @@ jobs:
     steps:
       - name: 提示跳过 Android 构建
         run: |
-          echo "跳过 Android 构建：PR 事件且无 INFISICAL_IDENTITY_ID（不受信任代码不触达签名密钥），其他平台正常构建。"
+          echo "跳过 Android 构建：未检测到 GIT_CRYPT_KEY（Fork 仓库推送 / Fork PR 无此 secret），其他平台正常构建。"
 
   # ══════════════════════════════════════════
   # 1. Android 构建
   # ══════════════════════════════════════════
   build-android:
-    # 需要 Infisical OIDC 拉签名材料，无 INFISICAL_IDENTITY_ID（Fork PR）时跳过整个 job
+    # 需要 git-crypt 解密签名文件，无 GIT_CRYPT_KEY（Fork 仓库推送 / Fork PR）时直接跳过整个 job
     needs: check-android-secret
     if: ${{ needs.check-android-secret.outputs.has_key == 'true' }}
     runs-on: ubuntu-latest
-    permissions:
-      contents: read
-      id-token: write
     steps:
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
           fetch-depth: 0
 
       # - name: 克隆 rquickjs_playground
@@ -102,22 +94,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y llvm-dev libclang-dev clang
 
-      - name: 从 Infisical 拉取签名密钥 (OIDC)
-        uses: Infisical/secrets-action@v1.0.9
-        with:
-          method: "oidc"
-          # 公开标识符给默认值：仓库配了 vars 以 vars 为准，新仓库零配置也可构建。
-          identity-id: ${{ vars.INFISICAL_IDENTITY_ID || 'eecb0a28-d6c3-4daf-b135-ec38f6f30bd1' }}
-          project-slug: ${{ vars.INFISICAL_PROJECT_SLUG || 'breeze-android-signing' }}
-          env-slug: ${{ vars.INFISICAL_ENV_SLUG || 'prod' }}
-          domain: "https://app.infisical.com"
-
-      - name: 写入 Android 签名材料
-        id: crypt
+      - name: 解密敏感文件 (git-crypt)
+        env:
+          GIT_CRYPT_KEY: ${{ secrets.GIT_CRYPT_KEY }}
         run: |
-          python3 script/android/prepare_signing_from_infisical.py
-          echo "android_flavor=release" >> "$GITHUB_OUTPUT"
-          echo "ANDROID_FLAVOR=release" >> "$GITHUB_ENV"
+          sudo apt-get update && sudo apt-get install -y git-crypt
+          echo "$GIT_CRYPT_KEY" | base64 -d > ./git-crypt-key
+          git-crypt unlock ./git-crypt-key && rm ./git-crypt-key
 
       - name: 设置 Java 21 & SDK
         uses: actions/setup-java@v5
@@ -150,6 +133,12 @@ jobs:
         with:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
 
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+
       - name: 读取 NDK 版本配置
         id: ndk-config
         run: |
@@ -176,11 +165,6 @@ jobs:
           echo "ANDROID_NDK_HOME=$NDK_PATH" >> $GITHUB_ENV
           echo "ANDROID_NDK_ROOT=$NDK_PATH" >> $GITHUB_ENV
           echo "$NDK_PATH/toolchains/llvm/prebuilt/linux-x86_64/bin" >> $GITHUB_PATH
-
-      # libwindcore.so 依赖 NDK 的 libc++_shared.so，但 native-assets 不会自动打包它。
-      # jniLibs/ 被 .gitignore 忽略，CI checkout 里没有，缺了就会启动闪退。
-      - name: 补齐 libc++_shared.so
-        run: python3 script/android/prepare_android_libcpp_shared.py
 
       - name: 接受 Android Licenses
         run: yes | fvm flutter doctor --android-licenses || true
@@ -218,25 +202,17 @@ jobs:
         run: |
           python3 script/android/build_waifu2x_cli_android.py
 
-      - name: 准备 Android dav1d 交叉静态库
-        uses: ./.github/actions/setup-dav1d-android
-        # 配方只有这一份；release.yml 的 build-android 用的也是它
-
       - name: 运行 Android 构建脚本
         run: |
-          # build_apk.dart 无参数=release 分 ABI；带任意参数=debug（--target-platform=android-arm64,android-x64）
-          if [ "${ANDROID_FLAVOR:-release}" = debug ]; then
-            fvm dart ./script/build/build_apk.dart debug
-          else
-            fvm dart ./script/build/build_apk.dart
-          fi
+          fvm dart ./script/build/build_apk.dart
 
       - name: 上传 Android 产物
         uses: actions/upload-artifact@v6
         with:
-          name: android-apks-${{ env.ANDROID_FLAVOR || 'release' }}
+          name: android-apks
           path: |
-            build/app/outputs/**/*.apk
+            build/app/outputs/flutter-apk/*.apk
+            build/app/outputs/apk/skia/*.apk
 
   # ══════════════════════════════════════════
   # 2. Linux 构建
@@ -246,7 +222,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
           fetch-depth: 0
 
       # - name: 克隆 rquickjs_playground
@@ -261,7 +236,7 @@ jobs:
       - name: 安装 Flatpak 构建环境
         run: |
           sudo apt-get update
-          sudo apt-get install -y flatpak flatpak-builder ninja-build libgtk-3-dev liblzma-dev libgcrypt20-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev libcurl4-openssl-dev libmpv-dev libdav1d-dev
+          sudo apt-get install -y flatpak flatpak-builder ninja-build libgtk-3-dev liblzma-dev libgcrypt20-dev libayatana-appindicator3-dev libwebkit2gtk-4.1-dev libcurl4-openssl-dev
           flatpak remote-add --user --if-not-exists flathub https://flathub.org/repo/flathub.flatpakrepo
           flatpak install --user -y flathub org.freedesktop.Platform//24.08 org.freedesktop.Sdk//24.08
 
@@ -282,6 +257,12 @@ jobs:
           toolchain: stable
           targets: x86_64-unknown-linux-gnu
 
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+
       - name: 构建 Linux + 可选上传符号 + 构建 Flatpak
         run: |
           fvm dart ./script/build/build_linux_flatpak.dart
@@ -301,7 +282,7 @@ jobs:
         uses: actions/upload-artifact@v6
         with:
           name: linux-deb
-          path: build-deb/rossi_*.deb
+          path: build-deb/breeze_*.deb
 
   # ══════════════════════════════════════════
   # 3. Windows 构建
@@ -313,7 +294,6 @@ jobs:
         run: git config --global core.autocrlf false
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
           fetch-depth: 0
 
       # - name: 克隆 rquickjs_playground
@@ -336,6 +316,12 @@ jobs:
 
       - name: 安装 Rust 工具链
         uses: dtolnay/rust-toolchain@stable
+
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
 
       - name: 安装 Inno Setup 7
         shell: pwsh
@@ -363,68 +349,10 @@ jobs:
             throw "Inno Setup 7 安装失败"
           }
 
-      - name: 准备 dav1d 与 pkg-config（Windows 原生资产前置）
-        uses: ./.github/actions/setup-dav1d-windows
-        # 配方只有这一份；release.yml 的 build-windows 用的也是它
-
-      - name: 预编 rust/gpu_present（把 cargo 的真实报错放到日志上）
-        uses: ./.github/actions/prebuild-rust-windows
-        # 必须排在 setup-dav1d-windows 之后
-
       - name: 运行 Windows 构建脚本
         run: |
           fvm flutter pub get
           fvm dart ./script/build/build_windows.dart
-
-      # flutter build windows 失败在 INSTALL.vcxproj 时，MSBuild 只把整条命令回显出来，
-      # cmake_install.cmake 真正的报错（哪一行、拷不到哪个文件）被吞掉，日志里查不到原因。
-      # 这里在失败后把同一件事直接跑一遍，让 cmake 自己把话说完整。
-      - name: 诊断 cmake install 的真实报错（构建失败时）
-        if: failure()
-        run: |
-          $ErrorActionPreference = 'Continue'
-          $root = Join-Path $env:GITHUB_WORKSPACE 'build\windows\x64'
-          if (-not (Test-Path $root)) { Write-Host "::error::没有 $root（没走到 CMake 生成阶段）"; exit 0 }
-          Write-Host "=== 可疑的安装来源是否存在 ==="
-          foreach ($p in @(
-              (Join-Path $root 'native_assets\windows'),
-              (Join-Path $root 'flutter_assets'),
-              (Join-Path $root 'runner\Release'))) {
-            if (Test-Path $p) {
-              Write-Host "EXIST $p  条目数=$((Get-ChildItem -Recurse -File -ErrorAction SilentlyContinue $p).Count)"
-            } else {
-              Write-Host "MISSING $p"
-            }
-          }
-          Write-Host "=== CMakeCache 里与 install 相关的键 ==="
-          Select-String -Path (Join-Path $root 'CMakeCache.txt') `
-            -Pattern 'AOT_LIBRARY|NATIVE_ASSETS|DAV1D|CMAKE_INSTALL_PREFIX|FLUTTER_LIBRARY|BUILD_TYPE' `
-            -ErrorAction SilentlyContinue | ForEach-Object { Write-Host $_.Line }
-          $vsCmake = Get-ChildItem 'C:\Program Files\Microsoft Visual Studio' -Recurse -Filter cmake.exe -ErrorAction SilentlyContinue |
-            Where-Object { $_.FullName -match '\\CommonExtensions\\Microsoft\\CMake\\CMake\\bin\\cmake.exe$' } |
-            Select-Object -First 1
-          if ($vsCmake) {
-            # 构建用的是 VS 自带的 CMake。上一版诊断让 PATH 上的 cmake 抢了（实际是 C:\Strawberry\c\bin），
-            # 于是同一段脚本报成 warning、rc=0，与 MSBuild 里的 exit 1 对不上 —— 复现必须用同一个二进制。
-            $cmake = $vsCmake.FullName
-          } else {
-            $cmake = (Get-Command cmake -ErrorAction SilentlyContinue).Source
-          }
-          if (-not $cmake) {
-            $cmake = 'C:\Program Files\Microsoft Visual Studio\18\Enterprise\Common7\IDE\CommonExtensions\Microsoft\CMake\CMake\bin\cmake.exe'
-          }
-          Write-Host "=== 用 cmake=$cmake 直接重跑 install ==="
-          Push-Location $root
-          & $cmake -DBUILD_TYPE=Release -P cmake_install.cmake 2>&1 | ForEach-Object { Write-Host $_ }
-          Write-Host "CMAKE_INSTALL_RC=$LASTEXITCODE"
-          # 报错会给出行号，这里把脚本连行号一起打出来，行号就能直接对上内容。
-          Write-Host "=== cmake_install.cmake（带行号） ==="
-          Select-String -Path (Join-Path $root 'cmake_install.cmake') -Pattern '.' `
-            -ErrorAction SilentlyContinue | ForEach-Object { Write-Host "$($_.LineNumber): $($_.Line)" }
-          Write-Host "=== native_assets 目录实际内容 ==="
-          Get-ChildItem -Recurse -File (Join-Path $root 'native_assets') -ErrorAction SilentlyContinue |
-            ForEach-Object { Write-Host $_.FullName }
-          Pop-Location
 
       - name: 上传 Windows 产物
         uses: actions/upload-artifact@v6
@@ -441,8 +369,8 @@ jobs:
       #   id: upload-zephyr
       #   uses: actions/upload-artifact@v6
       #   with:
-      #     name: rossi-exe
-      #     path: build/windows/x64/runner/Release/rossi.exe
+      #     name: zephyr-exe
+      #     path: build/windows/x64/runner/Release/zephyr.exe
 
       # - name: SignPath 签名 Windows 主程序
       #   id: sign-zephyr
@@ -455,12 +383,12 @@ jobs:
       #     artifact-configuration-slug: windows-app-exe
       #     github-artifact-id: ${{ steps.upload-zephyr.outputs.artifact-id }}
       #     wait-for-completion: true
-      #     output-artifact-directory: ${{ runner.temp }}\signed-rossi
+      #     output-artifact-directory: ${{ runner.temp }}\signed-zephyr
 
       # - name: 回灌已签名 Windows 主程序
       #   shell: pwsh
       #   run: |
-      #     Copy-Item -Force "${{ runner.temp }}\signed-rossi\rossi.exe" "build/windows/x64/runner/Release/rossi.exe"
+      #     Copy-Item -Force "${{ runner.temp }}\signed-zephyr\zephyr.exe" "build/windows/x64/runner/Release/zephyr.exe"
 
       # - name: 继续构建 Windows 安装器
       #   run: |
@@ -508,7 +436,6 @@ jobs:
     steps:
       - uses: actions/checkout@v5
         with:
-          submodules: recursive
           fetch-depth: 0
 
       - name: Set up Xcode
@@ -558,37 +485,23 @@ jobs:
             rustup toolchain list
           fi
 
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+
       - name: 拉取依赖 & 修复 Podfile
         run: |
           fvm flutter pub get
           if [ -f "macos/Podfile" ]; then
-            sed -i '' "s/platform :osx, '[0-9.]*'/platform :osx, '15.0'/g" macos/Podfile
+            sed -i '' "s/platform :osx, '[0-9.]*'/platform :osx, '11.0'/g" macos/Podfile
             ruby -i -pe '
               if /flutter_additional_macos_build_settings\(target\)/
-                $_ += "      target.build_configurations.each do |config|\n        config.build_settings[\"MACOSX_DEPLOYMENT_TARGET\"] = \"15.0\"\n      end\n"
+                $_ += "      target.build_configurations.each do |config|\n        config.build_settings[\"MACOSX_DEPLOYMENT_TARGET\"] = \"11.0\"\n      end\n"
               end
             ' macos/Podfile
           fi
-
-      - name: 诊断 coreml_upscale 的 Swift 编译（完整 note 级诊断）
-        continue-on-error: true
-        run: |
-          # flutter/xcodebuild 这条路只显示 error 行，不给候选签名，已经连着猜错两次
-          # （抬最低系统版本、Swift.Float16 限定 —— 报错一字未变）。
-          # 这里用 runner 默认 Xcode 单独 typecheck 那批源码，把 note 全打出来。
-          xcode-select -p
-          xcodebuild -version
-          ls packages/coreml_upscale/macos/Classes/*.swift
-          xcrun swiftc -typecheck \
-            -target arm64-apple-macos15.0 \
-            -sdk "$(xcrun --sdk macosx --show-sdk-path)" \
-            -import-objc-header /dev/null \
-            packages/coreml_upscale/macos/Classes/*.swift 2>&1 | head -80
-          echo "[rossi-diag] exit=$?"
-
-      - name: 准备 dav1d 与 pkg-config（macOS 原生资产前置）
-        uses: ./.github/actions/setup-dav1d-macos
-        # 配方只有这一份；release.yml 的 build-macos 用的也是它
 
       - name: 编译 macOS 产物
         run: |
@@ -624,4 +537,115 @@ jobs:
           path: Breeze-macOS.dmg
 
   # ══════════════════════════════════════════
+  # 5. iOS 构建 (免签)
   # ══════════════════════════════════════════
+  build-ios:
+    runs-on: macos-latest
+    env:
+      CARGO_HOME: ${{ github.workspace }}/.cargo
+      RUSTUP_HOME: ${{ github.workspace }}/.rustup
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Set up Xcode
+        uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: latest-stable
+
+      # - name: 克隆 rquickjs_playground
+      #   run: git clone https://github.com/deretame/rquickjs_playground.git
+
+      - name: 设置 Dart SDK
+        uses: dart-lang/setup-dart@v1
+
+      - name: 设置 Flutter (FVM)
+        run: |
+          dart pub global activate fvm
+          echo "$HOME/.pub-cache/bin" >> $GITHUB_PATH
+          export PATH="$PATH:$HOME/.pub-cache/bin"
+          fvm install && fvm use --force
+          echo "$GITHUB_WORKSPACE/.fvm/flutter_sdk/bin" >> $GITHUB_PATH
+
+      - name: 安装 Rust 工具链
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-ios
+
+      - name: 校验并修复 rustup
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$CARGO_HOME" "$RUSTUP_HOME"
+          echo "$CARGO_HOME/bin" >> "$GITHUB_PATH"
+          export PATH="$CARGO_HOME/bin:$PATH"
+
+          echo "which rustup: $(which rustup || true)"
+          ls -l "$CARGO_HOME/bin"/rustup* || true
+
+          if ! rustup --version || ! rustup toolchain list; then
+            echo "Detected invalid rustup binary, reinstalling..."
+            rm -f "$CARGO_HOME/bin/rustup" "$CARGO_HOME/bin/rustup-init"
+            curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable --no-modify-path
+            export PATH="$CARGO_HOME/bin:$PATH"
+            rustup --version
+            rustup toolchain list
+          fi
+
+      - name: 缓存 Rust 构建产物
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: |
+            rust
+
+      - name: 编译 iOS (无签)
+        run: |
+          export PATH="$CARGO_HOME/bin:$PATH"
+          export SDKROOT="$(xcrun --sdk iphoneos --show-sdk-path)"
+          export CARGO_TARGET_AARCH64_APPLE_IOS_LINKER="$(xcrun --sdk iphoneos --find clang)"
+          export IPHONEOS_DEPLOYMENT_TARGET="15.0"
+          export CFLAGS_aarch64_apple_ios="-miphoneos-version-min=$IPHONEOS_DEPLOYMENT_TARGET -isysroot $SDKROOT"
+          export CXXFLAGS_aarch64_apple_ios="$CFLAGS_aarch64_apple_ios"
+          export CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS="-C link-arg=-miphoneos-version-min=$IPHONEOS_DEPLOYMENT_TARGET"
+          export RUSTFLAGS="$CARGO_TARGET_AARCH64_APPLE_IOS_RUSTFLAGS"
+          rm -f rust/.cargo/config.toml
+          echo "--- CARGO_TARGET_AARCH64_APPLE_IOS_LINKER ---"
+          printf '%s\n' "$CARGO_TARGET_AARCH64_APPLE_IOS_LINKER"
+          echo "--- SDKROOT ---"
+          printf '%s\n' "$SDKROOT"
+          echo "--- IPHONEOS_DEPLOYMENT_TARGET ---"
+          printf '%s\n' "${IPHONEOS_DEPLOYMENT_TARGET:-<unset>}"
+          echo "--- RUSTFLAGS ---"
+          printf '%s\n' "${RUSTFLAGS:-<unset>}"
+          echo "--- CFLAGS_aarch64_apple_ios ---"
+          printf '%s\n' "${CFLAGS_aarch64_apple_ios:-<unset>}"
+          rustup toolchain list
+          fvm flutter precache --ios
+          fvm flutter pub get
+          # 动态修改 pbxcproj，关闭整个项目的强签名要求：
+          sed -i '' 's/CODE_SIGNING_REQUIRED = YES;/CODE_SIGNING_REQUIRED = NO;/g' ios/Runner.xcodeproj/project.pbxproj
+          sed -i '' 's/CODE_SIGNING_ALLOWED = YES;/CODE_SIGNING_ALLOWED = NO;/g' ios/Runner.xcodeproj/project.pbxproj
+          fvm flutter build ios --release --no-codesign --split-debug-info=build/symbols
+
+      - name: 封装 IPA
+        run: |
+          mkdir -p Payload
+          cp -r build/ios/iphoneos/Runner.app Payload/
+          zip -r "Breeze-iOS.ipa" Payload
+
+      - name: 上传 iOS IPA
+        uses: actions/upload-artifact@v6
+        with:
+          name: ios-ipa
+          path: Breeze-iOS.ipa
+
+  # ══════════════════════════════════════════
+  # 6. HarmonyOS 构建（复用 ohos-build.yml，产物为未签名 HAP）
+  # ══════════════════════════════════════════
+  build-ohos:
+    uses: ./.github/workflows/ohos-build.yml
+    with:
+      arch: arm64
+      build_mode: release
+      entry: lib/main.dart

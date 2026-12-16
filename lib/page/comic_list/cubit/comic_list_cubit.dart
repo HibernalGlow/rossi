@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/http/plugin/unauthorized_payload.dart';
@@ -224,11 +225,79 @@ class ComicListCubit extends Cubit<ComicListState> {
   }
 
   void applyFilterSelections(Map<String, String> selections) {
+    applyFilterResult(selections: selections);
+  }
+
+  /// 同时处理插件筛选选项变更与固定跳页输入。
+  ///
+  /// - 传入有效 [jumpPage]（>= 1）时，跳转到目标页并强制触发列表重新加载；
+  /// - 未传 [jumpPage] 但筛选条件有变化时，重置回第 1 页；
+  /// - 两者都未变化时保持当前列表和页码不变。
+  void applyFilterResult({Map<String, String>? selections, int? jumpPage}) {
+    final normalizedJumpPage = (jumpPage != null && jumpPage >= 1)
+        ? jumpPage
+        : null;
     final bundle = state.filterBundle;
+
     if (bundle == null) {
+      if (normalizedJumpPage != null) {
+        jumpToPage(normalizedJumpPage);
+      }
       return;
     }
-    _applyFilterBundle(bundle, selections);
+
+    final resolved = bundle.scheme.resolve(
+      requestedSelections: selections ?? state.filterSelections,
+      defaultSelections: bundle.defaultSelections,
+    );
+    final filterChanged = !mapEquals(
+      state.filterSelections,
+      resolved.selections,
+    );
+
+    if (!filterChanged && normalizedJumpPage == null) {
+      return;
+    }
+
+    final nextStartPage =
+        normalizedJumpPage ?? (filterChanged ? 1 : state.startPage);
+    final nextNonce = state.pageJumpNonce + 1;
+
+    emit(
+      state.copyWith(
+        filterBundle: bundle,
+        filterSelections: resolved.selections,
+        resolvedUiParams: resolved.params,
+        resolvedFilterCore: resolved.core,
+        resolvedFilterExtern: resolved.extern,
+        filterLoading: false,
+        filterError: null,
+        filterLoginPluginId: '',
+        startPage: nextStartPage,
+        currentPage: nextStartPage,
+        pageJumpNonce: nextNonce,
+      ),
+    );
+  }
+
+  void jumpToPage(int page) {
+    if (page < 1) {
+      return;
+    }
+    emit(
+      state.copyWith(
+        startPage: page,
+        currentPage: page,
+        pageJumpNonce: state.pageJumpNonce + 1,
+      ),
+    );
+  }
+
+  void updateCurrentPage(int page) {
+    if (isClosed || page < 1 || page == state.currentPage) {
+      return;
+    }
+    emit(state.copyWith(currentPage: page));
   }
 
   void _applyFilterBundle(

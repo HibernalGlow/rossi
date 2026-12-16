@@ -319,6 +319,52 @@ class ComicFolderService {
     }
   }
 
+  /// 只提升直接子目录，保留 syncId、封面和后代关系。调用前先移走漫画。
+  static Future<void> dissolveEmptyParent(
+    String path,
+    ComicFolderType type,
+  ) async {
+    if (path.isEmpty) return;
+    final folder = await database.folders.getByUniqueKey(
+      await _uniqueKey(path, type),
+    );
+    if (folder == null || folder.deletedAt != null) return;
+    final links = await database.links.listActiveByFolder(
+      folder.syncId,
+      type.name,
+    );
+    if (links.isNotEmpty) throw StateError(t.error.operationFailed);
+
+    final parent = _parentPath(path);
+    final now = _now();
+    for (final child in await listChildFolders(path, type)) {
+      final name = await _availableName(child.name, folder.parentSyncId, type);
+      await _moveFolderInternal(child, _folderPath(parent, name), now, type);
+    }
+    // 不走递归删除，避免误删刚提升的子树或关联的下载文件。
+    folder
+      ..deletedAt = now
+      ..updatedAt = now
+      ..versionVector = _bumpVersionVector(folder.versionVector);
+    await database.folders.put(folder);
+  }
+
+  static Future<String> _availableName(
+    String name,
+    String? parentId,
+    ComicFolderType type,
+  ) async {
+    var candidate = name;
+    var suffix = 1;
+    while (await database.folders.getByUniqueKey(
+          '${parentId ?? ''}|$candidate|${type.name}',
+        ) !=
+        null) {
+      candidate = '$name (${++suffix})';
+    }
+    return candidate;
+  }
+
   /// 批量复制文件夹到目标路径下。
   /// 若目标位置已有同名文件夹，会自动重命名（加序号后缀）。
   static Future<void> batchCopyFolders(
@@ -394,15 +440,11 @@ class ComicFolderService {
   ) async {
     // 确定目标名称，处理重名
     final parentKey = targetParentSyncId ?? '';
-    var targetName = sourceFolder.name;
-    var suffix = 1;
-    while (true) {
-      final candidateKey = '$parentKey|$targetName|${type.name}';
-      final exists = await database.folders.getByUniqueKey(candidateKey);
-      if (exists == null) break;
-      suffix++;
-      targetName = '${sourceFolder.name} ($suffix)';
-    }
+    final targetName = await _availableName(
+      sourceFolder.name,
+      targetParentSyncId,
+      type,
+    );
 
     // 创建目标文件夹
     final targetFolder = ComicFolder(

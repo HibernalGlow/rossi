@@ -5,6 +5,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 const MethodChannel _filePickerChannel = MethodChannel(
   'com.zephyr.breeze/file_picker',
@@ -37,7 +38,9 @@ class LocalComicPickResult {
 }
 
 Future<LocalComicPickResult?> pickLocalComicArchive() async {
-  if (Platform.isAndroid) {
+  // 浏览器只能拿到 blob: 路径，无法交给本地文件导入流程。
+  if (isWeb) return null;
+  if (BreezePlatform.isAndroid) {
     final destDir = await _createAndroidPickCacheDir();
     try {
       final payload = await _filePickerChannel.invokeMapMethod<String, dynamic>(
@@ -81,12 +84,14 @@ Future<LocalComicPickResult?> pickLocalComicArchive() async {
 }
 
 Future<LocalComicPickResult?> pickLocalComicDirectory() async {
-  if (Platform.isIOS) return null;
+  // 浏览器没有真正的目录句柄，目录导入在 Web 上不可用。
+  if (isWeb) return null;
+  if (BreezePlatform.isIOS) return null;
 
   // OHOS(非 PC/2in1)不支持目录选择，文件夹导入入口在上层隐藏；这里防御性返回。
   if (isOhos) return null;
 
-  if (Platform.isAndroid) {
+  if (BreezePlatform.isAndroid) {
     final destDir = await _createAndroidPickCacheDir();
     try {
       final payload = await _filePickerChannel.invokeMapMethod<String, dynamic>(

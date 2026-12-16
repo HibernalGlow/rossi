@@ -38,12 +38,15 @@ Plugin list: <https://github.com/breeze-project-org/Breeze-plugin-list>
 <summary>Currently included plugins (click to expand)</summary>
 
 <!-- PLUGIN-LIST-START -->
-包子漫画 Plus e-hentai 禁漫天堂 漫画柜 NoyAcg 如漫画 蛙漫3 包子漫画 哔咔漫画 拷贝漫画 hitomi JJ漫画 Komiic nhentai 绅士漫画 WEBTOON 再漫画 拷贝漫画 Copy4000 코사이트 MangaDex WeebCentral zero搬运网 禁漫天堂(mumushu0501-boop) Toomics WebDAV 漫画
+包子漫画 Plus 嬉皮漫畫 e-hentai 禁漫天堂 漫画柜 NoyAcg 如漫画 蛙漫3 包子漫画 哔咔漫画 拷贝漫画 G站漫画 HentaiPaw hitomi JJ漫画 Komiic nhentai 绅士漫画 WEBTOON 再漫画 拷贝漫画 Copy4000 코사이트 MangaDex WeebCentral zero搬运网 e-hentai-checkin 禁漫天堂(mumushu0501-boop) Toomics WebDAV 漫画
 <!-- PLUGIN-LIST-END -->
 
 </details>
 
 > **Note:** Plugin support is still in beta and may change significantly. It is not recommended to build plugins on it for production; it is intended for learning purposes only.
+
+<details>
+<summary>Development guide (click to expand)</summary>
 
 ### 1. Core Toolchain Installation
 
@@ -78,9 +81,16 @@ Depending on what you build, configure the following environment variables:
 - **Android**: Make sure `local.properties` points to the correct SDK path.
 - **Windows/Linux**: Make sure Visual Studio (C++) or the appropriate GCC toolchain is installed so Rust can compile natively.
 
+</details>
+
 # 🚀 Installation
 
+> Installation instructions are long, so each platform is collapsed by default. Click **Installation steps (click to expand)** to view the full guide.
+
 ### 📱 Android / HarmonyOS
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 - Go to the [Releases page](https://github.com/breeze-project-org/Breeze/releases) and download `app-arm64-v8a-release.apk`.
 
@@ -88,7 +98,12 @@ Depending on what you build, configure the following environment variables:
 
 > **HarmonyOS 4.x and earlier** can still install the APK; **HarmonyOS NEXT / 5.0 and later** no longer accept APK. Use the HAP below instead.
 
+</details>
+
 ### 📱 HarmonyOS NEXT / 5.0+
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 HarmonyOS NEXT only accepts `.hap`, and sideloaded apps must be signed. Releases ship an **unsigned arm64 HAP**, so you need to sign it with your own certificate and profile.
 
@@ -108,11 +123,21 @@ HarmonyOS NEXT only accepts `.hap`, and sideloaded apps must be signed. Releases
 >
 > The two installations keep separate databases and storage directories and share no data, so always export before switching. Test HAPs built before the bundle rename used `com.zephyr.breeze`; uninstall such a build with `hdc uninstall com.zephyr.breeze` before installing the current HAP, otherwise the install fails with `error: install already exist`.
 
+</details>
+
 ### 🪟 Windows
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 - Download `windows-installer.exe` and run it to install.
 
+</details>
+
 ### 🐧 Linux
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 Linux builds are available as both Flatpak and DEB packages. Choose the one that fits your distribution.
 
@@ -185,7 +210,12 @@ flatpak run io.github.windy.breeze
 
 > The old single-file `breeze-*.flatpak` is still available on the Releases page for manual installation, but it cannot be updated with `flatpak update`; the repository method above is recommended.
 
+</details>
+
 ### 💻 macOS
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 macOS users are recommended to install and manage Breeze with Homebrew. You can also download the DMG and install manually.
 
@@ -233,7 +263,12 @@ brew uninstall --zap breeze
 >
 > _(Alternative: find Breeze in the Applications folder, Control-click the icon, and choose "Open" from the menu.)_
 
+</details>
+
 ### 📱 iOS / iPadOS
+
+<details>
+<summary>Installation steps (click to expand)</summary>
 
 Because iOS is closed, apps that are not on the App Store must be sideloaded and self-signed. Go to the [Releases page](https://github.com/breeze-project-org/Breeze/releases), download the unsigned `Breeze-iOS.ipa`, and install it with one of the following tools:
 
@@ -253,6 +288,8 @@ If AltStore is not an option, consider:
 
 - **Sideloadly**: a powerful desktop self-signing tool for Windows and macOS that works without jailbreak. ([Official site and guides](https://sideloadly.io/))
 - **TrollStore**: if your iOS version falls within a supported vulnerability range, **strongly recommended** for permanent, non-expiring installation. ([TrollStore supported versions and installation guide](https://ios.cfw.guide/installing-trollstore/))
+
+</details>
 
 ---
 
@@ -292,7 +329,9 @@ Read and understand this disclaimer before using the project. If you disagree wi
 
 - Developer: **[windy](https://github.com/deretame)**
 - Repository: **[Breeze](https://github.com/breeze-project-org/Breeze)**
-- Contact: **[Telegram](https://t.me/breeze_zh_cn)**
+- Contact:
+  - **[Telegram](https://t.me/breeze_zh_cn)**
+  - **[Matrix (@deretame:matrix.org)](https://matrix.to/#/@deretame:matrix.org)** — no phone number required to register; messages are bridged with the Telegram group, so you can reach out here if Telegram isn't convenient
 
 <p align="center">
   <picture>

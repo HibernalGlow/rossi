@@ -15,6 +15,10 @@ ComicSimplifyEntryInfo comicSimplifyEntryInfoFromJson(String str) =>
 String comicSimplifyEntryInfoToJson(ComicSimplifyEntryInfo data) =>
     json.encode(data.toJson());
 
+/// 收藏表 uniqueKey 与列表条目共用的复合键：`source:comicId`。
+String comicFavoriteKey(String from, String comicId) =>
+    '${from.trim()}:$comicId';
+
 @freezed
 abstract class ComicSimplifyEntryInfo with _$ComicSimplifyEntryInfo {
   const factory ComicSimplifyEntryInfo({
@@ -25,11 +29,6 @@ abstract class ComicSimplifyEntryInfo with _$ComicSimplifyEntryInfo {
     @JsonKey(name: "pictureType") required PictureType pictureType,
     @JsonKey(name: "source") @Default('') String source,
     @JsonKey(name: "from") required String from,
-    @JsonKey(name: "tags") @Default([]) List<String> tags,
-    // 喜欢画师匹配要按命名空间分桶后再比，`tags` 是压平的（语言角标那类判定用它）。
-    @JsonKey(name: "artistTags") @Default([]) List<String> artistTags,
-    @JsonKey(name: "circleTags") @Default([]) List<String> circleTags,
-    // 上游详情行（web 风横排）数据：作者 + 元信息行。
     @JsonKey(name: "author") @Default('') String author,
     @JsonKey(name: "metadata") @Default([]) List<String> metadata,
   }) = _ComicSimplifyEntryInfo;

@@ -103,11 +103,8 @@ class PluginInstallService {
       throw StateError('URL 不能为空');
     }
 
-    final response = await downloadPluginAssetWithFallback(resolvedUrl);
-    final script = await decodeDownloadedPluginScript(
-      response: response,
-      resolvedUrl: resolvedUrl,
-    );
+    final payload = await downloadPluginAssetWithFallback(resolvedUrl);
+    final script = await decodeDownloadedPluginScript(payload: payload);
     return savePluginByScript(
       script,
       sourceLabel: '网络地址: $resolvedUrl',

@@ -1,17 +1,14 @@
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/plugin_settings/cubit/plugin_settings_cubit.dart';
 import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_sections.dart';
 import 'package:zephyr/page/setting/common/plugin_user_info_card.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 
-import 'package:venire_design_system/icons.dart';
 /// 插件设置内容区（CalmUI 版）。
 ///
 /// 结构：插件自身设置优先（账号 / 配置项 / 操作），宿主管理项沉底；
@@ -61,9 +58,8 @@ class PluginSettingsContent extends StatelessWidget {
         ..._buildBodySections(context),
         if (state.detailSupported) _buildDetailSection(context),
         _buildManagementSection(context),
-        _buildDangerSection(context),
       ]),
-    );
+    ).withWindowsWheel();
   }
 
   /// 用轻量间距串起各分组（分组头本身已带上下留白）。
@@ -347,14 +343,14 @@ class PluginSettingsContent extends StatelessWidget {
       subtitle: current.isEmpty
           ? t.search.notSelected
           : t.search.selectedCount(count: current.length),
-      trailing: const GlyphIcon(AppGlyphs.sliders, size: 18),
+      icon: Icons.checklist_rounded,
       onTap: () async {
-        final picked = await showVenireMultiChoiceDialog(
+        final picked = await showMultiChoiceListDialog(
           context,
           title: label,
           options: options
               .map(
-                (item) => VenireMultiChoiceOption(
+                (item) => MultiChoiceDialogOption(
                   label: item.label,
                   value: item.value.toString(),
                 ),
@@ -381,7 +377,7 @@ class PluginSettingsContent extends StatelessWidget {
     return PluginSettingsFieldRow(
       title: label,
       subtitle: _buildTextFieldDisplay(kind, text),
-      trailing: const GlyphIcon(AppGlyphs.edit, size: 18),
+      icon: password ? Icons.lock_outline_rounded : Icons.edit_outlined,
       onTap: () async {
         final next = await _showInputDialog(
           context,
@@ -408,7 +404,7 @@ class PluginSettingsContent extends StatelessWidget {
     return PluginSettingsFieldRow(
       title: title,
       subtitle: fnPath,
-      trailing: const GlyphIcon(AppGlyphs.play, size: 18),
+      icon: Icons.play_arrow_rounded,
       onTap: fnPath.isEmpty ? null : () => onRunAction(action),
     );
   }
@@ -454,14 +450,14 @@ class PluginSettingsContent extends StatelessWidget {
               : (next) => onUpdateDebugConfig(enabled: next, url: debugUrl),
         ),
         if (debugEnabled) _buildDebugUrlRow(context),
+        _buildDeleteAction(context),
       ],
     );
   }
 
-  /// 危险操作区：不可逆删除单独成卡，用 danger 语义按钮与其它动作清晰分层。
-  Widget _buildDangerSection(BuildContext context) {
+  Widget _buildDeleteAction(BuildContext context) {
     final c = context.calm;
-    return CalmCard(
+    return Padding(
       padding: const EdgeInsets.all(12),
       child: Column(
         mainAxisSize: MainAxisSize.min,
@@ -493,9 +489,14 @@ class PluginSettingsContent extends StatelessWidget {
   }
 
   Widget _buildDebugUrlRow(BuildContext context) {
+    final baseSubtitle = debugUrl.isNotEmpty ? debugUrl : t.settings.notSet;
+    // 完整 C/S 模式下调试地址由服务端抓取，提示一下避免误以为客户端直连。
+    final subtitle = AppClientModeStore.isServerMode
+        ? '$baseSubtitle | ${t.plugin.debugUrlServerHint}'
+        : baseSubtitle;
     return PluginSettingsFieldRow(
       title: t.plugin.debugAddress,
-      subtitle: debugUrl.isNotEmpty ? debugUrl : t.settings.notSet,
+      subtitle: subtitle,
       icon: Icons.link_rounded,
       onTap: deleted
           ? null
@@ -579,12 +580,16 @@ class PluginSettingsContent extends StatelessWidget {
                   title: option.label,
                   onTap: () => Navigator.of(dialogContext).pop(option),
                   trailing: selected
-                      ? GlyphIcon(AppGlyphs.check, size: dialogContext.calmMetrics.iconButtonIconSize, color: c.accent)
+                      ? Icon(
+                          Icons.check_rounded,
+                          size: dialogContext.calmMetrics.iconButtonIconSize,
+                          color: c.accent,
+                        )
                       : null,
                 ),
               );
             },
-          ),
+          ).withWindowsWheel(),
         );
       },
     );
@@ -598,27 +603,29 @@ class PluginSettingsContent extends StatelessWidget {
     required bool obscure,
   }) async {
     final controller = TextEditingController(text: initialValue);
-    final result = await showPopupPanel<String>(
-      presentation: PopupPresentation.relative,
-      context: context,
-      builder: (context) => PopupPanel(
-        title: Text(title),
-        content: TextField(
-          controller: controller,
-          obscureText: obscure,
-          autofocus: true,
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(),
-            child: Text(t.common.cancel),
-          ),
-          TextButton(
-            onPressed: () => Navigator.of(context).pop(controller.text),
-            child: Text(t.common.save),
-          ),
-        ],
+    final result = await showCalmDialog<String>(
+      context,
+      title: title,
+      icon: obscure ? Icons.lock_outline_rounded : Icons.edit_outlined,
+      bodyBuilder: (dialogContext) => CalmTextField(
+        controller: controller,
+        hintText: title,
+        prefixIcon: obscure ? Icons.lock_outline_rounded : null,
+        obscureText: obscure,
+        onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
       ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(),
+        ),
+        CalmButton(
+          label: t.common.save,
+          variant: CalmButtonVariant.primary,
+          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
+        ),
+      ],
     );
     controller.dispose();
     return result;

@@ -3,7 +3,7 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
-import 'package:zephyr/database/database.dart';
+import 'package:zephyr/database/sqlite_database.dart';
 import 'package:zephyr/object_box/model.dart';
 
 import '../support/comic_fixtures.dart';
@@ -13,7 +13,7 @@ void main() {
     'repository writes join the ambient transaction and roll back',
     () async {
       final temp = await Directory.systemTemp.createTemp('breeze_tx_scope_');
-      final database = await Database.open(
+      final database = await SqliteDatabase.open(
         path: p.join(temp.path, 'breeze.sqlite3'),
         legacyObjectBoxDir: p.join(temp.path, 'missing'),
       );

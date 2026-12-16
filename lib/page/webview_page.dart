@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:io';
 
 import 'package:auto_route/annotations.dart';
 import 'package:desktop_webview_linux/desktop_webview_linux.dart';
@@ -8,11 +7,12 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/event/webview_observe_bus.dart';
 import 'package:zephyr/util/ohos/platform.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 import 'package:venire_design_system/icons.dart';
 @RoutePage()
@@ -66,7 +66,7 @@ class _WebViewPageState extends State<WebViewPage> {
   @override
   void initState() {
     super.initState();
-    if (Platform.isLinux && _isValidUrl) {
+    if (BreezePlatform.isLinux && _isValidUrl) {
       _openLinuxWebView();
     }
   }
@@ -108,7 +108,7 @@ class _WebViewPageState extends State<WebViewPage> {
 
   @override
   void dispose() {
-    if (Platform.isLinux && !_isWebviewClosed && _linuxWebview != null) {
+    if (BreezePlatform.isLinux && !_isWebviewClosed && _linuxWebview != null) {
       _linuxWebview!.close();
     }
     super.dispose();
@@ -135,7 +135,7 @@ class _WebViewPageState extends State<WebViewPage> {
     await _openExternal(uri);
   }
 
-  String get _platformTag => Platform.isLinux ? 'linux' : 'inappwebview';
+  String get _platformTag => BreezePlatform.isLinux ? 'linux' : 'inappwebview';
 
   Future<void> _reportUrlChangeAndCookies(
     String? rawUrl, {
@@ -173,7 +173,7 @@ class _WebViewPageState extends State<WebViewPage> {
   Future<List<WebViewCookieSnapshot>> _collectAllCookieSnapshots(
     String currentUrl,
   ) async {
-    if (Platform.isLinux) {
+    if (BreezePlatform.isLinux) {
       final webview = _linuxWebview;
       if (webview == null) {
         return const [];
@@ -331,7 +331,7 @@ class _WebViewPageState extends State<WebViewPage> {
             ],
           ),
         ),
-      ),
+      ).withWindowsWheel(),
     );
   }
 
@@ -353,7 +353,11 @@ class _WebViewPageState extends State<WebViewPage> {
                 borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
               ),
               alignment: Alignment.center,
-              child: VenireAutoGlyphIcon.fromIconData(closed ? Icons.check_rounded : Icons.open_in_new_rounded, size: m.isMobile ? 30 : 26, color: closed ? c.success : c.accent),
+              child: Icon(
+                closed ? Icons.check_rounded : Icons.open_in_new_rounded,
+                size: m.isMobile ? 30 : 26,
+                color: closed ? c.success : c.accent,
+              ),
             ),
             const SizedBox(height: 14),
             Text(
@@ -395,7 +399,7 @@ class _WebViewPageState extends State<WebViewPage> {
             ],
           ],
         ),
-      ),
+      ).withWindowsWheel(),
     );
   }
 
@@ -548,7 +552,11 @@ class _WebViewPageState extends State<WebViewPage> {
                   borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
                 ),
                 alignment: Alignment.center,
-                child: GlyphIcon(AppGlyphs.wifiOff, size: m.isMobile ? 30 : 26, color: c.text3),
+                child: Icon(
+                  Icons.public_off_rounded,
+                  size: m.isMobile ? 30 : 26,
+                  color: c.text3,
+                ),
               ),
               const SizedBox(height: 14),
               Text(
@@ -581,7 +589,7 @@ class _WebViewPageState extends State<WebViewPage> {
               ],
             ],
           ),
-        ),
+        ).withWindowsWheel(),
       ),
     );
   }
@@ -597,7 +605,7 @@ class _WebViewPageState extends State<WebViewPage> {
       title: _title,
       maxContentWidth: null,
       actions: <Widget>[
-        if (Platform.isLinux && !_isWebviewClosed)
+        if (BreezePlatform.isLinux && !_isWebviewClosed)
           CalmIconButton(
             icon: Icons.close_rounded,
             tooltip: t.webview.closeWindow,
@@ -615,7 +623,7 @@ class _WebViewPageState extends State<WebViewPage> {
             onPressed: () => _openExternal(uri),
           ),
       ],
-      body: Platform.isLinux
+      body: BreezePlatform.isLinux
           ? _buildLinuxBody(context)
           : _buildMobileBody(context),
     );

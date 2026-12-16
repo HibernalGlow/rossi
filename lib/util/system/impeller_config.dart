@@ -1,13 +1,12 @@
-import 'dart:io';
-
 import 'package:flutter/services.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class ImpellerConfig {
   static const MethodChannel _channel = MethodChannel('impeller_config');
 
   static Future<bool> isForceEnableSupported() async {
-    if (!Platform.isAndroid) return false;
+    if (!BreezePlatform.isAndroid) return false;
     try {
       final result = await _channel.invokeMethod<bool>(
         'isImpellerForceEnableSupported',
@@ -20,7 +19,7 @@ class ImpellerConfig {
   }
 
   static Future<void> setForceEnableImpeller(bool enable) async {
-    if (!Platform.isAndroid) return;
+    if (!BreezePlatform.isAndroid) return;
     try {
       await _channel.invokeMethod('setForceEnableImpeller', {'enable': enable});
     } catch (e) {
@@ -29,7 +28,7 @@ class ImpellerConfig {
   }
 
   static Future<bool> getForceEnableImpeller() async {
-    if (!Platform.isAndroid) return false;
+    if (!BreezePlatform.isAndroid) return false;
     try {
       final result = await _channel.invokeMethod<bool>(
         'getForceEnableImpeller',

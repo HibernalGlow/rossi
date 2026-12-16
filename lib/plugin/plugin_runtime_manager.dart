@@ -4,9 +4,10 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/plugin/plugin_runtime_loader.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
-import 'package:zephyr/src/rust/qjs.dart';
+import 'package:zephyr/src/rust/qjs/frb_types.dart';
 
 /// 一次插件 `init` 的结果。
 class PluginInitOutcome {
@@ -61,12 +62,12 @@ class FrbPluginRuntimeBackend implements PluginRuntimeBackend {
 
   @override
   Future<bool> isRuntimeInitialized(String runtimeName) =>
-      isQjsRuntimeInitialized(name: runtimeName);
+      PluginRuntimeBridge.I.isRuntimeInitialized(name: runtimeName);
 
   @override
   Future<String?> currentBundleName(String runtimeName) async {
     return _currentBundleFromJson(
-      await qjsCurrentBundle(runtimeName: runtimeName),
+      await PluginRuntimeBridge.I.currentBundle(runtimeName: runtimeName),
     );
   }
 
@@ -94,7 +95,7 @@ class FrbPluginRuntimeBackend implements PluginRuntimeBackend {
   }) async {
     // init 只等跑完：直接拿原始字节丢弃，不解码不解析返回值，
     // void/undefined/空对象都算成功，只有抛错才算失败。
-    await qjsTaskCall(
+    await PluginRuntimeBridge.I.taskCall(
       runtimeName: runtimeName,
       source: pluginId,
       taskGroupKey: '',
@@ -106,7 +107,7 @@ class FrbPluginRuntimeBackend implements PluginRuntimeBackend {
 
   @override
   Future<bool> dropRuntime(String runtimeName) =>
-      qjsDropRuntime(runtimeName: runtimeName);
+      PluginRuntimeBridge.I.dropRuntime(runtimeName: runtimeName);
 }
 
 class _InitState {

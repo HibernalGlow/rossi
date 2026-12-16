@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
 /// 旧版内容分隔线（保留类名向后兼容），改为 CalmUI 的柔和细分割线。
 class Delimiter extends StatelessWidget {

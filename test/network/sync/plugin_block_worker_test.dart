@@ -48,7 +48,7 @@ void main() {
     );
 
     // 上传负载：worker 查询带脚本的插件行并转成 JSON。
-    final block = await buildPluginBlockDataInWorker(database.db.handle);
+    final block = await buildPluginBlockDataInWorker(database);
     final infos = block['pluginInfos'] as List<dynamic>;
     expect(infos, hasLength(1));
     expect((infos.single as Map)['originScript'], 'local-script');
@@ -62,13 +62,11 @@ void main() {
       scriptUpdatedAt: t2.millisecondsSinceEpoch,
     ).toJson()..remove('id');
     final result = await applyPluginBlockDataInWorker(
-      PluginBlockApplyTask(
-        handle: database.db.handle,
-        pluginBlockData: <String, dynamic>{
-          'pluginInfos': <dynamic>[remote],
-          'pluginConfigs': <dynamic>[],
-        },
-      ),
+      database,
+      <String, dynamic>{
+        'pluginInfos': <dynamic>[remote],
+        'pluginConfigs': <dynamic>[],
+      },
     );
 
     expect(result.upsertedInfos, 1);

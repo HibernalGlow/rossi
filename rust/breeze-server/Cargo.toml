@@ -1,0 +1,47 @@
+# 状态：因精力问题，后端服务（breeze-server）与 Web / C/S 模式暂停推进，现有代码暂作保留。
+
+[package]
+name = "breeze-server"
+version = "0.1.0"
+edition = "2024"
+description = "Breeze 后端服务：单用户、无鉴权，复用 breeze-core 的插件运行时与 SQLite 存储。"
+publish = false
+
+[lib]
+name = "breeze_server"
+path = "src/lib.rs"
+
+[[bin]]
+name = "breeze-server"
+path = "src/main.rs"
+
+[dependencies]
+breeze-core = { path = "../breeze-core" }
+anyhow = "1.0.102"
+axum = { version = "0.8.9", features = ["ws"] }
+tower-http = { version = "0.6.8", features = ["cors", "trace"] }
+serde = { version = "1.0.228", features = ["derive"] }
+serde_json = "1.0.150"
+# 插件脚本 revision（字节码缓存键）用稳定的 xxh3，与 windcore 侧同源。
+xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
+tokio = { version = "1.52.3", features = ["full"] }
+tokio-stream = { version = "0.1", features = ["sync"] }
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tracing = "0.1.44"
+tracing-subscriber = { version = "0.3.23", features = ["env-filter", "fmt"] }
+zip = { version = "8.2.0", default-features = false, features = [
+    "deflate",
+    "time",
+] }
+# 插件 bundle 的 brotli 解压（`.cjs.br` 资源由服务端解好再交给客户端）。
+brotli = "8.0.4"
+# 只用来拿 `Url` / 头部类型；feature 与 breeze-core 取并集，不改变现有 TLS 行为。
+reqwest = { version = "0.13.4", default-features = false, features = ["http2"] }
+rquickjs_playground = { path = "../rquickjs_playground" }
+
+[dev-dependencies]
+breeze-core = { path = "../breeze-core" }
+tower = { version = "0.5.3", features = ["util"] }
+http-body-util = "0.1"
+futures-util = { version = "0.3", default-features = false, features = ["std"] }
+tokio-tungstenite = "0.29"

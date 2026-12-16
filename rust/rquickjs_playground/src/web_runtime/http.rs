@@ -641,9 +641,6 @@ pub struct BuildHttpClientOptions {
     pub connect_timeout: Option<Duration>,
     pub follow_redirects: Option<bool>,
     pub user_agent: Option<String>,
-    /// 只允许 HTTP/1.1。h2 下 hyper 不会把手工 `Host` 头发出去（只用 URI 推出的
-    /// `:authority`），所以「连 IP + Host 写回域名」这类请求必须走 h1。
-    pub http1_only: bool,
 }
 
 /// 按当前/指定全局配置创建 `reqwest::Client`。
@@ -850,9 +847,6 @@ async fn http_request_inner_async(
             if let Some(v) = value.as_str() {
                 if key.eq_ignore_ascii_case(HTTP_FORMDATA_BODY_HEADER) {
                     formdata_body = header_truthy(v);
-                    continue;
-                }
-                if key.eq_ignore_ascii_case(HTTP_HTTP1_ONLY_HEADER) {
                     continue;
                 }
                 plain_headers.push((key, v.to_string()));

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:zephyr/main.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 class PluginWebLoginFlowConfig {
   const PluginWebLoginFlowConfig({
@@ -87,10 +88,10 @@ class ExternalChromiumLoginSession {
   final String openUrl;
 
   static bool get _isFlatpakLinux {
-    if (!Platform.isLinux) {
+    if (!BreezePlatform.isLinux) {
       return false;
     }
-    final flatpakId = Platform.environment['FLATPAK_ID'] ?? '';
+    final flatpakId = BreezePlatform.environment['FLATPAK_ID'] ?? '';
     return flatpakId.trim().isNotEmpty;
   }
 
@@ -205,7 +206,7 @@ class ExternalChromiumLoginSession {
   }
 
   static Future<BrowserCandidate?> _detectBrowser() async {
-    if (Platform.isWindows) {
+    if (BreezePlatform.isWindows) {
       final resolvedFromPath = await _detectWindowsBrowserFromKnownPaths();
       if (resolvedFromPath != null) {
         logger.d(
@@ -230,7 +231,7 @@ class ExternalChromiumLoginSession {
       return null;
     }
 
-    if (Platform.isMacOS) {
+    if (BreezePlatform.isMacOS) {
       for (final candidate in _macCandidates) {
         if (await File(candidate).exists()) {
           return BrowserCandidate(
@@ -253,7 +254,7 @@ class ExternalChromiumLoginSession {
       return null;
     }
 
-    if (Platform.isLinux) {
+    if (BreezePlatform.isLinux) {
       final useHostSpawn = _isFlatpakLinux;
       for (final candidate in _linuxCandidates) {
         final resolved = await _which(candidate, useHostSpawn: useHostSpawn);
@@ -272,7 +273,7 @@ class ExternalChromiumLoginSession {
   }
 
   static Future<BrowserCandidate?> _detectWindowsBrowserFromKnownPaths() async {
-    final env = Platform.environment;
+    final env = BreezePlatform.environment;
     final roots = <String>[
       env['ProgramFiles'] ?? '',
       env['ProgramFiles(x86)'] ?? '',
@@ -385,11 +386,11 @@ class ExternalChromiumLoginSession {
   }
 
   static Future<String> _resolveUserDataDir(int port, bool useHostSpawn) async {
-    if (useHostSpawn && Platform.isLinux) {
+    if (useHostSpawn && BreezePlatform.isLinux) {
       return '/tmp/breeze-chromium-cdp-$port';
     }
     final directory = Directory(
-      '${Directory.systemTemp.path}${Platform.pathSeparator}breeze-chromium-cdp-$port',
+      '${Directory.systemTemp.path}${BreezePlatform.pathSeparator}breeze-chromium-cdp-$port',
     );
     if (!await directory.exists()) {
       await directory.create(recursive: true);
@@ -403,7 +404,7 @@ class ExternalChromiumLoginSession {
   }) async {
     try {
       final result = await _runProcess(
-        executable: Platform.isWindows ? 'where' : 'which',
+        executable: BreezePlatform.isWindows ? 'where' : 'which',
         args: <String>[executable],
         useHostSpawn: useHostSpawn,
       );

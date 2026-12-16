@@ -1,6 +1,5 @@
-import 'dart:io';
-
 import 'package:zephyr/page/setting/real_sr/service/android_ncnn_model_config.dart';
+import 'package:zephyr/util/platform/platform_compat.dart';
 
 /// 桌面端（Windows / Linux）NCNN 超分模型配置。
 ///
@@ -55,6 +54,6 @@ abstract class DesktopNcnnModelConfig {
     final base = mode == AndroidNcnnMode.efficiency
         ? 'waifu2x-ncnn-vulkan'
         : 'realcugan-ncnn-vulkan';
-    return Platform.isWindows ? '$base.exe' : base;
+    return BreezePlatform.isWindows ? '$base.exe' : base;
   }
 }

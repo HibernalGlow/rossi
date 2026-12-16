@@ -1,45 +1,21 @@
 import 'dart:async';
 
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/page/search/widget/history.dart';
 import 'package:zephyr/page/search/widget/source_select_dialog.dart';
 import 'package:zephyr/page/search_result/widgets/categories_select.dart';
 import 'package:zephyr/page/search_result/widgets/page_skip.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/ui/ui.dart';
 
-/// CalmUI 迁移后的搜索系弹窗冒烟测试：
-/// 统一走 showCalmDialog 后，弹窗仍能正常打开、切换取值、应用/取消返回。
-class _StubGlobalSettingCubit extends GlobalSettingCubit {
-  _StubGlobalSettingCubit(List<String> history) {
-    updateState(
-      (current) => current.copyWith(
-        searchHistory: history
-            .map((keyword) => SearchHistoryEntry(keyword: keyword))
-            .toList(),
-      ),
-    );
-  }
+import '../support/global_setting_test_helper.dart';
 
-  @override
-  void updateState(GlobalSettingState Function(GlobalSettingState) updates) {
-    emit(updates(state));
-  }
-
-  @override
-  void resetState(
-    GlobalSettingState Function(
-      GlobalSettingState current,
-      GlobalSettingState defaults,
-    )
-    updates,
-  ) {
-    emit(updates(state, const GlobalSettingState()));
-  }
+void _seedSearchHistory(List<String> history) {
+  resetGlobalSettingForTest().updateState(
+    (current) => current.copyWith(searchHistory: history),
+  );
 }
 
 late BuildContext _ctx;
@@ -61,6 +37,8 @@ Future<void> _pumpHost(WidgetTester tester) async {
   await tester.pump();
 }
 
+/// CalmUI 迁移后的搜索系弹窗冒烟测试：
+/// 统一走 showCalmDialog 后，弹窗仍能正常打开、切换取值、应用/取消返回。
 void main() {
   setUp(() async {
     await LocaleSettings.setLocale(AppLocale.zhCn);
@@ -146,10 +124,9 @@ void main() {
   });
 
   testWidgets('搜索历史：一键清空需确认，确认后清空并显示空态', (tester) async {
-    final cubit = _StubGlobalSettingCubit(['One Piece', 'Naruto']);
+    _seedSearchHistory(['One Piece', 'Naruto']);
     await tester.pumpWidget(
-      BlocProvider<GlobalSettingCubit>.value(
-        value: cubit,
+      ProviderScope(
         child: MaterialApp(
           theme: CalmTheme.build(brightness: Brightness.light),
           home: Scaffold(body: HistoryWidget(keyword: '')),

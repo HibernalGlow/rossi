@@ -1,8 +1,6 @@
-import 'dart:convert';
-import 'dart:io';
+import 'dart:async';
 
-import 'package:zephyr/database/app_database.dart';
-import 'package:zephyr/database/db.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/database/repositories/comic_folder_repository.dart';
 import 'package:zephyr/database/repositories/comic_follow_repository.dart';
 import 'package:zephyr/database/repositories/download_task_repository.dart';
@@ -10,89 +8,75 @@ import 'package:zephyr/database/repositories/legacy_comic_repository.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/database/repositories/reader_repository.dart';
 import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
+import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
 import 'package:zephyr/database/repositories/user_setting_repository.dart';
+import 'package:zephyr/database/database_opener.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
-import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/model/comic_info_meta.dart';
 
-/// 应用数据库门面：第一层 SQL 执行 + 各领域仓库。
-class Database {
-  final BreezeDatabase db;
-
-  late final UserSettingRepository userSettings = UserSettingRepository(db);
-  late final PluginRepository plugins = PluginRepository(db);
-  late final UnifiedComicFavoriteRepository favorites =
-      UnifiedComicFavoriteRepository(db);
-  late final UnifiedComicHistoryRepository histories =
-      UnifiedComicHistoryRepository(db);
-  late final UnifiedComicDownloadRepository downloads =
-      UnifiedComicDownloadRepository(db);
-  late final ComicFolderRepository folders = ComicFolderRepository(db);
-  late final ComicLinkRepository links = ComicLinkRepository(db);
-  late final ComicFollowRepository follows = ComicFollowRepository(db);
-  late final ComicReadPreferenceRepository readPreferences =
-      ComicReadPreferenceRepository(db);
-  late final ComicReadChapterRepository readChapters =
-      ComicReadChapterRepository(db);
-  late final ComicChapterReadMarkRepository chapterReadMarks =
-      ComicChapterReadMarkRepository(db);
-  late final SearchBookmarkRepository bookmarks = SearchBookmarkRepository(db);
-  late final DownloadTaskRepository downloadTasks = DownloadTaskRepository(db);
-  late final LegacyComicRepository legacy = LegacyComicRepository(db);
-
-  Database._(this.db);
-
-  /// 在 worker isolate 中基于已打开的 handle 构造数据库门面。
-  factory Database.fromHandle(int handle) =>
-      Database._(BreezeDatabase.fromHandle(handle));
-
+/// 应用数据库门面（抽象网关）：各领域仓库 + 粗粒度原子操作。
+///
+/// 业务侧（UI / BLoC / service）只依赖这层业务语义接口与 `repositories/` 下的
+/// 仓库接口，不接触 SQLite 句柄、裸 SQL、显式事务、`BreezeDatabase` 或 worker
+/// isolate 的重建细节：这些都留在 `lib/database/` 内部（SQLite 实现见
+/// `SqliteDatabase`），Web（WASM）换成连 `breeze-server` 的 `RemoteDatabase`。
+/// 具体实现由 `database_opener.dart` 按平台选择。
+abstract interface class Database {
+  /// 打开（或创建）应用数据库。
   static Future<Database> open({
     required String path,
     required String legacyObjectBoxDir,
     bool archiveLegacyData = false,
-    String storageMode = 'private_pending_freya',
-    String? freyaRoot,
-  }) async {
-    return Database._(
-      await openAppDatabase(
-        path: path,
-        legacyObjectBoxDir: legacyObjectBoxDir,
-        archiveLegacyData: archiveLegacyData,
-        storageMode: storageMode,
-        freyaRoot: freyaRoot,
-      ),
+  }) {
+    return openDatabase(
+      path: path,
+      legacyObjectBoxDir: legacyObjectBoxDir,
+      archiveLegacyData: archiveLegacyData,
     );
   }
 
-  Future<String> queryJson(String sql, [List<Object?> params = const []]) =>
-      db.queryJson(sql, params);
+  UserSettingRepository get userSettings;
+  PluginRepository get plugins;
+  UnifiedComicFavoriteRepository get favorites;
+  UnifiedComicHistoryRepository get histories;
+  UnifiedComicDownloadRepository get downloads;
+  ComicFolderRepository get folders;
+  ComicLinkRepository get links;
+  ComicFollowRepository get follows;
+  ComicReadPreferenceRepository get readPreferences;
+  ComicReadChapterRepository get readChapters;
+  SearchBookmarkRepository get bookmarks;
+  SearchSubscriptionRepository get searchSubscriptions;
+  DownloadTaskRepository get downloadTasks;
+  LegacyComicRepository get legacy;
 
-  Future<List<Map<String, dynamic>>> query(
-    String sql, [
-    List<Object?> params = const [],
-  ]) => db.query(sql, params);
+  /// 表变更广播：每次写入后给出受影响的表名集合。
+  Stream<Set<String>> get changes;
 
-  Future<DbWriteResult> execute(
-    String sql, [
-    List<Object?> params = const [],
-  ]) => db.execute(sql, params);
+  /// 核对原下载记录后，一次提交漫画编辑及关联书架记录。
+  Future<UnifiedComicDownload> saveEditedDownload({
+    required UnifiedComicDownload original,
+    required String chapters,
+    required String detailJson,
+    String? titleOverride,
+    ComicImage? coverOverride,
+  });
 
-  Future<void> executeScript(String sql) => db.executeScript(sql);
-
-  Future<DbTransaction> begin({bool write = true}) => db.begin(write: write);
-
-  /// 显式事务。
+  /// 原子替换云同步覆盖的全部漫画域数据（收藏/历史/追更/搜索订阅/文件夹/链接/
+  /// 阅读设置与进度）。
   ///
-  /// 事务运行在独立 SQLite 连接上（`BEGIN IMMEDIATE`），句柄放在当前 Zone：
-  /// 回调内的 repository 调用和 `db.query/execute` 都会自动路由到事务连接，
-  /// 多表操作可以安全地包在一个事务里；嵌套的 repository 事务会复用当前事务。
-  Future<T> transaction<T>(
-    Future<T> Function(DbTransaction tx) action, {
-    bool write = true,
-  }) => db.transaction(action, write: write);
-
-  Stream<Set<String>> get changes => db.changes;
+  /// SQLite 实现内部包在单个写事务内；C/S 模式下可直接对应服务端单个原子接口。
+  Future<void> replaceSyncedComicData({
+    required List<UnifiedComicFavorite> favorites,
+    required List<UnifiedComicHistory> histories,
+    required List<ComicFollow> follows,
+    required List<SearchSubscription> searchSubscriptions,
+    required List<ComicReadPreference> readPreferences,
+    required List<ComicReadChapter> readChapters,
+    required List<ComicFolder> folders,
+    required List<ComicLink> links,
+  });
 
   /// 数据备份/启动快照使用的全库 JSON（键名与旧 ObjectBox 备份保持兼容）。
   ///
@@ -101,122 +85,69 @@ class Database {
   Future<String> collectAllDataJson({
     bool removeIds = false,
     bool includeDownloadFolders = true,
-  }) {
-    return transaction((_) async {
-      final exportedFolders = await folders.getAll();
-      final exportedLinks = await links.getAll();
-      if (!includeDownloadFolders) {
-        final downloadType = ComicFolderType.download.name;
-        exportedFolders.removeWhere((item) => item.typeData == downloadType);
-        exportedLinks.removeWhere((item) => item.typeData == downloadType);
-      }
+  });
 
-      Future<List<Map<String, dynamic>>> read<T>(
-        Future<List<T>> future,
-        Map<String, dynamic> Function(T value) toJson,
-      ) async {
-        final values = await future;
-        return values.map((value) {
-          final json = Map<String, dynamic>.from(toJson(value));
-          if (removeIds) json.remove('id');
-          return json;
-        }).toList();
-      }
-
-      final data = <String, dynamic>{
-        'bikaComicHistory': await read(
-          legacy.listBikaHistories(),
-          (e) => e.toJson(),
-        ),
-        'bikaComicDownload': await read(
-          legacy.listBikaDownloads(),
-          (e) => e.toJson(),
-        ),
-        'jmFavorite': await read(legacy.listJmFavorites(), (e) => e.toJson()),
-        'jmHistory': await read(legacy.listJmHistories(), (e) => e.toJson()),
-        'jmDownload': await read(legacy.listJmDownloads(), (e) => e.toJson()),
-        'unifiedComicFavorite': await read(
-          favorites.getAll(),
-          (e) => e.toJson(),
-        ),
-        'unifiedComicHistory': await read(
-          histories.getAll(),
-          (e) => e.toJson(),
-        ),
-        'comicFollow': await read(follows.getAll(), (e) => e.toJson()),
-        'unifiedComicDownload': await read(
-          downloads.getAll(),
-          (e) => e.toJson(),
-        ),
-        'userSetting': await () async {
-          final user = await userSettings.get();
-          if (user == null) return <Map<String, dynamic>>[];
-          final json = Map<String, dynamic>.from(user.toJson());
-          if (removeIds) json.remove('id');
-          return <Map<String, dynamic>>[json];
-        }(),
-        'downloadTask': await read(downloadTasks.getAll(), (e) => e.toJson()),
-        'pluginConfig': await read(plugins.listConfigs(), (e) => e.toJson()),
-        'pluginInfo': await read(
-          plugins.listInfosWithScripts(),
-          (e) => e.toJson(),
-        ),
-        'comicFolder': await read(
-          Future<List<ComicFolder>>.value(exportedFolders),
-          (e) => e.toJson(),
-        ),
-        'comicLink': await read(
-          Future<List<ComicLink>>.value(exportedLinks),
-          (e) => e.toJson(),
-        ),
-        'comicReadPreference': await read(
-          readPreferences.getAll(),
-          (e) => e.toJson(),
-        ),
-        'comicReadChapter': await read(
-          readChapters.getAll(),
-          (e) => e.toJson(),
-        ),
-        'comicChapterReadMark': await read(
-          chapterReadMarks.getAll(),
-          (e) => e.toJson(),
-        ),
-        'searchBookmark': await read(bookmarks.getAll(), (e) => e.toJson()),
-      };
-      return jsonEncode(data);
-    }, write: false);
-  }
-
+  /// 在 worker 池内读取全库 JSON 并落盘（全库序列化/编码不占 UI isolate）。
   Future<void> writeAllDataJsonFileAsync(
     String path, {
     bool removeIds = false,
     bool includeDownloadFolders = true,
-  }) {
-    final handle = db.handle;
-    return runInWorker(
-      () => _writeAllDataJsonFile(
-        handle,
-        path,
-        removeIds: removeIds,
-        includeDownloadFolders: includeDownloadFolders,
-      ),
-    );
-  }
+  });
 
-  Future<void> close() => db.close();
+  /// 在 worker 池内原子导入备份数据（清库 + 恢复全部表，失败回滚）。
+  ///
+  /// [dataJsonPath] 为备份内 `objectbox.json` 路径（不存在时传 null，仅清空数据）；
+  /// [includeDownloads] 为 false 时保留本机下载记录与下载书架目录；
+  /// [deviceId] 用于恢复文件夹/链接时递增版本向量计数。
+  Future<GlobalSettingState?> restoreBackupData({
+    required String? dataJsonPath,
+    required bool includeDownloads,
+    required String deviceId,
+  });
+
+  /// 在后台 isolate 执行一次数据库任务。
+  ///
+  /// [task] 收到在目标 isolate 内重建的 [Database]；入参（闭包捕获的纯数据）
+  /// 与返回值都必须可跨 isolate 发送，任务内也不能读 `main.dart` 的全局状态。
+  /// debug 走常驻 worker 池，release/profile 走 `compute`，与大字段读取一致。
+  Future<R> runInIsolateWithDb<R>(FutureOr<R> Function(Database db) task);
+
+  /// 在常驻 worker 池执行一次数据库任务（高频、结果小，避免反复 spawn）。
+  Future<R> runInWorkerWithDb<R>(FutureOr<R> Function(Database db) task);
+
+  /// 保存插件配置 JSON 文本（QJS 宿主路由使用同一套 Rust 实现）。
+  Future<String> savePluginConfigValueJson(
+    String pluginName,
+    String key,
+    String valueJson,
+  );
+
+  /// 读取插件配置，返回 `{"ok":true,"value":...}` JSON 文本。
+  Future<String> loadPluginConfigValueJson(
+    String pluginName,
+    String key,
+    String fallbackJson,
+  );
+
+  Future<void> close();
 }
 
-/// 在 worker 池内读取全库 JSON 并落盘：全库序列化/编码不占 UI isolate。
-Future<void> _writeAllDataJsonFile(
-  int handle,
-  String path, {
-  required bool removeIds,
-  required bool includeDownloadFolders,
-}) async {
-  await initRustLib();
-  final json = await Database.fromHandle(handle).collectAllDataJson(
-    removeIds: removeIds,
-    includeDownloadFolders: includeDownloadFolders,
-  );
-  await File(path).writeAsString(json);
+/// 该漫画还有未完成的下载任务，按当前策略禁止编辑。
+class ComicEditLockedException implements Exception {
+  const ComicEditLockedException();
+
+  @override
+  String toString() => 'comic has incomplete download tasks';
+}
+
+extension DownloadEditStatus on Database {
+  Future<bool> hasIncompleteDownload(String from, String comicId) async {
+    if (from.trim().isEmpty || comicId.trim().isEmpty) return false;
+    final tasks = await downloadTasks.listByComicId(comicId.trim());
+    return tasks.any(
+      (task) =>
+          (!task.isCompleted || task.isDownloading) &&
+          (task.taskInfo == null || task.taskInfo!.from.trim() == from.trim()),
+    );
+  }
 }

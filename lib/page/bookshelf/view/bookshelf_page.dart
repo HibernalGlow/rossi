@@ -1,43 +1,30 @@
 import 'dart:async';
 
-import 'package:zephyr/main.dart';
-import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_canvas.dart';
-import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation_button.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/page/bookshelf/bookshelf.dart'
-    hide BookshelfFilterResult;
-import 'package:zephyr/page/bookshelf/widgets/bookshelf_filter_panel.dart';
+import 'package:zephyr/page/bookshelf/bookshelf.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
-import 'package:zephyr/page/bookshelf/widgets/shelf_search_field.dart';
-import 'package:zephyr/page/bookshelf/widgets/shelf_search_header.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/plugin/source_visibility.dart';
+import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/async/debouncer.dart';
-import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/navigation/panel_switcher_tabs.dart';
-import 'package:zephyr/page/bookshelf/widgets/bookshelf_panels.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/widgets/search/search_history_store.dart';
 
 @RoutePage()
-class BookshelfPage extends StatelessWidget {
+class BookshelfPage extends ConsumerWidget {
   const BookshelfPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final bookshelfSetting = context
-        .read<GlobalSettingCubit>()
-        .state
+  Widget build(BuildContext context, WidgetRef ref) {
+    final bookshelfSetting = ref
+        .read(globalSettingNotifierProvider)
         .bookshelfSetting;
     return MultiBlocProvider(
       providers: [
@@ -68,16 +55,18 @@ class BookshelfPage extends StatelessWidget {
   }
 }
 
-class _BookshelfPageContent extends StatefulWidget {
+class _BookshelfPageContent extends ConsumerStatefulWidget {
   const _BookshelfPageContent({required this.initialIndex});
 
   final int initialIndex;
 
   @override
-  State<_BookshelfPageContent> createState() => _BookshelfPageContentState();
+  ConsumerState<_BookshelfPageContent> createState() =>
+      _BookshelfPageContentState();
 }
 
-class _BookshelfPageContentState extends State<_BookshelfPageContent> {
+class _BookshelfPageContentState extends ConsumerState<_BookshelfPageContent>
+    with SingleTickerProviderStateMixin {
   late final List<String> _labels = [
     t.bookshelf.favorite,
     t.bookshelf.history,
@@ -85,39 +74,38 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   ];
 
   late int _currentIndex;
-  final _canvasKeys = List.generate(
-    3,
-    (_) => GlobalKey<LibraryEditorialCanvasState>(),
-  );
+  late final TabController _tabController;
   final List<int> _refreshSignals = [0, 0, 0];
   final FocusNode _searchFocusNode = FocusNode();
   // 关键词防抖：短时间内连续输入只保留最后一次，停顿后才真正写入过滤；
   // 回车提交走 onSubmitted 立即生效，不经过这里。
-  final _keywordDebouncer = Debouncer(milliseconds: 500);
+  final _keywordDebouncers = {
+    for (final mode in ShelfPageMode.values) mode: Debouncer(milliseconds: 500),
+  };
   List<String> _lastAvailableSources = const <String>[];
-  List<String> _externalSources = const <String>[];
-  StreamSubscription<Set<String>>? _dbSourcesSub;
   bool _isSearchExpanded = false;
-  bool _isFilterOpen = false;
 
   @override
   void initState() {
     super.initState();
     _currentIndex = widget.initialIndex.clamp(0, _labels.length - 1);
-    _syncSourcesFromRegistry(context.read<PluginRegistryCubit>().state.plugins);
-    unawaited(_refreshExternalSources());
-    _dbSourcesSub = databaseOrNull?.changes.listen((tables) {
-      if (tables.contains('UnifiedComicDownload')) {
-        unawaited(_refreshExternalSources());
-      }
-    });
+    _tabController = TabController(
+      initialIndex: _currentIndex,
+      length: _labels.length,
+      vsync: this,
+    )..addListener(_handleTabControllerChanged);
+    _syncSourcesFromRegistry(ref.read(pluginRegistryProvider).plugins);
   }
 
   @override
   void dispose() {
-    unawaited(_dbSourcesSub?.cancel());
+    _tabController
+      ..removeListener(_handleTabControllerChanged)
+      ..dispose();
     _searchFocusNode.dispose();
-    _keywordDebouncer.cancel();
+    for (final debouncer in _keywordDebouncers.values) {
+      debouncer.cancel();
+    }
     super.dispose();
   }
 
@@ -148,53 +136,50 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     final c = context.calm;
     final m = context.calmMetrics;
 
-    return BlocListener<PluginRegistryCubit, PluginRegistryState>(
-      listenWhen: (previous, current) =>
-          _pluginAvailabilityRevision(previous.plugins) !=
-          _pluginAvailabilityRevision(current.plugins),
-      listener: (context, registry) {
-        _syncSourcesFromRegistry(registry.plugins);
+    // 插件可用性（启用/删除）变化才刷新书架：用 revision 做 select 去重，
+    // 等价于旧 BlocListener 的 listenWhen。
+    ref.listen(
+      pluginRegistryProvider.select(
+        (registry) => _pluginAvailabilityRevision(registry.plugins),
+      ),
+      (previous, next) {
+        _syncSourcesFromRegistry(ref.read(pluginRegistryProvider).plugins);
         _triggerRefreshAll();
       },
-      child: Scaffold(
-        // 键盘升起时不整页让位：搜索栏在顶部本来不会被挡住，而
-        // viewInsets 每帧变化都要把下面三张书架网格重排一遍，
-        // 键盘进出动画就掉成一段一段。与 navigation_bar.dart 同口径。
-        resizeToAvoidBottomInset: false,
-        appBar: AppBar(
-          actions: [
-            LibraryPresentationButton(canvasKey: _canvasKeys[_currentIndex]),
-          ],
-          titleSpacing: isDesktop ? 16 : 8,
-          title: isDesktop ? _buildDesktopHeader() : _buildMobileHeader(),
-        ),
-        body: Column(
+    );
+
+    return Scaffold(
+      backgroundColor: c.bg,
+      appBar: CalmStatusBar(color: c.surface),
+      body: SafeArea(
+        child: Column(
           children: [
-            if (!isDesktop)
-              ShelfSearchRegion(
-                expanded: _isSearchExpanded,
-                padding: const EdgeInsets.fromLTRB(8, 12, 8, 8),
-                child: _buildShelfSearchField(autoExpand: true),
+            // 与 PluginHomeScaffold 顶栏同款：表面色 + 底部分隔线，
+            // 分类标签使用同一套下划线样式。
+            Container(
+              constraints: BoxConstraints(minHeight: m.appBarHeight),
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              decoration: BoxDecoration(
+                color: c.surface,
+                border: Border(bottom: BorderSide(color: c.border)),
               ),
+              child: isDesktop ? _buildDesktopHeader() : _buildMobileHeader(),
+            ),
             Expanded(
-              child: BookshelfPanels(
-                selectedIndex: _currentIndex,
-                onSelected: _onTabChanged,
+              child: TabBarView(
+                controller: _tabController,
                 children: [
                   FolderShelfPage(
-                    editorialKey: _canvasKeys[0],
                     mode: ShelfPageMode.favorite,
                     refreshSignal: _refreshSignals[0],
                     isActive: _currentIndex == 0,
                   ),
                   FolderShelfPage(
-                    editorialKey: _canvasKeys[1],
                     mode: ShelfPageMode.history,
                     refreshSignal: _refreshSignals[1],
                     isActive: _currentIndex == 1,
                   ),
                   FolderShelfPage(
-                    editorialKey: _canvasKeys[2],
                     mode: ShelfPageMode.download,
                     refreshSignal: _refreshSignals[2],
                     isActive: _currentIndex == 2,
@@ -208,93 +193,148 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     );
   }
 
-  /// 扇形按钮直接呈现自己的轮廓，不再套一层圆角底槽。
-  Widget _buildFilterAction() => _buildFilterButton();
-
-  /// 那颗滑块钮本体 —— 弹层从**这颗按钮**的位置飞出来。
-  ///
-  /// 包在 [CommonPopupBox] 里而不是用 `showPopupPanel`：这一条要的是完整观感
-  /// （按钮先被拍成快照、随托盘一起飞），而按钮就在我们手上，锚点现成。
-  /// 种子（当前模式 / 排序 / 图源选择 / 全部可选图源）在 build 里算好 ——
-  /// 面板住在根路由里，够不着 `BookshelfSearchCubit`，也没有「哪些图源可用」
-  /// 这份知识。`_openFilter` 落账时用的是**同一份**种子，两处不各算一次。
-  Widget _buildFilterButton({bool fromSearch = false}) {
-    final seed = _filterSeed();
-    return CommonPopupBox<BookshelfFilterResult>(
-      targetBuilder: (open) => ExpressiveIconButton(
-        shape: ExpressiveButtonShape.fan,
-        active: _isFilterOpen,
-        activeTurns: 0,
-        glyph: AppGlyphs.sliders,
-        tooltip: t.bookshelf.filter,
-        onPressed: () => _openFilter(open, seed: seed, fromSearch: fromSearch),
-      ),
-      popupBuilder: (_) => BookshelfFilterPanel(
-        mode: seed.mode,
-        initialSort: seed.sort,
-        initialSources: seed.sources,
-        sourceOptions: seed.options,
-      ),
-    );
-  }
-
-  /// 打开筛选弹层时的那份「种子」。
-  ///
-  /// 排序菜单是按模式分开记的（收藏 / 历史 / 下载各一套），图源选择也是，
-  /// 所以种子必须先问清楚「现在在哪个模式」——这一份与面板拿到的是同一个
-  /// 对象，落账时不再重算，避免两次 rebuild 之间漂移。
-  _FilterSeed _filterSeed() {
-    final mode = _currentMode();
-    final current = context.read<BookshelfSearchCubit>().state.stateOf(mode);
-    final options = _buildFilterSourceOptions();
-    final available = options.map((option) => option.pluginId).toList();
-    // 一个都没勾（新装的图源、清过设置）时按「全选」起：空着打开筛选、
-    // 一按应用把书架清空，那不是用户按下这颗按钮时想要的。
-    var selected = current.sources.where(available.contains).toSet();
-    if (selected.isEmpty) {
-      selected = available.toSet();
-    }
-    return (
-      mode: mode,
-      sort: switch (mode) {
-        (ShelfPageMode.favorite || ShelfPageMode.download)
-            when current.sort == 'vd' || current.sort == 'va' =>
-          current.sort,
-        _ when current.sort == 'da' => 'da',
-        _ => 'dd',
-      },
-      sources: selected,
-      options: options,
-    );
-  }
-
   Widget _buildDesktopHeader() {
-    return ActionBubbleRegion(
-      child: Row(
-        children: [
-          _buildPanelTabs(),
-          const SizedBox(width: 24),
-          Expanded(
-            child: Row(
-              mainAxisAlignment: MainAxisAlignment.start,
-              children: [
-                Flexible(
-                  child: ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 400),
-                    child: _buildShelfSearchField(autoExpand: false),
-                  ),
+    return Row(
+      children: [
+        _buildTabs(),
+        const SizedBox(width: 24),
+        Expanded(
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.start,
+            children: [
+              Flexible(
+                child: ConstrainedBox(
+                  constraints: const BoxConstraints(maxWidth: 400),
+                  child: _buildShelfSearchField(autoExpand: false),
                 ),
-                const SizedBox(width: 8),
-                _buildFilterAction(),
-              ],
-            ),
+              ),
+              const SizedBox(width: 8),
+              _buildFilterButton(onPressed: _openFilter),
+            ],
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 
-  /// 展开内联输入区域，输入框挂载后直接聚焦。
+  /// 筛选入口。当前 tab 存在非默认筛选条件时在图标上挂个小圆点，
+  /// 让用户在收起弹窗后仍知道筛选是生效的。
+  Widget _buildFilterButton({required VoidCallback onPressed}) {
+    return BlocBuilder<BookshelfSearchCubit, BookshelfSearchState>(
+      // 只关心当前 tab 的排序与源勾选：输入关键词、切换别 tab 的源都不必重建。
+      buildWhen: (previous, current) {
+        final mode = _currentMode();
+        final before = previous.stateOf(mode);
+        final after = current.stateOf(mode);
+        return before.sort != after.sort ||
+            !listEquals(before.sources, after.sources);
+      },
+      builder: (context, searchState) {
+        return Consumer(
+          builder: (context, ref, _) {
+            // 只有「隐藏文件夹」或「隐藏文件夹及内部漫画」会影响圆点，其余全局设置变化直接跳过。
+            final (hideFolders, hideFolderComics) = ref.watch(
+              globalSettingNotifierProvider.select(
+                (state) => (
+                  _hideFoldersOf(_currentMode(), state.bookshelfSetting),
+                  _hideFolderComicsOf(_currentMode(), state.bookshelfSetting),
+                ),
+              ),
+            );
+            final c = context.calm;
+            final hasActiveFilter = _hasActiveFilter(
+              searchState,
+              hideFolders || hideFolderComics,
+            );
+            return Stack(
+              clipBehavior: Clip.none,
+              children: [
+                CalmIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: t.bookshelf.filter,
+                  selected: hasActiveFilter,
+                  onPressed: onPressed,
+                ),
+                // 筛选生效时右上角挂个小圆点：收起弹窗后仍能一眼看到状态。
+                if (hasActiveFilter)
+                  Positioned(
+                    right: 2,
+                    top: 2,
+                    child: IgnorePointer(
+                      child: Container(
+                        width: 7,
+                        height: 7,
+                        decoration: BoxDecoration(
+                          color: c.accent,
+                          shape: BoxShape.circle,
+                          border: Border.all(color: c.surface, width: 1.5),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        );
+      },
+    );
+  }
+
+  /// 该 tab 实际生效的排序：历史模式下残留的 `vd`/`va` 或异常值一律归一化为
+  /// 默认 `dd`。`_openFilter` 的初始值与「是否有筛选」的判定必须共用它，
+  /// 否则会出现顶栏亮着圆点、点开却是默认值且重置禁用的矛盾。
+  String _effectiveSort(ShelfPageMode mode, String rawSort) {
+    return switch ((mode, rawSort)) {
+      (ShelfPageMode.favorite || ShelfPageMode.download, 'vd' || 'va') =>
+        rawSort,
+      (_, 'da') => 'da',
+      _ => 'dd',
+    };
+  }
+
+  /// 各 tab 的「隐藏文件夹」开关；历史没有文件夹体系，恒为 false。
+  bool _hideFoldersOf(ShelfPageMode mode, BookshelfSettingState setting) {
+    return switch (mode) {
+      ShelfPageMode.favorite => setting.hideFavoriteFolders,
+      ShelfPageMode.download => setting.hideDownloadFolders,
+      ShelfPageMode.history => false,
+    };
+  }
+
+  /// 各 tab 的「隐藏文件夹及内部漫画」开关；历史没有文件夹体系，恒为 false。
+  bool _hideFolderComicsOf(ShelfPageMode mode, BookshelfSettingState setting) {
+    return switch (mode) {
+      ShelfPageMode.favorite => setting.hideFavoriteFolderComics,
+      ShelfPageMode.download => setting.hideDownloadFolderComics,
+      ShelfPageMode.history => false,
+    };
+  }
+
+  /// 非默认筛选判定：自定义排序、隐藏文件夹，或只勾选了部分漫画源。
+  bool _hasActiveFilter(BookshelfSearchState searchState, bool hideFolders) {
+    final mode = _currentMode();
+    final current = searchState.stateOf(mode);
+    if (_effectiveSort(mode, current.sort) != 'dd') {
+      return true;
+    }
+    if (hideFolders) {
+      return true;
+    }
+    final availableSources = _lastAvailableSources;
+    if (availableSources.isNotEmpty) {
+      final selectedCount = current.sources
+          .where(availableSources.contains)
+          .toSet()
+          .length;
+      if (selectedCount > 0 && selectedCount < availableSources.length) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  /// 展开移动端搜索栏。挂载的 SearchQueryField 自带 autoExpand，
+  /// 首帧后自动聚焦，键盘随之弹出。
   void _expandSearch() {
     if (_isSearchExpanded) {
       return;
@@ -303,9 +343,9 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   }
 
   /// 退出搜索：先收起键盘；若有关键词则清空并刷新列表，再收起搜索栏。
-  /// 与浮层输入框内的 ×（清空但保持展开，方便继续输入）语义区分开。
+  /// 输入框内的 × 只清空文字，方便继续输入。
   void _exitSearch() {
-    _keywordDebouncer.cancel();
+    _keywordDebouncers[_currentMode()]!.cancel();
     _searchFocusNode.unfocus();
     if (_currentSearchState().keyword.isNotEmpty) {
       _setKeyword('');
@@ -316,25 +356,54 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     }
   }
 
+  /// 展开态打开筛选：弹窗会抢走焦点，关闭后若还在搜索态则恢复聚焦，键盘回来接着输。
+  Future<void> _openFilterFromSearch() async {
+    await _openFilter();
+    if (mounted && _isSearchExpanded) {
+      _searchFocusNode.requestFocus();
+    }
+  }
+
   Widget _buildMobileHeader() {
-    return ShelfSearchHeader(
-      expanded: _isSearchExpanded,
-      tabs: ActionBubbleRegion(child: _buildPanelTabs()),
-      filter: _buildFilterButton(fromSearch: _isSearchExpanded),
-      onExpand: _expandSearch,
-      onClose: _exitSearch,
+    if (_isSearchExpanded) {
+      return Row(
+        children: [
+          CalmIconButton(
+            icon: Icons.arrow_back_rounded,
+            tooltip: t.common.back,
+            onPressed: _exitSearch,
+          ),
+          const SizedBox(width: 4),
+          Expanded(child: _buildShelfSearchField(autoExpand: true)),
+          const SizedBox(width: 4),
+          _buildFilterButton(onPressed: _openFilterFromSearch),
+        ],
+      );
+    }
+
+    return Row(
+      children: [
+        _buildTabs(),
+        const Spacer(),
+        CalmIconButton(
+          icon: Icons.search_rounded,
+          tooltip: t.common.search,
+          onPressed: _expandSearch,
+        ),
+        const SizedBox(width: 6),
+        _buildFilterButton(onPressed: _openFilter),
+      ],
     );
   }
 
-  Widget _buildPanelTabs() => PanelSwitcherTabs(
-    items: [for (final label in _labels) PanelSwitcherItem(label: label)],
-    selectedIndex: _currentIndex,
-    onSelected: _onTabChanged,
-  );
+  /// 与首页插件分类一致的下划线标签栏，和 [TabBarView] 共用同一控制器。
+  Widget _buildTabs() {
+    return CalmUnderlineTabBar(controller: _tabController, labels: _labels);
+  }
 
   /// 关键词防抖写入。mode 在调用时快照，避免防抖期间切 tab 把词写到别的 tab。
   void _setKeywordDebounced(ShelfPageMode mode, String keyword) {
-    _keywordDebouncer.run(() {
+    _keywordDebouncers[mode]!.run(() {
       if (!mounted) {
         return;
       }
@@ -346,68 +415,53 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     });
   }
 
-  /// 书架搜索框：移动端内联展开，桌面端复用 SearchQueryField。
-  /// 非空输入经 500ms 防抖写入 cubit（列表按 keyword 做 BlocBuilder 实时过滤）；
-  /// 清空（删到空/点 ×）是明确的单次操作，立即生效；
-  /// 回车提交立即生效、保留输入焦点并回到顶部。移动端展开时直接挂载输入框。
+  /// 宽屏常驻搜索框，手机从顶栏展开。提交后保持焦点，可继续改词。
   Widget _buildShelfSearchField({required bool autoExpand}) {
+    final mode = _currentMode();
     return BlocBuilder<BookshelfSearchCubit, BookshelfSearchState>(
       buildWhen: (prev, curr) =>
-          prev.stateOf(_currentMode()).keyword !=
-          curr.stateOf(_currentMode()).keyword,
+          prev.stateOf(mode).keyword != curr.stateOf(mode).keyword,
       builder: (context, state) {
-        void onChanged(String keyword) {
-          if (autoExpand && !_isSearchExpanded) return;
-          if (keyword.isEmpty) {
-            _keywordDebouncer.cancel();
-            if (_currentSearchState().keyword.isNotEmpty) {
-              _setKeyword('');
-              _triggerRefresh(goTop: true);
-            }
-            return;
-          }
-          _setKeywordDebounced(_currentMode(), keyword);
-        }
-
-        void onSubmitted(String keyword) {
-          if (autoExpand && !_isSearchExpanded) return;
-          _keywordDebouncer.cancel();
-          _setKeyword(keyword.trim());
-          _triggerRefresh(goTop: true);
-        }
-
-        final key = ValueKey('shelf_search_$_currentIndex');
-        final query = state.stateOf(_currentMode()).keyword;
-        if (autoExpand) {
-          return ShelfSearchField(
-            key: key,
-            query: query,
-            historyScope: 'bookshelf.${_currentMode().name}',
-            focusNode: _searchFocusNode,
-            hintText: t.bookshelf.searchList,
-            onChanged: onChanged,
-            onSubmitted: onSubmitted,
-          );
-        }
         return SearchQueryField(
-          history: SearchHistoryStore.local('bookshelf.${_currentMode().name}'),
-          recordHistoryOnBlur: true,
-          key: key,
-          query: query,
+          // 切换标签时重建编辑器，各标签独立保留关键词。
+          key: ValueKey('shelf_search_$_currentIndex'),
+          query: state.stateOf(mode).keyword,
+          autoExpand: autoExpand,
+          editInPlace: true,
+          animateEntrance: autoExpand,
           focusNode: _searchFocusNode,
           closeOnSubmit: false,
           hintText: t.bookshelf.searchList,
           semanticLabel: t.bookshelf.searchList,
-          onChanged: onChanged,
-          onSubmitted: onSubmitted,
+          onChanged: (keyword) {
+            if (keyword.isEmpty) {
+              // 清空是明确的单次操作，立即生效，不走防抖。
+              _keywordDebouncers[mode]!.cancel();
+              if (_currentSearchState().keyword.isNotEmpty) {
+                _setKeyword('');
+                _triggerRefresh(goTop: true);
+              }
+              return;
+            }
+            _setKeywordDebounced(mode, keyword);
+          },
+          onSubmitted: (keyword) {
+            _keywordDebouncers[mode]!.cancel();
+            _setKeyword(keyword.trim());
+            _triggerRefresh(goTop: true);
+          },
         );
       },
     );
   }
 
-  void _onTabChanged(int index) {
-    if (index == _currentIndex) return;
-    setState(() => _currentIndex = index);
+  void _handleTabControllerChanged() {
+    if (!mounted || _currentIndex == _tabController.index) {
+      return;
+    }
+    setState(() {
+      _currentIndex = _tabController.index;
+    });
   }
 
   ShelfPageMode _currentMode() {
@@ -420,15 +474,15 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   }
 
   void _maybePersistSort(ShelfPageMode mode, String sort) {
-    final cubit = context.read<GlobalSettingCubit>();
-    final setting = cubit.state.bookshelfSetting;
+    final settingNotifier = ref.read(globalSettingNotifierProvider.notifier);
+    final setting = settingNotifier.currentState.bookshelfSetting;
     final shouldPersist = switch (mode) {
       ShelfPageMode.favorite => setting.rememberFavoriteSort,
       ShelfPageMode.history => setting.rememberHistorySort,
       ShelfPageMode.download => setting.rememberDownloadSort,
     };
     if (!shouldPersist) return;
-    cubit.updateBookshelfSetting(
+    settingNotifier.updateBookshelfSetting(
       (current) => switch (mode) {
         ShelfPageMode.favorite => current.copyWith(favoriteSort: sort),
         ShelfPageMode.history => current.copyWith(historySort: sort),
@@ -463,109 +517,109 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     });
   }
 
-  /// 弹出筛选并把结果落账。
-  ///
-  /// [seed] 是 build 那一刻算好的种子（面板拿到的就是它），所以这里**不再重算**
-  /// 一遍当前选择 —— 重算会多读一次 cubit，两次之间但凡有个 rebuild，
-  /// 面板里的勾选与落账的基准就会错开一格。
-  ///
-  /// [fromSearch] 走的是「搜索展开态打开筛选」那条路：弹层会抢走焦点，
-  /// 关掉之后若还在搜索态就把焦点还回去，键盘接着输。
-  Future<void> _openFilter(
-    PopupOpen<BookshelfFilterResult> open, {
-    required _FilterSeed seed,
-    bool fromSearch = false,
-  }) async {
-    if (seed.options.isEmpty && seed.mode != ShelfPageMode.favorite) {
-      showInfoToast(t.bookshelf.noFilterSource, context: context);
+  Future<void> _openFilter() async {
+    final searchCubit = context.read<BookshelfSearchCubit>();
+    final currentMode = _currentMode();
+    final current = searchCubit.state.stateOf(currentMode);
+    final sourceOptions = _buildFilterSourceOptions();
+    final availableSources = sourceOptions
+        .map((source) => source.pluginId)
+        .toList();
+
+    if (availableSources.isEmpty && currentMode == ShelfPageMode.history) {
+      showInfoToast(t.bookshelf.noFilterSource);
       return;
     }
 
-    // cubit 在 await 之前就抓在手里：`await open()` 之后 `context` 已经跨了
-    // 一次异步间隙，那时再读会踩 `use_build_context_synchronously`。
-    final searchCubit = context.read<BookshelfSearchCubit>();
+    final globalSettingState = ref.read(globalSettingNotifierProvider);
+    final initialHideFolders = _hideFoldersOf(
+      currentMode,
+      globalSettingState.bookshelfSetting,
+    );
+    final initialHideFolderComics = _hideFolderComicsOf(
+      currentMode,
+      globalSettingState.bookshelfSetting,
+    );
 
-    if (_isFilterOpen) return;
-    setState(() => _isFilterOpen = true);
-    BookshelfFilterResult? result;
-    try {
-      result = await open();
-    } finally {
-      if (mounted) setState(() => _isFilterOpen = false);
+    var selectedSources = current.sources
+        .where(availableSources.contains)
+        .toSet();
+    if (selectedSources.isEmpty) {
+      selectedSources = availableSources.toSet();
     }
 
-    if (mounted && fromSearch && _isSearchExpanded) {
-      _searchFocusNode.requestFocus();
-    }
-    if (result == null) return;
+    final result = await showBookshelfFilterSheet(
+      context,
+      mode: currentMode,
+      initialSort: _effectiveSort(currentMode, current.sort),
+      initialSources: selectedSources,
+      availableSources: availableSources,
+      sourceOptions: sourceOptions,
+      initialHideFolders: initialHideFolders,
+      initialHideFolderComics: initialHideFolderComics,
+      initialGridColumns: ref
+          .read(localPreferenceProvider)
+          .bookshelf
+          .gridColumns,
+    );
 
-    searchCubit.setSort(seed.mode, result.sort);
-    _maybePersistSort(seed.mode, result.sort);
-    searchCubit.setSources(seed.mode, result.sources.toList());
+    if (result == null || !mounted) return;
+
+    if (context.calmMetrics.isPhone) {
+      unawaited(
+        ref
+            .read(localPreferenceProvider.notifier)
+            .setBookshelfGridColumns(result.gridColumns),
+      );
+    }
+
+    ref
+        .read(globalSettingNotifierProvider.notifier)
+        .updateBookshelfSetting(
+          (setting) => switch (currentMode) {
+            ShelfPageMode.favorite => setting.copyWith(
+              hideFavoriteFolders: result.hideFolders,
+              hideFavoriteFolderComics: result.hideFolderComics,
+            ),
+            ShelfPageMode.download => setting.copyWith(
+              hideDownloadFolders: result.hideFolders,
+              hideDownloadFolderComics: result.hideFolderComics,
+            ),
+            ShelfPageMode.history => setting,
+          },
+        );
+    searchCubit.setSort(currentMode, result.sort);
+    _maybePersistSort(currentMode, result.sort);
+
+    final nextSources = result.sources.toList();
+    searchCubit.setSources(currentMode, nextSources);
     _triggerRefresh(goTop: true);
   }
 
-  List<FilterSourceOption> _buildFilterSourceOptions() {
-    final registry = context.read<PluginRegistryCubit>().state;
+  List<BookshelfFilterSourceOption> _buildFilterSourceOptions() {
+    final registry = ref.read(pluginRegistryProvider);
     final sourceOptions = PluginRegistryService.I.sortPlugins(
-      filterRestrictedPlugins(
-        registry.plugins.values.where(
-          (plugin) => plugin.isEnabled && !plugin.isDeleted,
-        ),
-        showRestricted: context
-            .watch<GlobalSettingCubit>()
-            .state
-            .showRestrictedSources,
+      registry.plugins.values.where(
+        (plugin) => plugin.isEnabled && !plugin.isDeleted,
       ),
     );
-    final list = sourceOptions
+    return sourceOptions
         .map(
-          (plugin) => FilterSourceOption(
+          (plugin) => BookshelfFilterSourceOption(
             pluginId: plugin.uuid,
             title: registry.pluginName(plugin.uuid),
           ),
         )
         .toList();
-    list.add(
-      FilterSourceOption(pluginId: 'local', title: _sourceTitle('local')),
-    );
-    for (final src in _externalSources) {
-      if (!list.any((item) => item.pluginId == src)) {
-        list.add(FilterSourceOption(pluginId: src, title: _sourceTitle(src)));
-      }
-    }
-    return list;
-  }
-
-  String _sourceTitle(String pluginId) {
-    if (pluginId == 'local') {
-      return '本地漫画';
-    }
-    final info = PluginRegistryService.I.getCachedPluginInfo(pluginId);
-    final name = info?['name']?.toString().trim() ?? '';
-    if (name.isNotEmpty) return name;
-    final normalized = pluginId.trim();
-    if (normalized.isEmpty) return pluginId;
-    final pretty = normalized.toLowerCase() == 'pixiv'
-        ? 'Pixiv'
-        : '${normalized[0].toUpperCase()}${normalized.substring(1)}';
-    return 'Ptilo · $pretty';
   }
 
   void _syncSourcesFromRegistry(Map<String, PluginRuntimeState> pluginStates) {
-    final available = pluginStates.values
-        .where((plugin) => plugin.isEnabled && !plugin.isDeleted)
-        .map((plugin) => plugin.uuid)
-        .toList();
-    if (!available.contains('local')) {
-      available.add('local');
-    }
-    for (final src in _externalSources) {
-      if (!available.contains(src)) {
-        available.add(src);
-      }
-    }
-    available.sort();
+    final available =
+        pluginStates.values
+            .where((plugin) => plugin.isEnabled && !plugin.isDeleted)
+            .map((plugin) => plugin.uuid)
+            .toList()
+          ..sort();
 
     if (listEquals(_lastAvailableSources, available)) {
       return;

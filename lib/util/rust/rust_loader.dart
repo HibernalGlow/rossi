@@ -1,28 +1,10 @@
-import 'package:zephyr/src/rust/frb_generated.dart';
-
-bool _rustLibReady = false;
-Future<void>? _rustLibInit;
-
-/// 幂等初始化 FRB。
+/// FRB 初始化入口（按平台选择实现）。
 ///
-/// 应用启动、数据库打开、后台回调都可能调用；FRB 的 `RustLib.init()`
-/// 第二次调用会抛 "Should not initialize ... twice"，这里统一吞掉。
-Future<void> initRustLib({bool silent = false}) {
-  if (_rustLibReady) return Future<void>.value();
-  return _rustLibInit ??= _doInit(silent).whenComplete(() {
-    if (!_rustLibReady) _rustLibInit = null;
-  });
-}
+/// - 原生：`rust_loader_io.dart`，真正 `RustLib.init()` 加载动态库；
+/// - Web：`rust_loader_web.dart`，浏览器没有本地 Rust 动态库，退化成 no-op，
+///   同时避免把 `dart:ffi` 与 `flutter_rust_bridge_for_generated_web.dart`
+///   拉进 WASM 编译图（Web 端所有能力都在 `breeze-server` 上执行）。
+library;
 
-Future<void> _doInit(bool silent) async {
-  try {
-    await RustLib.init();
-    _rustLibReady = true;
-  } catch (error) {
-    if (error.toString().contains('twice')) {
-      _rustLibReady = true;
-      return;
-    }
-    if (!silent) rethrow;
-  }
-}
+export 'package:zephyr/util/rust/rust_loader_io.dart'
+    if (dart.library.js_interop) 'package:zephyr/util/rust/rust_loader_web.dart';
