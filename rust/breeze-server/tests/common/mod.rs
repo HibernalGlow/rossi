@@ -137,9 +137,33 @@ pub async fn spawn_image_server() -> (String, tokio::task::JoinHandle<()>) {
         axum_get(
             |axum::extract::Path(name): axum::extract::Path<String>| async move {
                 let mut bytes = TEST_PNG.to_vec();
+                if name == "partial.png" {
+                    return axum::http::Response::builder()
+                        .status(axum::http::StatusCode::PARTIAL_CONTENT)
+                        .header(header::CONTENT_TYPE, "image/png")
+                        .header("x-image-origin", "mock-upstream")
+                        .body(axum::body::Body::from(bytes))
+                        .expect("build partial image response");
+                }
+                if name == "not-found.png" || name == "service-unavailable.png" {
+                    let status = if name == "not-found.png" {
+                        axum::http::StatusCode::NOT_FOUND
+                    } else {
+                        axum::http::StatusCode::SERVICE_UNAVAILABLE
+                    };
+                    return axum::http::Response::builder()
+                        .status(status)
+                        .header(header::CONTENT_TYPE, "image/png")
+                        .header("x-image-origin", "mock-error-upstream")
+                        .body(axum::body::Body::from(bytes))
+                        .expect("build error image response");
+                }
                 // 让不同图片内容不同，便于断言「每页都写了一一对应的字节」。
                 bytes.extend_from_slice(name.as_bytes());
-                ([(header::CONTENT_TYPE, "image/png")], bytes)
+                axum::http::Response::builder()
+                    .header(header::CONTENT_TYPE, "image/png")
+                    .body(axum::body::Body::from(bytes))
+                    .expect("build image response")
             },
         ),
     );
@@ -211,6 +235,11 @@ async function getChapter(args) {{
 async function fetchImageBytes(args) {{
   const response = await fetch(args.url);
   const buffer = await response.arrayBuffer();
+  if (!response.ok) {{
+    const error = new Error(`Request failed with status ${{response.status}}`);
+    error.response = {{ status: response.status, data: buffer, headers: response.headers }};
+    throw error;
+  }}
   return new Uint8Array(buffer);
 }}
 

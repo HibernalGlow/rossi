@@ -31,6 +31,7 @@ pub struct QjsFetchImageResult {
     pub bytes: Vec<u8>,
     pub status_code: Option<u16>,
     pub response_body_length: Option<u64>,
+    pub response_headers: HashMap<String, String>,
     pub error: Option<String>,
 }
 
@@ -44,6 +45,8 @@ struct QjsFetchImageResultCbor {
     bytes: Vec<u8>,
     status_code: Option<u16>,
     response_body_length: Option<u64>,
+    #[serde(default)]
+    response_headers: HashMap<String, String>,
     error: Option<String>,
 }
 
@@ -54,6 +57,7 @@ impl QjsFetchImageResult {
             bytes: self.bytes,
             status_code: self.status_code,
             response_body_length: self.response_body_length,
+            response_headers: self.response_headers,
             error: self.error,
         };
         let mut encoded = Vec::new();
@@ -204,6 +208,7 @@ struct TrackedQjsTaskOutput {
     bytes: Vec<u8>,
     status_code: Option<u16>,
     response_body_length: Option<u64>,
+    response_headers: HashMap<String, String>,
     error: Option<String>,
 }
 
@@ -721,10 +726,50 @@ fn parse_tracked_task_output(raw: &str) -> Result<TrackedQjsTaskOutput, String> 
         error
     };
 
+    let mut bytes = Vec::new();
+    let mut stored_response = None;
+    if let Some(id) = payload
+        .get("responseData")
+        .and_then(|data| data.get("nativeBufferId"))
+        .and_then(Value::as_u64)
+    {
+        if let Some((stored_bytes, response)) =
+            rquickjs_playground::web_runtime::native_buffer_take_with_http_response(id)
+        {
+            bytes = stored_bytes;
+            stored_response = response;
+        }
+    }
+    let response_headers = response_headers_from_value(&payload)
+        .filter(|headers| !headers.is_empty())
+        .or_else(|| {
+            payload
+                .get("responseData")
+                .and_then(response_headers_from_value)
+                .filter(|headers| !headers.is_empty())
+        })
+        .or_else(|| {
+            stored_response
+                .as_ref()
+                .map(|response| response.headers.clone())
+        })
+        .unwrap_or_default();
+
     Ok(TrackedQjsTaskOutput {
-        bytes: Vec::new(),
-        status_code: value_u16(&payload, "httpStatusCode"),
-        response_body_length: value_u64(&payload, "httpResponseBodyLength"),
+        response_body_length: value_u64(&payload, "httpResponseBodyLength")
+            .or_else(|| {
+                stored_response
+                    .as_ref()
+                    .map(|response| response.body_length)
+            })
+            .or_else(|| (!bytes.is_empty()).then_some(bytes.len() as u64)),
+        status_code: value_u16(&payload, "httpStatusCode").or_else(|| {
+            stored_response
+                .as_ref()
+                .map(|response| response.status_code)
+        }),
+        bytes,
+        response_headers,
         error: Some(error),
     })
 }
@@ -1356,6 +1401,7 @@ async fn wait_tracked_task_result(runtime_name: &str, task_id: u64) -> Result<Ve
         bytes: outcome.bytes,
         status_code: outcome.status_code,
         response_body_length: outcome.response_body_length,
+        response_headers: outcome.response_headers,
         error: outcome.error,
     }
     .into_cbor()
@@ -1488,14 +1534,27 @@ fn value_to_task_output(data: &Value) -> Result<TrackedQjsTaskOutput, String> {
                     .ok_or_else(|| "native buffer 不存在或已被消费".to_string())?;
             let status_code = value_u16(data, "httpStatusCode")
                 .or_else(|| value_u16(data, "statusCode"))
-                .or_else(|| stored_response.map(|response| response.status_code));
+                .or_else(|| {
+                    stored_response
+                        .as_ref()
+                        .map(|response| response.status_code)
+                });
             let response_body_length = value_u64(data, "httpResponseBodyLength")
                 .or_else(|| value_u64(data, "bodyLength"))
-                .or_else(|| stored_response.map(|response| response.body_length));
+                .or_else(|| {
+                    stored_response
+                        .as_ref()
+                        .map(|response| response.body_length)
+                });
+            let response_headers = response_headers_from_value(data)
+                .filter(|headers| !headers.is_empty())
+                .or_else(|| stored_response.map(|response| response.headers))
+                .unwrap_or_default();
             return Ok(TrackedQjsTaskOutput {
                 bytes,
                 status_code,
                 response_body_length,
+                response_headers,
                 error: None,
             });
         }
@@ -1506,8 +1565,40 @@ fn value_to_task_output(data: &Value) -> Result<TrackedQjsTaskOutput, String> {
         status_code: value_u16(data, "httpStatusCode").or_else(|| value_u16(data, "statusCode")),
         response_body_length: value_u64(data, "httpResponseBodyLength")
             .or_else(|| value_u64(data, "bodyLength")),
+        response_headers: response_headers_from_value(data).unwrap_or_default(),
         error: None,
     })
+}
+
+fn response_headers_from_value(data: &Value) -> Option<HashMap<String, String>> {
+    let value = data
+        .get("httpResponseHeaders")
+        .or_else(|| data.get("responseHeaders"))
+        .or_else(|| data.get("headers"))?;
+    let value = match value {
+        Value::String(encoded) => serde_json::from_str(encoded).ok()?,
+        value => value.clone(),
+    };
+    match value {
+        Value::Object(headers) => Some(
+            headers
+                .into_iter()
+                .filter_map(|(name, value)| value.as_str().map(|value| (name, value.to_string())))
+                .collect(),
+        ),
+        Value::Array(headers) => Some(
+            headers
+                .into_iter()
+                .filter_map(|header| {
+                    let mut pair = header.as_array()?.iter();
+                    let name = pair.next()?.as_str()?.to_string();
+                    let value = pair.next()?.as_str()?.to_string();
+                    Some((name, value))
+                })
+                .collect(),
+        ),
+        _ => None,
+    }
 }
 
 pub async fn qjs_clear_bundle(runtime_name: String) -> Result<bool> {
@@ -1949,6 +2040,7 @@ pub fn decode_fetch_image_result(raw: &[u8]) -> Result<QjsFetchImageResult> {
         bytes: payload.bytes,
         status_code: payload.status_code,
         response_body_length: payload.response_body_length,
+        response_headers: payload.response_headers,
         error: payload.error,
     })
 }
@@ -2124,6 +2216,7 @@ mod tests {
     use image::{DynamicImage, ImageFormat, RgbaImage};
     use rquickjs_playground::{configure_http_client, current_http_client_config};
     use serde_json::{Value, json};
+    use std::collections::HashMap;
     use std::io::{Cursor, Read, Write};
     use std::net::TcpListener;
     use std::thread;
@@ -2201,6 +2294,7 @@ mod tests {
             bytes: vec![0, 1, 255],
             status_code: Some(404),
             response_body_length: Some(3),
+            response_headers: HashMap::new(),
             error: Some("HTTP 404".to_string()),
         }
         .into_cbor()
@@ -2216,6 +2310,7 @@ mod tests {
                 bytes: vec![0, 1, 255],
                 status_code: Some(404),
                 response_body_length: Some(3),
+                response_headers: HashMap::new(),
                 error: Some("HTTP 404".to_string()),
             }
         );
@@ -2279,6 +2374,7 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         let previous_config = current_http_client_config();
         let test_config = HttpClientConfig {
+            no_proxy: true,
             use_http_proxy: false,
             use_socks5_proxy: false,
             http_proxy: None,
@@ -2287,6 +2383,10 @@ mod tests {
             allow_private_network: true,
             doh_enabled: false,
             doh_providers: Vec::new(),
+            host_overrides: Default::default(),
+            disable_sni: false,
+            connect_timeout_ms: 15_000,
+            read_timeout_ms: 30_000,
         };
         configure_http_client(test_config.clone()).expect("configure local HTTP test client");
 
@@ -2332,7 +2432,7 @@ mod tests {
         let decoded: QjsFetchImageResultCbor =
             from_reader(encoded.as_slice()).expect("decode CBOR result");
         assert_eq!(decoded.version, 1);
-        assert_eq!(decoded.bytes, Vec::<u8>::new());
+        assert_eq!(decoded.bytes, vec![0, 1, 255]);
         assert_eq!(decoded.status_code, Some(404));
         assert_eq!(decoded.response_body_length, Some(3));
         assert!(

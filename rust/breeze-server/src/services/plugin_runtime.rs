@@ -35,6 +35,7 @@ const INSPECT_RUNTIME: &str = "plugin_inspect";
 pub struct FetchedImage {
     pub bytes: Vec<u8>,
     pub status_code: Option<u16>,
+    pub response_headers: std::collections::HashMap<String, String>,
 }
 
 /// 已安装 runtime 的状态。
@@ -304,7 +305,11 @@ impl PluginService {
 
         let result = qjs::decode_fetch_image_result(&raw)
             .with_context(|| format!("failed to decode fetchImageBytes result for {url}"))?;
-        if let Some(error) = result.error {
+        if let Some(error) = result.error.as_deref()
+            && !result
+                .status_code
+                .is_some_and(|status| (100..=599).contains(&status))
+        {
             bail!("fetchImageBytes error for {url}: {error}");
         }
         let bytes = if deobfuscate && !result.bytes.is_empty() {
@@ -316,6 +321,7 @@ impl PluginService {
         Ok(FetchedImage {
             bytes,
             status_code: result.status_code,
+            response_headers: result.response_headers,
         })
     }
 

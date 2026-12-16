@@ -106,3 +106,60 @@ async fn image_proxy_returns_png_bytes() {
 
     handle.abort();
 }
+
+#[tokio::test]
+async fn image_proxy_preserves_upstream_status_and_headers() {
+    let state = common::state();
+    let router = app(state.clone());
+    let uuid = "it-image-status-uuid";
+    let (base, handle) = common::spawn_image_server().await;
+    common::install_test_plugin(&state, uuid, &base).await;
+
+    let url = format!("{base}/img/partial.png");
+    let encoded = url.replace(':', "%3A").replace('/', "%2F");
+    let response = common::get(
+        &router,
+        &format!("/api/v1/plugins/{uuid}/image?url={encoded}"),
+    )
+    .await;
+    assert_eq!(response.status, StatusCode::PARTIAL_CONTENT);
+    assert_eq!(
+        response.headers.get("x-image-origin").unwrap(),
+        "mock-upstream"
+    );
+    assert_eq!(response.headers.get("content-type").unwrap(), "image/png");
+
+    handle.abort();
+}
+
+#[tokio::test]
+async fn image_proxy_preserves_upstream_error_status_headers_and_body() {
+    let state = common::state();
+    let router = app(state.clone());
+    let uuid = "it-image-error-status-uuid";
+    let (base, handle) = common::spawn_image_server().await;
+    common::install_test_plugin(&state, uuid, &base).await;
+
+    for (name, expected_status) in [
+        ("not-found.png", StatusCode::NOT_FOUND),
+        ("service-unavailable.png", StatusCode::SERVICE_UNAVAILABLE),
+    ] {
+        let url = format!("{base}/img/{name}");
+        let encoded = url.replace(':', "%3A").replace('/', "%2F");
+        let response = common::get(
+            &router,
+            &format!("/api/v1/plugins/{uuid}/image?url={encoded}"),
+        )
+        .await;
+        assert_eq!(response.status, expected_status, "{name}");
+        assert_eq!(
+            response.headers.get("x-image-origin").unwrap(),
+            "mock-error-upstream",
+            "{name}"
+        );
+        assert_eq!(response.headers.get("content-type").unwrap(), "image/png");
+        assert_eq!(response.body, common::TEST_PNG, "{name}");
+    }
+
+    handle.abort();
+}

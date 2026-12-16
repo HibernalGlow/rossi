@@ -143,10 +143,12 @@ const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
     if (!(buffer instanceof ArrayBuffer)) return null;
     const statusCode = Number(buffer.__breezeHttpStatus);
     const bodyLength = Number(buffer.__breezeHttpBodyLength);
+    const headers = buffer.__breezeHttpHeaders || "[]";
     if (!Number.isInteger(statusCode) || statusCode < 0 || statusCode > 999) return null;
     return [
       statusCode,
       Number.isFinite(bodyLength) && bodyLength >= 0 ? Math.floor(bodyLength) : 0,
+      headers,
     ];
   };
 
@@ -181,6 +183,7 @@ const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
             bytes,
             httpResponse[0],
             httpResponse[1],
+            httpResponse[2],
           );
         } catch (_err) {}
       }
@@ -216,6 +219,7 @@ const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
         byteLength: Number(bytes.byteLength || 0),
         httpStatusCode: httpResponse ? httpResponse[0] : null,
         httpResponseBodyLength: httpResponse ? httpResponse[1] : null,
+        httpResponseHeaders: httpResponse ? httpResponse[2] : null,
       };
     }
     return value;
@@ -230,9 +234,24 @@ const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
       ? Number(err.__breezeHttpStatusCode ?? err.status ?? err.response?.status)
       : NaN;
     const responseData = Error.isError(err) ? err.response?.data : null;
+    const response = Error.isError(err) ? err.response : null;
     const httpResponseBodyLength = Error.isError(err)
       ? Number(err.__breezeHttpResponseBodyLength ?? responseData?.byteLength)
       : NaN;
+    let responseHeaders = null;
+    try {
+      if (response?.headers && typeof response.headers.entries === "function") {
+        responseHeaders = Array.from(response.headers.entries());
+      } else if (response?.headers && typeof response.headers === "object") {
+        responseHeaders = Object.entries(response.headers).map(([name, value]) => [name, String(value)]);
+      }
+    } catch (_err) {}
+    let encodedResponseData = null;
+    try {
+      if (responseData !== null && responseData !== undefined) {
+        encodedResponseData = encodeHostData(responseData);
+      }
+    } catch (_err) {}
     return {
       ok: false,
       error: base,
@@ -242,6 +261,8 @@ const BUNDLE_DISPATCHER_JS: &str = r#"(() => {
       httpResponseBodyLength: Number.isFinite(httpResponseBodyLength)
         ? Math.floor(httpResponseBodyLength)
         : null,
+      responseHeaders,
+      responseData: encodedResponseData,
     };
   };
 
