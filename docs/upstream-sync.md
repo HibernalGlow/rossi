@@ -991,7 +991,15 @@ Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/
 - `cargo test -p breeze-server --locked`：58 项单元测试和 54 项集成测试通过。
 - `cargo test -p breeze-core --lib --locked`：142 项通过，1 项忽略。`cargo test -p breeze-core --test schema`：5 项通过，覆盖 schema v5 与 `ComicChapterReadMark` 表。
 - WebDAV 定向单测 4 项通过；OCR/read-mark FRB Dart 相关分析退出码为 0，106 条输出均为 info；插件服务端桥接与抓取测试 26 项通过，图片 C/S 结果与桥接测试 11 项通过，Rust 图片代理测试 3 项通过，HTTP shared/web 定向测试 29 项通过；文件夹排序逻辑 4 项通过，书架拖选 2 项通过。SQLite 同步测试因缺少本机 `build/native_assets/macos/libwindcore.dylib` 未进入断言；其他若干 Flutter widget 测试受 SkSL shader 资源和测试本地化环境阻断。尚无 Linux/iOS 原生桥接构建证据。
-- 全仓 `flutter analyze --no-pub` 报告 256 个 error、共 756 项问题，主要集中在阅读器拆分接口、旧数据库 API、缺失主题/滚动导入及生成 API 不匹配。尚未达到项目全仓 error 清零门槛。
+- 合并初期的 `flutter analyze --no-pub` 曾报告 256 个 error；该数字已过期。2026-12-16 复核 `dart analyze --format machine lib test script`，应用、测试与脚本范围为 **0 个 error**。全仓扫描唯一 error 位于独立 `poc/flutter-gpu-probe/lib/main.dart:9`，当前 Flutter SDK 没有 `package:flutter_gpu/gpu.dart`，不属于 Rossi 应用路径。
 - macOS Release 构建未取得成功或失败终态。尝试运行约 11 分钟后因共享 `/Volumes/BOX/rossi-target` Cargo 构建锁等待而中止，不能记作构建通过。依赖原生库的 Flutter 用例及 `./script/refresh_release_dylib.sh` 流程也尚未完成。
 
-**平台范围与未决项**：Linux/iOS 为 P2，保留后续平台构建验证；OHOS 依用户决定不作为本轮依赖维护或验收门槛。OCR/read-mark FRB dispatcher 已随源 API 在 Rossi 分支提交，尚未完成 Linux/iOS 原生桥接构建验证。OHOS NCNN helper 的候选生产调度接线仍需后续核实。全仓 `flutter analyze` 仍有大量既存/待适配 lint、warning 与 info，之前全量日志记录 256 个 error；本轮定向 `flutter analyze lib/page/comic_read lib/page/bookshelf --no-pub` 已无 error。macOS Release 构建仍未成功完成，不应据此宣称整体迁移验收完成。
+**平台范围与未决项**：Linux/iOS 为 P2，保留后续平台构建验证；OHOS 依用户决定不作为本轮依赖维护或验收门槛。OCR/read-mark FRB dispatcher 已随源 API 在 Rossi 分支提交，尚未完成 Linux/iOS 原生桥接构建验证。OHOS NCNN helper 的候选生产调度接线仍需后续核实。Rossi 全仓仍有大量 lint、warning 与 info，但应用、测试和脚本目前无 analyzer error；独立 GPU POC 缺 SDK 包的唯一 error 已单独归类。macOS Release 构建仍未成功完成，不应据此宣称整体迁移验收完成。
+
+## 2026-12-16：上游 Riverpod 迁移跟进与合并验证更新
+
+在 `781c039e` 合并提交之后继续按上游的 Riverpod 状态管理迁移推进。全局设置 Store 已作为设置状态与持久化正本，消费者按模块迁移；保留的 Cubit adapter 仅用于尚未迁移的旧消费者及 Rossi 扩展写入口，不表示全量 UI 已完成迁移。已接入的范围包括设置页、追更、书架筛选、部分阅读器设置与叠层、插件排序及插件商店图源可见性。阅读器叠层通过有效阅读设置读取本漫画覆盖；页码状态仍由 ReaderCubit 提供。阅读器屏幕设置保持全局语义。
+
+同步跟进修正了书架隐藏文件夹/文件夹漫画变化时的查询重载判断，纯策略测试覆盖两种变化和无变化场景。插件商店 Insets 测试补齐 Riverpod 与本地化测试宿主，现可执行。
+
+新增定向验证：书架筛选 10 项、拖选 2 项、刷新策略 3 项通过；插件商店 Insets 测试通过；相关 reader/settings/discover 消费文件的 `dart analyze` 与格式检查通过。阅读器设置面板测试和书架 isolate 测试因本机缺少 `windcore.framework/windcore` 未进入断言。Flutter 全仓测试尚未完整通过或完成。Linux/iOS 仍为 P2，未取得平台原生构建证据；OHOS 不纳入维护和验收范围。
