@@ -12,6 +12,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_foreground_task/flutter_foreground_task.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
@@ -23,6 +24,7 @@ import 'package:venire_window_chrome/venire_window_chrome.dart'
 import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/app_identity/freya_preferences.dart';
 import 'package:zephyr/service/reader/embedded_reader_navigator.dart';
+import 'package:zephyr/service/reader/embedded_rossi_riverpod_scope.dart';
 import 'package:zephyr/service/reader/embedded_reader_theme_cache.dart';
 import 'package:zephyr/service/reader/embedded_rossi_translation_scope.dart';
 import 'package:sentry_flutter/sentry_flutter.dart';
@@ -80,6 +82,7 @@ import 'package:zephyr/util/font/font_profile.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:zephyr/widgets/database_incompatible_app.dart';
 import 'package:zephyr/widgets/startup_failure_app.dart';
 import 'package:zephyr/widgets/desktop/intent.dart';
@@ -362,14 +365,16 @@ Future<void> main(List<String> args) async {
 
       _startupStage = '构建界面';
       runApp(
-        MultiBlocProvider(
-          providers: [
-            BlocProvider.value(value: globalSettingCubit),
-            BlocProvider.value(value: pluginRegistryCubit),
-            BlocProvider.value(value: comicFollowCubit),
-            BlocProvider.value(value: comicReadPreferenceCubit),
-          ],
-          child: const MyApp(),
+        ProviderScope(
+          child: MultiBlocProvider(
+            providers: [
+              BlocProvider.value(value: globalSettingCubit),
+              BlocProvider.value(value: pluginRegistryCubit),
+              BlocProvider.value(value: comicFollowCubit),
+              BlocProvider.value(value: comicReadPreferenceCubit),
+            ],
+            child: const MyApp(),
+          ),
         ),
       );
     } on DatabaseIncompatibleException {
@@ -440,14 +445,16 @@ Future<void> main(List<String> args) async {
           _startupStage = '构建界面';
           runApp(
             SentryWidget(
-              child: MultiBlocProvider(
-                providers: [
-                  BlocProvider.value(value: globalSettingCubit),
-                  BlocProvider.value(value: pluginRegistryCubit),
-                  BlocProvider.value(value: comicFollowCubit),
-                  BlocProvider.value(value: comicReadPreferenceCubit),
-                ],
-                child: MyApp(),
+              child: ProviderScope(
+                child: MultiBlocProvider(
+                  providers: [
+                    BlocProvider.value(value: globalSettingCubit),
+                    BlocProvider.value(value: pluginRegistryCubit),
+                    BlocProvider.value(value: comicFollowCubit),
+                    BlocProvider.value(value: comicReadPreferenceCubit),
+                  ],
+                  child: MyApp(),
+                ),
               ),
             ),
           );
@@ -592,7 +599,7 @@ Future<(GlobalSettingCubit, PluginRegistryCubit)> _initServices({
   }
 
   _startupStage = '加载设置';
-  final globalSettingCubit = GlobalSettingCubit();
+  final globalSettingCubit = GlobalSettingStore.instance.cubit;
   await globalSettingCubit.initBox();
   // 操作绑定的出厂表在**这里**播种（不在 cubit 的 fromJson 里）：默认值是引擎生成的
   // 数据（ADR-0015），而引擎要等 `initRustLib()` 才能问 —— 这一行就是那个时机。
@@ -818,14 +825,16 @@ Future<Widget> bootstrapEmbeddedRossiWidget() {
       _sharedPluginRegistryCubit = pluginRegistryCubit;
       _sharedComicFollowCubit = comicFollowCubit;
       _sharedComicReadPreferenceCubit = comicReadPreferenceCubit;
-      final widget = MultiBlocProvider(
-        providers: [
-          BlocProvider.value(value: globalSettingCubit),
-          BlocProvider.value(value: pluginRegistryCubit),
-          BlocProvider.value(value: comicFollowCubit),
-          BlocProvider.value(value: comicReadPreferenceCubit),
-        ],
-        child: const MyApp(embeddedInVenire: true),
+      final widget = ProviderScope(
+        child: MultiBlocProvider(
+          providers: [
+            BlocProvider.value(value: globalSettingCubit),
+            BlocProvider.value(value: pluginRegistryCubit),
+            BlocProvider.value(value: comicFollowCubit),
+            BlocProvider.value(value: comicReadPreferenceCubit),
+          ],
+          child: const MyApp(embeddedInVenire: true),
+        ),
       );
       _cachedEmbeddedRossiWidget = widget;
       return widget;
@@ -837,10 +846,7 @@ Future<Widget> bootstrapEmbeddedRossiWidget() {
         error: error,
         stackTrace: stack,
       );
-      Error.throwWithStackTrace(
-        StateError('[$_startupStage] $error'),
-        stack,
-      );
+      Error.throwWithStackTrace(StateError('[$_startupStage] $error'), stack);
     }
   }();
 }
@@ -897,64 +903,68 @@ Widget? buildEmbeddedRossiReaderWidget(
           child: readerChild,
         )
       : readerChild;
-  return MultiBlocProvider(
-    providers: [
-      BlocProvider.value(value: globalSetting),
-      BlocProvider.value(value: pluginRegistry),
-      BlocProvider.value(value: comicFollow),
-      BlocProvider.value(value: comicReadPref),
-    ],
-    child: EmbeddedRossiTranslationScope(
-      child: Builder(
-        builder: (context) {
-          final settingState = context.watch<GlobalSettingCubit>().state;
-          final themeData = EmbeddedReaderThemeCache.instance.resolveThemeData(
-            context,
-            incomingColorScheme: colorScheme,
-            eInkEnabled: settingState.eInkSetting.enabled,
-          );
-          final scopedChild = Localizations.override(
-            context: context,
-            locale: TranslationProvider.of(context).flutterLocale,
-            delegates: GlobalMaterialLocalizations.delegates,
-            child: Listener(
-              behavior: HitTestBehavior.translucent,
-              onPointerDown: (event) => PopupPointerOrigin.record(event.position),
-              child: VenireMotionScope(
-                tier:
-                    VenireMotionScope.maybeOf(context) ??
-                    toVenireMotionTier(
-                      settingState.eInkSetting.shouldRemoveRouteTransition
-                          ? MotionLevel.off
-                          : settingState.motionLevel,
+  return EmbeddedRossiRiverpodScope(
+    child: MultiBlocProvider(
+      providers: [
+        BlocProvider.value(value: globalSetting),
+        BlocProvider.value(value: pluginRegistry),
+        BlocProvider.value(value: comicFollow),
+        BlocProvider.value(value: comicReadPref),
+      ],
+      child: EmbeddedRossiTranslationScope(
+        child: Builder(
+          builder: (context) {
+            final settingState = context.watch<GlobalSettingCubit>().state;
+            final themeData = EmbeddedReaderThemeCache.instance
+                .resolveThemeData(
+                  context,
+                  incomingColorScheme: colorScheme,
+                  eInkEnabled: settingState.eInkSetting.enabled,
+                );
+            final scopedChild = Localizations.override(
+              context: context,
+              locale: TranslationProvider.of(context).flutterLocale,
+              delegates: GlobalMaterialLocalizations.delegates,
+              child: Listener(
+                behavior: HitTestBehavior.translucent,
+                onPointerDown: (event) =>
+                    PopupPointerOrigin.record(event.position),
+                child: VenireMotionScope(
+                  tier:
+                      VenireMotionScope.maybeOf(context) ??
+                      toVenireMotionTier(
+                        settingState.eInkSetting.shouldRemoveRouteTransition
+                            ? MotionLevel.off
+                            : settingState.motionLevel,
+                      ),
+                  child: MotionLevelScope(
+                    level: settingState.eInkSetting.shouldRemoveRouteTransition
+                        ? MotionLevel.off
+                        : settingState.motionLevel,
+                    child: ThemeShapeScope(
+                      radius: kDefaultPanelRadius,
+                      style: settingState.expressiveShapeStyle,
+                      child: content,
                     ),
-                child: MotionLevelScope(
-                  level: settingState.eInkSetting.shouldRemoveRouteTransition
-                      ? MotionLevel.off
-                      : settingState.motionLevel,
-                  child: ThemeShapeScope(
-                    radius: kDefaultPanelRadius,
-                    style: settingState.expressiveShapeStyle,
-                    child: content,
                   ),
                 ),
               ),
-            ),
-          );
-          // 结构必须稳定：themeData 首帧可能为 null、随后才命中缓存。若此处在
-          // 「裸 scopedChild」与「Theme 包裹」之间切换，整棵子树（含局部 Navigator
-          // 与多个 Inherited scope）会被拆掉重建，macOS 上触发
-          // `_dependents.isEmpty` 断言。null 时沿用外层主题，保持同一层级。
-          return Theme(
-            data: themeData ?? Theme.of(context),
-            // 与 MyApp 对齐：确保嵌入式阅读器及局部弹层中的 legacy Material 控件
-            // 与 material_ui 主题保持同一明暗色板与本地化上下文。
-            // ignore: deprecated_member_use
-            child: MaterialUiCompatibilityBridge(
-              child: CalmColorsThemeBridge(child: scopedChild),
-            ),
-          );
-        },
+            );
+            // 结构必须稳定：themeData 首帧可能为 null、随后才命中缓存。若此处在
+            // 「裸 scopedChild」与「Theme 包裹」之间切换，整棵子树（含局部 Navigator
+            // 与多个 Inherited scope）会被拆掉重建，macOS 上触发
+            // `_dependents.isEmpty` 断言。null 时沿用外层主题，保持同一层级。
+            return Theme(
+              data: themeData ?? Theme.of(context),
+              // 与 MyApp 对齐：确保嵌入式阅读器及局部弹层中的 legacy Material 控件
+              // 与 material_ui 主题保持同一明暗色板与本地化上下文。
+              // ignore: deprecated_member_use
+              child: MaterialUiCompatibilityBridge(
+                child: CalmColorsThemeBridge(child: scopedChild),
+              ),
+            );
+          },
+        ),
       ),
     ),
   );
