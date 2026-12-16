@@ -15,7 +15,7 @@
 
 | 档 | 改动 | 落点 |
 |---|---|---|
-| 动图判定 | 新增容器嗅探（APNG 看 `acTL` 帧数、动图 WebP 看 VP8X animation 位 / `ANIM`/`ANMF` 块），移植自 mimage 的 `canonical_image_loader.rs::probe_static_animation` | Rust `rust/local_core/src/animation.rs`、Dart `lib/reader/page_animation.dart` |
+| 动图判定 | 新增容器嗅探（APNG 看 `acTL` 帧数、动图 WebP 看 VP8X animation 位 / `ANIM`/`ANMF` 块），移植自 mimage 的 `canonical_image_loader.rs::probe_static_animation` | Rust `rust/wulfperl/src/animation.rs`、Dart `lib/reader/page_animation.dart` |
 | 本地渲染 | 新增 `AnimatedLocalPage` 装饰器：判定为动图就把这一页交给引擎的解码器（`Image` + `FileImage`/`MemoryImage`），否则原样交回 `ImageSurface` | `lib/reader/animated_local_page.dart`、`read_image_widget.dart` |
 | 页序 | `.apng` 与 `.wbp` 进核心档：以前它们**连一页都不算**，用户看到的就是「书里凭空少几页」 | `page_order::CORE_DECODABLE_EXTENSIONS` |
 | 在线不被拍平 | 禁漫反混淆原先只放过 GIF；现在动图容器一律原样返回 | `rust/src/decode/segmentation.rs` |

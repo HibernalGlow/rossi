@@ -50,7 +50,7 @@ static EVICTION_HOOK_REGISTERED: OnceLock<()> = OnceLock::new();
 static SWEEPER_RUNNING: Mutex<bool> = Mutex::new(false);
 
 /// 独立 AI CPU 后处理线程池（与 mImageViewer v5.10.0 `§1.926` 对齐）：
-/// 避免超分/OCR 后处理抢占 `rossi_local_core` 的 JXL 解码与缩略图线程；
+/// 避免超分/OCR 后处理抢占 `wulfperl` 的 JXL 解码与缩略图线程；
 /// 创建失败时回退串行，保证稳定性。
 static AI_CPU_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
 
@@ -62,7 +62,7 @@ const MONO_SAMPLE_LIMIT: usize = 16_384;
 const MONO_INLIER_RATIO: f32 = 0.95;
 
 // tile 布局直接编译 mImageViewer 源码；保持 Rossi 的 overlap=32。
-use rossi_local_core::ai_tiles::{TileRect, compute_tiles, extract_tile};
+use wulfperl::ai_tiles::{TileRect, compute_tiles, extract_tile};
 
 fn ai_cpu_threads(logical_cores: usize) -> usize {
     (logical_cores / 2).clamp(1, 4)
@@ -107,8 +107,8 @@ fn evict_all_sessions_sync() {
 
 fn ensure_eviction_hook() {
     EVICTION_HOOK_REGISTERED.get_or_init(|| {
-        rossi_local_core::compute_budget::register_eviction_hook(
-            rossi_local_core::compute_budget::AiWorkload::SuperResolution,
+        wulfperl::compute_budget::register_eviction_hook(
+            wulfperl::compute_budget::AiWorkload::SuperResolution,
             evict_all_sessions_sync,
         );
     });
@@ -391,7 +391,7 @@ fn validate_output_shape(
 }
 
 /// 按行区间并行就地融合单块 Tile 到目标 `RgbImage`：
-/// 保持 Tile 累加顺序不变，不分配全图 float 权重缓冲，且不抢占 `local_core` 解码池。
+/// 保持 Tile 累加顺序不变，不分配全图 float 权重缓冲，且不抢占 `wulfperl` 解码池。
 fn blend_tile_into_rgb(
     pool: Option<&rayon::ThreadPool>,
     out: &mut ImageBuffer<Rgb<u8>, Vec<u8>>,
@@ -519,8 +519,8 @@ fn run_model_on_rgb(
     let (iw, ih) = rgb.dimensions();
     ensure_eviction_hook();
     // 低内存预算环境下先驱逐常驻 OCR 会话，避免超分与 OCR 同时驻留。
-    rossi_local_core::compute_budget::claim_ai_workload(
-        rossi_local_core::compute_budget::AiWorkload::SuperResolution,
+    wulfperl::compute_budget::claim_ai_workload(
+        wulfperl::compute_budget::AiWorkload::SuperResolution,
     );
     let session_start = Instant::now();
     let session_key = format!("{model_path}:{}:{:?}", meta.len(), meta.modified()?);
@@ -531,7 +531,7 @@ fn run_model_on_rgb(
     sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
     let incoming_is_mangajanai = is_mangajanai_model_id(model_id);
     let session_created = if !sessions.contains_key(&session_key) {
-        if rossi_local_core::compute_budget::is_low_memory_budget() {
+        if wulfperl::compute_budget::is_low_memory_budget() {
             // 单槽 LRU：低内存 Mac 上降噪与超分不同时常驻，先清旧会话再建新的。
             sessions.clear();
         } else {
@@ -637,9 +637,7 @@ fn run_model_on_rgb(
         let infer_result: Result<()> = (|| {
             for tile_rect in tiles {
                 // tile 间协作让步：若前台交互式翻页解码正在进行，短暂让出 CPU/ANE 带宽。
-                if rossi_local_core::compute_budget::yield_if_interactive_busy(
-                    Duration::from_millis(80),
-                ) {
+                if wulfperl::compute_budget::yield_if_interactive_busy(Duration::from_millis(80)) {
                     yield_count += 1;
                 }
                 let prepare_start = Instant::now();
@@ -896,7 +894,7 @@ fn save_rgb_fast_png(img: &image::RgbImage, output_path: &str) -> Result<()> {
         .with_context(|| format!("write output: {output_path}"))
 }
 
-fn rgba_pixels_to_rgb(pixels: rossi_local_core::PagePixels) -> Result<image::RgbImage> {
+fn rgba_pixels_to_rgb(pixels: wulfperl::PagePixels) -> Result<image::RgbImage> {
     let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);
     for px in pixels.rgba.chunks_exact(4) {
         rgb.extend_from_slice(&px[..3]);
@@ -989,7 +987,7 @@ pub async fn mimage_onnx_enhance_local_page(
         let started = Instant::now();
         let raw_bytes = source.page_bytes(page_index as usize)?;
         let is_jpeg = raw_bytes.starts_with(&[0xFF, 0xD8]);
-        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)?;
+        let pixels = wulfperl::decode::decode_rgba(&raw_bytes)?;
         let mut current = rgba_pixels_to_rgb(pixels)?;
         let decode_ms = started.elapsed().as_millis();
 
@@ -1051,7 +1049,7 @@ pub async fn mimage_onnx_enhance_file(
         let raw_bytes = std::fs::read(&input_path)
             .with_context(|| format!("read enhance input: {input_path}"))?;
         let is_jpeg = raw_bytes.starts_with(&[0xFF, 0xD8]);
-        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)?;
+        let pixels = wulfperl::decode::decode_rgba(&raw_bytes)?;
         let mut current = rgba_pixels_to_rgb(pixels)?;
         let decode_ms = started.elapsed().as_millis();
 
@@ -1137,11 +1135,28 @@ fn decode_input(input_path: &str) -> Result<image::DynamicImage> {
 
 #[cfg(test)]
 mod tests {
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::mpsc;
 
     use image::{ImageBuffer, Rgb};
-    use rossi_local_core::ai_tiles::compute_tiles;
+    use wulfperl::ai_tiles::compute_tiles;
+
+    fn test_model_path(name: &str) -> PathBuf {
+        let root = std::env::var_os("WULFPERL_MODEL_DIR")
+            .map(PathBuf::from)
+            .unwrap_or_else(|| {
+                panic!(
+                    "WULFPERL_MODEL_DIR must point to downloaded model fixtures when running ignored ONNX tests"
+                )
+            });
+        let path = root.join(name);
+        assert!(
+            path.is_file(),
+            "model fixture is missing: {}",
+            path.display()
+        );
+        path
+    }
 
     use super::{
         RawBufferPool, TILE_OVERLAP, TileWork, blend_tile_into_rgb, decode_input,
@@ -1371,8 +1386,7 @@ mod tests {
     #[tokio::test]
     #[ignore = "runs a 28 MB ONNX model; use for local backend verification"]
     async fn realplksr_preserves_image_size() {
-        let model = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../vendor/mimageviewer/models/dejpg_realplksr_otf.onnx");
+        let model = test_model_path("dejpg_realplksr_otf.onnx");
         let dir = tempfile::tempdir().unwrap();
         let input = dir.path().join("input.png");
         let output = dir.path().join("output.png");
@@ -1395,8 +1409,7 @@ mod tests {
     #[ignore = "benchmarks single-page ONNX upscale timing"]
     fn onnx_pipeline_bench() {
         let dir = tempfile::tempdir().unwrap();
-        let model_src = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-            .join("../vendor/mimageviewer/models/realcugan_4x_conservative.onnx");
+        let model_src = test_model_path("realcugan_4x_conservative.onnx");
         let model_dst = dir.path().join("realcugan_4x_conservative.onnx");
         std::fs::copy(&model_src, &model_dst).unwrap();
 

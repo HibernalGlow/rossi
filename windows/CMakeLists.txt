@@ -110,7 +110,7 @@ install(DIRECTORY "${NATIVE_ASSETS_DIR}"
    COMPONENT Runtime)
 
 # === dav1d（AVIF 解码的**动态**依赖）===
-# rossi_local_core 的 `avif` feature 让 Rust 侧经 image/avif-native 链接 dav1d。
+# wulfperl 的 `avif` feature 让 Rust 侧经 image/avif-native 链接 dav1d。
 # windcore.dll 在加载时就要解析它，所以 dav1d.dll 必须和 rossi.exe 同目录 ——
 # 少一个文件的表现不是「AVIF 解不开」，而是**App 直接起不来**。
 # 位置由构建环境给出（docs/windows-build/win-baseline-env.sh 会探测并 export），

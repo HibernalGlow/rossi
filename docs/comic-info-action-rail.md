@@ -27,7 +27,7 @@
 
 第 3 条口径字面上说的是 `InputContext`，但 rail 真正需要的是 `ACTION_CATALOG`。注册表里这是两件独立的事：
 
-- **(A) 动作目录** —— `rust/local_core/src/operation_binding/vocabulary.rs:367` 的 `ACTION_CATALOG`，每条是 `{id, label, category, implemented}`（同文件 `:342`）。这是 rail 上「有哪些按钮、叫什么名、能不能点」的唯一真相。`implemented: false` 的条目已经有一套置灰机制（`BindingActionInfo.implemented`，`lib/service/operation_binding/operation_binding_store.dart:332`），正好用来放占位入口。
+- **(A) 动作目录** —— `rust/wulfperl/src/operation_binding/vocabulary.rs:367` 的 `ACTION_CATALOG`，每条是 `{id, label, category, implemented}`（同文件 `:342`）。这是 rail 上「有哪些按钮、叫什么名、能不能点」的唯一真相。`implemented: false` 的条目已经有一套置灰机制（`BindingActionInfo.implemented`，`lib/service/operation_binding/operation_binding_store.dart:332`），正好用来放占位入口。
 - **(B) 输入 context** —— 同文件 `:33` 的 `InputContext`（7 个变体：`global/reader/video/panel/shell/editor/modal`，`:21` 全集、`:67` 优先级、`:81` 全局隔离）。它回答的是「这根输入该归谁」，只有当详情页**也要吃键盘/鼠标绑定**时才用得上。
 
 当前 47 条 id 前缀全是 `reader.* / radial.* / video.*`，Dart 侧活跃集合写死 `['reader']`（`operation_binding_store.dart:20`，注释注明 v0.1 只接阅读器）。
@@ -130,7 +130,7 @@
 
 ## 7.5 车道 A 已落地（2026-09-21）
 
-`rust/local_core/src/operation_binding/vocabulary.rs`：
+`rust/wulfperl/src/operation_binding/vocabulary.rs`：
 
 - 新增 `ActionCategory::ComicInfo`（`as_str() == "comic-info"`，显示名「详情页」）
 - `mod action` 追加 13 个 `comic-info.*` id 常量，`ACTION_CATALOG` **47 → 60**，全部 `implemented: false`
@@ -142,7 +142,7 @@
 - 为什么这步不能省：实测 `binding_action_presentation.dart:31` 的 `bindingActionGroup` 对未知分类一路 fallthrough 到 `BindingActionGroup.view`、`bindingActionIcon` 落到 `Icons.touch_app_outlined` —— 不排除的话 13 条**没有执行端**的条目会伪装成「视图」组里的阅读器动作（正是「登记了就得端到端可达」那条的反面）。`radial_binding_editor.dart:68` 因为已经过滤 `implemented`，本来就不会显示它们
 - **车道 H 注意**：详情页自己的候选清单要另取全量 `actionCatalog()`（或按 `comicInfoCategory` **只**取这一族），别误用 `readerBindableCatalog()`
 
-**验证状态**：Rust 侧 `cargo test -p rossi_local_core --lib` **423 passed / 0 failed**（含既有的 id 唯一性、导出形状、context 优先级三条断言）；两个 Dart 文件 `dart analyze` No issues。🟡 未实机。
+**验证状态**：Rust 侧 `cargo test -p wulfperl --lib` **423 passed / 0 failed**（含既有的 id 唯一性、导出形状、context 优先级三条断言）；两个 Dart 文件 `dart analyze` No issues。🟡 未实机。
 
 **FRB 不用重跑**：`operationBindingActionCatalog()` 签名没变（返回 JSON 串），追加条目只是数据 —— §2 那句「动完必须重跑代码生成」对**车道 A 这一半**是过强的，实测不成立。车道 B 剩下的实际工作只有「确认这 13 条过桥后 Dart 读得出」+ 要不要补 i18n 译文（`action_labels.dart:41` 的 `_ => entry.label` 会兜底成注册表中文，英文界面露中文；但这一族目前只在 H 的候选清单里出现，等 H 一起做）。
 
@@ -169,7 +169,7 @@
 - 文案没造新 i18n 键：`t.reader.backToHome` 复用现成的，「章节倒序」没有现成键所以干脆不端上 rail —— 造键要重跑 slang，那是全仓共享的生成物
 - 回归判据：`test/comic_info/comic_info_action_rail_test.dart` 里「胶囊按内容多高就多高，不铺满一列」那条会量 rail 自己的尺寸（两颗 ⇒ 高 <140、宽 <60）。**Row 版本当场红**，所以它专门钉这件事
 
-**验证状态**：`cargo test -p rossi_local_core --lib operation_binding::vocabulary` 6 passed；`test/comic_info/comic_info_action_rail_test.dart` 4 条 + 过桥 3 条全绿；`dart analyze`（我这 4 个文件）No issues。🟡 **未实机** —— rail 长什么样、让不让位、宽窗口下吃不吃正文宽度，都还得你在真窗口里看（§8 的 D1–D7）。
+**验证状态**：`cargo test -p wulfperl --lib operation_binding::vocabulary` 6 passed；`test/comic_info/comic_info_action_rail_test.dart` 4 条 + 过桥 3 条全绿；`dart analyze`（我这 4 个文件）No issues。🟡 **未实机** —— rail 长什么样、让不让位、宽窗口下吃不吃正文宽度，都还得你在真窗口里看（§8 的 D1–D7）。
 
 ## 7.7 实机第二、三轮：几何修正 + 液态玻璃（2026-09-21）
 
@@ -240,4 +240,4 @@
 - `test/reader/page_split_test.dart` 在 **HEAD 上就是红的**：它引用的 `buildReadModeSinglePageSlots` 与 `ReadModeSlotItem.slice` 在 HEAD 的 `lib/` 里同样不存在（该测试最后由 `fda895ca` 2026-09-19 改动，签名后来变了）。所以 `flutter test` 里这几条失败**不是**并发改动弄坏的，也不是 ObjectBox 环境假红，是真的存量债。本方案不动它。
 - `poc/texture-bridge/**` 有整片 `package:flutter/material.dart` 找不到的错误：那个 POC 是独立工程，不在根 `pubspec.yaml` 的解析范围内，属正常噪声。
 - 两条下划线开头的探针测试仍在仓库里（`test/workspace/_lane_wheel_probe_test.dart`、`test/comic_read/_wheel_probe_test.dart`），刻意保留还是待清不由本方案判断。
-- **`test/operation_binding/operation_binding_store_test.dart` 3 条 + `radial_binding_editor_test.dart` 1 条已红**（2026-09-21）。做过归因实验：把 `operation_binding_store.dart` 与 `operation_binding_setting_page.dart` 退回**车道 A 之前**那个提交（`e2e0c304^`）再跑，失败一模一样 ⇒ 与本方案无关。**最可能的成因**是那 3 条都在测「播种 / 升级出厂绑定表」，而 `rust/local_core/src/operation_binding/factory.rs`（+149/−3）与 `neo_defaults.json` 当时正被另一会话改着；`flutter test` 加载的是 `rust/target/release/libwindcore.dylib`，我为了跑过桥判据重建过一次，于是把他们没写完的 Rust 一起编进了测试用的那份库。**推论**：在这棵树上看到 `operation_binding` 的播种类判据变红，先怀疑库里有别人的在飞改动，不要怀疑注册表。
+- **`test/operation_binding/operation_binding_store_test.dart` 3 条 + `radial_binding_editor_test.dart` 1 条已红**（2026-09-21）。做过归因实验：把 `operation_binding_store.dart` 与 `operation_binding_setting_page.dart` 退回**车道 A 之前**那个提交（`e2e0c304^`）再跑，失败一模一样 ⇒ 与本方案无关。**最可能的成因**是那 3 条都在测「播种 / 升级出厂绑定表」，而 `rust/wulfperl/src/operation_binding/factory.rs`（+149/−3）与 `neo_defaults.json` 当时正被另一会话改着；`flutter test` 加载的是 `rust/target/release/libwindcore.dylib`，我为了跑过桥判据重建过一次，于是把他们没写完的 Rust 一起编进了测试用的那份库。**推论**：在这棵树上看到 `operation_binding` 的播种类判据变红，先怀疑库里有别人的在飞改动，不要怀疑注册表。

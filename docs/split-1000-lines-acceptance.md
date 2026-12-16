@@ -13,7 +13,7 @@
 |---|---|---|
 | `flutter analyze` | **267 issues = 与开工基线逐字相同**；`lib/` 0 error | 非 poc 的 error 仅基线那 6 个（`test/reader/page_split_test.dart`） |
 | 纯搬家证明 | **11 个 refactor 提交全部 `未承接=0 / 新增=0 / 顺序OK`** | `python3 tool/ast_split/verify_commits.py`，每个提交对自己的父提交验，不受并发提交影响 |
-| `cargo test -p rossi_local_core` | **439 passed / 0 failed** | Rust 侧全部拆分在这个门禁上；`cargo check -p rossi_local_core` 0 error |
+| `cargo test -p wulfperl` | **439 passed / 0 failed** | Rust 侧全部拆分在这个门禁上；`cargo check -p wulfperl` 0 error |
 | `cargo check -p rossi_gpu_present` | exit 0 | `gpu_present` 不在 `default-members` 里，**必须点名**才编到 |
 | `flutter test`（workspace/video/discover/reader/comic_read） | **558 通过 / 10 失败** | 失败全部在 `test/discover/**` |
 | 失败归因 | 不在本次改动集内 | 本次实际触及 84 个文件，`discover`/`search_bar`/`router` **一个都没有**；断言是 `RouterScope operation requested with a context that does not include a RouterScope`，抛自 `lib/page/search/widget/search_bar.dart:61`，属你在飞的 discover 分屏改动（`aedeab75`/`6b0c7c53`/`a49a038c`） |
@@ -102,9 +102,9 @@
 - `rust/gpu_present/src/presenter.rs`（2138 → 881 + 7 个子模块）**已拿到 Windows target 真判据**：
   直接 `cargo check -p rossi_gpu_present --target aarch64-pc-windows-msvc` 会死在
   `dav1d-sys` 的 build script（本机不能为 Windows 交叉构建原生 C 依赖，
-  而 `gpu_present` 经 `rossi_local_core` 传递依赖它，`-p` 躲不开）。
+  而 `gpu_present` 经 `wulfperl` 传递依赖它，`-p` 躲不开）。
   绕法是在**仓库外**建临时 crate，只放 `cfg(windows)` 那几个模块 + 真实 `wgpu`/`windows` 依赖，
-  再给 `rossi_local_core` 写一个只含被用到的 5 个符号的 shim，然后
+  再给 `wulfperl` 写一个只含被用到的 5 个符号的 shim，然后
   **对拆分前后各跑一次比对 error 集**：实测 `SPLIT_TALLY=0` 与 `BASE_TALLY=0`
   （warning 46 vs 47，差的是死代码统计粒度）。判据成立靠的是 A/B 同脚手架，不靠 shim 完备。
   跑法要把 pinned 工具链的 bin 前置：

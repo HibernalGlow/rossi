@@ -7,7 +7,7 @@
 
 ## Context
 
-Rossi 同时有两个上游：Dart 侧功能来自 Breeze（fork 来源），`rust/local_core` 的策略模块来自
+Rossi 同时有两个上游：Dart 侧功能来自 Breeze（fork 来源），`rust/wulfperl` 的策略模块来自
 mImageViewer（ADR-0001 / ADR-0007 的 gitlink + 搬源码形态）。ADR-0002 当年定的口径是
 「保留拉取能力但不为对齐付出代价」，实际执行了两轮之后暴露的代价不在合并上，而在**合并之后**：
 
@@ -59,7 +59,7 @@ mImageViewer 从 v4.1.0 快进 895 个提交到 v4.6.0。
   原措辞是「**不对齐**它们」，与本规则字面冲突，现在的口径是「重叠功能以上游实现为正本，
   Rossi 独有功能与跨平台差异保留在薄适配层并登记」。
 - **AGENTS.md 新增 §13「上游优先」**，与 §6.6「只提交本功能文件」并列成为改代码时的口径；
-  任何 agent 在动 `lib/` 或 `rust/local_core` 前先读它。
+  任何 agent 在动 `lib/` 或 `rust/wulfperl` 前先读它。
 - **登记台账变成硬要求**：Rust 侧不写进 `PORTS` 的偏离会被 `sync_vendored_modules.py` 的自检
   报成未登记偏离（脚本第 2 步），Dart 侧没写进 `docs/upstream-sync.md` 的差异则在下次同步被重判一遍。
 - **保留一条失明区**：上表三条既然不进 `PORTS`，上游改动它们时脚本**不会**报警，

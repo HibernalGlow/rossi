@@ -42,9 +42,9 @@ Mekuru 与 `mekuru-ocr`（AGPL）、Frank Yomik（AGPL/GPL）、Chimahon（GPL +
 mokuro、yomitan、`sieugene/yomikomi`（**无 LICENSE 文件** = 默认保留所有权利）。
 Koharu / Kototoro / Yomihon 法律上可搬，但另有排除理由，见 §Considered Options。
 
-### 2. 代码落点：新 workspace 成员 `rust/ocr_core`，`local_core` 依赖树不变
+### 2. 代码落点：新 workspace 成员 `rust/ocr_core`，`wulfperl` 依赖树不变
 
-沿用 ADR-0016 的 B4 口径：`local_core` 只管归档 / 解码 / 缓存，不因为 OCR 多一个成员。
+沿用 ADR-0016 的 B4 口径：`wulfperl` 只管归档 / 解码 / 缓存，不因为 OCR 多一个成员。
 从 XianScan 抽取时必须处理这三件事，**它们的失败模式都是静默或延迟的**：
 
 - `ort 2.0.0-rc.9 → rc.12`、`ndarray 0.16 → 0.17`（本仓 Cargo.lock 实际锁在 `ort 2.0.0-rc.13` / ndarray 0.17）；

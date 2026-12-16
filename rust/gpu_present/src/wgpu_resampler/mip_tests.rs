@@ -137,7 +137,7 @@ fn luma8_single_channel_matches_rgba8_bit_for_bit() {
         .collect();
     let rgba: Vec<u8> = luma.iter().flat_map(|&v| [v, v, v, 255]).collect();
 
-    let luma_page = std::sync::Arc::new(rossi_local_core::decode::PagePixels {
+    let luma_page = std::sync::Arc::new(wulfperl::decode::PagePixels {
         width,
         height,
         source_width: width,

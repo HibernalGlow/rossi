@@ -1,5 +1,5 @@
 use super::*;
-use rossi_local_core::decode::PagePixels;
+use wulfperl::decode::PagePixels;
 
 fn pair() -> (WgpuResampler, WgpuResampler) {
     let (device, queue) = super::tests::init_test_device().expect("GPU tests require an adapter");

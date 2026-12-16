@@ -13,7 +13,7 @@
 |---|---|---|
 | mImageViewer | `54d5f510204b`（v5.10.0） | `2d784d462`（v5.11.0） |
 
-本轮将 `vendor/mimageviewer` 从 `v5.10.0` 升级至 `v5.11.0`（含 `v5.10.1` 会话缓存修复与 `v5.11.0` §1.948 瓦片尺寸策略），核验 `rust/local_core/upstream_sources.json` 全部 15 组上游切片符号零缺失，并在 `rust/src/api/mimage_onnx.rs` 落地以下能力：
+本轮将 `vendor/mimageviewer` 从 `v5.10.0` 升级至 `v5.11.0`（含 `v5.10.1` 会话缓存修复与 `v5.11.0` §1.948 瓦片尺寸策略），核验 `rust/wulfperl/upstream_sources.json` 全部 15 组上游切片符号零缺失，并在 `rust/src/api/mimage_onnx.rs` 落地以下能力：
 
 - **MangaJaNai 固定瓦片尺寸（§1.948 网点伪影修复）**：将 MangaJaNai 瓦片策略对齐上游 `model_tile_size`——全后端 2x 固定 `512`、4x 固定 `256`（重叠加宽保持 `32`），消除 `192` 瓦片下黑白漫画网点出现灰色斑驳的问题并提升 2x 吞吐；常规模型与固定输入模型逻辑不变。
 - **MangaJaNai 会话 LRU 上限 = 2（v5.10.1）**：在非低内存预算环境下为 `SESSIONS` 增加 MangaJaNai 专属 2 槽 LRU 驱逐（低内存 Mac 仍维持原有单槽驱逐），防止按页面高度切换 14 个 MangaJaNai 高度档位模型时持续堆积显存/内存，且不影响普通超分/降噪会话。
@@ -25,13 +25,13 @@
 |---|---|---|
 | mImageViewer | `08cca1eca184`（v5.2.1） | `54d5f510204b`（v5.10.0） |
 
-本轮将 `vendor/mimageviewer` 从 `v5.2.1` 对齐到 `v5.10.0`（含 §1.926 `upscale-speed-926` 与 §1.925 `MangaJaNai`），并同步调整 `rust/local_core/upstream_sources.json` 中 `fast_resize::ResizeAlg` 的源码切片签名以匹配上游 `fast_resize.rs`。
+本轮将 `vendor/mimageviewer` 从 `v5.2.1` 对齐到 `v5.10.0`（含 §1.926 `upscale-speed-926` 与 §1.925 `MangaJaNai`），并同步调整 `rust/wulfperl/upstream_sources.json` 中 `fast_resize::ResizeAlg` 的源码切片签名以匹配上游 `fast_resize.rs`。
 
 **采用的上游能力（`rust/src/api/mimage_onnx.rs` & `lib/page/setting/real_sr/`）**：
 
 - **Raw Buffer Pool（上限 4）**：`RawBufferPool` 在单次超分内复用最多 4 个原始 Tile 输出缓冲区，避免逐 Tile 反复 `Vec` 分配/释放；
 - **推理与合成解耦**：ONNX Runtime（CoreML / DirectML / CPU）推理线程与独立 Blender 线程通过有界 `std::sync::mpsc::sync_channel(4)` 解耦（反压上限 4），CPU 后处理不再阻塞下一块 Tile 推理，在保持低内存的同时把 `blend_wait_ms` 压到接近 0 ms；
-- **独立 AI Rayon 线程池与按行分带并行**：引入独立 `AI_CPU_POOL`（创建失败回退串行），按 `16` 行分带并行完成 u8 增量加权累加（不抢占 `rossi_local_core` 的图像解码与缩略图池），并修复旧版 `blend_tile_into_output` 第 3 平面 slice 终点漏加 `offset` 的越界 bug；
+- **独立 AI Rayon 线程池与按行分带并行**：引入独立 `AI_CPU_POOL`（创建失败回退串行），按 `16` 行分带并行完成 u8 增量加权累加（不抢占 `wulfperl` 的图像解码与缩略图池），并修复旧版 `blend_tile_into_output` 第 3 平面 slice 终点漏加 `offset` 的越界 bug；
 - **FP16 张量与 MangaJaNai V1 覆盖层**：为 `windcore` 与 `rossi_ocr_core` 同步启用 `ort` 的 `half` 特性，支持 `Float16` / `Float32` 模型 I/O；在不替换常规主模型的前提下新增 `MangaOverlayMode`（`off` / `monochromeOnly` / `allPages`）、`MangaScaleMode`（`auto` / `2x` / `4x`）、黑白判定容差（1..64）与按需在线下载的 14 个 MangaJaNai FP16 模型包（含 CC BY-NC-4.0 / CC BY-NC-SA-4.0 版权声明，不随安装包分发），并在设置页与 `cacheKey` 指纹中闭环接入。
 
 ## mImageViewer v5.2.1 Rust 来源同步（2026-11-15）
@@ -49,7 +49,7 @@ catalog migration、设置和 Flutter 调整界面；嵌套 ZIP 直开需要嵌�
 3D、视频、Everything 搜索和 SNS 分割都没有当前 Rust 核心消费者。`folder_pane` 的上游状态机改版
 也需要新的 Flutter 滚动/显示生命周期 DTO，因此登记为兼容改写，保留后续复核入口。
 
-验证：`cargo test --manifest-path rust/Cargo.toml -p rossi_local_core --lib --test upstream_source_extraction`
+验证：`cargo test --manifest-path rust/Cargo.toml -p wulfperl --lib --test upstream_source_extraction`
 （517 + 5 passed）；`cargo test --manifest-path vendor/mimageviewer/crates/local-adjust-core/Cargo.toml`
 （275 passed，2 个基准忽略）；`cargo check --manifest-path rust/Cargo.toml -p windcore --lib` 通过。
 Windows 特有路径恢复尚未执行原生验证。逐项来源与差异见
@@ -158,7 +158,7 @@ Windows 特有路径恢复尚未执行原生验证。逐项来源与差异见
 | Breeze | 无更新 | 无更新 |
 
 子模块快进 673 个提交（v4.6.0 → v4.8.1），`sync_vendored_modules.py` 全量
-报告后按「上游优先」逐项处理，最终脚本 `exit 0`、`cargo test -p rossi_local_core`
+报告后按「上游优先」逐项处理，最终脚本 `exit 0`、`cargo test -p wulfperl`
 516 项通过、`cargo check -p windcore` 通过。
 
 **采用（合并进本仓）**：
@@ -857,12 +857,12 @@ SliverList/SliverGrid，避免 shrinkWrap 嵌套网格全量创建。展墙继�
 只加一层排列」的形状 —— 每一页仍带自己的 `chapterPageIndex`（源下标），
 所以尺寸缓存、历史、预取、OCR 覆盖层都不必知道排序存在。
 
-自然序那一档的**算法**与 `rust/local_core/src/ui_helpers.rs` 的 `natural_sort_key` 同源，
+自然序那一档的**算法**与 `rust/wulfperl/src/ui_helpers.rs` 的 `natural_sort_key` 同源，
 但在 Dart 侧另写了一份（`model/reader_page_order.dart`）。不可用的理由是可达性而不是能力：
 这一档要在 `buildColumnEntries` / `buildRowEntries` 里每次构建都被问一遍，
 走 Rust 就得为它新开一条 `#[frb(sync)]` 桥、并让每次条目构建都过一次 FFI；
 而页表最长几百个名字，纯 Dart 的比较代价低于那条桥。两份实现的口径差异写在了函数注释里
-（`local_core` 保留「数字块先于文本块」，Dart 这份跟它一致）。
+（`wulfperl` 保留「数字块先于文本块」，Dart 这份跟它一致）。
 后续若把章内排序下沉到 Rust，这两份必须收敛成一份，判据以 Rust 侧为准。
 
 验证：`test/comic_read/reader_page_order_test.dart`（自然序与排列校验、按章隔离、

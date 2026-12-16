@@ -39,7 +39,7 @@
 
 | 事实 | 出处 |
 |---|---|
-| `ModelKind` 里**已经有** `DenoiseRealplksr`（注释「JPEG 降噪 (RealPLKSR)」） | `rust/local_core/src/final_pipeline.rs:28` |
+| `ModelKind` 里**已经有** `DenoiseRealplksr`（注释「JPEG 降噪 (RealPLKSR)」） | `rust/wulfperl/src/final_pipeline.rs:28` |
 | 上游 `local-adjust-core` 是**独立 crate、无 UI 框架耦合**：两个文件 `lib.rs` 24351 行 / `mask_codec.rs` 754 行；依赖只有 `base64 / flate2 / rayon / serde`；两文件里 `egui` 各出现 **1 次** | `vendor/mimageviewer/crates/local-adjust-core/{Cargo.toml,src/lib.rs,src/mask_codec.rs}` 实测 |
 | ⇒ `docs/phase0-vendor-spike.md` §1.3 那行「`local-adjust-core` 碰 egui = 2 / 2」是**假阳性**，本轮更正 | 同上 |
 | 滤镜链上游正本 `src/post_filter.rs` 在本仓的登记是「compatibility_rewrite，parity gap 含**滤镜次序**」 | `docs/mimageviewer-reuse-inventory.json` 的 `gpu_resample` 条目 |
@@ -72,7 +72,7 @@
 
 - **局部调整层**：复用 `crates/local-adjust-core`，**不另写一份图层合成核心**。
   落点二选一由接入实测决定：作为 path 依赖（与 `crates/unrar-patched` 同一先例，ADR-0011 第 6 条），
-  或按 `rust/local_core` 现有 `include!(concat!(env!("OUT_DIR"), …))` 机制取直接源码切片。
+  或按 `rust/wulfperl` 现有 `include!(concat!(env!("OUT_DIR"), …))` 机制取直接源码切片。
   无论哪种，都**保留上游的名字**（类型名 / 函数名 / 常量名 / 测试名，除 `pub(crate)` → `pub`），
   并把 RossI 侧的刻意偏离登记进 `script/sync_vendored_modules.py` 的 `PORTS`
   与 `docs/mimageviewer-reuse-inventory.json`。

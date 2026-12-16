@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""生成 `local_core` 的观察用样本（v0.1 判据 A 的手测夹具）。
+"""生成 `wulfperl` 的观察用样本（v0.1 判据 A 的手测夹具）。
 
 为什么要有这个脚本：判据 A 的手测需要「一个散图文件夹 + 一个 CBZ + 一个 CBR」，
 而且**拒绝路径也要能当场复现**（固实 RAR / 加密 RAR）。这些东西不该靠临时找资源，
 应当可重复生成。
 
-图片来自 `vendor/mimageviewer/htdocs/` 的真实截图（按内容去重），
+图片来自 已导出的参考资源目录 的真实截图（按内容去重），
 所以它们是**真实内容**而不是纯色测试图 —— 低熵图会让耗时/带宽看起来好得不真实。
 
 用法：
@@ -36,7 +36,7 @@ OUT = REPO / "build" / "local-samples"
 PAGE_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".gif", ".tif", ".tiff"}
 WANT_PAGES = 20
 
-# 只认能被 local_core 当页面解码的扩展名。webp/超大 png 优先，
+# 只认能被 wulfperl 当页面解码的扩展名。webp/超大 png 优先，
 # 尺寸大一些才有观察价值。
 MIN_BYTES = 60_000
 
@@ -142,7 +142,7 @@ def main() -> int:
 
     print("\n完成。用探针复核（在 rust/ 下）：")
     for name in ("sample.cbz", "sample.cbr", "solid.cbr", "encrypted.cbr"):
-        print(f"  cargo run -p rossi_local_core --bin local_probe -- ../build/local-samples/{name}")
+        print(f"  cargo run -p wulfperl --bin local_probe -- ../build/local-samples/{name}")
     return 0
 
 

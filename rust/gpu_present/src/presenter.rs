@@ -66,10 +66,10 @@ use crate::enhance;
 
 use anyhow::{anyhow, Context, Result};
 // 预取的**准入判决与目标次序都取自本地核心**，不在这边另立一套。
-// 那两条策略是从 mImageViewer 搬来的纯函数（`rossi_local_core::prefetch_policy`），
+// 那两条策略是从 mImageViewer 搬来的纯函数（`wulfperl::prefetch_policy`），
 // 而 Rossi 这边「滚动」= 翻页、「可见区待完成」= 当前页还没出图 —— 语义完全对上。
 // 自己手搓一份「延迟 + 一个布尔」只会得到它的退化版，而且迟早两边不一致。
-use rossi_local_core::{
+use wulfperl::{
     decide_prefetch_allowed, interleaved_prefetch_positions, LocalSource, PagePixels,
     PrefetchDecision,
 };
@@ -339,7 +339,7 @@ struct PrefetchView {
     ///
     /// 直接喂本地核心的 `decide_prefetch_allowed` 作为 `last_prefetch_scroll_at`：
     /// **它要的就是这个语义**（「滚动」在 Rossi 这儿就是翻页），见
-    /// `rossi_local_core::prefetch_policy` 的模块文档。
+    /// `wulfperl::prefetch_policy` 的模块文档。
     last_show_at: Option<Instant>,
     /// 当前页是不是还没出图（喂 `visible_state_pending`）：0 = 已出图。
     visible_pending: usize,

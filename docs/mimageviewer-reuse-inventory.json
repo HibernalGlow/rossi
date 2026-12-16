@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "rust_roots": [
-    "rust/local_core/src",
+    "rust/wulfperl/src",
     "rust/gpu_present/src",
     "rust/ocr_core/src",
     "rust/src"
@@ -11,7 +11,7 @@
       "id": "margin_fit",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/margin_fit.rs"
+        "rust/wulfperl/src/margin_fit.rs"
       ],
       "upstream": [
         "src/margin_fit.rs"
@@ -61,9 +61,9 @@
       "id": "folder_tree",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/folder_tree.rs",
-        "rust/local_core/src/folder_tree",
-        "rust/local_core/src/same_name_folder_book.rs"
+        "rust/wulfperl/src/folder_tree.rs",
+        "rust/wulfperl/src/folder_tree",
+        "rust/wulfperl/src/same_name_folder_book.rs"
       ],
       "upstream": [
         "src/folder_tree.rs",
@@ -87,7 +87,7 @@
       "id": "fs_entry",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/fs_entry.rs"
+        "rust/wulfperl/src/fs_entry.rs"
       ],
       "upstream": [
         "src/fs_entry.rs"
@@ -110,8 +110,8 @@
       "id": "page_load_scheduler",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/page_load_scheduler.rs",
-        "rust/local_core/src/page_load_scheduler"
+        "rust/wulfperl/src/page_load_scheduler.rs",
+        "rust/wulfperl/src/page_load_scheduler"
       ],
       "upstream": [
         "src/fs_page_load_scheduler.rs"
@@ -134,7 +134,7 @@
       "id": "prefetch_policy",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/prefetch_policy.rs"
+        "rust/wulfperl/src/prefetch_policy.rs"
       ],
       "upstream": [
         "src/app/prefetch_policy.rs"
@@ -157,7 +157,7 @@
       "id": "page_split",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/page_split.rs"
+        "rust/wulfperl/src/page_split.rs"
       ],
       "upstream": [
         "src/page_split.rs"
@@ -180,7 +180,7 @@
       "id": "folder_pane",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/folder_pane.rs"
+        "rust/wulfperl/src/folder_pane.rs"
       ],
       "upstream": [
         "src/folder_pane.rs"
@@ -204,7 +204,7 @@
       "id": "search_query",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/search_query.rs"
+        "rust/wulfperl/src/search_query.rs"
       ],
       "upstream": [
         "src/search_query.rs"
@@ -227,7 +227,7 @@
       "id": "search_norm",
       "classification": "source_port",
       "local": [
-        "rust/local_core/src/search_norm.rs"
+        "rust/wulfperl/src/search_norm.rs"
       ],
       "upstream": [
         "src/search_norm.rs"
@@ -250,7 +250,7 @@
       "id": "path_key",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/path_key.rs"
+        "rust/wulfperl/src/path_key.rs"
       ],
       "upstream": [
         "src/path_key.rs"
@@ -274,7 +274,7 @@
       "id": "filename_sort",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/filename_sort.rs"
+        "rust/wulfperl/src/filename_sort.rs"
       ],
       "upstream": [
         "src/filename_sort.rs"
@@ -296,7 +296,7 @@
       "id": "auto_aspect",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/auto_aspect.rs"
+        "rust/wulfperl/src/auto_aspect.rs"
       ],
       "upstream": [
         "src/auto_aspect.rs"
@@ -318,7 +318,7 @@
       "id": "archive_metadata",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/archive_converter.rs"
+        "rust/wulfperl/src/archive_converter.rs"
       ],
       "upstream": [
         "src/archive_converter.rs"
@@ -362,7 +362,7 @@
       "id": "entry_name",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/entry_name.rs"
+        "rust/wulfperl/src/entry_name.rs"
       ],
       "upstream": [
         "src/archive_converter.rs"
@@ -384,7 +384,7 @@
       "id": "ai_size_limit",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/ai_size_limit.rs"
+        "rust/wulfperl/src/ai_size_limit.rs"
       ],
       "upstream": [
         "src/ai/upscale.rs"
@@ -406,7 +406,7 @@
       "id": "ai_tiles",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/ai_tiles.rs"
+        "rust/wulfperl/src/ai_tiles.rs"
       ],
       "upstream": [
         "src/ai/upscale.rs"
@@ -430,7 +430,7 @@
       "id": "fast_resize",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/fast_resize.rs"
+        "rust/wulfperl/src/fast_resize.rs"
       ],
       "upstream": [
         "src/fast_resize.rs"
@@ -454,7 +454,7 @@
       "id": "natural_sort",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/ui_helpers.rs"
+        "rust/wulfperl/src/ui_helpers.rs"
       ],
       "upstream": [
         "src/ui_helpers.rs"
@@ -477,7 +477,7 @@
       "id": "rotation",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/rotation.rs"
+        "rust/wulfperl/src/rotation.rs"
       ],
       "upstream": [
         "src/rotation_db.rs",
@@ -500,8 +500,8 @@
       "id": "catalog",
       "classification": "source_slice",
       "local": [
-        "rust/local_core/src/catalog.rs",
-        "rust/local_core/src/catalog"
+        "rust/wulfperl/src/catalog.rs",
+        "rust/wulfperl/src/catalog"
       ],
       "upstream": [
         "src/catalog.rs"
@@ -523,7 +523,7 @@
       "id": "thumb_loader",
       "classification": "source_slice",
       "local": [
-        "rust/local_core/src/thumb_loader.rs"
+        "rust/wulfperl/src/thumb_loader.rs"
       ],
       "upstream": [
         "src/thumb_loader.rs",
@@ -547,7 +547,7 @@
       "id": "thumbnail_pipeline",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/thumbnail_pipeline.rs"
+        "rust/wulfperl/src/thumbnail_pipeline.rs"
       ],
       "upstream": [
         "src/thumb_loader.rs",
@@ -570,8 +570,8 @@
       "id": "decode",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/decode.rs",
-        "rust/local_core/src/jxl_backend.rs"
+        "rust/wulfperl/src/decode.rs",
+        "rust/wulfperl/src/jxl_backend.rs"
       ],
       "upstream": [
         "src/canonical_image_loader.rs",
@@ -598,8 +598,8 @@
       "id": "zip_source",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/zip_source.rs",
-        "rust/local_core/src/zip_loader.rs"
+        "rust/wulfperl/src/zip_source.rs",
+        "rust/wulfperl/src/zip_loader.rs"
       ],
       "upstream": [
         "src/zip_loader.rs",
@@ -622,8 +622,8 @@
       "id": "rar_source",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/rar_source.rs",
-        "rust/local_core/src/rar_loader.rs"
+        "rust/wulfperl/src/rar_source.rs",
+        "rust/wulfperl/src/rar_loader.rs"
       ],
       "upstream": [
         "src/rar_loader.rs",
@@ -646,7 +646,7 @@
       "id": "unrar_dependency",
       "classification": "direct_dependency",
       "local": [
-        "rust/local_core/Cargo.toml"
+        "rust/wulfperl/Cargo.toml"
       ],
       "upstream": [
         "crates/unrar-patched"
@@ -669,11 +669,11 @@
       "id": "source_and_navigation",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/lib.rs",
-        "rust/local_core/src/folder_source.rs",
-        "rust/local_core/src/book_navigation.rs",
-        "rust/local_core/src/page_order.rs",
-        "rust/local_core/src/media_formats.rs"
+        "rust/wulfperl/src/lib.rs",
+        "rust/wulfperl/src/folder_source.rs",
+        "rust/wulfperl/src/book_navigation.rs",
+        "rust/wulfperl/src/page_order.rs",
+        "rust/wulfperl/src/media_formats.rs"
       ],
       "upstream": [
         "src/books.rs",
@@ -698,9 +698,9 @@
       "id": "file_browser",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/file_manager.rs",
-        "rust/local_core/src/file_manager",
-        "rust/local_core/src/file_tree.rs"
+        "rust/wulfperl/src/file_manager.rs",
+        "rust/wulfperl/src/file_manager",
+        "rust/wulfperl/src/file_tree.rs"
       ],
       "upstream": [
         "src/folder_tree.rs",
@@ -727,7 +727,7 @@
       "id": "file_ops",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/file_ops"
+        "rust/wulfperl/src/file_ops"
       ],
       "upstream": [
         "src/delete_worker.rs",
@@ -770,8 +770,8 @@
       "id": "settings",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/settings.rs",
-        "rust/local_core/src/settings_db.rs"
+        "rust/wulfperl/src/settings.rs",
+        "rust/wulfperl/src/settings_db.rs"
       ],
       "upstream": [
         "src/settings.rs",
@@ -795,7 +795,7 @@
       "id": "activity_gate",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/activity_gate.rs"
+        "rust/wulfperl/src/activity_gate.rs"
       ],
       "upstream": [
         "src/activity_gate.rs"
@@ -817,7 +817,7 @@
       "id": "susie_loader",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/susie_loader.rs"
+        "rust/wulfperl/src/susie_loader.rs"
       ],
       "upstream": [
         "src/susie_loader.rs"
@@ -839,7 +839,7 @@
       "id": "books",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/books.rs"
+        "rust/wulfperl/src/books.rs"
       ],
       "upstream": [
         "src/books.rs"
@@ -861,7 +861,7 @@
       "id": "final_pipeline",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/final_pipeline.rs"
+        "rust/wulfperl/src/final_pipeline.rs"
       ],
       "upstream": [
         "src/ai/final_pipeline.rs",
@@ -885,7 +885,7 @@
       "id": "animation",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/animation.rs"
+        "rust/wulfperl/src/animation.rs"
       ],
       "upstream": [
         "src/canonical_image_loader.rs",
@@ -909,7 +909,7 @@
       "id": "perf_sink",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/perf_sink.rs"
+        "rust/wulfperl/src/perf_sink.rs"
       ],
       "upstream": [
         "src/perf.rs"
@@ -931,7 +931,7 @@
       "id": "operation_binding",
       "classification": "independent",
       "local": [
-        "rust/local_core/src/operation_binding"
+        "rust/wulfperl/src/operation_binding"
       ],
       "upstream": [
         "src/keymap.rs",
@@ -954,7 +954,7 @@
       "id": "wave_peaks",
       "classification": "compatibility_rewrite",
       "local": [
-        "rust/local_core/src/wave_peaks.rs"
+        "rust/wulfperl/src/wave_peaks.rs"
       ],
       "upstream": [
         "src/video/seek_strip_wave.rs"
@@ -976,7 +976,7 @@
       "id": "local_probes",
       "classification": "independent",
       "local": [
-        "rust/local_core/src/bin"
+        "rust/wulfperl/src/bin"
       ],
       "upstream": [],
       "repository": "none",
@@ -1011,7 +1011,7 @@
       "tests": [
         "windcore mimage_onnx 8 项单测与 onnx_pipeline_bench",
         "rossi_ocr_core 35 项单测（ort half feature 对齐）",
-        "local_core ai_tiles/ai_size_limit 回归"
+        "wulfperl ai_tiles/ai_size_limit 回归"
       ],
       "parity_gaps": [
         "固定 tensor shape/零填充、alpha、重叠 seam、倍率和像素容差；DirectML/Windows 实机与 MangaJaNai 在线下载模型包实跑仍待端到端验证"
@@ -1185,7 +1185,7 @@
       ],
       "repository": "mimageviewer",
       "reviewed_at": "08cca1eca184892f0256e5ec281d520c75941291",
-      "reason": "FRB 传输/会话/取消与 DTO 连接 Flutter；实际纯逻辑在 local_core",
+      "reason": "FRB 传输/会话/取消与 DTO 连接 Flutter；实际纯逻辑在 wulfperl",
       "owner": "FRB/Flutter 维护者",
       "tests": [
         "现有 Flutter 文件管理与缩略图测试",
@@ -1195,7 +1195,7 @@
         "过桥生命周期/取消、并发与平台验证"
       ],
       "parity": "未证明与上游完整链路等价",
-      "action": "保持薄桥接，新增共享逻辑放 local_core"
+      "action": "保持薄桥接，新增共享逻辑放 wulfperl"
     },
     {
       "id": "ocr_ffi",
@@ -1301,7 +1301,7 @@
       "id": "exif_orientation",
       "classification": "direct_source",
       "local": [
-        "rust/local_core/src/exif_orientation.rs"
+        "rust/wulfperl/src/exif_orientation.rs"
       ],
       "upstream": [
         "src/thumb_loader.rs",
@@ -1325,9 +1325,9 @@
       "id": "upstream_build_boundary",
       "classification": "adapter",
       "local": [
-        "rust/local_core/build.rs",
-        "rust/local_core/build_support",
-        "rust/local_core/upstream_sources.json"
+        "rust/wulfperl/build.rs",
+        "rust/wulfperl/build_support",
+        "rust/wulfperl/upstream_sources.json"
       ],
       "upstream": [],
       "repository": "none",
@@ -1347,7 +1347,7 @@
       "id": "adjustment",
       "classification": "source_slice",
       "local": [
-        "rust/local_core/src/adjustment.rs"
+        "rust/wulfperl/src/adjustment.rs"
       ],
       "upstream": [
         "src/adjustment.rs"
@@ -1375,7 +1375,7 @@
       "id": "local_adjust_bridge",
       "classification": "adapter",
       "local": [
-        "rust/local_core/src/local_adjust.rs"
+        "rust/wulfperl/src/local_adjust.rs"
       ],
       "upstream": [
         "crates/local-adjust-core"

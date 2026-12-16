@@ -1,7 +1,7 @@
 //! 文件管理器的对外数据结构：FRB 快照、页签、条目与目录树投影。
 
 use crate::api::local::LocalRootLocation;
-use rossi_local_core::file_manager::ViewMode;
+use wulfperl::file_manager::ViewMode;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum FileManagerInternalItemsMode {

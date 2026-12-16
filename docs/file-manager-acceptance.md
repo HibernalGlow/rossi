@@ -30,7 +30,7 @@
 | e | 空白区双击返回上一级，且与「单击进入目录」不互相吃掉 |
 
 归属：core（选中集合、操作语义、回收站）+ FRB（动作与结果 DTO）+ Dart（多选手势、右键菜单、拖拽）
-证据点：`local_core` 目前**零 fs 写操作**；`with_session` 的 clone-commit 事务已存在于 `rust/src/api/file_manager.rs`。
+证据点：`wulfperl` 目前**零 fs 写操作**；`with_session` 的 clone-commit 事务已存在于 `rust/src/api/file_manager.rs`。
 
 ### 判据 F2 — 目录监听与自动刷新
 
@@ -42,7 +42,7 @@
 | d | **变异验证**：把 watcher 摘掉后本条必须变红。否则就是空转断言（参见 `MEMORY.md` 第 6 条） |
 
 归属：core（监听 + revision）+ FRB（推送或轮询通道）+ Dart（刷新触发）
-证据点：`rust/Cargo.toml`、`local_core/Cargo.toml` 目前**无 `notify` 依赖**。
+证据点：`rust/Cargo.toml`、`wulfperl/Cargo.toml` 目前**无 `notify` 依赖**。
 
 ### 判据 F3 — 归档转换、缓存、密码与进度
 
@@ -150,7 +150,7 @@ Widget 测试覆盖窄栏点击与失败后保留输入。悬浮列宿主仍是�
 |---|---|---|
 | Dart 静态 | `dart analyze lib/` | **连目录跑**；文件管理器相关看 `lib/workspace/` + `lib/src/rust/` |
 | Widget | `env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy flutter test test/workspace/` | 本机必须解沙箱代理，否则报 `Invalid WebSocket upgrade request` |
-| Rust | `cd rust && cargo test -p rossi_local_core` | **`local_core` 不在 default-members**，裸 `cargo test` 只跑 windcore，跑不到本判据 |
+| Rust | `cd rust && cargo test -p wulfperl` | **`wulfperl` 不在 default-members**，裸 `cargo test` 只跑 windcore，跑不到本判据 |
 | 变异验证 | `python3 test/workspace/mutation_check.py` | 每个变异体**从干净基线出发**（前一个残留会造假红），并区分"判据失败"与"编译错" |
 | 实机 | 五个平台各跑一次 | 模拟器 / 桌面枚举不能顶替移动端（见 F11-b） |
 

@@ -3,7 +3,7 @@ use std::path::Path;
 
 use anyhow::Result;
 use flutter_rust_bridge::frb;
-use rossi_local_core::thumbnail_pipeline::{
+use wulfperl::thumbnail_pipeline::{
     get_cached_book_dimensions, get_or_create_thumbnail, pick_aspect_for_cached_book,
 };
 
@@ -60,15 +60,15 @@ pub fn get_file_manager_entry_thumbnail(
     max_long_side: Option<u32>,
 ) -> Result<Option<Vec<u8>>> {
     let sort = match sort_order.as_deref() {
-        Some("FileName") => Some(rossi_local_core::settings::SortOrder::FileName),
-        Some("Numeric") => Some(rossi_local_core::settings::SortOrder::Numeric),
-        Some("DateAsc") => Some(rossi_local_core::settings::SortOrder::DateAsc),
-        Some("DateDesc") => Some(rossi_local_core::settings::SortOrder::DateDesc),
-        Some("NameAsc") => Some(rossi_local_core::settings::SortOrder::NameAsc),
-        Some("NameDesc") => Some(rossi_local_core::settings::SortOrder::NameDesc),
+        Some("FileName") => Some(wulfperl::settings::SortOrder::FileName),
+        Some("Numeric") => Some(wulfperl::settings::SortOrder::Numeric),
+        Some("DateAsc") => Some(wulfperl::settings::SortOrder::DateAsc),
+        Some("DateDesc") => Some(wulfperl::settings::SortOrder::DateDesc),
+        Some("NameAsc") => Some(wulfperl::settings::SortOrder::NameAsc),
+        Some("NameDesc") => Some(wulfperl::settings::SortOrder::NameDesc),
         _ => None,
     };
-    rossi_local_core::thumbnail_pipeline::get_or_create_file_manager_thumbnail(
+    wulfperl::thumbnail_pipeline::get_or_create_file_manager_thumbnail(
         Path::new(&cache_dir),
         Path::new(&entry_path),
         is_dir,

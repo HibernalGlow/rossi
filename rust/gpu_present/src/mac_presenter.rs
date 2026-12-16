@@ -14,7 +14,7 @@ use crate::ambient::{sample_edge_palette, AmbientPalette};
 use crate::enhance;
 use crate::wgpu_resampler::{ResampleTimings, WgpuResampler};
 use anyhow::{anyhow, Context, Result};
-use rossi_local_core::{
+use wulfperl::{
     compute_final_pipeline_keep_set, interleaved_prefetch_positions, LocalSource, PagePixels,
 };
 

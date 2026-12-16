@@ -51,7 +51,7 @@ $D audit --snapshot /tmp/foo.json --file ../../lib/xxx/foo.dart
 这些语言没有接进 AST，但同样的「只搬家」判据仍然成立：
 
 ```bash
-dart bin/ast_split.dart text-snapshot --files rust/local_core/src/foo.rs --out /tmp/foo.json
+dart bin/ast_split.dart text-snapshot --files rust/wulfperl/src/foo.rs --out /tmp/foo.json
 # ……手动把整块行搬到 foo/ 下的新文件，并在原文件加 mod/使用 语句……
 dart bin/ast_split.dart text-audit --snapshot /tmp/foo.json     # 必须 TEXT AUDIT PASS
 ```

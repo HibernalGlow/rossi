@@ -27,7 +27,7 @@ import 'package:zephyr/util/rust/rust_loader.dart';
 /// 2. **上屏本身**：`handleOpened > 0`。我们先渲染、再通知引擎取帧
 ///    （`framesMarked`），但那只证明我们喊过；引擎真的打开句柄，才证明屏幕上的
 ///    像素确实来自 Rust 侧那张纹理 —— 而不是某个默认的空白纹理。
-/// 3. **收敛后的页来源两侧一致**：页面用的 `LocalPageSource`（`local_core` 会话）
+/// 3. **收敛后的页来源两侧一致**：页面用的 `LocalPageSource`（`wulfperl` 会话）
 ///    与呈现器自己数出来的页数必须相等。这是「先收敛页来源」那句话能不能
 ///    兑现的**唯一**硬证据 —— 两侧不一致时 GPU 路会静默地画错页。
 /// 4. **显示节点自己会把两条路接对**：就绪前落在 CPU 兜底（出现 `RawImage`），
@@ -144,7 +144,7 @@ void main() {
       reason: '打不开来源：${opened is PageSourceRejected ? opened.message : ''}',
     );
     final PageSource source = (opened as PageSourceOpened).source;
-    log('页面来源：${source.pageCount} 页，kind 由 local_core 判定');
+    log('页面来源：${source.pageCount} 页，kind 由 wulfperl 判定');
 
     expect(source.pageCount, greaterThan(0), reason: '来源里没有可显示的页');
     expect(source.rasterTargetFor(0), isNotNull);
@@ -155,7 +155,7 @@ void main() {
     // ── 收敛的核心断言 ──
     //
     // 呈现器**自己**也打开同一份文件（像素不过桥的代价）。两侧能对同一页达成一致，
-    // 靠的是它们跑同一份枚举代码（`rossi_gpu_present` 依赖 `rossi_local_core`），
+    // 靠的是它们跑同一份枚举代码（`rossi_gpu_present` 依赖 `wulfperl`），
     // 而不是靠任何同步动作。所以这条断言不是"顺带检查"，它就是那个前提本身。
     const GpuPresentBridge bridge = GpuPresentBridge();
     final int nativeCount = await bridge.open(path);

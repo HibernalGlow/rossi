@@ -26,7 +26,7 @@
 //! 应当在**线性空间**求平均再转回来，但那会得到更"平"的颜色；背景要的是与
 //! 页面边沿观感一致，sRGB 下平均反而更贴近人眼预期。这是一个刻意的选择。
 
-use rossi_local_core::PagePixels;
+use wulfperl::PagePixels;
 
 /// 每条边取几个色标。与 neoview 的 `EDGE_MATCH_DEFAULTS.stops` 同量级。
 pub const STOPS: usize = 6;

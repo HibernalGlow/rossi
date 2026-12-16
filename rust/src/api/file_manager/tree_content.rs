@@ -2,7 +2,7 @@
 use std::collections::HashMap;
 use std::path::Path;
 
-use rossi_local_core::FileManagerState;
+use wulfperl::FileManagerState;
 
 use super::{
     map_entry,

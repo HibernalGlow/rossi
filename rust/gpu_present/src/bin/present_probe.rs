@@ -27,7 +27,7 @@ mod win {
     use anyhow::{anyhow, Context, Result};
     use clap::Parser;
     use rossi_gpu_present::{Presenter, BACKGROUND_RGBA8};
-    use rossi_local_core::LocalSource;
+    use wulfperl::LocalSource;
 
     #[derive(Parser, Debug)]
     #[command(

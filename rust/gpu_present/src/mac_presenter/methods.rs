@@ -250,7 +250,7 @@ impl MacPresenter {
         // 新一帧开始就清空上一帧分段，避免本次失败或缓存命中时继续显示旧 GPU 阶段。
         self.last = PresentTimings::default();
         let _foreground = self.hub.foreground();
-        let _interactive_budget = rossi_local_core::compute_budget::begin_interactive_decode();
+        let _interactive_budget = wulfperl::compute_budget::begin_interactive_decode();
         if dst_ptr.is_null() {
             return Err(anyhow!("目标像素缓冲区指针为空"));
         }
@@ -591,7 +591,7 @@ impl MacPresenter {
         target_height: u32,
     ) -> Result<()> {
         let bytes = std::fs::read(image_path)?;
-        let pixels = rossi_local_core::decode::decode_rgba(&bytes)?;
+        let pixels = wulfperl::decode::decode_rgba(&bytes)?;
         eprintln!(
             "[Rossi GPU] set_enhanced_image: index={}, path={}, decoded {}x{}",
             index, image_path, pixels.width, pixels.height
@@ -630,7 +630,7 @@ impl MacPresenter {
             None
         };
         let _interactive_budget = if mark_current {
-            Some(rossi_local_core::compute_budget::begin_interactive_decode())
+            Some(wulfperl::compute_budget::begin_interactive_decode())
         } else {
             None
         };

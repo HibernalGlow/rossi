@@ -558,7 +558,7 @@ impl WgpuResampler {
     #[cfg(not(target_arch = "wasm32"))]
     pub fn resample_page_to_buffer_timed(
         &mut self,
-        pixels: &Arc<rossi_local_core::decode::PagePixels>,
+        pixels: &Arc<wulfperl::decode::PagePixels>,
         target_w: u32,
         target_h: u32,
         dst_ptr: *mut u8,

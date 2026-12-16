@@ -113,7 +113,7 @@ if(CARGO_EXECUTABLE AND EXISTS "${CARGO_EXECUTABLE}")
 
   # cargo 的 [env] 段是按**当前工作目录**向上找 .cargo/config.toml 的，
   # 而这里的 cwd 是构建目录 —— 够不到仓库根的那份。dav1d（AVIF 解码）
-  # 要经 pkg-config 找，缺了它 local_core 的 build script 会直接失败，
+  # 要经 pkg-config 找，缺了它 wulfperl 的 build script 会直接失败，
   # 所以显式把环境递进去。
   if(DEFINED ENV{PKG_CONFIG_PATH})
     # ⚠ 必须转义分号再交出去。
@@ -136,12 +136,12 @@ if(CARGO_EXECUTABLE AND EXISTS "${CARGO_EXECUTABLE}")
     list(APPEND GPU_PRESENT_ENV "VCPKG_ROOT=$ENV{VCPKG_ROOT}")
   endif()
 
-  # 呈现器解出来的每一个像素都来自 local_core（归档 / 解码），它的源码变了
+  # 呈现器解出来的每一个像素都来自 wulfperl（归档 / 解码），它的源码变了
   # 就必须重编 DLL。少了这条依赖，改完 Rust 再构建会**静默沿用旧的 dll** ——
   # 现象是"改了代码却没变化"，排查时会先去怀疑 cargo 没重编，方向全错。
   # 连 Cargo.lock 一起盯着：依赖升级同样会让产物本身失效。
   file(GLOB_RECURSE GPU_PRESENT_CORE_SOURCES
-       "${CMAKE_SOURCE_DIR}/../rust/local_core/src/*.rs")
+       "${CMAKE_SOURCE_DIR}/../rust/wulfperl/src/*.rs")
   file(GLOB_RECURSE GPU_PRESENT_OWN_SOURCES
        "${GPU_PRESENT_DIR}/src/*.rs")
   set(GPU_PRESENT_SOURCES

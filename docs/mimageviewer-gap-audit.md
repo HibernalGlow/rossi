@@ -47,7 +47,7 @@ FRB 暴露了 API、扩展名被识别、状态在 Dart 侧重算。
 | B1 | 许可 | mImageViewer = MIT ⇒ 可原文拷入，**每个文件头保留版权与来源声明** | 混入 GPL 源码把整仓拖成 GPL |
 | B2 | 平台 | 上游大量 Windows 专有：`IFileOperation`、WIC、D3D11/DComp、`SHDoDragDrop`、Susie `.spi`（32bit）、DPAPI、WASAPI、`Known Folder API` | 直接搬 = 编译不过，或把跨平台产品锁死 Windows |
 | B3 | 架构 | 上游是单体 egui 应用（`src/app.rs` 76 111 行、`src/ui_fullscreen.rs` 70 457 行）⇒ **只搬纯函数 / 纯策略 / 无 UI 模块**；UI 一律在 Flutter 侧重建 | 把 egui 拖进来等于在 Rossi 里重建一个 App |
-| B4 | 依赖树 | `local_core` 刻意克制：`anyhow / image / zune-* / zip / unrar(patched) / rusqlite / sha2 / webp / fast_image_resize / jxl / symphonia`。上游的 `ffmpeg / pdfium / ort / tantivy / eframe` **不进这一层** | 依赖爆炸拖垮编译与交叉编译 |
+| B4 | 依赖树 | `wulfperl` 刻意克制：`anyhow / image / zune-* / zip / unrar(patched) / rusqlite / sha2 / webp / fast_image_resize / jxl / symphonia`。上游的 `ffmpeg / pdfium / ort / tantivy / eframe` **不进这一层** | 依赖爆炸拖垮编译与交叉编译 |
 | B5 | 范围 | v0.1 = 本地漫画 → 归档直读 → 解码 → GPU 上屏 → 超分（视频已由 ADR-0016 解冻）。OCR / 上色 / Anime4K / 在线源仍在冻结线外 | 冻结线失守，判据 A–E 收敛没有终点 |
 
 **搬运原则**（既有范式）：T1/T2 搬入的源码**保住上游的名字**——函数名、类型名、常量名、
@@ -60,7 +60,7 @@ FRB 暴露了 API、扩展名被识别、状态在 Dart 侧重算。
 | | 体量 |
 |---|---|
 | 上游 `src/` | **461 个 `.rs` ≈ 91 万行**（顶层 239 个 536 346 行 + 子目录 373 466 行：`app/` 141 695、`video/` 127 458、`ui_dialogs/` 39 453、`remote_ipc/` 34 977、`ai/` 5 615…），另有 16 个 crate |
-| Rossi `rust/local_core/src` | **40 个模块 17 928 行**（其中 10 份逐字移植） |
+| Rossi `rust/wulfperl/src` | **40 个模块 17 928 行**（其中 10 份逐字移植） |
 
 差距不是「少写了几千行」，而是**上游有一整个「图库管理器 + 编辑器」的形状**，
 Rossi 要的是「阅读器」。所以下面每条候选的价值由
@@ -82,7 +82,7 @@ Rossi 要的是「阅读器」。所以下面每条候选的价值由
 | 横长页左右分割 | `page_split.rs`（**已搬**，剥 egui） | `page_split.rs`（484） |
 | 缩略图比例自动选择 | `auto_aspect.rs`（**已搬**） | `auto_aspect.rs`（484） |
 | 文件浏览的排序 / 隐藏 / 特殊项规则 | `filename_sort.rs`、`fs_entry.rs`、`folder_tree.rs`（**已搬**） | 同名三份 |
-| 操作绑定引擎（动作注册表 / 预设 / 冲突 / 轮盘 schema / 绑定表持久化 + 设置页编辑） | `rust/local_core/src/operation_binding/**`、`lib/service/operation_binding/**` | 上游 `keymap.rs`（13 417）——**Rossi 自研，不搬** |
+| 操作绑定引擎（动作注册表 / 预设 / 冲突 / 轮盘 schema / 绑定表持久化 + 设置页编辑） | `rust/wulfperl/src/operation_binding/**`、`lib/service/operation_binding/**` | 上游 `keymap.rs`（13 417）——**Rossi 自研，不搬** |
 | 视频播放（一页可以是视频） | `lib/video/**`（media_kit / libmpv）+ `wave_peaks.rs` | `src/video/**`（127 458）——**引擎语义映射，不搬解码器**（ADR-0016） |
 | 托盘 | `lib/platform/desktop/system_tray.dart` | `tray.rs`（787） |
 
@@ -163,11 +163,11 @@ FTS5 语义可用已实测（真实中文名 + bigram 切分：`MATCH '星空'` 
 **多选是 G-30 的前置**：上游 `delete_worker::spawn(paths: Vec<PathBuf>, …)` 原生收多路径，
 而 Rossi 的 FM 此前**没有任何选中集合**。文件操作与多选必须一起设计，否则会做出
 「只能删当前光标那一项」的形态。**这一条已经按它说的方式做了**（ADR-0017）：
-`local_core::file_ops::selection` 先落地，`execute` 才拿得到「一串路径」这个输入。
+`wulfperl::file_ops::selection` 先落地，`execute` 才拿得到「一串路径」这个输入。
 
 ### 4.3.1 G-30 的落地状态（2026-09-20）
 
-已做：`local_core::file_ops`（选中 / 执行 / 剪贴板三块）+ FRB 桥 + MD3 右键菜单 + 多选操作条。
+已做：`wulfperl::file_ops`（选中 / 执行 / 剪贴板三块）+ FRB 桥 + MD3 右键菜单 + 多选操作条。
 **未做：G-30 那一行原方案里的「外面套 G-03 的事务壳」。** 这不是遗漏而是显式的分期 ——
 G-03（`book_fs_journal.rs`，crash-safe 的 forward/rollback 自证）是**另一条**候选，
 它要的是「崩溃后重放」，而本轮交付的是「跑完逐条报结果 + 会话内可撤销」：
@@ -253,7 +253,7 @@ G-03（`book_fs_journal.rs`，crash-safe 的 forward/rollback 自证）是**另�
 Rossi 与 mImageViewer 的差距集中在四块，其余是长尾：
 
 1. **写不出去**——文件操作、目录监听、归档转换、制本，全属「对用户数据做修改」的动作；
-   `local_core` 生产代码里目前**一处用户路径写操作都没有**（实测：`fs::remove_file|rename|copy|create_dir`
+   `wulfperl` 生产代码里目前**一处用户路径写操作都没有**（实测：`fs::remove_file|rename|copy|create_dir`
    只在测试夹具里出现），所以这四块是同一类缺口。
 2. **索引不起来**——标签 / 评分 / 全文索引 / 内容身份 / 阅读元数据库。
 3. **认得出打不开**——7z / LZH / 固实·加密 RAR / PDF / 音频。
@@ -266,7 +266,7 @@ Rossi 与 mImageViewer 的差距集中在四块，其余是长尾：
 搬源码类沿用既有机制，不发明新流程：
 
 ```bash
-cd rust && cargo test -p rossi_local_core      # local_core 不在 default-members，裸 cargo test 跑不到
+cd rust && cargo test -p wulfperl      # wulfperl 不在 default-members，裸 cargo test 跑不到
 python script/sync_vendored_modules.py         # 自检：有没有未登记的偏离
 dart analyze lib/                              # 连目录跑
 ```

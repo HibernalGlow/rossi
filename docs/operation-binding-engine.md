@@ -4,7 +4,7 @@
 
 公共引擎位于 `rust/operation_binding_core`，只依赖 serde、serde_json、anyhow。
 框架事件采集、控件命中、动作执行由宿主负责；Rossi 的动作目录、默认表、九宫格几何、
-阅读方向、轮盘配置仍在 `rossi_local_core::operation_binding`。FRB 是其薄入口。
+阅读方向、轮盘配置仍在 `wulfperl::operation_binding`。FRB 是其薄入口。
 
 - [公共 API、匹配契约与迁移说明](../rust/operation_binding_core/README.md)
 - [v2 JSON Schema](../rust/operation_binding_core/schema.v2.json)
@@ -36,9 +36,9 @@ Flutter 单击等 Reader 赢得手势竞争后再派发，避免与视频按钮�
 下文保留最初草案及历史交互记录，用于追溯；其中 Area 设备、v1 格式、会话 API 草案和
 未来待办不代表当前协议。现行规范以上面的 v2 文档与实际源码为准。
 
-本文是 ADR-0015 的**落地设计**：引擎住 `rossi_local_core`（纯 Rust），FRB 薄入口在
+本文是 ADR-0015 的**落地设计**：引擎住 `wulfperl`（纯 Rust），FRB 薄入口在
 `rust/src/api/operation_binding.rs`，UI 只做「采集事件 → 问核心 → 执行动作」。
-形状照文件管理器（`local_core/src/file_manager.rs` + `src/api/file_manager.rs`）。
+形状照文件管理器（`wulfperl/src/file_manager.rs` + `src/api/file_manager.rs`）。
 
 > 词汇以 `CONTEXT.md` §操作绑定 为准（动作 / 绑定 / 输入描述 / 上下文 / 冲突 / 绑定包）。
 > 目标形态照 neoview（`Xiranite/packages/nodes/neoview/src/domain/input/`），
@@ -60,7 +60,7 @@ Flutter 单击等 Reader 赢得手势竞争后再派发，避免与视频按钮�
 └──────────────────────────────────────────────────────────────────────────────────────┘
                 │
                 ▼
-┌─ 引擎  rossi_local_core::operation_binding（纯 Rust，不依赖 Flutter/egui/wgpu）──────┐
+┌─ 引擎  wulfperl::operation_binding（纯 Rust，不依赖 Flutter/egui/wgpu）──────┐
 │  model（descriptor / binding / context / chord）  registry（动作表）                 │
 │  resolve（事件 → 动作 id，纯函数）                conflict（冲突，阻止保存）         │
 │  bundle（format + format_version + sanitize）     store（JSON 持久化，导出=复制）    │
@@ -72,7 +72,7 @@ Flutter 单击等 Reader 赢得手势竞争后再派发，避免与视频按钮�
 
 ## 2. 核心数据模型（Rust 类型草案）
 
-目录模块 `rust/local_core/src/operation_binding/`：`model.rs` / `registry.rs` / `resolve.rs` /
+目录模块 `rust/wulfperl/src/operation_binding/`：`model.rs` / `registry.rs` / `resolve.rs` /
 `conflict.rs` / `bundle.rs` / `mod.rs`。
 
 ### 2.1 输入描述（9 类，schema 一次做全）
@@ -254,9 +254,9 @@ Dart 侧对应一个**薄** `OperationBindingController`：持有 session、把 
 ## 10. 落地清单（文件级）
 
 新增：
-- `rust/local_core/src/operation_binding/{mod,model,registry,resolve,conflict,bundle}.rs`
+- `rust/wulfperl/src/operation_binding/{mod,model,registry,resolve,conflict,bundle}.rs`
 - `rust/src/api/operation_binding.rs`（并在 `rust/src/api/mod.rs` 加 `pub mod operation_binding;`）
-- `rust/local_core/tests/operation_binding_*.rs`（对齐判据 E1–E4）
+- `rust/wulfperl/tests/operation_binding_*.rs`（对齐判据 E1–E4）
 
 改动（**待办，本次未动**）：
 - `lib/page/comic_read/method/key.dart`、`.../reader_input_controller.dart` —— 去掉键位判断，改为「采事件 → 问核心 → 执行」（判据 E2）。
@@ -265,7 +265,7 @@ Dart 侧对应一个**薄** `OperationBindingController`：持有 session、把 
 - `docs/v0.1_acceptance.md` §1 判据 E —— 「E1–E4 用 `flutter test`（纯 Dart）」一句改为 `cargo test` + FRB 往返（一行 + 追溯说明）。
 - 设置页新增「操作绑定」卡片，选项从核心注册表生成。
 
-> 备注：本仓有第二个写入方（`lib/workspace/**`、`rust/local_core/**` 等在被并发修改）。
+> 备注：本仓有第二个写入方（`lib/workspace/**`、`rust/wulfperl/**` 等在被并发修改）。
 > 上述「改动」与新增文件**只 add 自己的路径**，不要 `git add -A`。
 
 ## 11. 已落地（2026-09-19）：context 的 Dart adapter 与「阅读器按键优先」
@@ -314,7 +314,7 @@ Dart 侧对应一个**薄** `OperationBindingController`：持有 session、把 
 显示与鼠标选择使用 [flutter-pie-menu](https://github.com/rasitayaz/flutter-pie-menu)
 （`pie_menu 3.8.3`），不再维护自绘扇区和第二套 UI 命中算法。
 
-**核心**（`rust/local_core/src/operation_binding/radial.rs`）：
+**核心**（`rust/wulfperl/src/operation_binding/radial.rs`）：
 
 - 文档只有**形状与条目身份**：`RadialConfig { enabled, layerCount, activeMenuId, menus,
   radius, innerRadius, variant, startAngle, sweepAngle }`，`RadialMenuDefinition.layers`

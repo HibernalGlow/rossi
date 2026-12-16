@@ -62,7 +62,7 @@
 ## 5. 本轮验证状态
 
 - `flutter test test/venire_top_workspace_rule_editor_test.dart test/venire_customizable_action_surface_test.dart test/venire_masonry_grid_test.dart`：11 项通过。
-- `cd rust && cargo test -p rossi_local_core file_manager`：47 项通过。
+- `cd rust && cargo test -p wulfperl file_manager`：47 项通过。
 - `cd rust && cargo test -p windcore file_manager`：未通过，编译在 `rquickjs` 报 `can't find crate for rquickjs_macro`。
 - `flutter_rust_bridge_codegen generate`：同样在 `cargo expand` 编译阶段受 `rquickjs_macro` 错误阻塞，FRB Dart 枚举仍待生成。
 - `flutter test test/workspace/file_manager_toolbar_customization_test.dart`：未能编译。当前工作树缺少多个 Rossi 生成文件，包括 router 与 ObjectBox/JSON 生成输出，且出现其他并行源码编译错误。

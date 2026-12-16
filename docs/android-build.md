@@ -1,6 +1,6 @@
 # Android 构建：Rust 核心（windcore）的交叉编译前置
 
-> 这份讲的是 **`rust/` 那一坨（windcore + local_core + ocr_core）** 怎么在 Android 上编出来，
+> 这份讲的是 **`rust/` 那一坨（windcore + wulfperl + ocr_core）** 怎么在 Android 上编出来，
 > 以及一路踩到的四道墙各自的根因与修法。超分那条 waifu2x CLI 的路子另有一份：
 > `docs/android_realsr_build.md`（那部分是 ncnn/OpenCV 的 C++ 构建，与本文无关）。
 >

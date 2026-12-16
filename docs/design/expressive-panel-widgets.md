@@ -85,7 +85,7 @@
 
 `flutter test` 编的是整个 `lib/` 闭包，而这条共用工作树在别的 lane 在途改动期间会反复失配
 （实测同一轮里全仓 error 从 12 → 0 → 24 摆动，破损还会换层：Dart 侧干净后卡在
-`rossi_local_core` 的 Rust 编译上）。以下取自树干净那两次窗口。
+`wulfperl` 的 Rust 编译上）。以下取自树干净那两次窗口。
 
 **`test/workspace/` 12 个文件：78 通过 / 1 失败**，那 1 条不是本功能的：
 

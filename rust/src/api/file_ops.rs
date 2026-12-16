@@ -1,6 +1,6 @@
 //! 文件操作的 FRB 桥：**多选状态** + **写操作的入口**。
 //!
-//! 核心实现全在 `rossi_local_core::file_ops`（多选模型 / 跨平台执行 / 剪贴板）。
+//! 核心实现全在 `wulfperl::file_ops`（多选模型 / 跨平台执行 / 剪贴板）。
 //! 这一层只做三件核心里做不了的事：
 //!
 //! 1. **持有会话态的选中集合与剪贴板**。它们必须活在同一个地方、与文件列表同一个
@@ -34,7 +34,7 @@ use anyhow::{Error, anyhow};
 use dashmap::DashMap;
 use flutter_rust_bridge::frb;
 use lazy_static::lazy_static;
-use rossi_local_core::file_ops::{
+use wulfperl::file_ops::{
     ClipboardMode, ConflictPolicy, DirectoryClipboard, DirectorySelectionModel, FileMutation,
     FileOperationBatchResult, FileUndoReceipt, SystemTrashBackend, TrashBackend,
     chain_directory_selection, create_directory_selection, invert_directory_selection,
@@ -449,7 +449,7 @@ pub async fn file_ops_select_chain(
                     &session.selection,
                     generation,
                     end_index as usize,
-                    rossi_local_core::file_ops::ChainOptions {
+                    wulfperl::file_ops::ChainOptions {
                         anchor_index: anchor_index.map(|index| index as usize),
                         anchor_path: None,
                         end_path: &end_path,
@@ -734,7 +734,7 @@ pub async fn file_ops_create_directory(
             };
             let mut destination = parent.join(&name);
             if destination.exists() {
-                destination = rossi_local_core::file_ops::unique_destination(&destination);
+                destination = wulfperl::file_ops::unique_destination(&destination);
             }
             let mutations = vec![FileMutation::CreateDirectory {
                 destination_path: destination,

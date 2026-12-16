@@ -5,7 +5,7 @@ Flutter、FRB、Node、Bevy、文件浏览、图像或媒体处理。
 
 核心负责输入描述、可配置上下文、确定性匹配、冲突检测、诊断与 JSON 迁移。
 宿主负责真实事件采集、控件命中和消费、区域几何、动作目录与动作执行。
-Rossi 的 Reader、九宫格、默认表和阅读方向留在 `rossi_local_core::operation_binding`。
+Rossi 的 Reader、九宫格、默认表和阅读方向留在 `wulfperl::operation_binding`。
 
 ## 接入
 

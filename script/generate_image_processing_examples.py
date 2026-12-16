@@ -8,6 +8,7 @@ python script/generate_image_processing_examples.py
 
 from hashlib import sha256
 from pathlib import Path
+import os
 import io
 import json
 
@@ -17,7 +18,7 @@ from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parents[1]
 OUTPUT = ROOT / "asset/image/processing_examples"
-MODEL = ROOT / "vendor/mimageviewer/models/dejpg_realplksr_otf.onnx"
+MODEL = Path(os.environ.get("WULFPERL_MODEL_DIR", ROOT / "wulfperl-models")) / "dejpg_realplksr_otf.onnx"
 MODEL_SHA256 = "70832d4536202d7e83603debb7b3e47a798553f0b534e708a498a23939c905b2"
 
 

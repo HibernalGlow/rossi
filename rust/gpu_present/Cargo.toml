@@ -24,7 +24,7 @@ bytemuck = { version = "1.16", features = ["derive"] }
 
 # ── 桌面端（macOS / Windows）解码与归档直读依赖 ──
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-rossi_local_core = { path = "../local_core", default-features = false, features = [
+wulfperl = { path = "../wulfperl", default-features = false, features = [
     "avif",
     "jxl-rs-mt",
 ] }

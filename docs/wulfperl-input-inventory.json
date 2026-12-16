@@ -4,210 +4,143 @@
   "baseline_commit": "2d784d462da04ac8b5a83b92449af98a92e31a1e",
   "generated_by": "script/audit_wulfperl_inputs.py",
   "counts_by_kind": {
-    "ast_selected_source": 15,
-    "direct_path_source": 2,
-    "cargo_path_dependency": 2,
-    "model_or_fixture": 4
+    "ast_selected_source": 15
   },
   "items": [
     {
       "kind": "ast_selected_source",
       "source": "src/adjustment.rs",
-      "consumer": "rust/local_core/src/adjustment.rs",
+      "consumer": "rust/wulfperl/src/adjustment.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "adjustment"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/archive_converter.rs",
-      "consumer": "rust/local_core/src/archive_converter.rs",
+      "consumer": "rust/wulfperl/src/archive_converter.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "archive_metadata"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/ai/upscale.rs",
-      "consumer": "rust/local_core/src/ai_size_limit.rs",
+      "consumer": "rust/wulfperl/src/ai_size_limit.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "ai_size_limit"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/archive_converter.rs",
-      "consumer": "rust/local_core/src/entry_name.rs",
+      "consumer": "rust/wulfperl/src/entry_name.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "entry_dedup"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/fast_resize.rs",
-      "consumer": "rust/local_core/src/fast_resize.rs",
+      "consumer": "rust/wulfperl/src/fast_resize.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "fast_resize"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/ui_helpers.rs",
-      "consumer": "rust/local_core/src/ui_helpers.rs",
+      "consumer": "rust/wulfperl/src/ui_helpers.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "natural_sort"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/rotation_db.rs",
-      "consumer": "rust/local_core/src/rotation.rs",
+      "consumer": "rust/wulfperl/src/rotation.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "rotation"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/displayed_image_transform.rs",
-      "consumer": "rust/local_core/src/rotation.rs",
+      "consumer": "rust/wulfperl/src/rotation.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "rotation_uv"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/ai/upscale.rs",
-      "consumer": "rust/local_core/src/ai_tiles.rs",
+      "consumer": "rust/wulfperl/src/ai_tiles.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "ai_tiles"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/canonical_image_loader.rs",
-      "consumer": "rust/local_core/src/animation.rs",
+      "consumer": "rust/wulfperl/src/animation.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "animation_probe"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/thumb_loader.rs",
-      "consumer": "rust/local_core/src/exif_orientation.rs",
+      "consumer": "rust/wulfperl/src/exif_orientation.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "exif_orientation"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/ai/upscale.rs",
-      "consumer": "rust/local_core/src/ai_tiles.rs",
+      "consumer": "rust/wulfperl/src/ai_tiles.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "ai_tensor"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/app/prefetch_policy.rs",
-      "consumer": "rust/local_core/src/prefetch_policy.rs",
+      "consumer": "rust/wulfperl/src/prefetch_policy.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "prefetch_policy"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/path_key.rs",
-      "consumer": "rust/local_core/src/path_key.rs",
+      "consumer": "rust/wulfperl/src/path_key.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "path_key"
     },
     {
       "kind": "ast_selected_source",
       "source": "src/same_name_folder_book.rs",
-      "consumer": "rust/local_core/src/same_name_folder_book.rs",
+      "consumer": "rust/wulfperl/src/same_name_folder_book.rs",
       "owner": "Wulfperl provenance and source extraction",
       "method": "syn AST selection from pinned upstream source",
-      "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+      "verification": "cargo test -p wulfperl --test upstream_source_extraction",
       "id": "same_name_folder_book"
-    },
-    {
-      "kind": "direct_path_source",
-      "source": "src/auto_aspect.rs",
-      "consumer": "rust/local_core/src/auto_aspect.rs",
-      "owner": "Wulfperl source crate",
-      "method": "Rust path module",
-      "verification": "cargo test -p rossi_local_core"
-    },
-    {
-      "kind": "direct_path_source",
-      "source": "src/filename_sort.rs",
-      "consumer": "rust/local_core/src/filename_sort.rs",
-      "owner": "Wulfperl source crate",
-      "method": "Rust path module",
-      "verification": "cargo test -p rossi_local_core"
-    },
-    {
-      "kind": "cargo_path_dependency",
-      "source": "../../vendor/mimageviewer/crates/unrar-patched",
-      "consumer": "rust/local_core/Cargo.toml",
-      "owner": "Wulfperl crate distribution",
-      "method": "Cargo path dependency",
-      "verification": "cargo metadata --no-deps"
-    },
-    {
-      "kind": "cargo_path_dependency",
-      "source": "../../vendor/mimageviewer/crates/local-adjust-core",
-      "consumer": "rust/local_core/Cargo.toml",
-      "owner": "Wulfperl crate distribution",
-      "method": "Cargo path dependency",
-      "verification": "cargo metadata --no-deps"
-    },
-    {
-      "kind": "model_or_fixture",
-      "source": "testdata/archives/rar-multipart-filename-regression",
-      "consumer": "rust/local_core/src/folder_tree/tests.rs",
-      "owner": "Wulfperl manifest or test resources",
-      "method": "fixed upstream revision with checksum for models, testdata copied with license for fixtures",
-      "verification": "resource manifest and test fixture validation"
-    },
-    {
-      "kind": "model_or_fixture",
-      "source": "testdata/archives/rar-multipart-filename-regression",
-      "consumer": "rust/local_core/src/rar_source.rs",
-      "owner": "Wulfperl manifest or test resources",
-      "method": "fixed upstream revision with checksum for models, testdata copied with license for fixtures",
-      "verification": "resource manifest and test fixture validation"
-    },
-    {
-      "kind": "model_or_fixture",
-      "source": "models/dejpg_realplksr_otf.onnx",
-      "consumer": "rust/src/api/mimage_onnx.rs",
-      "owner": "Wulfperl manifest or test resources",
-      "method": "fixed upstream revision with checksum for models, testdata copied with license for fixtures",
-      "verification": "resource manifest and test fixture validation"
-    },
-    {
-      "kind": "model_or_fixture",
-      "source": "models/realcugan_4x_conservative.onnx",
-      "consumer": "rust/src/api/mimage_onnx.rs",
-      "owner": "Wulfperl manifest or test resources",
-      "method": "fixed upstream revision with checksum for models, testdata copied with license for fixtures",
-      "verification": "resource manifest and test fixture validation"
     }
   ]
 }

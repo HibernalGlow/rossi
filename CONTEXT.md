@@ -92,7 +92,7 @@ _Avoid_: 归档会话（session）、归档句柄池
 **在「Rust 解码 → 过桥 → `decodeImageFromPixels`」这条路径上它不是画质选项，
 是可用性前提**：一页 44.8 MPix 的原尺寸位图 170.8 MB，实测端到端 1526 ms 里
 有 1260 ms 花在搬运而不是解码，砍像素量就是砍那 1260 ms。
-_See_: `docs/v0.1-local-core.md` §5.3、`rust/local_core/src/bin/scale_probe.rs`
+_See_: `docs/v0.1-local-core.md` §5.3、`rust/wulfperl/src/bin/scale_probe.rs`
 _Avoid_: 与外壳路径的 `cacheWidth` / `ResizeImage` 混为一谈 —— 那是「先全尺寸解、
 再重采样」，解码成本砍不掉；降采样解码砍的是**解码之后**的搬运
 

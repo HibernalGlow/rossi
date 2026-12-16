@@ -9,7 +9,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
-use rossi_local_core::decode::PagePixels;
+use wulfperl::decode::PagePixels;
 
 use super::mac_presenter::MacPresenter;
 
@@ -448,7 +448,7 @@ pub extern "C" fn rossi_gpu_present_set_enhanced_image(
 
         // ── ① 锁外：读盘 + 解码 ──
         let pixels = match std::fs::read(path_str) {
-            Ok(bytes) => match rossi_local_core::decode::decode_rgba(&bytes) {
+            Ok(bytes) => match wulfperl::decode::decode_rgba(&bytes) {
                 Ok(pixels) => {
                     eprintln!(
                         "[Rossi GPU] set_enhanced_image: index={}, path={}, file_bytes={}, decoded={}x{}, source={}x{}",

@@ -152,7 +152,7 @@ export FLUTTER_SUPPRESS_ANALYTICS=true
 export CI=true
 
 # ── dav1d：AVIF 解码的**动态**依赖 ──
-# rossi_local_core 的 `avif` feature（默认开）让 Rust 侧经 image/avif-native 链接 dav1d。
+# wulfperl 的 `avif` feature（默认开）让 Rust 侧经 image/avif-native 链接 dav1d。
 # 它是动态库，必须和 zephyr.exe 同目录，否则 windcore.dll 加载失败、App 直接起不来。
 # 这个变量只回答「dav1d.dll 在哪」——windows/CMakeLists.txt 据此把它装进 bundle。
 # 注意：找不到它**不会**让构建失败，只会让产物缺一个运行时依赖（AVIF 页解不出来）。

@@ -1,7 +1,7 @@
 //! 跨 UI 的本地文件管理器会话。
 //!
 //! 这里是 Flutter 之外的唯一状态入口：页签、导航历史、穿透策略和子文件名投影都由
-//! `rossi_local_core::FileManagerState` 维护。Flutter/桌面边栏只收到不可变快照并转发
+//! `wulfperl::FileManagerState` 维护。Flutter/桌面边栏只收到不可变快照并转发
 //! 用户动作，因此未来换成 Tauri、egui 或 CLI 时不需要复制一套业务状态机。
 //!
 //! 目录级视图状态（每个目录的视图模式与排序）的落盘也收口在这里：核心只回答
@@ -16,7 +16,7 @@ use std::sync::{Arc, Mutex};
 use anyhow::{Error, anyhow};
 use dashmap::DashMap;
 use lazy_static::lazy_static;
-use rossi_local_core::{
+use wulfperl::{
     EntryFilter, FileManagerEntry as CoreEntry, FileManagerState, FolderPaneState,
     InternalItemsMode, LayoutMode, SettingsDb, SortField, SortOrder, ViewMode, folder_label,
     settings::SortOrder as PaneSortOrder,
@@ -240,7 +240,7 @@ fn snapshot_for(id: u64, state: &mut FileManagerState) -> Result<FileManagerSnap
             entry
         })
         .collect();
-    let map_tab = |tab: &rossi_local_core::FileManagerTab| FileManagerTab {
+    let map_tab = |tab: &wulfperl::FileManagerTab| FileManagerTab {
         id: tab.id,
         title: tab.title(),
         path: tab.path.to_string_lossy().into_owned(),
@@ -254,7 +254,7 @@ fn snapshot_for(id: u64, state: &mut FileManagerState) -> Result<FileManagerSnap
     };
     let tabs = state.tabs().iter().map(map_tab).collect();
     let recently_closed = state.recently_closed().iter().map(map_tab).collect();
-    let roots = rossi_local_core::get_available_roots()
+    let roots = wulfperl::get_available_roots()
         .into_iter()
         .map(|root| LocalRootLocation {
             label: root.label,
@@ -264,7 +264,7 @@ fn snapshot_for(id: u64, state: &mut FileManagerState) -> Result<FileManagerSnap
     let settings = state.settings();
     Ok(FileManagerSnapshot {
         session_id: id,
-        max_tabs: rossi_local_core::MAX_FILE_MANAGER_TABS as u8,
+        max_tabs: wulfperl::MAX_FILE_MANAGER_TABS as u8,
         can_create_tab: state.can_create_tab(),
         generation: state.generation(),
         active_tab_id: state.active_tab_id(),
@@ -403,7 +403,7 @@ fn map_entry(entry: CoreEntry) -> FileManagerEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use rossi_local_core::{FolderPaneListingOptions, FolderPaneTreeKey};
+    use wulfperl::{FolderPaneListingOptions, FolderPaneTreeKey};
 
     #[test]
     fn snapshot_projects_home_pad_sort_lock_and_new_sort_fields() {
@@ -630,7 +630,7 @@ mod tests {
         assert_eq!(state.settings().sort_field, SortField::Size);
         assert_eq!(
             snapshot.max_tabs as usize,
-            rossi_local_core::MAX_FILE_MANAGER_TABS
+            wulfperl::MAX_FILE_MANAGER_TABS
         );
         assert!(snapshot.can_create_tab);
         assert!(!snapshot.tabs[0].can_close);

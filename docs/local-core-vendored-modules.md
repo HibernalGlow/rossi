@@ -1,6 +1,6 @@
 # 从 mImageViewer 搬进来的模块（溯源与同步）
 
-> 这份文档只讲一件事：`rust/local_core` 里有**直接从 `vendor/mimageviewer` 搬来的源码模块**，
+> 这份文档只讲一件事：`rust/wulfperl` 里有**直接从 `vendor/mimageviewer` 搬来的源码模块**，
 > 上游更新时怎么把它们的能力更新吃进来。
 >
 > 适用前提是你已经知道复用形态是 gitlink + path 依赖（[ADR-0007](adr/0007-mimageviewer-vendor-checkout.md)）。
@@ -30,7 +30,7 @@
 视频时间轴及 SNS 分割不属于当前 Rust 核心消费者。以后要做封面裁切或嵌套归档，应作为完整功能
 接入设置、缓存身份和 Flutter 入口，不能只复制检测或读取函数。
 
-验证：`rossi_local_core` 517 项测试与源码抽取 5 项通过；上游 `local-adjust-core` 275 项通过，
+验证：`wulfperl` 517 项测试与源码抽取 5 项通过；上游 `local-adjust-core` 275 项通过，
 2 个 48MP 基准按设计忽略；`windcore --lib` 检查通过。Windows 专属路径恢复分支尚未在 Windows
 原生目标执行。
 
@@ -40,7 +40,7 @@
 `prefetch_policy` 在构建期编译整个纯模块并提升可见性；`path_key` 也直接编译上游模块，
 只保留盘符根策略适配；归档元数据/去重、缩放、旋转、
 自然排序、动图容器、EXIF、AI 尺寸/tile/NCHW 输入从上游 Rust AST 选取后直接编译。
-构建清单是 [`rust/local_core/upstream_sources.json`](../rust/local_core/upstream_sources.json)，
+构建清单是 [`rust/wulfperl/upstream_sources.json`](../rust/wulfperl/upstream_sources.json)，
 不保存本地函数体副本，不要求构建机安装 Python。符号消失/重名会阻止编译。
 
 `PORTS` 现在有 **21 个来源绑定**（可包含同一本地文件的多个上游切片），不代表
@@ -77,11 +77,11 @@
 
 | 本地 | 上游 | 当前对齐的上游 commit |
 |---|---|---|
-| `rust/local_core/src/page_load_scheduler.rs` | `src/fs_page_load_scheduler.rs` | `94017f82e` |
-| `rust/local_core/src/prefetch_policy.rs` | `src/app/prefetch_policy.rs` | `94017f82e` |
-| `rust/local_core/src/auto_aspect.rs` | `src/auto_aspect.rs` | `94017f82e` |
-| `rust/local_core/src/page_split.rs` | `src/page_split.rs` | `94017f82e` |
-| `rust/local_core/src/perf_sink.rs` | —— **本地新增**，上游对应物是 `src/perf.rs`（完整 JSONL 性能日志系统） | —— |
+| `rust/wulfperl/src/page_load_scheduler.rs` | `src/fs_page_load_scheduler.rs` | `94017f82e` |
+| `rust/wulfperl/src/prefetch_policy.rs` | `src/app/prefetch_policy.rs` | `94017f82e` |
+| `rust/wulfperl/src/auto_aspect.rs` | `src/auto_aspect.rs` | `94017f82e` |
+| `rust/wulfperl/src/page_split.rs` | `src/page_split.rs` | `94017f82e` |
+| `rust/wulfperl/src/perf_sink.rs` | —— **本地新增**，上游对应物是 `src/perf.rs`（完整 JSONL 性能日志系统） | —— |
 
 
 文件浏览器还直接使用下面三份 mImageViewer 源码。它们保留上游模块名，
@@ -89,13 +89,13 @@
 
 | 本地 | 上游 | 用途 |
 |---|---|---|
-| `rust/local_core/src/folder_tree.rs` | `src/folder_tree.rs` | 虚拟文件夹、媒体扩展名、归档候选、路径解析、DFS 穿透 |
-| `rust/local_core/src/folder_pane.rs` | `src/folder_pane.rs` | 文件树面板状态机、懒展开扫描、RAII 取消、可见行扁平化、游标导航 |
-| `rust/local_core/src/fs_entry.rs` | `src/fs_entry.rs` | Windows reparse point、隐藏属性、内部 bundle 过滤 |
-| `rust/local_core/src/filename_sort.rs` | `src/filename_sort.rs` | Windows sort key、大小写折叠和自然数字排序 |
-| `rust/local_core/src/thumb_loader.rs` | `src/thumb_loader.rs` | 文件夹代表图递归选定、自动缓存键组装与代表图解析 |
-| `rust/local_core/src/search_query.rs` | `src/search_query.rs` | 搜索查询语法：空格分词 AND、`-` 否定、`"..."` 短语、`MatchMode`、`decide_partial` |
-| `rust/local_core/src/search_norm.rs` | `src/search_norm.rs` | 匹配用文本归一化 `normalize_for_match`（查询期 / 后置过滤同一函数）|
+| `rust/wulfperl/src/folder_tree.rs` | `src/folder_tree.rs` | 虚拟文件夹、媒体扩展名、归档候选、路径解析、DFS 穿透 |
+| `rust/wulfperl/src/folder_pane.rs` | `src/folder_pane.rs` | 文件树面板状态机、懒展开扫描、RAII 取消、可见行扁平化、游标导航 |
+| `rust/wulfperl/src/fs_entry.rs` | `src/fs_entry.rs` | Windows reparse point、隐藏属性、内部 bundle 过滤 |
+| `rust/wulfperl/src/filename_sort.rs` | `src/filename_sort.rs` | Windows sort key、大小写折叠和自然数字排序 |
+| `rust/wulfperl/src/thumb_loader.rs` | `src/thumb_loader.rs` | 文件夹代表图递归选定、自动缓存键组装与代表图解析 |
+| `rust/wulfperl/src/search_query.rs` | `src/search_query.rs` | 搜索查询语法：空格分词 AND、`-` 否定、`"..."` 短语、`MatchMode`、`decide_partial` |
+| `rust/wulfperl/src/search_norm.rs` | `src/search_norm.rs` | 匹配用文本归一化 `normalize_for_match`（查询期 / 后置过滤同一函数）|
 
 这两份搜索源码保留上游 API；Rossi 的全角/半角 NFKC 与分词边界扩展
 已登记到 `PORTS`，同步时仍逐行比较归一化后的其余代码。
@@ -164,7 +164,7 @@
 
 | 本地 | 上游 | 为什么不在 PORTS 里 |
 |---|---|---|
-| `rust/local_core/src/file_ops/{selection,execute,clipboard}.rs` | `delete_worker.rs` / `cut_clipboard.rs` / `shell_file_ops.rs`（**一份都没搬**） | `PORTS` 的语义是「本地这份 = 上游那份的改写，逐行可比」。这三份上游文件**一行都不能搬**（函数体内 21 / 11 / 14 处 Windows API），本地三份是 **T4 平台等效重写**：写进 `PORTS` 只会得到一份毫无意义的 diff，并把「上游改这三个文件」误报成需要人处理的偏离 |
+| `rust/wulfperl/src/file_ops/{selection,execute,clipboard}.rs` | `delete_worker.rs` / `cut_clipboard.rs` / `shell_file_ops.rs`（**一份都没搬**） | `PORTS` 的语义是「本地这份 = 上游那份的改写，逐行可比」。这三份上游文件**一行都不能搬**（函数体内 21 / 11 / 14 处 Windows API），本地三份是 **T4 平台等效重写**：写进 `PORTS` 只会得到一份毫无意义的 diff，并把「上游改这三个文件」误报成需要人处理的偏离 |
 
 `file_ops` 的**形状**参考上游（`FileMutation` / `FileOperationResult` 的字段划分）、
 **契约**参考 neoview（`packages/file-operations/src/types.ts`、`DirectorySelection.ts`），
@@ -179,7 +179,7 @@
 这四份源码仍以 mImageViewer 的函数名和测试为准。`activity_gate`、`settings`、
 `archive_converter`、`rar_loader`、`zip_loader` 等文件只是给这些纯函数提供 Rossi
 已有能力的薄适配，不重新实现列表规则；其中 RAR 头部判定继续委托
-`rossi_local_core::rar_source`。
+`wulfperl::rar_source`。
 
 2026-09-19 文件浏览平台适配：`folder_tree::path_eq` 保留 Windows 路径比较，
 非 Windows 分支改为区分大小写；`fs_entry::classify_special_dir_entry` 在 Unix
@@ -276,7 +276,7 @@ ZIP/CBZ/RAR/CBR 候选、AppleDouble / 内部元数据过滤、加载失败后�
 | # | 偏离 | 理由 |
 |---|---|---|
 | 1 | `pub(crate)` → `pub` | 跨 crate 必须公开。机械替换 |
-| 2 | `crate::perf::*` → `crate::perf_sink::*`，`serde_json::Value` → `PerfValue` | `local_core` 目前只依赖 anyhow / image / zip / unrar；为了埋点引 serde_json 会让这一层凭空背一棵依赖树。**埋点的调用位置、事件 kind、字段名一个没动** |
+| 2 | `crate::perf::*` → `crate::perf_sink::*`，`serde_json::Value` → `PerfValue` | `wulfperl` 目前只依赖 anyhow / image / zip / unrar；为了埋点引 serde_json 会让这一层凭空背一棵依赖树。**埋点的调用位置、事件 kind、字段名一个没动** |
 | 3 | `stats()` 由 `#[cfg(test)]` 提升为 `pub` | FRB 层要在调试页显示「此刻在跑几个解码」。上游只在自己测试里看这个数 |
 | 4 | 补 `impl Default` | clippy `new_without_default` |
 | 5 | 多一行 `use crate::perf_sink::PerfValue;` | 上游没有 `perf_sink` 模块 |
@@ -293,7 +293,7 @@ ZIP/CBZ/RAR/CBR 候选、AppleDouble / 内部元数据过滤、加载失败后�
 | # | 偏离 | 理由 |
 |---|---|---|
 | 8 | 剥离 `eframe::egui`，本地提供纯 Rust `Pos2` / `Rect`（别名 `NormalizedRect`） | 遵循 **B3** 规范，几何与切分算法为纯逻辑，不引入 UI 框架依赖 |
-| 9 | `crate::rotation_db::Rotation` → `crate::rotation::Rotation` | 上游 rotation 位于独立模块，本地收敛至 `local_core::rotation` |
+| 9 | `crate::rotation_db::Rotation` → `crate::rotation::Rotation` | 上游 rotation 位于独立模块，本地收敛至 `wulfperl::rotation` |
 | 10 | `crate::displayed_image_transform::inverse_uv` → `crate::rotation::inverse_uv` | 同上 |
 
 ### 文件浏览器模块
@@ -361,7 +361,7 @@ python script/sync_vendored_modules.py --diff    # 附上游原始 diff
 所以流程是：读报告 → 手工编辑本地文件（保持上游的函数名）→ 跑测试：
 
 ```bash
-cd rust && cargo test -p rossi_local_core
+cd rust && cargo test -p wulfperl
 python ../script/sync_vendored_modules.py        # 应回到「已知偏离清单是完整的」
 ```
 
@@ -380,7 +380,7 @@ python script/sync_vendored_modules.py --bump <新的上游 commit>
 
 ## 7. 对 v0.1 判据的影响
 
-`rust/local_core/src/lib.rs` 原本声明「不做预取」。这两个模块进来后那条声明**没有松动**，
+`rust/wulfperl/src/lib.rs` 原本声明「不做预取」。这两个模块进来后那条声明**没有松动**，
 理由写在 `lib.rs` 头部，摘要如下：
 
 - `prefetch_policy` 是**纯函数**：输入时刻与计数，输出「该不该预取」+ 理由。不持有任何一页的字节或像素；

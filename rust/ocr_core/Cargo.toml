@@ -5,8 +5,8 @@ edition = "2024"
 license = "MPL-2.0"
 description = "Rossi 的 OCR 翻译流水线（检测 / 识别 / 擦字 / 回填），见 docs/adr/0018"
 
-# 为什么独立成 crate 而不是塞进 local_core：
-# ADR-0018 §决定 2 —— local_core 只管归档 / 解码 / 缓存，不因为 OCR 多一个成员；
+# 为什么独立成 crate 而不是塞进 wulfperl：
+# ADR-0018 §决定 2 —— wulfperl 只管归档 / 解码 / 缓存，不因为 OCR 多一个成员；
 # B4 依赖树口径见 ADR-0016 / ADR-0005。
 [lib]
 name = "rossi_ocr_core"

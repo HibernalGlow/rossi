@@ -59,7 +59,7 @@ pub mod wgpu_resampler;
 
 /// 阅读背景「自适应取色」的采样器（从已解码像素里顺手采边色）。
 ///
-/// 与 `wgpu_resampler` 同样不带平台 cfg，但要跟 `rossi_local_core` 走：
+/// 与 `wgpu_resampler` 同样不带平台 cfg，但要跟 `wulfperl` 走：
 /// 它吃的是 `PagePixels`，而那份依赖在 wasm32 上不存在。
 #[cfg(not(target_arch = "wasm32"))]
 pub mod ambient;

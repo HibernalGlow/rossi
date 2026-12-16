@@ -26,13 +26,13 @@ lib/page/comic_read/cubit/reader_seamless_cubit.dart      1323  1345  1345    �
 文件                                                          上游    开工    现在   达标  对上游 +/− 开工→现在           
 ---------------------------------------------------------------------------------------------------------
 lib/workspace/widgets/cards/file_manager_card.dart          -1  2764   469    ✓  （本仓新增）                  
-rust/local_core/src/file_manager.rs                         -1  2727    33    ✓  （本仓新增）                  
-rust/local_core/src/catalog.rs                              -1  1872   300    ✓  （本仓新增）                  
-rust/local_core/src/folder_tree.rs                          -1  1633  1633    ✗  （本仓新增）                  
-rust/local_core/src/file_ops/execute.rs                     -1  1596   867    ✓  （本仓新增）                  
-rust/local_core/src/folder_pane.rs                          -1  1198  1198    ✗  （本仓新增）                  
-rust/local_core/src/operation_binding/radial.rs             -1  1171   405    ✓  （本仓新增）                  
-rust/local_core/src/page_load_scheduler.rs                  -1  1013   631    ✓  （本仓新增）                  
+rust/wulfperl/src/file_manager.rs                         -1  2727    33    ✓  （本仓新增）                  
+rust/wulfperl/src/catalog.rs                              -1  1872   300    ✓  （本仓新增）                  
+rust/wulfperl/src/folder_tree.rs                          -1  1633  1633    ✗  （本仓新增）                  
+rust/wulfperl/src/file_ops/execute.rs                     -1  1596   867    ✓  （本仓新增）                  
+rust/wulfperl/src/folder_pane.rs                          -1  1198  1198    ✗  （本仓新增）                  
+rust/wulfperl/src/operation_binding/radial.rs             -1  1171   405    ✓  （本仓新增）                  
+rust/wulfperl/src/page_load_scheduler.rs                  -1  1013   631    ✓  （本仓新增）                  
 rust/gpu_present/src/presenter.rs                           -1  2139   881    ✓  （本仓新增）                  
 rust/gpu_present/src/mac_presenter.rs                       -1  2074   857    ✓  （本仓新增）                  
 rust/gpu_present/src/lib.rs                                 -1  1007    83    ✓  （本仓新增）                  
@@ -50,8 +50,8 @@ test/video/video_playback_logic_test.dart                   -1  1169   997    �
 test/video/mpv_property_probe_test.dart                     -1  1081   661    ✓  （本仓新增）                  
 
 未达标 6 个：
-  rust/local_core/src/folder_tree.rs  现在 1633 行
-  rust/local_core/src/folder_pane.rs  现在 1198 行
+  rust/wulfperl/src/folder_tree.rs  现在 1633 行
+  rust/wulfperl/src/folder_pane.rs  现在 1198 行
   lib/reader/gpu_present_controller.dart  现在 1072 行
   web/rossi_webgpu/rossi_gpu_present.js  现在 1354 行
   windows/runner/gpu_present_bridge.cpp  现在 1092 行

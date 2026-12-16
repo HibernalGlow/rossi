@@ -2,7 +2,7 @@
 
 use anyhow::Error;
 use flutter_rust_bridge::frb;
-use rossi_local_core::{EntryFilter, InternalItemsMode, LayoutMode, SortField, SortOrder};
+use wulfperl::{EntryFilter, InternalItemsMode, LayoutMode, SortField, SortOrder};
 
 use super::types::{
     FileManagerEntryFilter, FileManagerInternalItemsMode, FileManagerLayoutMode,
@@ -199,10 +199,10 @@ pub async fn file_manager_configure_new_tabs(
 
 /// 创建会话和调整未来页签策略共用同一份映射。
 pub(super) fn configure_new_tab_options(
-    state: &mut rossi_local_core::FileManagerState,
+    state: &mut wulfperl::FileManagerState,
     options: FileManagerNewTabOptions,
 ) {
-    let mut defaults = rossi_local_core::file_manager::FileManagerSettings::default();
+    let mut defaults = wulfperl::file_manager::FileManagerSettings::default();
     defaults.view_mode = options.view_mode.into_core();
     defaults.layout_mode = match options.layout_mode {
         FileManagerLayoutMode::Content => LayoutMode::Content,
@@ -216,11 +216,11 @@ pub(super) fn configure_new_tab_options(
     state.configure_new_tabs(
         match options.policy {
             FileManagerNewTabPolicy::Defaults => {
-                rossi_local_core::file_manager::NewTabPolicy::Defaults
+                wulfperl::file_manager::NewTabPolicy::Defaults
             }
-            FileManagerNewTabPolicy::Recent => rossi_local_core::file_manager::NewTabPolicy::Recent,
+            FileManagerNewTabPolicy::Recent => wulfperl::file_manager::NewTabPolicy::Recent,
             FileManagerNewTabPolicy::Triggering => {
-                rossi_local_core::file_manager::NewTabPolicy::Triggering
+                wulfperl::file_manager::NewTabPolicy::Triggering
             }
         },
         defaults,

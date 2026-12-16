@@ -1,6 +1,6 @@
 //! 操作绑定引擎（ADR-0015）的 **FRB 薄入口**。
 //!
-//! 引擎本体住 `rossi_local_core::operation_binding`（纯函数：词汇表 / 模型 /
+//! 引擎本体住 `wulfperl::operation_binding`（纯函数：词汇表 / 模型 /
 //! 冲突与解析 / 出厂预设），这里只做两件事：
 //!
 //! 1. 把 Dart 侧的绑定表与输入事件（**JSON 字符串**）喂给引擎；
@@ -15,7 +15,7 @@
 
 use anyhow::Context;
 use flutter_rust_bridge::frb;
-use rossi_local_core::operation_binding as engine;
+use wulfperl::operation_binding as engine;
 
 /// 解析一次输入事件 → 命中的动作 id（没人认领时返回 `None`）。
 ///

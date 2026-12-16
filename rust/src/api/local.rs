@@ -1,6 +1,6 @@
 //! 本地来源（散图文件夹 / CBZ / CBR）的会话层 —— v0.1 判据 A 进入 App 的唯一入口。
 //!
-//! 对应 `docs/v0.1-local-core.md` §9。`rossi_local_core` 只保存「根路径 + 类型 + 页序列」，
+//! 对应 `docs/v0.1-local-core.md` §9。`wulfperl` 只保存「根路径 + 类型 + 页序列」，
 //! 不持有任何打开的文件/归档对象，所以**会话表放在这一层**（Reader session 由 Rossi 侧持有）。
 //!
 //! ```text
@@ -12,7 +12,7 @@
 //!
 //! ## 为什么 open 不返回 `anyhow::Result`
 //!
-//! `rossi_local_core` 故意用**类型**而不是错误字符串表达拒绝原因（`UnsupportedSource`），
+//! `wulfperl` 故意用**类型**而不是错误字符串表达拒绝原因（`UnsupportedSource`），
 //! 因为 UI 要区分「这本是固实压缩的 RAR」和「这文件损坏了」——这两种情况给用户的下一步动作
 //! 完全不同（换一本 / 查文件）。而 `anyhow::Error` 跨 FRB 之后只剩 Dart 侧的
 //! `AnyhowException.message` 一个字符串，**类别信息在那一步就丢了**。
@@ -36,7 +36,7 @@ use anyhow::Error;
 use dashmap::DashMap;
 use flutter_rust_bridge::frb;
 use lazy_static::lazy_static;
-use rossi_local_core::{
+use wulfperl::{
     AllowReason, BlockReason, FS_PAGE_LOAD_HIGH_RESERVED_PERMITS, FS_PAGE_LOAD_TOTAL_PERMITS,
     FsPageLoadContract, FsPageLoadPriority, FsPageLoadScheduler, LocalSource,
     PREFETCH_IDLE_THRESHOLD, PrefetchDecision, ShellOnlyFormat, SourceKind, UnsupportedSource,
@@ -54,7 +54,7 @@ lazy_static! {
 
     /// 页加载**许可调度器**（进程级单例）。
     ///
-    /// 类型来自 `rossi_local_core::FsPageLoadScheduler`（逐字搬自 mImageViewer，
+    /// 类型来自 `wulfperl::FsPageLoadScheduler`（逐字搬自 mImageViewer，
     /// 见 `docs/local-core-vendored-modules.md`）。它放在**会话层**而不是 core：
     /// core 不持有会话、也不该知道「谁在请求」，而调度器的 `owner_context` 正是会话 id。
     ///
@@ -64,7 +64,7 @@ lazy_static! {
     static ref FS_PAGE_LOAD: Arc<FsPageLoadScheduler> = Arc::new(FsPageLoadScheduler::new());
 }
 
-/// 来源类型。与 `rossi_local_core::SourceKind` 一一对应（单独声明是为了不受
+/// 来源类型。与 `wulfperl::SourceKind` 一一对应（单独声明是为了不受
 /// 依赖里的类型改动直接影响 Dart 侧的枚举名）。
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LocalSourceKind {
@@ -256,7 +256,7 @@ pub async fn local_video_wave_peaks(
 ) -> Result<Vec<f32>, Error> {
     rquickjs_playground::global_handle()
         .spawn_blocking(move || {
-            rossi_local_core::wave_peaks::wave_peaks(
+            wulfperl::wave_peaks::wave_peaks(
                 std::path::Path::new(&path),
                 start,
                 end,
@@ -330,7 +330,7 @@ pub struct LocalPagePixels {
 pub enum LocalDecodeFailureKind {
     /// 核心没有这个格式的解码器（`heic` / `heif`；`jxl` 开了后端 feature 就进
     /// 核心档了），要交外壳 —— 而外壳解得动与否取决于平台
-    /// （Windows 引擎实测解不动，见 `rossi_local_core::page_order`）。
+    /// （Windows 引擎实测解不动，见 `wulfperl::page_order`）。
     ShellOnlyFormat,
     /// 核心有解码器但没解出来：字节损坏、内容与格式不符等。
     DecodeFailed,
@@ -360,7 +360,7 @@ pub struct LocalPageDecodeResult {
 /// 和 [`local_page_bytes`] 的分工必须说清，否则很容易用错：
 /// - `local_page_bytes` 给的是**编码字节**，Dart 侧自己解 —— 只对 Dart 引擎认识的格式有效。
 ///   Windows 引擎没有 AV1 解码器，所以 avif 走那条路只会得到
-///   `Could not decompress image.`（实测见 `rossi_local_core::page_order`）。
+///   `Could not decompress image.`（实测见 `wulfperl::page_order`）。
 /// - 这一条走 **Rust 侧解码器**，是 avif 目前唯一能出图的路。
 ///
 /// # `target_width`：这个参数决定这条路径能不能用
@@ -372,7 +372,7 @@ pub struct LocalPageDecodeResult {
 ///
 /// 给了 `target_width` 之后，位图按宽度降采样（不放大），后面那 1260 ms
 /// 随位图大小等比下降：缩到 768 px 时位图 3.4 MB，Rust 侧总成本约 305 ms。
-/// 完整档位实测见 `rossi_local_core::decode::decode_rgba_scaled`。
+/// 完整档位实测见 `wulfperl::decode::decode_rgba_scaled`。
 ///
 /// # 这是过渡形态，不是终点
 ///
@@ -419,7 +419,7 @@ pub async fn local_page_pixels(
                 };
             };
             let _interactive_guard = (priority == LocalPageLoadPriority::High)
-                .then(rossi_local_core::compute_budget::begin_interactive_decode);
+                .then(wulfperl::compute_budget::begin_interactive_decode);
             decode_page_impl(&source, index as usize, target_width)
         })
         .await;
@@ -478,7 +478,7 @@ fn decode_page_impl(
 
 // ── 预取策略的桥接 ───────────────────────────────────────────────────────────
 //
-// 判决与目标选择**都在 Rust 侧**（`rossi_local_core::prefetch_policy`，
+// 判决与目标选择**都在 Rust 侧**（`wulfperl::prefetch_policy`，
 // 逐字搬自 mImageViewer，见 `docs/local-core-vendored-modules.md`）。
 // 这里只做两件事：把 Dart 的状态翻译成上游函数的入参，把上游的返回值翻译成
 // 能显示给人看的形状。**不在这一层写第二套策略** —— 那会让上面那些测试失去意义。
@@ -619,7 +619,7 @@ pub fn local_close_all() -> u32 {
     count
 }
 
-/// 装上用户自定义的媒体格式表。见 `rossi_local_core::media_formats`。
+/// 装上用户自定义的媒体格式表。见 `wulfperl::media_formats`。
 ///
 /// 三个参数都是**小写、不含点**的后缀列表，空数组表示该档不覆盖默认：
 /// - `image` / `video`：非空即**替换**内置默认表（neoview `media.ts:64-65` 的语义）。
@@ -633,7 +633,7 @@ pub fn local_close_all() -> u32 {
 /// 同步而不是异步：这只是一次内存写，而它必须在第一次列目录之前生效。
 #[frb(sync)]
 pub fn media_formats_set(image: Vec<String>, video: Vec<String>, extra_video: Vec<String>) {
-    rossi_local_core::media_formats::set(&image, &video, &extra_video);
+    wulfperl::media_formats::set(&image, &video, &extra_video);
 }
 
 /// 将本地来源的指定页直接解码并写出为快速压缩 PNG（不经过 Dart Heap）。
@@ -707,7 +707,7 @@ pub struct LocalFileTreeNode {
 /// 获取跨平台的可用根路径与驱动器列表。
 #[frb(sync)]
 pub fn local_get_available_roots() -> Vec<LocalRootLocation> {
-    rossi_local_core::get_available_roots()
+    wulfperl::get_available_roots()
         .into_iter()
         .map(|r| LocalRootLocation {
             label: r.label,
@@ -719,7 +719,7 @@ pub fn local_get_available_roots() -> Vec<LocalRootLocation> {
 /// 列出指定目录下的节点（子目录、漫画包、图片，已按自然排序整理）。
 pub fn local_list_directory(dir_path: String) -> anyhow::Result<Vec<LocalFileTreeNode>> {
     let path = std::path::Path::new(&dir_path);
-    let nodes = rossi_local_core::list_directory(path)?;
+    let nodes = wulfperl::list_directory(path)?;
     Ok(nodes
         .into_iter()
         .map(|n| LocalFileTreeNode {
@@ -945,7 +945,7 @@ mod tests {
 
     /// 判决与目标选择确实是**上游那两个函数**在回答，而不是桥接层自己又判了一遍。
     ///
-    /// 每条断言都对着 `rossi_local_core::prefetch_policy` 里那条同名测试的期望值，
+    /// 每条断言都对着 `wulfperl::prefetch_policy` 里那条同名测试的期望值，
     /// 所以这一层改坏了、而上游函数没动，这里就会红。
     #[test]
     fn prefetch_decision_and_targets_bridge_the_core_policy() {

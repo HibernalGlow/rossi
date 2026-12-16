@@ -6,7 +6,7 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 
 use anyhow::Error;
 use flutter_rust_bridge::frb;
-use rossi_local_core::SettingsDb;
+use wulfperl::SettingsDb;
 
 use super::types::FileManagerSnapshot;
 use super::{FILE_MANAGER_SEARCHES, current_store, snapshot_for, with_session};
@@ -139,7 +139,7 @@ pub async fn file_manager_search(id: u64) -> Result<FileManagerSnapshot, Error> 
     let expected = request.clone();
     let outcome = rquickjs_playground::global_handle()
         .spawn_blocking(move || {
-            rossi_local_core::file_manager::search_entries_with_progress(
+            wulfperl::file_manager::search_entries_with_progress(
                 &request,
                 &handle.cancel,
                 &handle.scanned,

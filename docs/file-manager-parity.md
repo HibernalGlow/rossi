@@ -76,13 +76,13 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
 - 文件管理器工具栏与面包屑现在由同一个 `VenireCustomizableActionGroup` 渲染，编辑器预览与实际规则采用同一顺序。路径被收入「更多」时，回退入口包含路径编辑，以及单页签状态下的新建和恢复最近关闭页签。
 - 导航被收入「更多」时保留后退、前进、上一级、刷新和主页的返回/设置/清除动作。低频浏览开关默认收入统一的更多动作表面，可由用户重新排布。
 - Rust `ViewMode` 已加入 `Masonry` 和 `Stream`，本目录状态序列化测试已覆盖两项。Dart FRB 输出仍是旧枚举，不能视为端到端完成。
-- 已通过 `cd rust && cargo test -p rossi_local_core file_manager`（47 项）。Venire 公共动作表面、规则编辑器和布局聚焦测试共 11 项通过。
+- 已通过 `cd rust && cargo test -p wulfperl file_manager`（47 项）。Venire 公共动作表面、规则编辑器和布局聚焦测试共 11 项通过。
 - `cd rust && cargo test -p windcore file_manager` 与 `flutter_rust_bridge_codegen generate` 均在 `rquickjs` 编译时报 `can't find crate for rquickjs_macro`。`flutter test test/workspace/file_manager_toolbar_customization_test.dart` 也未能编译，当前工作树缺少 Rossi router、ObjectBox 和多项序列化生成文件，并报告其他并行源码错误。
 - 未启动 Rossi 实际窗口，未验证移动端，也未采集原版/当前配对截图。排序复用、真实窗口排布、触摸交互和视觉等价仍为 Needs Verification。
 
 2026-09-19 本机验证结果：
 
-- `cargo test -p rossi_local_core -p windcore --lib --quiet`：173 + 27 项通过。
+- `cargo test -p wulfperl -p windcore --lib --quiet`：173 + 27 项通过。
 - `flutter test test/workspace/file_manager_card_test.dart --reporter expanded`：14 项通过。
   包括 260/340/700 像素宽度、260/760 像素独立面板高度；低高度面板工具区可滚动。
 - 文件卡片、卡片外壳和对应测试的 `dart analyze`：无问题。
@@ -119,7 +119,7 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
   含导航掌五向派发、主页单击/菜单/开关/会话注入五条新判据。
 - `dart analyze lib/`：无问题。
 - 注意：改动期间有**并发写入方**在同一批文件上工作（`file_manager_card.dart`、
-  本测试文件、`rust/local_core/src/{file_manager,settings_db}.rs`），
+  本测试文件、`rust/wulfperl/src/{file_manager,settings_db}.rs`），
   中间态会出现「lib 编译不过」或「`flutter test` 因 native assets 构建失败而起不来」，
   那不是本次改动的问题 —— 先确认报错文件不在自己的改动清单里再动手。
 
@@ -188,7 +188,7 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
 
 ## 2026-09-20 本机验证结果（搜索）
 
-- `cargo test -p rossi_local_core -p windcore --lib --quiet`：351 + 34 项通过。
+- `cargo test -p wulfperl -p windcore --lib --quiet`：351 + 34 项通过。
   搜索新增 7 项：词元语法与 OR、`search_in_path` 不让搜索根名污染子项、
   递归命中与相对目录、路径词元 + 深度上限、隐藏项/类型筛选/取消、上限截断、
   历史落盘的「去重 + 按最近使用裁剪」。
@@ -213,14 +213,14 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
 
 ## 2026-09-20：文件操作与多选接通（ADR-0017）
 
-差异核对里那块「**写不出去**」——`local_core` 生产代码一处用户路径写操作都没有——本次补齐。
+差异核对里那块「**写不出去**」——`wulfperl` 生产代码一处用户路径写操作都没有——本次补齐。
 上游 `delete_worker.rs` / `cut_clipboard.rs` / `shell_file_ops.rs` **一份都没搬**：
 三份的 `use` 头只有 `std`，函数体内却分别有 21 / 11 / 14 处 Windows API（`IFileOperation`、
 `hwnd: Option<isize>`），按 ADR-0011 的教训，这是 T4（平台等效重写）不是 T1（原文搬）。
 
 | 层 | 落点 | 边界 |
 |---|---|---|
-| 选中模型 | `rust/local_core/src/file_ops/selection.rs` | T3，逐行翻译 neoview `DirectorySelection.ts`。`generation` 直接取文件管理器的 `generation()` —— 选中按**列表下标**表达，下标只在某一份 `entries()` 上有意义。全选态下 `ranges` 的含义与未全选时**相反**（那一段是「被取消的」） |
+| 选中模型 | `rust/wulfperl/src/file_ops/selection.rs` | T3，逐行翻译 neoview `DirectorySelection.ts`。`generation` 直接取文件管理器的 `generation()` —— 选中按**列表下标**表达，下标只在某一份 `entries()` 上有意义。全选态下 `ranges` 的含义与未全选时**相反**（那一段是「被取消的」） |
 | 执行层 | `.../file_ops/execute.rs` | T4。回收站走 `trash` crate 5（MIT，纯 Rust，内部按平台分流）；其余走 `std::fs`。默认冲突策略 `Fail`（撞名 `EEXIST`），另给 `Overwrite` / `KeepBoth`。逐条结果 + `cancelled` + 聚合摘要，**一条失败后其余停下** |
 | 剪贴板 | `.../file_ops/clipboard.rs` | T3，对齐 neoview `FolderClipboard`。两步式：`cut` 粘完清空、`copy` 保留；拒绝「把目录粘进自己的子孙」 |
 | FRB 桥 | `rust/src/api/file_ops.rs` | 会话状态（选中/剪贴板/撤销栈，上限 50）与文件管理器共用同一个 `id`；`file_manager_close` 与 `file_ops_close` 成对调用 |
@@ -242,9 +242,9 @@ Widget 测试使用真实文件卡片、应用同款 Material 根和 FRB 替身�
 
 本机验证结果：
 
-- `cargo test -p rossi_local_core`：**422 项通过**（改动前的基线是 379，新增 43 项：
+- `cargo test -p wulfperl`：**422 项通过**（改动前的基线是 379，新增 43 项：
   选中 17、执行 23、剪贴板 8，含一条**真的往系统回收站删了一次**再自己收尾的判据）。
-- `cargo check -p rossi_local_core -p windcore`：0 error、0 warning。
+- `cargo check -p wulfperl -p windcore`：0 error、0 warning。
 - `dart analyze lib/`：无问题。
 - 菜单规格判据：`file_manager_entry_menu_check: 145 checks passed`。
 - `flutter pub run build_runner build` / `flutter pub run slang` 均已重跑，生成物与源码同快照。

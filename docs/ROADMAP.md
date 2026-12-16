@@ -139,10 +139,10 @@ GPU Surface
 
 重点：
 
-- [x] **ZIP/CBZ 原位读取** —— 已实现于 `rust/local_core/src/zip_source.rs`
+- [x] **ZIP/CBZ 原位读取** —— 已实现于 `rust/wulfperl/src/zip_source.rs`
       （按中央目录下标寻址、每次重开归档不常驻句柄；见 `docs/v0.1-local-core.md`）
-- [x] **CBR/RAR 读取** —— 已实现于 `rust/local_core/src/rar_source.rs`（v0.1 判据要求）。
-      依赖落在新增的 `local_core` crate 上（`windcore` 本身**无任何 RAR 依赖**），
+- [x] **CBR/RAR 读取** —— 已实现于 `rust/wulfperl/src/rar_source.rs`（v0.1 判据要求）。
+      依赖落在新增的 `wulfperl` crate 上（`windcore` 本身**无任何 RAR 依赖**），
       用的是 vendor 检出里的 `crates/unrar-patched`。读取模型是**逐条目按需读**：
       打开归档顺序 `read_header`，命中条目读出字节、未命中 `skip()`，
       **不落盘、不建 session、不跨调用持有句柄**（ADR-0011）。四个必须记账的点：
@@ -171,7 +171,7 @@ GPU Surface
       ③ **呈现器异步创建**：`create` 只起线程就返回（三态 `loading/ready/failed`），
       启动期不再被那 ~1 s 压住；就绪前 Dart 侧走 CPU 兜底路径，就绪后切到共享纹理。
       顺带量清了那 ~1 s 的构成：**瓶颈在 device 而不是管线**（核显上 2526 / 20 ms）。
-      ④ **页来源已收敛成一份**（原待办）：`PageSource` 是唯一抽象，`local_core` 的会话 id
+      ④ **页来源已收敛成一份**（原待办）：`PageSource` 是唯一抽象，`wulfperl` 的会话 id
       只由 `LocalPageSource` 持有（顺带修掉了调试页从不 `close` 的会话泄漏），
       显示节点 `ImageSurface` 两条路共用一个来源；两侧页数由控制器交叉校验，
       对不上就回落兜底而不是猜。**仍未统一的只有解码器**，那是"像素不过桥"的必然结果。
@@ -495,7 +495,7 @@ Android 与 iOS 不是当前投入方向，只做最低程度适配：
 **阶段 B — 画质增强**（清单 1、2）
 
 - [ ] AI JPEG 降噪作为独立 **1×** 阶段：原图 / 仅降噪 / 仅超分 / 降噪→超分 四档
-      （`ModelKind::DenoiseRealplksr` 已在 `rust/local_core/src/final_pipeline.rs`，
+      （`ModelKind::DenoiseRealplksr` 已在 `rust/wulfperl/src/final_pipeline.rs`，
       先核它到底接没接后端，再决定是接线还是补阶段）
 - [ ] 局部调整层复用上游 `crates/local-adjust-core`（实测无 UI 耦合），
       **不另写一份图层合成核心**；Dart 侧只做刷选遮罩与图层列表的编辑界面

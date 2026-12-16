@@ -1,7 +1,7 @@
 //! 页面内容区检测（自动去余白）的过桥入口。
 //!
 //! 算法本身是 mImageViewer `src/margin_fit.rs` 的逐字移植，住在
-//! `rossi_local_core::margin_fit`（登记见 `script/sync_vendored_modules.py` 的 `PORTS`）。
+//! `wulfperl::margin_fit`（登记见 `script/sync_vendored_modules.py` 的 `PORTS`）。
 //! 这一层只做两件事：把解码后的 RGBA 缓冲喂进去，把结果换成与 UI 框架无关的
 //! 归一化矩形交给 Dart。
 //!
@@ -10,7 +10,7 @@
 //! 也不会污染 OCR 读到的原图。
 
 use flutter_rust_bridge::frb;
-use rossi_local_core::margin_fit::{
+use wulfperl::margin_fit::{
     DEFAULT_TOLERANCE, detect_content_bbox, egui_compat::ColorImage,
 };
 

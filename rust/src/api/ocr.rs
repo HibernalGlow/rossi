@@ -123,7 +123,7 @@ fn analyze_rgb_page(
         let mut texts: Vec<(String, bool)> = Vec::with_capacity(detection.boxes.len());
         for b in &detection.boxes {
             // 框间协作让步：前台交互式翻页解码活跃时短暂让出算力，不阻塞翻页。
-            rossi_local_core::compute_budget::yield_if_interactive_busy(
+            wulfperl::compute_budget::yield_if_interactive_busy(
                 std::time::Duration::from_millis(80),
             );
             let mut rect = Rect::from_quad(&b.quad);
@@ -204,7 +204,7 @@ fn analyze_rgb_page(
                 .ok_or_else(|| anyhow!("给了擦字模型就必须给输出路径"))?;
             let mask = mask_from_blocks(&final_blocks_raw, page_w, page_h, ERASE_MASK_DILATE_PX);
             if mask.iter().any(|v| *v > 0) {
-                rossi_local_core::compute_budget::yield_if_interactive_busy(
+                wulfperl::compute_budget::yield_if_interactive_busy(
                     std::time::Duration::from_millis(80),
                 );
                 // 低内存模式下擦字会话未预加载，此处按需加载；回调结束后由 with_sessions 立即释放。
@@ -267,7 +267,7 @@ pub async fn ocr_analyze_page(
         let ep = Ep::parse(&ep)?;
         let raw_bytes =
             std::fs::read(&image_path).with_context(|| format!("读图失败：{image_path}"))?;
-        let pixels = rossi_local_core::decode::decode_rgba(&raw_bytes)
+        let pixels = wulfperl::decode::decode_rgba(&raw_bytes)
             .with_context(|| format!("解码失败：{image_path}"))?;
         let mut rgb = Vec::with_capacity((pixels.width as usize) * (pixels.height as usize) * 3);
         for px in pixels.rgba.chunks_exact(4) {

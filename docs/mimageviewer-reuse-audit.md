@@ -30,13 +30,13 @@ AI captions、3D、桌面搜索与视频呈现继续留在上游产品层。
 
 内容同步没有引入上游 merge parent；后续 Breeze 比较用 [upstream-sync.md](upstream-sync.md) 的内容基线，不能根据 merge-base 误判尚未同步。
 
-本轮阅读了 `local_core`、`gpu_present`、`ocr_core`、`windcore` 的入口、依赖和相关实际调用链。每项来源、差异、验证缺口、责任角色及下一步统一登记在 [mimageviewer-reuse-inventory.json](mimageviewer-reuse-inventory.json)。该台账不是功能完成率；源文件数、同名模块数和行数都不足以证明后端等价。
+本轮阅读了 `wulfperl`、`gpu_present`、`ocr_core`、`windcore` 的入口、依赖和相关实际调用链。每项来源、差异、验证缺口、责任角色及下一步统一登记在 [mimageviewer-reuse-inventory.json](mimageviewer-reuse-inventory.json)。该台账不是功能完成率；源文件数、同名模块数和行数都不足以证明后端等价。
 
 ## 2. 已删除重复函数体的部分
 
 直接引用分两种：无适配的模块使用 `#[path]`，复杂文件里的纯逻辑由 `build.rs` 用 `syn` 解析上游 AST，选取符号写入 `OUT_DIR` 后 `include!`。源函数体只有 `vendor/mimageviewer` 一份。构建不依赖 Python；`syn`、`quote`、`prettyplease` 都只用于宿主构建。
 
-[upstream_sources.json](../rust/local_core/upstream_sources.json) 是构建选择清单。除显式可见性提升、字段公开和移除未接入方法外，不替换函数体。符号消失、重名或语法变化会使构建失败；Cargo 监听上游源文件，子模块更新会重新抽取。同步检查仍要求人工复核行为变化。
+[upstream_sources.json](../rust/wulfperl/upstream_sources.json) 是构建选择清单。除显式可见性提升、字段公开和移除未接入方法外，不替换函数体。符号消失、重名或语法变化会使构建失败；Cargo 监听上游源文件，子模块更新会重新抽取。同步检查仍要求人工复核行为变化。
 
 | Rossi 接入点 | 上游来源 | 本轮接入方式与必要差异 |
 |---|---|---|
@@ -136,8 +136,8 @@ EXIF 原先没有贯穿本地链路。现在 5–8 朝向会交换布局宽高�
 本轮最终结果：
 
 ```text
-cargo test --manifest-path rust/Cargo.toml -p rossi_local_core --lib --test upstream_source_extraction
-  local_core: 473 passed；源码抽取: 5 passed
+cargo test --manifest-path rust/Cargo.toml -p wulfperl --lib --test upstream_source_extraction
+  wulfperl: 473 passed；源码抽取: 5 passed
 cargo check --manifest-path rust/Cargo.toml -p windcore --lib
   passed（现有 file_manager glob re-export 警告）
 python3 -m unittest discover -s script -p test_mimage_reuse_inventory.py -v

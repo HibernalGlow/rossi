@@ -22,7 +22,7 @@ use std::collections::HashMap;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
 
-use rossi_local_core::PagePixels;
+use wulfperl::PagePixels;
 
 /// 按 `(index, epoch)` 存增强图。
 ///

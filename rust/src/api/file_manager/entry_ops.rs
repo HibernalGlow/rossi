@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 
 use anyhow::Error;
 use flutter_rust_bridge::frb;
-use rossi_local_core::OpenEntryResult;
+use wulfperl::OpenEntryResult;
 
 use super::types::FileManagerActionResult;
 use super::{snapshot_for, with_session};
@@ -24,7 +24,7 @@ pub async fn file_manager_open_entry(
         let book_navigation_json = opened_path
             .as_ref()
             .map(|source| {
-                rossi_local_core::book_navigation::BookNavigation::from_browser(
+                wulfperl::book_navigation::BookNavigation::from_browser(
                     state,
                     &activated,
                     Path::new(source),
@@ -56,7 +56,7 @@ pub async fn file_manager_open_archive(
             .open_archive(PathBuf::from(path))?
             .to_string_lossy()
             .into_owned();
-        let navigation = rossi_local_core::book_navigation::BookNavigation::from_browser(
+        let navigation = wulfperl::book_navigation::BookNavigation::from_browser(
             state,
             Path::new(&opened_path),
             Path::new(&opened_path),
@@ -85,7 +85,7 @@ pub async fn local_book_adjacent(
 ) -> Result<Option<LocalBookNavigationTarget>, Error> {
     rquickjs_playground::global_handle()
         .spawn_blocking(move || {
-            use rossi_local_core::book_navigation::BookNavigation;
+            use wulfperl::book_navigation::BookNavigation;
             let source = Path::new(&path);
             let navigation = match navigation_json {
                 Some(json) => serde_json::from_str::<BookNavigation>(&json)?,

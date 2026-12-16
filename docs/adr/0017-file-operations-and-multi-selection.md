@@ -8,7 +8,7 @@
 差异核对（`docs/mimageviewer-gap-audit.md` §7.3）把 Rossi 与 mImageViewer 的差距归纳成四块，
 第一块的原话是「**写不出去**」：
 
-> `local_core` 生产代码里目前**一处用户路径写操作都没有**（实测：`fs::remove_file|rename|copy|create_dir`
+> `wulfperl` 生产代码里目前**一处用户路径写操作都没有**（实测：`fs::remove_file|rename|copy|create_dir`
 > 只在测试夹具里出现）。
 
 这一条的严重性不在「少几个按钮」，而在**文件管理器这个词的下限**：一个能列目录、
@@ -37,9 +37,9 @@
 
 | 模块 | 做什么 | 来源与形态 |
 |---|---|---|
-| `local_core::file_ops::selection` | 多选的压缩表示与四则运算 | **T3**：逐行翻译 neoview `DirectorySelection.ts` |
-| `local_core::file_ops::execute` | 一条变更的落地、逐条结果、批量与取消 | **T4**：搬上游 `delete_worker.rs` 的**形状**，不搬代码 |
-| `local_core::file_ops::clipboard` | 两步式剪切/复制 → 粘贴 | **T3**：对齐 neoview `FolderClipboard` + `prepareDirectoryClipboard` 契约 |
+| `wulfperl::file_ops::selection` | 多选的压缩表示与四则运算 | **T3**：逐行翻译 neoview `DirectorySelection.ts` |
+| `wulfperl::file_ops::execute` | 一条变更的落地、逐条结果、批量与取消 | **T4**：搬上游 `delete_worker.rs` 的**形状**，不搬代码 |
+| `wulfperl::file_ops::clipboard` | 两步式剪切/复制 → 粘贴 | **T3**：对齐 neoview `FolderClipboard` + `prepareDirectoryClipboard` 契约 |
 
 多选**与文件操作同一个模块**，因为选中模型的产出（一串路径）就是执行层的输入；
 `selection` 的 `generation` 直接取文件管理器的 `generation()` ——
@@ -250,7 +250,7 @@ execution error: "Finder"遇到一个错误：发生权限违例。(-10004)
 
 ## Consequences
 
-- **`local_core` 不再是一层只读的核心**。它的模块头注释（「这一层**不**做什么」）与
+- **`wulfperl` 不再是一层只读的核心**。它的模块头注释（「这一层**不**做什么」）与
   `Cargo.toml` 的克制清单都要跟着改：新增依赖 `trash`（MIT，纯 Rust），
   没有引入 C 依赖、没有引入外部二进制，交叉编译面不变。
 - **G-30 从「还差的」移进「已具备」**（`docs/mimageviewer-gap-audit.md`），
@@ -279,7 +279,7 @@ execution error: "Finder"遇到一个错误：发生权限违例。(-10004)
 ## 判据
 
 ```bash
-cd rust && cargo test -p rossi_local_core       # 多选 / 执行 / 剪贴板 + 文件管理器回归
+cd rust && cargo test -p wulfperl       # 多选 / 执行 / 剪贴板 + 文件管理器回归
 python script/sync_vendored_modules.py          # 自检：有没有未登记的偏离
 dart analyze lib/
 dart run test/workspace/file_manager_entry_menu_check.dart

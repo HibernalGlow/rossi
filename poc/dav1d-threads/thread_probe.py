@@ -209,7 +209,7 @@ def main() -> int:
     args = ap.parse_args()
 
     if not PROBE.exists():
-        print(f"找不到探针：{PROBE}\n先构建：cargo build --release -p rossi_local_core --bin scale_probe", file=sys.stderr)
+        print(f"找不到探针：{PROBE}\n先构建：cargo build --release -p wulfperl --bin scale_probe", file=sys.stderr)
         return 2
     if not args.archive.exists():
         print(f"找不到归档：{args.archive}", file=sys.stderr)

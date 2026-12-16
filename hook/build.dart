@@ -49,7 +49,7 @@ void main(List<String> args) async {
 }
 
 /// 解析 `rust/` 软链为真实物理路径，避免 Cargo 按符号链接词法父目录
-/// 解析 `../../../vendor/mimageviewer` 等相对路径时落错层级。
+/// 解析 Wulfperl 等相对路径时落错层级。
 String _resolveCratePath(String packageRoot) {
   final rustDir = Directory(p.join(packageRoot, 'rust'));
   if (rustDir.existsSync()) {

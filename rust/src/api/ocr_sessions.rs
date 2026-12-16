@@ -8,7 +8,7 @@
 
 use crate::api::ocr::OcrModelPaths;
 use anyhow::{Context, Result};
-use rossi_local_core::compute_budget::{self, AiWorkload};
+use wulfperl::compute_budget::{self, AiWorkload};
 use rossi_ocr_core::{CtcRecognizer, Detector, Ep, Inpainter, Recognition, Recognizer};
 use std::fs;
 use std::path::Path;

@@ -5,7 +5,7 @@ use std::sync::atomic::Ordering;
 
 use anyhow::{Error, anyhow};
 use flutter_rust_bridge::frb;
-use rossi_local_core::FileManagerState;
+use wulfperl::FileManagerState;
 
 use super::types::{FileManagerNewTabOptions, FileManagerSnapshot};
 use super::{

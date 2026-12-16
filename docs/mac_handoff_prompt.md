@@ -35,7 +35,7 @@
 ## Mac 环境要做什么
 
 1. 装环境：Xcode CLT、Flutter（稳定版）、Rust、`cargo install flutter_rust_bridge_codegen`（版本对齐仓内）；clone 必须 `git clone --recursive`（`vendor/mimageviewer/` 是独立 gitlink）。
-2. 注意平台差异：`rust/gpu_present/`（cdylib + D3D12 共享纹理）与 `windows/runner/` 是 **Windows-only**，Mac 上不可用；本地核心 `rust/local_core/`（基线 57 passed）与 Flutter/Dart 层是跨平台的。解码链 dav1d/jxl-rs 是纯 Rust，Mac 直接能编；AV1/AVIF 的 Windows 特殊处理不适用。构建/测试命令先读 `docs/windows-build/README` 与 `ENV-AND-BUILD.md` 再类比 Mac。
+2. 注意平台差异：`rust/gpu_present/`（cdylib + D3D12 共享纹理）与 `windows/runner/` 是 **Windows-only**，Mac 上不可用；本地核心 `rust/wulfperl/`（基线 57 passed）与 Flutter/Dart 层是跨平台的。解码链 dav1d/jxl-rs 是纯 Rust，Mac 直接能编；AV1/AVIF 的 Windows 特殊处理不适用。构建/测试命令先读 `docs/windows-build/README` 与 `ENV-AND-BUILD.md` 再类比 Mac。
 3. 我之前留在 Windows 机器上的未提交改动（异步 show + 量具）需要先想办法同步过来：要么我在 Windows 侧提交后你拉取（记得**不推远端**纪律 → 可用本地 bundle / patch 文件带过去），要么把 diff 拷过来重放。
 4. 顺手项（我之前被截断的请求）：在 Mac 上跑 `brew tap hibernalglow/tap` 和 `brew install --cask splayer-next`（macOS ≥ 12，arm64/x64 双架构）——如果这两个命令的目的就是 Mac 环境准备，直接执行即可。
 

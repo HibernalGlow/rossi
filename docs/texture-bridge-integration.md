@@ -1,7 +1,7 @@
 # GPU 上屏路径（Rust 呈现器 → Flutter 合成）
 
 > 相关：`poc/texture-bridge/`（Gate A 的概念验证）、`docs/phase0-vendor-spike.md`（Gate A 的全部实测）、
-> `rust/local_core/`（像素从哪来）、`docs/v0.1-local-core.md`（解码与预取）、`docs/frb_and_cpp_bridge_design.md`。
+> `rust/wulfperl/`（像素从哪来）、`docs/v0.1-local-core.md`（解码与预取）、`docs/frb_and_cpp_bridge_design.md`。
 
 ## 1. 这条路径解决什么
 
@@ -18,7 +18,7 @@ v0.1 的链路里，`解码` 之后是 `上屏`。本地核心已经能把归档
 
 ```text
 归档文件
-  → [Rust] local_core::LocalSource 读条目字节
+  → [Rust] wulfperl::LocalSource 读条目字节
   → [Rust] 解码（按「显示宽度」解，不是全尺寸）
   → [Rust] wgpu 上传成纹理
   → [Rust] wgpu 渲染：全屏三角形 + letterbox 采样（等比、居中、留底色）
@@ -73,7 +73,7 @@ Dart 侧分两层，**这条界线是本节最要紧的部分**：
 | --- | --- | --- |
 | `lib/gpu/gpu_present_bridge.dart` | MethodChannel `rossi/gpu_present` 的封装，非 Windows 优雅降级 | 不碰字节、不决定页码 |
 | `lib/reader/page_source.dart` | `PageSource` 抽象：页身份、页内容、加载意图（词汇表见 `CONTEXT.md`） | 不含 Flutter 依赖、不持位图 |
-| `lib/reader/local_page_source.dart` | 本地实现；**`local_core` 会话的唯一持有者** | 不取像素给 GPU 路 |
+| `lib/reader/local_page_source.dart` | 本地实现；**`wulfperl` 会话的唯一持有者** | 不取像素给 GPU 路 |
 | `lib/reader/gpu_present_controller.dart` | 就绪状态与呈现目标的镜像：轮询、尺寸同步、让 native 侧打开同一份来源、页数交叉校验 | 不管第几页、不管书目 |
 | `lib/reader/image_surface.dart` | 显示节点：GPU 用 `Texture`、否则 CPU 兜底 `RawImage`，并负责释放上一页位图 | 不拥有来源生命周期、不决定页码 |
 | `lib/gpu/gpu_present_page.dart` | 调试页。入口 **更多 → 全局设置 → 调试 → GPU 上屏（D3D12 共享纹理）**，以及导航栏侧栏的诊断按钮 | 只负责「打开哪一本、在第几页」 |
@@ -143,7 +143,7 @@ Flutter Windows 走 ANGLE/D3D11 打开这张共享纹理来合成，而 **D3D11 
 （DLL 在、符号齐、呈现器对象建出来了），**不等于**"现在能用"；能不能用看 `state`。
 
 **兜底路径不是添头，它是这个方案的另一半。** 就绪前用户看到的必须是内容而不是黑屏，
-所以 Dart 侧在那段时间用 `local_core` 的 FRB 接口（`openLocalSource` /
+所以 Dart 侧在那段时间用 `wulfperl` 的 FRB 接口（`openLocalSource` /
 `localPagePixels`）+ `ui.decodeImageFromPixels` 显示当前页，轮询到 `ready` 之后再切到
 共享纹理。轮询用 120 ms 一次、不引跨线程回调：等的是**一次性**信号，而少一条
 "后台线程 post 到平台线程"的路径就少一类析构顺序的 bug。
@@ -151,7 +151,7 @@ Flutter Windows 走 ANGLE/D3D11 打开这张共享纹理来合成，而 **D3D11 
 它的代价写清楚，别让它悄悄变成技术债：
 
 - **两条路各开一份来源。** GPU 路走 `gpu_present` crate 自己的 `open`，兜底路走
-  `local_core`。同一个文件被打开两次（归档目录解析只值几毫秒，所以这次重复是可接受的）。
+  `wulfperl`。同一个文件被打开两次（归档目录解析只值几毫秒，所以这次重复是可接受的）。
   **会话层已经收敛成一份**，见 §3.6；剩下的是两边的**解码器各一份**，而那是"像素不过桥"
   的必然结果，不打算统一。
 - **兜底比 GPU 路慢一个量级。** 它要过桥一份 RGBA（给了 `targetWidth` 之后是几 MB
@@ -183,7 +183,7 @@ Flutter Windows 走 ANGLE/D3D11 打开这张共享纹理来合成，而 **D3D11 
 ```
 
 **统一的是**页表、会话、关闭路径，以及「当前是哪一本 / 第几页」这个判决。
-`local_core` 的会话 id 只由 `LocalPageSource` 持有 —— 换书必须关掉上一本，否则
+`wulfperl` 的会话 id 只由 `LocalPageSource` 持有 —— 换书必须关掉上一本，否则
 `localOpenSessionCount()` 会单调上升（判据 D 的探针，而会话泄漏**不体现在 RSS 里**）。
 另有一条只在收敛后才有归属的翻译：「格式对、但里面 0 页」在本地核心是**正常打开**
 （`LocalSource::is_empty()`），所以它只能在这一层被翻译成给用户看的说法，
@@ -193,7 +193,7 @@ Flutter Windows 走 ANGLE/D3D11 打开这张共享纹理来合成，而 **D3D11 
 整个方案的意义就没了。所以两侧各留一份 `LocalSource`。
 
 两侧能对同一页达成一致，靠的是它们跑**同一份枚举代码**（`rossi_gpu_present` 依赖
-`rossi_local_core`，用的是同一个 `LocalSource::open`）—— 而不是靠任何同步动作。
+`wulfperl`，用的是同一个 `LocalSource::open`）—— 而不是靠任何同步动作。
 正因为这条一致性依赖一个**前提**，控制器会**交叉校验页数**：
 
 - 一致 → 记下 `(path, index)` 已推过，之后幂等（不再重复 open / show）；
@@ -267,7 +267,7 @@ flutter test integration_test/gpu_present_probe_test.dart -d windows
 就绪后 `Texture`，且 `handleOpened>0` —— 引擎真的来取了这一帧）。
 
 > **陷阱**：集成测试的入口是**测试文件自己**，不是 `lib/main.dart`，所以
-> flutter_rust_bridge **从未被初始化**。走到兜底那一段（它用 `local_core` 的 FRB 接口）
+> flutter_rust_bridge **从未被初始化**。走到兜底那一段（它用 `wulfperl` 的 FRB 接口）
 > 会抛 `flutter_rust_bridge has not been initialized` —— 要先 `await initRustLib()`
 > （`lib/util/rust_loader.dart`）。
 > 反过来这也说明 GPU 路径确实不依赖 FRB：它走的是自己的 MethodChannel。
@@ -441,7 +441,7 @@ All tests passed
 | 渲染 + 提交（含 GPU→GPU 拷贝） | 0.7 ms |
 | **合计** | **396.5 ms** |
 
-`cargo run -p rossi_local_core --bin scale_probe -- <归档> 4` 把"解码"这一项拆开
+`cargo run -p wulfperl --bin scale_probe -- <归档> 4` 把"解码"这一项拆开
 （每段取 3 轮最小值；dev profile，但 dav1d 是 C，profile 不影响这一段）：
 
 | 档位 | dav1d | 装箱 `to_rgba8` | 缩放 | 合计 | 位图 |
@@ -591,7 +591,7 @@ Release 40 轮那组：p95 **7.94** / p99 **12.35** / max **12.92** ms，三条�
 - ~~启动期那 ~1 s 要挪走~~ → **已做，见 §3.5**：呈现器改在后台线程建，就绪前走 CPU
   兜底、就绪后切到共享纹理。
 - ~~页来源没统一（兜底与 GPU 路各开一份）~~ → **已做，见 §3.6**：`PageSource` 是唯一抽象，
-  `local_core` 会话只由 `LocalPageSource` 持有，显示节点两条路共用一个来源，两侧页数交叉校验。
+  `wulfperl` 会话只由 `LocalPageSource` 持有，显示节点两条路共用一个来源，两侧页数交叉校验。
   注：**残留的是两侧各有一份解码器**，那不是待办而是「像素不过桥」的必然代价，不打算消掉。
 - ~~「就绪了就切过去」这套判断还散在调试页里~~ → **已做**：`ImageSurface` 是唯一的显示节点
   （`lib/reader/image_surface.dart`），它自己维持"与 native 侧状态一致"（注册的纹理、打开的是

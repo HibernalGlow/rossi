@@ -22,7 +22,7 @@ pub(crate) fn segmentation_picture(
     // GIF 连容器都不用查（后缀即动图档，见 `animation` 模块注释）；
     // PNG / WebP 只有头部那么多字节要查。
     if format == ImageFormat::Gif
-        || rossi_local_core::animation::animated_container(&img_data)
+        || wulfperl::animation::animated_container(&img_data)
         || num <= 1
     {
         return Ok(img_data);

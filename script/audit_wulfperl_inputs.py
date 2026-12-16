@@ -8,7 +8,6 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 RUST = ROOT / "rust"
-UPSTREAM = ROOT / "vendor/mimageviewer"
 OUTPUT = ROOT / "docs/wulfperl-input-inventory.json"
 
 
@@ -18,7 +17,7 @@ def rust_sources() -> list[Path]:
 
 def main() -> None:
     items: list[dict[str, object]] = []
-    mapping = json.loads((RUST / "local_core/upstream_sources.json").read_text())
+    mapping = json.loads((RUST / "wulfperl/upstream_sources.json").read_text())
     for entry in mapping:
         items.append({
             "kind": "ast_selected_source",
@@ -26,11 +25,11 @@ def main() -> None:
             "consumer": entry["local"],
             "owner": "Wulfperl provenance and source extraction",
             "method": "syn AST selection from pinned upstream source",
-            "verification": "cargo test -p rossi_local_core --test upstream_source_extraction",
+            "verification": "cargo test -p wulfperl --test upstream_source_extraction",
             "id": entry["id"],
         })
 
-    path_pattern = re.compile(r'#\[path\s*=\s*"\.\./\.\./\.\./vendor/mimageviewer/([^\"]+)"\]')
+    path_pattern = re.compile(r'#\[path\s*=\s*"[^\"]*vendor/mimageviewer/([^\"]+)"\]')
     for source in rust_sources():
         text = source.read_text(errors="replace")
         for upstream in path_pattern.findall(text):
@@ -40,7 +39,7 @@ def main() -> None:
                 "consumer": source.relative_to(ROOT).as_posix(),
                 "owner": "Wulfperl source crate",
                 "method": "Rust path module",
-                "verification": "cargo test -p rossi_local_core",
+                "verification": "cargo test -p wulfperl",
             })
 
     for manifest in sorted(RUST.rglob("Cargo.toml")):

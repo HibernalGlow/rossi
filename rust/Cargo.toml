@@ -11,7 +11,7 @@ resolver = "3"
 # 产物是独立的 `rossi_gpu_present.dll`，由 C++ runner 用 LoadLibrary 加载。
 # 它**不在** default-members 里，所以 `cargo build` / `cargo test` 仍然只碰 windcore；
 # Flutter 的 native-assets hook 也显式带 `--package windcore`，不会被连带构建。
-members = ["operation_binding_core", "local_core", "gpu_present", "ocr_core", "rossi_cli"]
+members = ["operation_binding_core", "wulfperl", "gpu_present", "ocr_core", "rossi_cli"]
 default-members = ["."]
 
 [package]
@@ -30,12 +30,12 @@ flutter_rust_bridge = "=2.12.0"
 # 因此 Flutter 侧产物会带上 RAR（unrar-patched）与 image 的多格式 feature 集。
 #
 # `default-features = false`：JXL 后端由**本包的 [features]** 决定（见下），
-# 不吃 local_core 自己的 default —— 切换后端只改这里的 default 一行重编即可。
+# 不吃 wulfperl 自己的 default —— 切换后端只改这里的 default 一行重编即可。
 # avif 显式列出（dav1d，ADR 同 §12.6）。
-rossi_local_core = { path = "local_core", default-features = false, features = [
+wulfperl = { path = "wulfperl", default-features = false, features = [
     "avif",
 ] }
-# OCR 链路（ADR-0018）：检测 / 识别 / 聚块 / 擦字。与 local_core 一样是独立 crate，
+# OCR 链路（ADR-0018）：检测 / 识别 / 聚块 / 擦字。与 wulfperl 一样是独立 crate，
 # 但 windcore 在依赖图上包含它 —— 页面分析要过 FRB 给 Dart。
 # 注意：它自己也依赖 ort，且三段 cfg 的特性集必须与本文件的三段**逐字一致**
 # （ort-sys 选预编译发行包时要求特性集精确相等，不匹配会在链接期才炸）。
@@ -126,7 +126,7 @@ rayon = "1"
 tempfile = "3"
 freya_core = { path = "../../../core/freya_core" }
 venire-sync-core = { path = "../../../core/venire_sync_core" }
-# 上游 Breeze 的 RAR 解包后端（默认关：Rossi 走 vendor/mimageviewer 的 unrar-patched）。
+# 上游 Breeze 的 RAR 解包后端（默认关：Rossi 走 Wulfperl 的 unrar-patched）。
 rars = { version = "0.12.4", default-features = false }
 
 [target.'cfg(not(target_os = "android"))'.dependencies]
@@ -136,15 +136,15 @@ rars = { version = "0.12.4", default-features = false }
 font-kit = { version = "0.14", default-features = false, features = ["source"] }
 
 [features]
-# JXL 后端编译期开关（透传给 rossi_local_core，后端对照表见 local_core/src/jxl_backend.rs）。
+# JXL 后端编译期开关（透传给 wulfperl，后端对照表见 wulfperl/src/jxl_backend.rs）。
 # **切换 = 改 default 里的名字 + 重编**；三个 feature 可叠加，叠加时运行时按
 # 固定优先级取第一个（jxl-rs-mt > jxl-rs-1t > jxl-oxide）。
 # 实测（docs/v0.1-local-core.md §12.8，44.8 MPix 页全尺寸解码）：
 #   jxl-rs-mt 91ms（全场最快，比 dav1d 快 1.6×） / jxl-rs-1t 563ms / jxl-oxide 937ms。
 default = ["jxl-rs-mt"]
-jxl-rs-mt = ["rossi_local_core/jxl-rs-mt"]  # jxl 0.7 纯 Rust（libjxl 官方重写，BSD-3）+ rayon 全核
-jxl-rs-1t = ["rossi_local_core/jxl-rs-1t"]  # 同上，官方 image hook，单线程
-jxl-oxide = ["rossi_local_core/jxl-oxide"]  # jxl-oxide 0.12 纯 Rust，慢约 10×，只作对照
+jxl-rs-mt = ["wulfperl/jxl-rs-mt"]  # jxl 0.7 纯 Rust（libjxl 官方重写，BSD-3）+ rayon 全核
+jxl-rs-1t = ["wulfperl/jxl-rs-1t"]  # 同上，官方 image hook，单线程
+jxl-oxide = ["wulfperl/jxl-oxide"]  # jxl-oxide 0.12 纯 Rust，慢约 10×，只作对照
 host-fronting = ["rquickjs_playground/host-fronting"]
 
 [target.'cfg(target_os = "android")'.dependencies]
@@ -201,6 +201,10 @@ ureq = "3.3.0"
 [profile.dev]
 # 关闭调试符号生成
 debug = 0
+
+# macOS 当前链接器生成的 proc-macro dylib 经 Cargo 默认 strip 后会被 dyld 拒绝加载。
+# 这里无调试符号可剥离，因此明确禁用 strip，避免 rquickjs_macro 加载失败。
+strip = "none"
 
 # 减少中间产物
 opt-level = 1

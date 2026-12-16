@@ -65,7 +65,7 @@ echo "已搬：$source"
 echo "  -> $destination"
 
 # 源码比产物新 → 搬过去也大概率过不了哈希门禁，把话说明白，别让人对着黑屏猜。
-newest_source="$(find "$project_root/rust/src" "$project_root/rust/local_core/src" \
+newest_source="$(find "$project_root/rust/src" "$project_root/rust/wulfperl/src" \
     "$project_root/rust/ocr_core/src" -type f -name '*.rs' -newer "$destination" 2>/dev/null | head -1 || true)"
 if [[ -n "$newest_source" ]]; then
     echo "注意：$newest_source 比这份产物新，过桥测试可能报 content hash 不一致；" \

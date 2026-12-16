@@ -3468,6 +3468,7 @@ checksum = "11d3d7f243d5c5a8b9bb5d6dd2b1602c0cb0b9db1621bafc7ed66e35ff9fe092"
 [[package]]
 name = "local-adjust-core"
 version = "0.1.0"
+source = "git+https://github.com/HibernalGlow/Wulfperl.git?rev=2d118cf2892e62827286b87d1dd62088c47104da#2d118cf2892e62827286b87d1dd62088c47104da"
 dependencies = [
  "base64",
  "flate2",
@@ -4743,6 +4744,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "rossi-source-extract"
+version = "0.1.0"
+source = "git+https://github.com/HibernalGlow/Wulfperl.git?rev=2d118cf2892e62827286b87d1dd62088c47104da#2d118cf2892e62827286b87d1dd62088c47104da"
+dependencies = [
+ "prettyplease 0.2.37",
+ "quote",
+ "serde_json",
+ "syn 2.0.117",
+]
+
+[[package]]
 name = "rossi_gpu_present"
 version = "0.1.0"
 dependencies = [
@@ -4752,49 +4764,12 @@ dependencies = [
  "image",
  "js-sys",
  "pollster",
- "rossi_local_core",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",
  "wgpu",
  "windows 0.58.0",
-]
-
-[[package]]
-name = "rossi_local_core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "base64",
- "fast_image_resize",
- "flate2",
- "image",
- "jpegxl-rs",
- "jxl",
- "jxl-image-rs-integration",
- "jxl-oxide",
- "local-adjust-core",
- "ndarray",
- "operation_binding_core",
- "prettyplease 0.2.37",
- "quote",
- "rayon",
- "rexif",
- "rusqlite",
- "serde",
- "serde_json",
- "sha2",
- "symphonia",
- "syn 2.0.117",
- "tempfile",
- "trash",
- "unicode-normalization",
- "unrar",
- "webp",
- "windows 0.58.0",
- "zip",
- "zune-core",
- "zune-jpeg",
+ "wulfperl",
 ]
 
 [[package]]
@@ -6446,6 +6421,7 @@ dependencies = [
 [[package]]
 name = "unrar"
 version = "0.5.8"
+source = "git+https://github.com/HibernalGlow/Wulfperl.git?rev=2d118cf2892e62827286b87d1dd62088c47104da#2d118cf2892e62827286b87d1dd62088c47104da"
 dependencies = [
  "bitflags 2.11.0",
  "regex",
@@ -7012,7 +6988,6 @@ dependencies = [
  "reqwest",
  "reqwest-middleware",
  "reqwest_dav",
- "rossi_local_core",
  "rossi_ocr_core",
  "rquickjs_playground",
  "rusqlite",
@@ -7038,6 +7013,7 @@ dependencies = [
  "url",
  "venire-sync-core",
  "webp",
+ "wulfperl",
  "xxhash-rust",
  "zhconv",
  "zip",
@@ -7357,6 +7333,44 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9edde0db4769d2dc68579893f2306b26c6ecfbe0ef499b013d731b7b9247e0b9"
 dependencies = [
  "either",
+]
+
+[[package]]
+name = "wulfperl"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "base64",
+ "fast_image_resize",
+ "flate2",
+ "image",
+ "jpegxl-rs",
+ "jxl",
+ "jxl-image-rs-integration",
+ "jxl-oxide",
+ "local-adjust-core",
+ "ndarray",
+ "operation_binding_core",
+ "prettyplease 0.2.37",
+ "quote",
+ "rayon",
+ "rexif",
+ "rossi-source-extract",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "symphonia",
+ "syn 2.0.117",
+ "tempfile",
+ "trash",
+ "unicode-normalization",
+ "unrar",
+ "webp",
+ "windows 0.58.0",
+ "zip",
+ "zune-core",
+ "zune-jpeg",
 ]
 
 [[package]]

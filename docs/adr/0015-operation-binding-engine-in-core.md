@@ -1,7 +1,7 @@
 # 操作绑定引擎落在本地核心：UI 与功能面复刻 neoview，数据模型与策略照 mImageViewer，外壳可替换
 
 ADR-0009 定了「**模型形状**取 neoview、**实现**参照 mImageViewer」，但没有定**引擎住在哪一层**。
-本 ADR 补上这一层：**引擎住 `rossi_local_core`（纯 Rust），不在 Dart/Flutter 层**。
+本 ADR 补上这一层：**引擎住 `wulfperl`（纯 Rust），不在 Dart/Flutter 层**。
 这样将来换 UI 框架（Flutter → Tauri / egui / WASM / CLI）时，绑定表、冲突检测、动作解析、
 导入导出**原样可用**，不需要重写一遍。
 
@@ -9,7 +9,7 @@ ADR-0009 定了「**模型形状**取 neoview、**实现**参照 mImageViewer」
 
 文件管理器（FM）**就是**这个形状，且其头注释把意图写死了：
 
-- `rust/local_core/src/file_manager.rs` —— 「**可迁移的文件管理器状态机**……不依赖 Flutter、egui 或
+- `rust/wulfperl/src/file_manager.rs` —— 「**可迁移的文件管理器状态机**……不依赖 Flutter、egui 或
   任何具体 UI。Rossi 的泳道卡片、桌面边栏以及后续的 Tauri / WASM 外壳都应该只负责把这里的快照
   画出来并转发动作。**上限属于核心状态，而不是 Dart 的布局常量**」（`MAX_FILE_MANAGER_TABS` 等在核心里）。
 - `rust/src/api/file_manager.rs` —— 「**这里是 Flutter 之外的唯一状态入口**……Flutter/桌面边栏只收到
@@ -33,8 +33,8 @@ ADR-0009 定了「**模型形状**取 neoview、**实现**参照 mImageViewer」
 
 ## Decision
 
-1. **引擎落在 `rossi_local_core`**，新模块（建议目录模块 `src/operation_binding/`：`model` / `registry` /
-   `resolve` / `conflict` / `bundle`）。**不依赖 Flutter、egui、wgpu** —— 与 local_core 现有边界一致
+1. **引擎落在 `wulfperl`**，新模块（建议目录模块 `src/operation_binding/`：`model` / `registry` /
+   `resolve` / `conflict` / `bundle`）。**不依赖 Flutter、egui、wgpu** —— 与 wulfperl 现有边界一致
    （`lib.rs` 头注释「不做上屏、不认识 wgpu / Flutter」）。
 
 2. **功能面照 neoview 复刻**（这是「UI 与功能复刻 neoview」的落点，全部进 schema）：
@@ -81,7 +81,7 @@ ADR-0009 定了「**模型形状**取 neoview、**实现**参照 mImageViewer」
 - **引擎放 Rust 但另开一条 C++/FFI 专用桥**（见 `docs/frb_and_cpp_bridge_design.md`）：不必要。
   FRB 已是仓内既成的桥，`file_manager.rs` 已验证该形状能承载「会话 + 快照 + 动作」，没有理由再加一层。
 - **把动作执行也搬进核心**：**不行**。动作触碰 UI 状态（翻页 / 缩放 / 全屏 / 唤出菜单），强行下沉会把
-  UI 状态机拖进 local_core，既违反 local_core 现有边界，也**降低**可替换性（核心反而更难被非 UI 场景复用）。
+  UI 状态机拖进 wulfperl，既违反 wulfperl 现有边界，也**降低**可替换性（核心反而更难被非 UI 场景复用）。
 
 ## Consequences
 
@@ -89,14 +89,14 @@ ADR-0009 定了「**模型形状**取 neoview、**实现**参照 mImageViewer」
   E1（id 稳定）与 E2（默认绑定非硬编码）从「靠约定」变成**结构性事实** —— Dart 侧不再有 `isNext` / `isPrev`
   这类键位判断，`key.dart` 与 `reader_input_controller.dart` 的键位识别全部改为「采事件 → 问核心 → 执行」。
 - **判据 E 的测试宿主下沉（需同步 `v0.1_acceptance.md` §1）**：
-  - E1 / E2 / E3 / E4 从「`flutter test` 纯 Dart」改为 **`cargo test`（`rossi_local_core`）**，
+  - E1 / E2 / E3 / E4 从「`flutter test` 纯 Dart」改为 **`cargo test`（`wulfperl`）**，
     外加**一条 FRB 往返集成测试**（证明同一份绑定经桥后在 Dart 侧语义不变）。
   - E5 不变（仍与判据 C 同一次测量），链路明确为 **采集 → 核心解析 → 执行**，「经绑定引擎派发」由此可断言。
   - **本次不改 `v0.1_acceptance.md`**（它未被本 ADR 之外的工作触碰，避免与并发写入方冲突）；
     该文件的 §1 判据 E「纯 Dart」一句列为**待办同步项**（一行改动 + 追溯说明）。
 - **动作执行体仍在 UI 层**：换外壳时**动作处理器要重写**（机械、可枚举），这是本决策的**已知代价**；
   换来的是引擎其余全部（注册表 / 绑定表 / 优先级 / 冲突 / 序列化 / 解析）零改动。
-- **v0.1 实现面从 Dart 侧移到 Rust 侧**：绑定引擎的工作量进入 local_core，`local_core` 的测试与
+- **v0.1 实现面从 Dart 侧移到 Rust 侧**：绑定引擎的工作量进入 wulfperl，`wulfperl` 的测试与
   变异验证（本仓既有做法）也随之覆盖它。这是「早做比晚做便宜」的第二次体现（第一次见 ADR-0008 的范围扩张）。
 - **设置页的「操作绑定」卡片**从核心取**注册表**（动作 id + 显示名 + 分类）来生成选项，
   键位录制器（`KeySlot` 「按下即录入」）在 UI 侧，但产出的 `Chord` 是核心类型 —— 选项清单因此也是框架无关的。

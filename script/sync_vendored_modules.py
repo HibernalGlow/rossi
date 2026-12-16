@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""检查 rust/local_core 里「搬进来」的 mImageViewer 模块与上游的偏离。
+"""检查 rust/wulfperl 里「搬进来」的 mImageViewer 模块与上游的偏离。
 
 直接编译的纯模块与 AST 切片不保存本地函数体副本；上游源码选择在
-rust/local_core/upstream_sources.json 中，Cargo 负责接口校验。
+rust/wulfperl/upstream_sources.json 中，Cargo 负责接口校验。
 人工移植在 PORTS 中登记归一化偏离，按行比较。
 所有能力的来源/差异/责任登记在 docs/mimageviewer-reuse-inventory.json 中：
 改写、切片和未实现模块也从 reviewed_at 追踪上游变更，新能力漏登记会失败。
@@ -27,11 +27,21 @@ import sys
 from pathlib import Path
 
 import json
+import os
 
 from mimage_reuse_inventory import check_inventory
 
 REPO = Path(__file__).resolve().parent.parent
-VENDOR = REPO / "vendor" / "mimageviewer"
+VENDOR = Path(os.environ.get("WULFPERL_UPSTREAM_CHECKOUT", ""))
+
+
+def require_upstream_checkout() -> Path:
+    if not VENDOR.is_dir():
+        raise SystemExit(
+            "WULFPERL_UPSTREAM_CHECKOUT must point to an mImageViewer checkout "
+            "when running the upstream comparison; Rossi builds do not need it."
+        )
+    return VENDOR
 
 # ── 移植清单 ────────────────────────────────────────────────────────────────
 #
@@ -47,7 +57,7 @@ VENDOR = REPO / "vendor" / "mimageviewer"
 PORTS = [
     {
         "upstream": "src/folder_tree.rs",
-        "local": "rust/local_core/src/folder_tree.rs",
+        "local": "rust/wulfperl/src/folder_tree.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"\bpub\(crate\)", "pub"),
@@ -104,7 +114,7 @@ PORTS = [
             ),
             (r"#\[test\]\n(\s*)fn path_eq_case_insensitive", r"#[cfg(windows)]\n#[test]\n\1fn path_eq_case_insensitive"),
             (r'\.join\("testdata/archives/rar-multipart-filename-regression"\)',
-             '.join("../../vendor/mimageviewer/testdata/archives/rar-multipart-filename-regression")'),
+             '.join("testdata/archives/rar-multipart-filename-regression")'),
             # 上游 61471572 把树排序独立成 FolderTreeSortOrder + settings.folder_tree_sort_order；
             # 本仓不拆独立设置（要连带设置存储与 Dart 开关，属新功能），比较时映射回 SortOrder。
             (r"crate::settings::FolderTreeSortOrder", "crate::settings::SortOrder"),
@@ -192,7 +202,7 @@ PORTS = [
     },
     {
         "upstream": "src/fs_entry.rs",
-        "local": "rust/local_core/src/fs_entry.rs",
+        "local": "rust/wulfperl/src/fs_entry.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"\bpub\(crate\)", "pub"),
@@ -219,7 +229,7 @@ PORTS = [
     },
     {
         "upstream": "src/filename_sort.rs",
-        "local": "rust/local_core/src/filename_sort.rs",
+        "local": "rust/wulfperl/src/filename_sort.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [(r"\bpub\(crate\)", "pub")],
         "local_strip": [],
@@ -228,7 +238,7 @@ PORTS = [
     },
     {
         "upstream": "src/fs_page_load_scheduler.rs",
-        "local": "rust/local_core/src/page_load_scheduler.rs",
+        "local": "rust/wulfperl/src/page_load_scheduler.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             # 偏离 1：跨 crate 必须 pub。上游一律 pub(crate)。
@@ -273,7 +283,7 @@ PORTS = [
     },
     {
         "upstream": "src/app/prefetch_policy.rs",
-        "local": "rust/local_core/src/prefetch_policy.rs",
+        "local": "rust/wulfperl/src/prefetch_policy.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"\bpub\(crate\)", "pub"),
@@ -295,7 +305,7 @@ PORTS = [
     },
     {
         "upstream": "src/auto_aspect.rs",
-        "local": "rust/local_core/src/auto_aspect.rs",
+        "local": "rust/wulfperl/src/auto_aspect.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"\bpub\(crate\)", "pub"),
@@ -312,7 +322,7 @@ PORTS = [
     },
     {
         "upstream": "src/page_split.rs",
-        "local": "rust/local_core/src/page_split.rs",
+        "local": "rust/wulfperl/src/page_split.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             # 偏离 1: B3 几何解耦，替换 eframe::egui 为本地无依赖纯几何类型与别名
@@ -339,7 +349,7 @@ PORTS = [
     },
     {
         "upstream": "src/folder_pane.rs",
-        "local": "rust/local_core/src/folder_pane.rs",
+        "local": "rust/wulfperl/src/folder_pane.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             # 偏离 1：跨 crate 必须 pub。上游一律 pub(crate)。
@@ -406,7 +416,7 @@ PORTS = [
     # 搜索查询语法与归一化：保留上游 API，NFKC 扩展明确登记。
     {
         "upstream": "src/search_query.rs",
-        "local": "rust/local_core/src/search_query.rs",
+        "local": "rust/wulfperl/src/search_query.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"let chars: Vec<char> = query.chars\(\).collect\(\);", "let folded = crate::search_norm::normalize_for_match(query);\nlet chars: Vec<char> = folded.chars().collect();"),
@@ -422,7 +432,7 @@ PORTS = [
     },
     {
         "upstream": "src/search_norm.rs",
-        "local": "rust/local_core/src/search_norm.rs",
+        "local": "rust/wulfperl/src/search_norm.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             (r"s.to_lowercase\(\)", 'if s.is_ascii() { return s.to_ascii_lowercase(); } s.nfkc().collect::<String>().to_lowercase()'),
@@ -437,7 +447,7 @@ PORTS = [
     },
     {
         "upstream": "src/margin_fit.rs",
-        "local": "rust/local_core/src/margin_fit.rs",
+        "local": "rust/wulfperl/src/margin_fit.rs",
         "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291",
         "upstream_normalize": [
             # 偏离 2: 上游测试用 egui::ColorImage 的结构体字面量（带 source_size: egui::vec2）。
@@ -470,12 +480,12 @@ for port in PORTS:
     if port["upstream"] in {"src/filename_sort.rs", "src/auto_aspect.rs"}:
         port["binding"] = "path"
 PORTS.append({
-    "upstream": "src/path_key.rs", "local": "rust/local_core/src/path_key.rs",
+    "upstream": "src/path_key.rs", "local": "rust/wulfperl/src/path_key.rs",
     "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291", "upstream_normalize": [], "drop_lines": [],
     "local_strip": [(r"pub fn is_drive_or_share_root\(path: &Path\) -> bool \{[\s\S]*?\n\}\n", "")],
     "upstream_strip": [(r"pub fn is_drive_or_share_root\(path: &Path\) -> bool \{[\s\S]*?\n\}\n", "")],
 })
-SOURCE_SPECS = json.loads((REPO / "rust/local_core/upstream_sources.json").read_text(encoding="utf-8"))
+SOURCE_SPECS = json.loads((REPO / "rust/wulfperl/upstream_sources.json").read_text(encoding="utf-8"))
 generated_locals = {spec["local"] for spec in SOURCE_SPECS}
 PORTS = [port for port in PORTS if port["local"] not in generated_locals]
 PORTS.extend({**spec, "pinned_at": "08cca1eca184892f0256e5ec281d520c75941291", "binding": "generated"} for spec in SOURCE_SPECS)
@@ -516,7 +526,7 @@ def normalize(text: str, port: dict, side: str) -> str:
     两侧都先丢掉 `drop_lines`（本地为可用性新增的 import 之类）。
     """
     if side == "local" and port["upstream"] == "src/folder_tree.rs":
-        tests = (REPO / "rust/local_core/src/folder_tree/tests.rs").read_text(encoding="utf-8")
+        tests = (REPO / "rust/wulfperl/src/folder_tree/tests.rs").read_text(encoding="utf-8")
         text = text.replace(
             '#[cfg(test)]\n#[path = "folder_tree/tests.rs"]\nmod tests;',
             '#[cfg(test)]\nmod tests {\n' + tests + '\n}',
@@ -611,7 +621,7 @@ def report_port(port: dict, show_raw_diff: bool, head: str) -> bool:
 
     if port.get("binding"):
         if port["binding"] == "path":
-            expected = f'#[path = "../../../vendor/mimageviewer/{upstream_path}"]'
+            expected = f'include!(concat!(env!("OUT_DIR"), "/{port["id"]}.rs"));'
         else:
             expected = f'include!(concat!(env!("OUT_DIR"), "/{port["id"]}.rs"));'
         if expected not in local_src or pinned_src is None or head_src is None:

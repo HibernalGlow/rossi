@@ -4,7 +4,7 @@
 本文只写**在真机上怎么判定这条功能对不对**，逐条给预期与判据。
 
 静态层面已经过了，不必重复验：`dart analyze lib/` 干净、`flutter test test/video/` **61 条全过 0 skip**、
-`cargo test -p rossi_local_core` 360 条、`flutter build macos --debug` 出包成功且包内含 `Mpv.framework`。
+`cargo test -p wulfperl` 360 条、`flutter build macos --debug` 出包成功且包内含 `Mpv.framework`。
 
 **mpv 那一层也不用真机验了**：`test/video/mpv_property_probe_test.dart` 五条探针已经把「出厂那份
 mpv 认得我写的每个名字」「属性写下去回得来（倍率/音量/静音/单条循环/A–B/滤镜/字幕样式/纯音频/

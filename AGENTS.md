@@ -25,9 +25,9 @@
 
 - **Dart/Flutter 应用**：`lib/`
 - **Rust FFI 库**：`rust/`（crate 名 `windcore`）
-- **本地阅读核心**：`rust/local_core/`（`rossi_local_core`，归档、解码、缩略图、文件浏览与纯策略）
+- **本地阅读核心**：`rust/wulfperl/`（`wulfperl`，归档、解码、缩略图、文件浏览与纯策略）
 - **GPU 呈现 / OCR**：`rust/gpu_present/`、`rust/ocr_core/`；Flutter 桥接留在 `windcore`
-- **mImageViewer 上游**：`vendor/mimageviewer/`（gitlink）；UnRAR 使用其 `crates/unrar-patched` path 依赖
+- **mImageViewer 上游**：Wulfperl 固定 revision；UnRAR 与源码快照由 Wulfperl 提供
 - **Rust 复用审计**：`docs/mimageviewer-reuse-audit.md`；逐项来源、差异与负责人见 `docs/mimageviewer-reuse-inventory.json`。同步检查 `python3 script/sync_vendored_modules.py` 同时检查源码引用、移植偏离与人工复核基线；不把同名模块或格式识别当作完整能力。
 - **QuickJS 运行时封装**：`rust/rquickjs_playground/`（独立子 crate，可整体抽离）
 - **HarmonyOS 宿主工程**：`ohos/`（ArkTS 入口、`BreezeOhosPlugin`、hvigor 配置）
@@ -98,7 +98,7 @@
 │   │   └── ohos/               # OHOS 平台实现（path_provider / shared_preferences / file_selector / 系统桥）
 │   └── widgets/                # 通用 UI 组件
 ├── rust/                       # Cargo workspace；默认构建根包 windcore
-│   ├── local_core/             # 本地阅读核心与上游纯逻辑；upstream_sources.json 声明直接源码切片
+│   ├── wulfperl/             # 本地阅读核心与上游纯逻辑；upstream_sources.json 声明直接源码切片
 │   ├── gpu_present/            # Flutter C ABI / DXGI / IOSurface / wgpu 呈现
 │   ├── ocr_core/               # 独立 OCR / inpaint 管线
 │   ├── src/api/                # 暴露给 Dart 的 API
@@ -566,11 +566,11 @@ dart ./script/build/sign_ohos_hap.dart \
 ## 13. 上游优先（重叠功能的取舍口径）
 
 本仓有两个上游：`deretame/Breeze`（Dart 侧 fork 来源）与 `MikageSawatari/mimageviewer`
-（`rust/local_core` 的策略模块来源）。**上游已经实现、且这份实现在本仓可用的重叠功能，一律用上游那份**，
+（`rust/wulfperl` 的策略模块来源）。**上游已经实现、且这份实现在本仓可用的重叠功能，一律用上游那份**，
 不要新写第二套平行实现——理由是维护成本：两套同功能实现各自演化，每次同步都要重判一遍，
 而且本地那份吃不到上游对判决逻辑的修正。决策记录见 `docs/adr/0023-upstream-implementation-first-for-overlap.md`。
 
-动 `lib/` 或 `rust/local_core` 前按这三句判：
+动 `lib/` 或 `rust/wulfperl` 前按这三句判：
 
 1. **上游有没有达成同一功能目标的实现、且在本仓可用？** 可用 → 采用上游的接口、状态与测试，
    不保留本仓那份（判据是**功能目标**，不是文件名或数据结构）。

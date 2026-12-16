@@ -15,7 +15,7 @@ class InventoryTests(unittest.TestCase):
         self.temp = tempfile.TemporaryDirectory()
         self.addCleanup(self.temp.cleanup)
         self.repo = Path(self.temp.name)
-        self.roots = ["rust/local_core/src", "rust/gpu_present/src", "rust/ocr_core/src", "rust/src"]
+        self.roots = ["rust/wulfperl/src", "rust/gpu_present/src", "rust/ocr_core/src", "rust/src"]
         for root in self.roots:
             (self.repo / root).mkdir(parents=True, exist_ok=True)
         (self.repo / self.roots[0] / "core.rs").write_text("fn core() {}")

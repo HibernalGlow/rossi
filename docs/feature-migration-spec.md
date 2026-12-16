@@ -29,7 +29,7 @@
 2. **再看第 2 节的迁移形态**。形态决定成本量级：`T1 原文搬` 与 `T4 平台等效重写` 是两个物种。
 3. **候选清单按形态分组，不按功能域分组**。因为「能不能搬」比「重不重要」更早筛掉人。
 
-**「已搬」与「未搬」的判定口径**：以 `rust/local_core/src/` 与 `lib/workspace/` 的**磁盘内容**为准，
+**「已搬」与「未搬」的判定口径**：以 `rust/wulfperl/src/` 与 `lib/workspace/` 的**磁盘内容**为准，
 不以扩展名识别、FRB 已暴露、上游模块存在为准。这条口径沿用 `file-manager-parity.md` §开头。
 
 ---
@@ -41,7 +41,7 @@
 | B1 | **许可** | mImageViewer 是 MIT ⇒ 可原文拷入（保留版权与来源声明，每个文件头都要写）。**neoview 是自有项目**，许可不构成障碍，其代码可读可翻译（翻译形态见 T3 与 B3）。GPL-3.0 的 Venera-SSR / ntrn 只能读不能抄 | 混入 GPL 源码会让整仓分发被拖成 GPL。**这条已有一个例外**：FlClash 的导航壳（ADR-0021），处置未决 |
 | B2 | **平台** | Rossi 跨平台（Windows / macOS / Linux 为桌面主战场，Android / iOS 仅最低适配）。mImageViewer 大量代码是 Windows 专有：`IFileOperation`、WIC、D3D11、`SHDoDragDrop`、Susie `.spi`（32bit）、DPAPI、WASAPI | 直接搬 = 编译不过，或把跨平台产品锁死在 Windows |
 | B3 | **架构与技术栈** | 两侧各有各的墙：mImageViewer 是单体 Egui 应用（`src/app.rs` 3.5 MB、`src/ui_fullscreen.rs` 3 MB），**只能搬纯函数 / 纯策略 / 无 UI 模块**，不能整体依赖（ADR-0005 的「适配层」定义）；neoview 是 **React / TypeScript**，而 Rossi 的 UI 是 Flutter / Dart，ADR-0003 明确「**技术栈不取**」⇒ **组件不能搬，纯逻辑可逐行翻译**。UI 一律在 Flutter 侧重建 | 把 egui 或 React 拖进来等于在 Rossi 里重建一个 App |
-| B4 | **依赖树** | `local_core` 当前依赖刻意保持克制：`anyhow / image / zune-* / zip / unrar(patched) / rusqlite / sha2 / webp / fast_image_resize / jxl`。上游带的 `ffmpeg / pdfium / ort / tantivy / eframe` **不进这一层** | 依赖爆炸会拖垮编译时间与本机调试路径 |
+| B4 | **依赖树** | `wulfperl` 当前依赖刻意保持克制：`anyhow / image / zune-* / zip / unrar(patched) / rusqlite / sha2 / webp / fast_image_resize / jxl`。上游带的 `ffmpeg / pdfium / ort / tantivy / eframe` **不进这一层** | 依赖爆炸会拖垮编译时间与本机调试路径 |
 | B5 | **范围** | v0.1 冻结线 = 本地漫画 → 归档直读 → 解码 → GPU 上屏 → 超分。线外能力（在线源 / OCR / 上色 / Anime4K / 视频）不进实现，且「进范围必须先改 ADR-0008 与 ROADMAP」 | 冻结线一旦失守，判据 A–E 的收敛就没有终点 |
 
 **搬运原则（沿用既有范式）**：T1 / T2 搬入的源码**保住上游的名字**——函数名、类型名、常量名、
@@ -91,16 +91,16 @@
 
 | 上游模块 | 本地对应 | 状态 |
 |---|---|---|
-| `src/folder_tree.rs` | `rust/local_core/src/folder_tree.rs` | **已搬**（PORTS；本地 1622 / 上游 1594 行） |
-| `src/fs_entry.rs` | `rust/local_core/src/fs_entry.rs` | **已搬**（PORTS） |
-| `src/filename_sort.rs` | `rust/local_core/src/filename_sort.rs` | **已搬**（PORTS） |
-| `src/auto_aspect.rs` | `rust/local_core/src/auto_aspect.rs` | **已搬**（PORTS） |
-| `src/fs_page_load_scheduler.rs` | `rust/local_core/src/page_load_scheduler.rs` | **已搬**（PORTS） |
-| `src/app/prefetch_policy.rs` | `rust/local_core/src/prefetch_policy.rs` | **已搬**（PORTS） |
-| `src/catalog.rs` | `rust/local_core/src/catalog.rs` | **已搬**（本地 1871 / 上游 1880 行，日文注释为证） |
-| `src/settings.rs` | `rust/local_core/src/settings.rs` | **已搬「切片」**（含 `SortOrder` / `ThumbAspect` / `ReadingDirection` / `SpreadMode` 等，为各纯策略模块提供底座） |
-| `src/page_split.rs` | `rust/local_core/src/page_split.rs` | **已搬**（PORTS；B3 几何解耦） |
-| `src/folder_pane.rs` | `rust/local_core/src/folder_pane.rs` | **已搬**（PORTS；文件树面板状态机） |
+| `src/folder_tree.rs` | `rust/wulfperl/src/folder_tree.rs` | **已搬**（PORTS；本地 1622 / 上游 1594 行） |
+| `src/fs_entry.rs` | `rust/wulfperl/src/fs_entry.rs` | **已搬**（PORTS） |
+| `src/filename_sort.rs` | `rust/wulfperl/src/filename_sort.rs` | **已搬**（PORTS） |
+| `src/auto_aspect.rs` | `rust/wulfperl/src/auto_aspect.rs` | **已搬**（PORTS） |
+| `src/fs_page_load_scheduler.rs` | `rust/wulfperl/src/page_load_scheduler.rs` | **已搬**（PORTS） |
+| `src/app/prefetch_policy.rs` | `rust/wulfperl/src/prefetch_policy.rs` | **已搬**（PORTS） |
+| `src/catalog.rs` | `rust/wulfperl/src/catalog.rs` | **已搬**（本地 1871 / 上游 1880 行，日文注释为证） |
+| `src/settings.rs` | `rust/wulfperl/src/settings.rs` | **已搬「切片」**（含 `SortOrder` / `ThumbAspect` / `ReadingDirection` / `SpreadMode` 等，为各纯策略模块提供底座） |
+| `src/page_split.rs` | `rust/wulfperl/src/page_split.rs` | **已搬**（PORTS；B3 几何解耦） |
+| `src/folder_pane.rs` | `rust/wulfperl/src/folder_pane.rs` | **已搬**（PORTS；文件树面板状态机） |
 
 **这份表的直接含义**：`folder_tree.rs` 已搬 ⇒ 它的 `walk_dirs_recursive*` / `sorted_subdirs` /
 `navigate_folder_with_skip` 等**递归遍历底座已经在本地**，凡是「递归走目录」的需求先看它，别重复提案。
@@ -123,10 +123,10 @@
   `ConvertProgress`、`ConvertOptions`、密码路径（`*_with_password`）、嵌套归档递归
   （`MAX_NESTED_ARCHIVE_DEPTH = 8`）、原子替换（`replace_file_atomic`）、上限保护
   （单条目 4 GiB / 总输出 32 GiB）、可取消（`AtomicBool`）
-- **Rossi 现状**：`rust/local_core/src/archive_converter.rs` **只有 31 行**，仅做扩展名判定与
+- **Rossi 现状**：`rust/wulfperl/src/archive_converter.rs` **只有 31 行**，仅做扩展名判定与
   RAR 分卷名识别。`file-manager-parity.md` 已明写「双击返回 7z/LZH/PDF 路径**不代表** Reader 已能读取它们」
 - **依赖增量**：`sevenz-rust2`（Apache-2.0，纯 Rust 7z）+ `delharc`（MIT OR Apache-2.0，纯 Rust
-  LHA/LZH，3345 行代码）。`unrar` 与 `zip` **已在** `local_core`。三个 crate 都与 MPL-2.0 兼容
+  LHA/LZH，3345 行代码）。`unrar` 与 `zip` **已在** `wulfperl`。三个 crate 都与 MPL-2.0 兼容
 - **准入门槛**：超出 v0.1 覆盖度要求（v0.1 只要 CBZ / CBR / 散图文件夹）⇒ 需先落 ROADMAP
 - **价值档**：**A** —— 直接解除「识别 ≠ 能打开」这个当前最刺眼的结构性缺陷
 
@@ -152,7 +152,7 @@
 
 - **出处**：`vendor/mimageviewer/src/auto_aspect.rs`（484 行）
 - **能力**：log 比率中位数 + 6 段门控，为一批缩略图选统一长宽比
-- **Rossi 现状**：已接通。源码搬入 `rust/local_core/src/auto_aspect.rs`，`settings.rs` 补充 `ThumbAspect` 薄适配，`thumbnail_pipeline.rs` 接入 `pick_aspect_from_dimensions` 与 `pick_aspect_for_cached_book`
+- **Rossi 现状**：已接通。源码搬入 `rust/wulfperl/src/auto_aspect.rs`，`settings.rs` 补充 `ThumbAspect` 薄适配，`thumbnail_pipeline.rs` 接入 `pick_aspect_from_dimensions` 与 `pick_aspect_for_cached_book`
 - **依赖增量**：仅需 `settings::ThumbAspect`（本地 `settings.rs` 已是同款薄适配）
 - **价值档**：**C**
 
@@ -169,7 +169,7 @@
 
 - **出处**：`vendor/mimageviewer/src/books.rs`（3741 行）+ `book_fs_journal.rs`
 - **能力**：零填充四位数页码、crash-safe 的重排日志
-- **Rossi 现状**：`rust/local_core/src/books.rs` **只有 7 行**——只是一个
+- **Rossi 现状**：`rust/wulfperl/src/books.rs` **只有 7 行**——只是一个
   `path_is_under_any` 的路径适配，与「制本」无关
 - **依赖增量**：待核（3741 行里估计有 UI 与设置耦合，需按 B3 剥离）
 - **准入门槛**：属于「写文件」类能力，跨平台风险高于 M-01
@@ -187,7 +187,7 @@
     `book.zip!cover.jpg` 这类歧义）
 - **可搬性（最好的一档）**：**两者通体 `pub`、`pub(crate)` 零处、外部依赖零个**（只有 `std`），
   且文件内自带 `#[cfg(test)]` 单测 ⇒ 纯 T1，连适配类型都不用写
-- **Rossi 现状**：**已搬**（`rust/local_core/src/search_query.rs` + `search_norm.rs`，
+- **Rossi 现状**：**已搬**（`rust/wulfperl/src/search_query.rs` + `search_norm.rs`，
   零偏离逐字拷贝，已登记 PORTS）。`file_manager.rs` 的 `matches_entry` 与新的
   `search_entries` 都走 `parse` + `matches_lowercased_with_mode`，hay 侧走
   `normalize_for_match`。`decide_partial` 暂无消费者（它是为「避免读 XMP」设计的，
@@ -225,8 +225,8 @@
 
 - **出处**：`vendor/mimageviewer/src/page_split.rs`（484 行）
 - **能力**：`SpreadMode::SplitLtr / SplitRtl`，横长跨页的切割顺序与坐标映射
-- **Rossi 现状**：**已搬**至 `rust/local_core/src/page_split.rs`（登记入 PORTS）
-- **耦合与剥离**：按 B3 剥离 `eframe::egui`，提供纯 Rust 几何类型 `Pos2` / `Rect`（`NormalizedRect`）；`Rotation` 与 `inverse_uv` 收敛至 `rust/local_core/src/rotation.rs`；`SpreadMode` 收敛至 `rust/local_core/src/settings.rs`
+- **Rossi 现状**：**已搬**至 `rust/wulfperl/src/page_split.rs`（登记入 PORTS）
+- **耦合与剥离**：按 B3 剥离 `eframe::egui`，提供纯 Rust 几何类型 `Pos2` / `Rect`（`NormalizedRect`）；`Rotation` 与 `inverse_uv` 收敛至 `rust/wulfperl/src/rotation.rs`；`SpreadMode` 收敛至 `rust/wulfperl/src/settings.rs`
 - **价值档**：**B** —— Phase 4「双页」的必备件，且预期剥离成本低
 
 #### M-16 文件树面板（懒展开树状态机）
@@ -253,7 +253,7 @@
   - 通体 `pub(crate)`（25 处）⇒ 按既有范式改 `pub` 并登记 PORTS
   - `refresh_drives` 是 Windows 盘符枚举（`DRIVE_REFRESH_THROTTLE = 1500 ms`）⇒ 替换为既有的
     `file_tree::get_available_roots()`
-- **Rossi 现状**：**已搬**（`rust/local_core/src/folder_pane.rs`，已登记 PORTS 表，通过 10 项全平台测试）
+- **Rossi 现状**：**已搬**（`rust/wulfperl/src/folder_pane.rs`，已登记 PORTS 表，通过 10 项全平台测试）
 - **依赖增量**：**无**
 - **价值档**：**A** —— 与 M-15 同属「不必等索引体系就能落地」的一档
 
@@ -286,7 +286,7 @@
   Tantivy First 写入协议）、启动时 reconciliation、FsWatcher + debounce 增量索引、
   ZIP / PDF / 视频 / 音频各格式 scope、标签与 facet
 - **依赖增量（重）**：
-  - `tantivy`（全文引擎）← **新增，体积大**；B4 已明确写「`tantivy` 不进 `local_core` 这一层」
+  - `tantivy`（全文引擎）← **新增，体积大**；B4 已明确写「`tantivy` 不进 `wulfperl` 这一层」
   - `notify`（文件监听）+ `crossbeam_channel`
   - `rusqlite` / `sha2` / `uuid` 已在
 - **准入门槛**：**高**。它不只是「加个搜索框」，而是一整套索引生命周期（建库 / 迁移 / 崩溃修复 /
@@ -322,7 +322,7 @@ ASCII 同理：索引切了 bigram，查询也必须切（未切查 'diff' => 0�
 trigram tokenizer 直查 2 字        => 0 命中   ← 印证 mImage 文档 §6.1 的「3 字下限」
 ```
 
-前置条件已核实：`rust/local_core/Cargo.toml` 的 `rusqlite = { version = "0.31", features = ["bundled"] }`
+前置条件已核实：`rust/wulfperl/Cargo.toml` 的 `rusqlite = { version = "0.31", features = ["bundled"] }`
 —— `libsqlite3-sys 0.28.0` 的 `build.rs` 里带着 `-DSQLITE_ENABLE_FTS5`，**FTS5 是现成的**。
 
 > **风险与反例（必须写进判据）**：FTS5 **不支持自定义 tokenizer**，所以 bigram 只能在 Rust 侧切、
@@ -476,7 +476,7 @@ src/nodes/neoview/features/             React UI       ← 只取视觉语言与
 - **平台问题**：`IFileOperation` 是 Windows COM API（B2）。跨平台等效：
   - 删除走系统回收站 ⇒ `trash` crate（macOS `NSFileManager` / Linux `gio trash` / Windows `IFileOperation`）
   - 复制 / 移动 ⇒ 纯 `std::fs` + 逐项结果报告，**外面套 `book_fs_journal` 的事务壳**
-- **Rossi 现状**：**`local_core` 生产代码内无任何对用户路径的写操作**（只有 `catalog.rs` 的缓存清理）；
+- **Rossi 现状**：**`wulfperl` 生产代码内无任何对用户路径的写操作**（只有 `catalog.rs` 的缓存清理）；
   FM 侧也还没有多选（选中集合未建立，见 N-03）
 - **建议拆分**：**M-10a** = `book_fs_journal` 事务层（T1，先搬，零平台依赖）；
   **M-10b** = 跨平台操作实现 + 多选（T4，绑 Windows 的部分全部重写）
@@ -542,8 +542,8 @@ src/nodes/neoview/features/             React UI       ← 只取视觉语言与
 
 ```bash
 # 1. 单测（上游的单测一起搬，函数名不改）
-cd rust && cargo test -p rossi_local_core
-# 注意：local_core 不在 default-members，裸 cargo test 只跑 windcore，跑不到这些判据
+cd rust && cargo test -p wulfperl
+# 注意：wulfperl 不在 default-members，裸 cargo test 只跑 windcore，跑不到这些判据
 
 # 2. 同步脚本自检：确认没有未登记的偏离
 python script/sync_vendored_modules.py     # 退出码 0 = 无需处理
@@ -585,7 +585,7 @@ neoview 可以「读着翻」而不是「猜着做」，按层用不同的验收
 
 | 排除项 | 上游 | 理由 |
 |---|---|---|
-| Susie `.spi` 插件（PC-98 / X68000 格式） | mImageViewer `susie_loader.rs` / `susie-worker` | 32bit 子进程 + 二进制协议，**Windows 专有**（B2）；`local_core` 里的 `susie_loader.rs` 只有 5 行，是占位而非实现 |
+| Susie `.spi` 插件（PC-98 / X68000 格式） | mImageViewer `susie_loader.rs` / `susie-worker` | 32bit 子进程 + 二进制协议，**Windows 专有**（B2）；`wulfperl` 里的 `susie_loader.rs` 只有 5 行，是占位而非实现 |
 | VST3 宿主 | `crates/vst3-host` | 音乐创作领域，与漫画阅读器无关（B5） |
 | TensorRT / DirectML worker pool | `src/ai/trt_worker_pool.rs` | NVIDIA 专有；Rossi 的 SR 走既有 CoreML / ncnn / ONNX 矩阵 |
 | Web Remote（三进程 + HLS 转码） | `crates/remote-web`、`remote_ipc` | ROADMAP Phase 7 才谈 Web；且它需要 `ffmpeg`（B4） |

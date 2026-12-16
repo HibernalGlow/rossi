@@ -9538,6 +9538,8 @@ impl SseDecode for crate::api::file_manager::types::FileManagerViewMode {
             3 => crate::api::file_manager::types::FileManagerViewMode::Details,
             4 => crate::api::file_manager::types::FileManagerViewMode::CoverGrid,
             5 => crate::api::file_manager::types::FileManagerViewMode::MosaicGrid,
+            6 => crate::api::file_manager::types::FileManagerViewMode::Masonry,
+            7 => crate::api::file_manager::types::FileManagerViewMode::Stream,
             _ => unreachable!("Invalid variant for FileManagerViewMode: {}", inner),
         };
     }
@@ -12257,6 +12259,8 @@ impl flutter_rust_bridge::IntoDart for crate::api::file_manager::types::FileMana
             Self::Details => 3.into_dart(),
             Self::CoverGrid => 4.into_dart(),
             Self::MosaicGrid => 5.into_dart(),
+            Self::Masonry => 6.into_dart(),
+            Self::Stream => 7.into_dart(),
             _ => unreachable!(),
         }
     }
@@ -13686,6 +13690,8 @@ impl SseEncode for crate::api::file_manager::types::FileManagerViewMode {
                 crate::api::file_manager::types::FileManagerViewMode::Details => 3,
                 crate::api::file_manager::types::FileManagerViewMode::CoverGrid => 4,
                 crate::api::file_manager::types::FileManagerViewMode::MosaicGrid => 5,
+                crate::api::file_manager::types::FileManagerViewMode::Masonry => 6,
+                crate::api::file_manager::types::FileManagerViewMode::Stream => 7,
                 _ => {
                     unimplemented!("");
                 }

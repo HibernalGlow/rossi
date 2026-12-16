@@ -1,6 +1,6 @@
 use super::*;
 #[cfg(not(target_arch = "wasm32"))]
-use rossi_local_core::decode::PagePixels;
+use wulfperl::decode::PagePixels;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Weak;
 use std::time::Instant;

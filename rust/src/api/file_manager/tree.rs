@@ -1,13 +1,13 @@
 //! 文件树面板（目录树侧栏）的 FRB 端点。
 //!
-//! 状态机正本在 `rossi_local_core::folder_pane`，本文件只把会话的当前目录/排序/
+//! 状态机正本在 `wulfperl::folder_pane`，本文件只把会话的当前目录/排序/
 //! 隐藏项喂给它，并把 `PathBuf` 行投影成字符串。
 
 use std::path::PathBuf;
 
 use anyhow::{Error, anyhow};
 use flutter_rust_bridge::frb;
-use rossi_local_core::{
+use wulfperl::{
     FolderPaneListingOptions, FolderPaneState, FolderPaneTreeKey,
     folder_tree::path_eq as pane_path_eq,
 };
@@ -18,7 +18,7 @@ use super::{
     FILE_MANAGER_PANES, FILE_MANAGER_SESSIONS, map_entry, pane_inputs, project_pane, with_session,
 };
 
-fn search_tree(state: &rossi_local_core::FileManagerState) -> FileManagerTreeSnapshot {
+fn search_tree(state: &wulfperl::FileManagerState) -> FileManagerTreeSnapshot {
     FileManagerTreeSnapshot {
         rows: state
             .search_hierarchy()
@@ -41,7 +41,7 @@ fn search_tree(state: &rossi_local_core::FileManagerState) -> FileManagerTreeSna
 
 // ── 文件树面板 ─────────────────────────────────────────────────────────────
 //
-// 状态机正本在 `rossi_local_core::folder_pane`（逐字搬自 mImageViewer）。这一层只做三件
+// 状态机正本在 `wulfperl::folder_pane`（逐字搬自 mImageViewer）。这一层只做三件
 // 它自己做不了的事：把会话的当前目录/排序/隐藏项喂给它、把 `PathBuf` 行投影成字符串、
 // 以及在卡片关闭时回收它。树的展开状态、后台扫描与取消全在核心那边。
 

@@ -26,7 +26,7 @@ def audit_inventory(repo: Path, inventory: dict, ports: list[dict], head: str, g
               "reason", "owner", "tests", "parity_gaps", "parity", "action"}
     print("\n── Rust 能力台账：覆盖检查 + 改写/缺失模块的上游复核提醒 ──")
     roots = inventory.get("rust_roots", [])
-    expected_roots = {"rust/local_core/src", "rust/gpu_present/src", "rust/ocr_core/src", "rust/src"}
+    expected_roots = {"rust/wulfperl/src", "rust/gpu_present/src", "rust/ocr_core/src", "rust/src"}
     if set(roots) != expected_roots:
         print("[!!] rust_roots 必须覆盖四个 Rust 源码根目录")
         dirty = True

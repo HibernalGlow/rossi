@@ -638,7 +638,7 @@ out = subprocess.run(['tasklist','/FO','CSV','/NH'], capture_output=True).stdout
 
 ### 7.7 dav1d —— AVIF 解码的**动态**依赖（2026-09-16 接入）
 
-`rossi_local_core` 的 `avif` feature（默认开）让 Rust 侧经 `image/avif-native`
+`wulfperl` 的 `avif` feature（默认开）让 Rust 侧经 `image/avif-native`
 链接 dav1d。两件事必须知道：
 
 **构建时**：`dav1d-sys` 通过 pkg-config 找 dav1d。本机已有 vcpkg 的 `x64-windows`
