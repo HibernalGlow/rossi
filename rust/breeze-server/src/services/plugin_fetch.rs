@@ -229,6 +229,7 @@ pub async fn fetch_once(
             follow_redirects: Some(true),
             // 不覆盖 UA：与插件 `fetch` 一致，需要 UA 的调用方在 headers 里自带。
             user_agent: None,
+            http1_only: false,
         },
     )
     .map_err(|error| anyhow!("failed to build http client: {error}"))?;
