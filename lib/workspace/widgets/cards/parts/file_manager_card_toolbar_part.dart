@@ -83,7 +83,7 @@ extension _FileManagerCardToolbarPart on _FileManagerCardState {
         targetBuilder: (open) => IconButton(
           tooltip: tooltip,
           onPressed: !_busy ? open : null,
-          style: FileManagerToolbarIconButton.style(context),
+          style: FileManagerToolbarIconButton.materialUiStyle(context),
           icon: icon,
         ),
         popupBuilder: (_) => CommonPopupMenu(items: items),

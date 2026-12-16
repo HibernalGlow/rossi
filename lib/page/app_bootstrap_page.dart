@@ -14,7 +14,7 @@ import 'package:zephyr/plugin/bridge/dart_tools_bridge.dart';
 import 'package:zephyr/plugin/plugin_cloud_update_service.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/gesture_lock.dart';
 import 'package:zephyr/widgets/toast.dart';
 

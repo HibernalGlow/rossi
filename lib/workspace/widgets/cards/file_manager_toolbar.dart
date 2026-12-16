@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/widgets/action_group.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_navigation_pad.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -8,7 +8,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 /// 文件管理器工具栏的度量档：**画图与「摊开还是收成掌」的判断读同一份常数**。
 ///
 /// 三颗按钮的几何与配色**不在这里定义** —— 它们是全应用一份的
-/// [ActionGroupMetrics] / [ActionIconButton] / [ActionToggleButton]
+/// [VenireActionGroupMetrics] / [VenireActionIconButton] / [VenireActionToggleButton]
 /// （书架页右上角那两颗、侧栏底部那排动作读的是同一份）。
 /// 这个类只留给**文件管理器自己**的那个数：导航摊开成五颗的宽度门槛。
 ///
@@ -16,19 +16,19 @@ import 'package:zephyr/i18n/strings.g.dart';
 /// `buttonSize` 那几条转发过去，数值只会有一处能漂。
 abstract final class FileManagerToolbarMetrics {
   /// 图标按钮的见方边长。
-  static const double buttonSize = ActionGroupMetrics.buttonSize;
+  static const double buttonSize = VenireActionGroupMetrics.buttonSize;
 
   /// 图标本身的边长。
-  static const double iconSize = ActionGroupMetrics.iconSize;
+  static const double iconSize = VenireActionGroupMetrics.iconSize;
 
   /// 同一组之内的间距。
-  static const double gapWithinGroup = ActionGroupMetrics.gapWithinGroup;
+  static const double gapWithinGroup = VenireActionGroupMetrics.gapWithinGroup;
 
   /// 组与组之间的间距。
-  static const double gapBetweenGroups = ActionGroupMetrics.gapBetweenGroups;
+  static const double gapBetweenGroups = VenireActionGroupMetrics.gapBetweenGroups;
 
   /// 分组槽的内边距。
-  static const double wellPadding = ActionGroupMetrics.wellPadding;
+  static const double wellPadding = VenireActionGroupMetrics.wellPadding;
 
   /// 导航摊开成五颗标准键所需的最小**卡片宽度**；低于这条线收成一颗导航掌。
   ///
@@ -46,22 +46,22 @@ abstract final class FileManagerToolbarMetrics {
 /// [FileManagerToolbarToggleButton]。
 ///
 /// **几何与配色不在这里** —— 它就是全应用那一颗
-/// [ActionIconButton]（书架页右上角、侧栏底部动作读的是同一个）。
+/// [VenireActionIconButton]（书架页右上角、侧栏底部动作读的是同一个）。
 /// 这层名字留着是因为这张卡片与别的判据已经引了几十处。
-typedef FileManagerToolbarIconButton = ActionIconButton;
+typedef FileManagerToolbarIconButton = VenireActionIconButton;
 
 /// 工具栏里的一颗**开关**键：文件树、穿透模式、搜索展开。
 ///
-/// 同上：实现是全应用那一颗 [ActionToggleButton]。
-typedef FileManagerToolbarToggleButton = ActionToggleButton;
+/// 同上：实现是全应用那一颗 [VenireActionToggleButton]。
+typedef FileManagerToolbarToggleButton = VenireActionToggleButton;
 
 /// 一组控件共用的下沉槽。
 ///
 /// 取代原来的竖分隔线：MD3 表达分组靠**容器 + 间距**，不靠画线。卡片底是
 /// `surfaceContainerHigh`（见 `collapsible_card.dart`），所以槽取低一档的
-/// `surfaceContainer`（[ActionGroup] 的默认档）—— 读作「这里是一片可操作区」，
+/// `surfaceContainer`（[VenireActionGroup] 的默认档）—— 读作「这里是一片可操作区」，
 /// 而不是又加一层海拔。
-typedef FileManagerToolbarGroup = ActionGroup;
+typedef FileManagerToolbarGroup = VenireActionGroup;
 
 /// 导航那一组：后退 / 前进 / 上一级 / 主页 / 刷新，两种画法按宽度二选一。
 ///

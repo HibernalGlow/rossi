@@ -15,7 +15,12 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/font_setting/view/font_setting_page.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_route.dart';
-import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart'
+    hide
+        clampNarrowNavigationWidth,
+        kDefaultNarrowNavigationWidth,
+        kMaxNarrowNavigationWidth,
+        kMinNarrowNavigationWidth;
 import 'package:zephyr/page/setting/global/widgets.dart';
 import 'package:zephyr/page/setting/global/widgets/app_icon_setting_section.dart';
 import 'package:zephyr/page/setting/global/widgets/appearance_theme_picker.dart';

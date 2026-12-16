@@ -13,7 +13,6 @@ import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search/widget/source_select_dialog.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
@@ -24,7 +23,7 @@ import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
 class SearchAggregateResultPage extends StatelessWidget

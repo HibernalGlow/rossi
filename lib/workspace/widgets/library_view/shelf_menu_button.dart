@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireDivider, VenireElasticButton;
 
 /// Expressive 操作菜单：形变入口、连续圆角容器和分组操作面。
 class ShelfMenuButton extends StatefulWidget {
@@ -138,7 +138,7 @@ class ShelfMenuItem extends StatelessWidget {
         : selected
         ? scheme.onSecondaryContainer
         : scheme.onSurface;
-    return ElasticButton(
+    return VenireElasticButton(
       enabled: onPressed != null && !MediaQuery.disableAnimationsOf(context),
       child: Padding(
         padding: const EdgeInsets.symmetric(vertical: 2),

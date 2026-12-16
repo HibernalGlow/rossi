@@ -1,4 +1,3 @@
-import 'package:zephyr/ui/ui.dart';
 
 import 'dart:async';
 import 'dart:math' as math;
@@ -9,10 +8,10 @@ import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    hide PopupPlacement;
 
 part 'navigation/fluent_menu_surface.dart';
 

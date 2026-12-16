@@ -10,7 +10,7 @@ import 'package:zephyr/page/comments/cubit/cubit.dart';
 import 'package:zephyr/page/comments/model/model.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';

@@ -187,7 +187,7 @@ class _RossiSettingsControlStageState extends State<RossiSettingsControlStage> {
                         trailing: IconButton.filledTonal(
                           tooltip: strings.close,
                           onPressed: () => _open(null),
-                          icon: const Icon(Icons.close_rounded),
+                          icon: const GlyphIcon(AppGlyphs.close),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -741,14 +741,11 @@ class _RossiToastLivePreview extends StatelessWidget {
                               id: behaviorId,
                               child: ClipRRect(
                                 borderRadius: BorderRadius.circular(99),
-                                child: LinearProgressIndicator(
+                                child: M3EProgressIndicator.linear(
                                   value: 0.65,
-                                  minHeight: 4,
-                                  backgroundColor: scheme.onPrimaryContainer
+                                  trackColor: scheme.onPrimaryContainer
                                       .withValues(alpha: 0.16),
-                                  valueColor: AlwaysStoppedAnimation<Color>(
-                                    scheme.primary,
-                                  ),
+                                  color: scheme.primary,
                                 ),
                               ),
                             ),

@@ -3,7 +3,6 @@ import 'dart:math' as math;
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:material_3_expressive/material_3_expressive.dart' as mui;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -17,9 +16,7 @@ import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.da
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_bottom_toolbar.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_chrome_transition.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/config/router/router.dart';
 import 'package:zephyr/config/router/router.gr.dart';
@@ -43,7 +40,7 @@ import 'package:zephyr/page/comic_read/widgets/chrome/top/reader_external_source
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/video/view/reader_video_controls_scope.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart';
 
 part 'bottom_controls_layout_part.dart';
 
@@ -804,10 +801,11 @@ class _CalmCircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return LiquidGlassSurface(
-      thickness: LiquidGlassThickness.thick,
-      radius: 999,
-      shadowScale: 0.3,
+    return Material(
+      color: colorScheme.surfaceContainerHigh.withValues(alpha: 0.92),
+      shape: const CircleBorder(),
+      elevation: 1,
+      clipBehavior: Clip.antiAlias,
       child: IconButton(
         tooltip: tooltip,
         onPressed: isEnabled ? onPressed : null,

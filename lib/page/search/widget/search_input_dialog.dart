@@ -1,4 +1,4 @@
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'dart:async';
 import 'dart:math' as math;

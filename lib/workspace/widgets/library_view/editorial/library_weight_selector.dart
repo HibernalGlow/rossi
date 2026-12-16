@@ -4,7 +4,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
@@ -46,7 +46,7 @@ class _LibraryWeightSelectorState extends State<LibraryWeightSelector> {
           Text(t.workspace.areaBasis, style: theme.textTheme.labelLarge),
           const SizedBox(height: 8),
           CommonPopupBox<void>(
-            targetBuilder: (open) => ElasticButton(
+            targetBuilder: (open) => VenireElasticButton(
               enabled: !MediaQuery.disableAnimationsOf(context),
               child: FilledButton.tonal(
                 key: const ValueKey('library-weight-selector'),

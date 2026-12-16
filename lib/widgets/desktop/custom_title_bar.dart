@@ -5,7 +5,7 @@ import 'package:window_manager/window_manager.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/platform/desktop/desktop_window.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:venire_assets/venire_assets.dart';
 

@@ -4,7 +4,7 @@ import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/more/more.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';

@@ -13,7 +13,7 @@ import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/method/open_comic_item.dart';
 import 'package:zephyr/workspace/mobile/mobile_workspace_motion.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
@@ -281,7 +281,7 @@ class _ContinueHeroCard extends StatelessWidget {
                       ),
                       Row(
                         children: [
-                          ElasticButton(
+                          VenireElasticButton(
                             enabled: ExpressiveMotion.isElasticPressEnabled(
                               context,
                             ),

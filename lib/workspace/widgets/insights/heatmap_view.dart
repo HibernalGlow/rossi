@@ -5,7 +5,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/workspace/model/history_insights.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_components.dart';
 import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/insights/compact_heatmap_view.dart';
 import 'package:zephyr/workspace/widgets/card_header_actions.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_header_controls.dart';
@@ -45,7 +45,7 @@ class _ReadingHeatmapViewState extends State<ReadingHeatmapView> {
       List<String> labels,
       ValueChanged<int> choose,
     ) => CommonPopupBox(
-      targetBuilder: (open) => ElasticButton(
+      targetBuilder: (open) => VenireElasticButton(
         child: FilledButton.tonal(
           onPressed: open,
           style: FilledButton.styleFrom(

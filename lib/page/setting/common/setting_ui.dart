@@ -6,12 +6,12 @@ import 'package:zephyr/page/setting/common/rossi_settings_control_stage.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 
 import 'package:venire_design_system/icons.dart';
-// 设置页普遍复用 CalmUI 组件，统一从这里连带导出，避免每个子页重复 import。
-export 'package:zephyr/ui/ui.dart';
+// 设置页普遍复用 CalmUI / Venire 组件，统一从这里连带导出，避免每个子页重复 import。
+export 'package:venire_design_system/venire_design_system.dart';
 
 const EdgeInsets kSettingPagePadding = EdgeInsets.fromLTRB(16, 12, 16, 24);
 
@@ -161,7 +161,7 @@ class SettingPageShell extends StatelessWidget {
                         context,
                       ).backButtonTooltip,
                       onPressed: detailScope!.onCompactBack,
-                      icon: const Icon(Icons.arrow_back_rounded),
+                      icon: const GlyphIcon(AppGlyphs.arrowBack),
                     ),
               backgroundColor: theme.colorScheme.surface,
               toolbarHeight: 68,
@@ -242,7 +242,7 @@ class SettingPageShell extends StatelessWidget {
                           context,
                         ).backButtonTooltip,
                         onPressed: detailScope!.onCompactBack,
-                        icon: const Icon(Icons.arrow_back_rounded),
+                        icon: const GlyphIcon(AppGlyphs.arrowBack),
                       ),
                 backgroundColor: theme.colorScheme.surface,
                 toolbarHeight: 72,

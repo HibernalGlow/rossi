@@ -1,4 +1,4 @@
-import 'package:zephyr/widgets/control_shape.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_choice_bar.dart';
 // 书架筛选弹层（顶栏那颗滑块钮弹出来的那一块）。
 //
@@ -79,12 +79,12 @@ class _BookshelfFilterPanelState extends State<BookshelfFilterPanel> {
       ),
       actions: [
         TextButton(
-          style: TextButton.styleFrom(shape: ControlShape.rounded),
+          style: TextButton.styleFrom(shape: VenireShapes.allShape(VenireShapes.medium)),
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.common.cancel),
         ),
         FilledButton(
-          style: FilledButton.styleFrom(shape: ControlShape.rounded),
+          style: FilledButton.styleFrom(shape: VenireShapes.allShape(VenireShapes.medium)),
           onPressed: () => Navigator.of(context).pop(
             BookshelfFilterResult(
               sort: _selectedSort,
@@ -133,7 +133,7 @@ class _BookshelfFilterPanelState extends State<BookshelfFilterPanel> {
             ),
             const SizedBox(width: 8),
             TextButton(
-              style: TextButton.styleFrom(shape: ControlShape.rounded),
+              style: TextButton.styleFrom(shape: VenireShapes.allShape(VenireShapes.medium)),
               onPressed: () => setState(() {
                 if (isAllSelected) {
                   _selectedSources.clear();
@@ -156,7 +156,7 @@ class _BookshelfFilterPanelState extends State<BookshelfFilterPanel> {
           children: [
             for (final source in widget.sourceOptions)
               FilterChip(
-                shape: ControlShape.rounded,
+                shape: VenireShapes.allShape(VenireShapes.medium),
                 showCheckmark: false,
                 label: Text(source.title),
                 selected: _selectedSources.contains(source.pluginId),

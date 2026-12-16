@@ -18,7 +18,7 @@ import 'package:zephyr/page/search_result/search_result.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/page/search_result/view/search_result_library_view.dart';

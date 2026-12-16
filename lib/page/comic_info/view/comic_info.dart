@@ -29,15 +29,13 @@ import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/system/permission.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    show M3ELoadingIndicator, M3EProgressIndicator, VenireMoreMenuButton, VenireMoreMenuItem;
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';

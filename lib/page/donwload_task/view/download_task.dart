@@ -1,18 +1,9 @@
 import 'dart:async';
 
-import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/annotations.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    show
-        ConnectedButtonDisplayMode,
-        ConnectedButtonGroup,
-        ConnectedButtonItem,
-        ConnectedButtonOption,
-        ConnectedButtonSize,
-        ConnectedButtonStyle,
-        M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_shared_download/venire_shared_download.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/donwload_task/bloc/dowload_task_bloc.dart';
@@ -20,6 +11,7 @@ import 'package:zephyr/page/donwload_task/models/download_queue_overview.dart';
 import 'package:zephyr/page/donwload_task/models/download_task_comic_scope.dart';
 import 'package:zephyr/page/donwload_task/models/download_task_view_filter.dart';
 import 'package:zephyr/page/donwload_task/widgets/download_batch_actions.dart';
+import 'package:zephyr/workspace/widgets/chrome/workspace_swimlane_kanban_dialog.dart';
 import 'package:zephyr/page/donwload_task/widgets/download_queue_control_bar.dart';
 import 'package:zephyr/page/donwload_task/widgets/download_settings_card.dart';
 import 'package:zephyr/page/donwload_task/widgets/download_task_tiles.dart';
@@ -101,12 +93,129 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
           loaded: (tasks, _) => tasks,
           orElse: () => const <DownloadTask>[],
         );
-        return Scaffold(
-          appBar: AppBar(
-            title: Text(t.download.title),
-            actions: [DownloadBatchActions(tasks: batchTargets)],
+        final externalTasksHeader = _externalSiteTasks();
+        final store = RossiTopWorkspaceConfigStore.forSurface('download_tasks');
+        final totalCount = batchTargets.length + externalTasksHeader.length;
+        final siteTabOptions = <VenireTopWorkspaceTabOption<_DownloadSiteScope>>[
+          VenireTopWorkspaceTabOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.all,
+            label: '全部站点',
+            badgeText: '($totalCount)',
+            iconBuilder: (_) => const GlyphIcon(AppGlyphs.globe, size: 14),
           ),
-          body: state.when(
+          VenireTopWorkspaceTabOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.rossi,
+            label: 'Rossi 漫画',
+            badgeText: '(${batchTargets.length})',
+            iconBuilder: (_) => const GlyphIcon(AppGlyphs.book, size: 14),
+          ),
+          VenireTopWorkspaceTabOption<_DownloadSiteScope>(
+            value: _DownloadSiteScope.external,
+            label: 'Ptilo & 外站',
+            badgeText: '(${externalTasksHeader.length})',
+            iconBuilder: (_) => const GlyphIcon(AppGlyphs.download, size: 14),
+          ),
+        ];
+
+        Future<void> openTopCustomizer() async {
+          final result =
+              await showVenireTopWorkspaceCustomizer<_DownloadSiteScope>(
+                context,
+                title: t.download.title,
+                initialConfig: store.config,
+                actionSpecs: buildDownloadBatchActionSpecs(
+                  context,
+                  batchTargets,
+                ),
+                tabs: siteTabOptions,
+                initialSelectedTab: _siteScope,
+                supportsInlineSearch: false,
+              );
+          if (result != null && mounted) {
+            await store.update(result);
+          }
+        }
+
+        return Scaffold(
+          body: Column(
+            children: [
+              ListenableBuilder(
+                listenable: store,
+                builder: (context, _) {
+                  final surfaceConfig = store.config;
+                  final theme = Theme.of(context);
+                  final scheme = theme.colorScheme;
+                  final canPop = Navigator.maybeOf(context)?.canPop() ?? false;
+                  return GestureDetector(
+                    behavior: HitTestBehavior.translucent,
+                    onLongPress: openTopCustomizer,
+                    onSecondaryTap: openTopCustomizer,
+                    child: Container(
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: scheme.outlineVariant.withValues(
+                              alpha: 0.22,
+                            ),
+                          ),
+                        ),
+                      ),
+                      padding: const EdgeInsets.fromLTRB(12, 8, 12, 8),
+                      child: VenireAdaptiveMergeBar(
+                        mergeRows: surfaceConfig.mergeHeaderRows,
+                        spacing: 10,
+                        runSpacing: 8,
+                        leading: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            if (canPop) ...[
+                              IconButton(
+                                tooltip: t.common.back,
+                                onPressed: () =>
+                                    Navigator.maybeOf(context)?.maybePop(),
+                                icon: const GlyphIcon(
+                                  AppGlyphs.arrowBack,
+                                  size: 18,
+                                ),
+                                visualDensity: VisualDensity.compact,
+                              ),
+                              const SizedBox(width: 2),
+                            ],
+                            Text(
+                              t.download.title,
+                              style: theme.textTheme.titleMedium?.copyWith(
+                                fontWeight: FontWeight.w800,
+                              ),
+                            ),
+                          ],
+                        ),
+                        primary: SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child:
+                              VenireAdaptiveSegmentedTabs<_DownloadSiteScope>(
+                                options: siteTabOptions,
+                                selected: _siteScope,
+                                onChanged: (next) =>
+                                    setState(() => _siteScope = next),
+                                mode: surfaceConfig.tabDisplayMode,
+                                size: ConnectedButtonSize.xs,
+                                height: 32,
+                                spacing: 2,
+                              ),
+                        ),
+                        secondary: DownloadBatchActions(
+                          tasks: batchTargets,
+                          rules: surfaceConfig.actions,
+                          displayMode: surfaceConfig.actionDisplayMode,
+                          onOpenCustomize: openTopCustomizer,
+                        ),
+                      ),
+                    ),
+                  );
+                },
+              ),
+              Expanded(
+                child: state.when(
             initial: () => const Center(child: M3ELoadingIndicator()),
             loaded: (tasks, pendingCount) {
               final externalTasks = _externalSiteTasks();
@@ -191,15 +300,6 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                   final offlineRecords = snapshot.data ?? const [];
                   return CustomScrollView(
                     slivers: [
-                      SliverToBoxAdapter(
-                        child: _SiteScopeHeaderBar(
-                          scope: _siteScope,
-                          rossiCount: tasks.length,
-                          externalCount: externalTasks.length,
-                          onChanged: (next) =>
-                              setState(() => _siteScope = next),
-                        ),
-                      ),
                       if (showRossi)
                         const SliverToBoxAdapter(child: DownloadSettingsCard()),
                       if (showRossi && tasks.isNotEmpty)
@@ -309,56 +409,12 @@ class _DownloadTaskViewState extends State<_DownloadTaskView> {
                 },
               );
             },
+                ),
+              ),
+            ],
           ),
         );
       },
-    );
-  }
-}
-
-class _SiteScopeHeaderBar extends StatelessWidget {
-  const _SiteScopeHeaderBar({
-    required this.scope,
-    required this.rossiCount,
-    required this.externalCount,
-    required this.onChanged,
-  });
-
-  final _DownloadSiteScope scope;
-  final int rossiCount;
-  final int externalCount;
-  final ValueChanged<_DownloadSiteScope> onChanged;
-
-  @override
-  Widget build(BuildContext context) {
-    final total = rossiCount + externalCount;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 10, 16, 4),
-      child: ConnectedButtonGroup.singleSelect<_DownloadSiteScope>(
-        size: ConnectedButtonSize.xs,
-        style: ConnectedButtonStyle.tonal,
-        height: 32,
-        spacing: 2,
-        selected: scope,
-        onChanged: onChanged,
-        options: [
-          ConnectedButtonOption<_DownloadSiteScope>(
-            value: _DownloadSiteScope.all,
-            label: Text('全部站点 ($total)'),
-            icon: const GlyphIcon(AppGlyphs.globe, size: 14),
-          ),
-          ConnectedButtonOption<_DownloadSiteScope>(
-            value: _DownloadSiteScope.rossi,
-            label: Text('Rossi 漫画 ($rossiCount)'),
-            icon: const GlyphIcon(AppGlyphs.book, size: 14),
-          ),
-          ConnectedButtonOption<_DownloadSiteScope>(
-            value: _DownloadSiteScope.external,
-            label: Text('Ptilo & 外站 ($externalCount)'),
-            icon: const GlyphIcon(AppGlyphs.download, size: 14),
-          ),
-        ],
-      ),
     );
   }
 }
@@ -521,9 +577,8 @@ class _SharedExternalDownloadTile extends StatelessWidget {
             ),
             if (task.status == 'downloading' || task.status == 'queued') ...[
               const SizedBox(height: 8),
-              LinearProgressIndicator(
+              M3EProgressIndicator.linear(
                 value: progress > 0 ? progress : null,
-                borderRadius: BorderRadius.circular(999),
               ),
             ],
             if (isFailed &&

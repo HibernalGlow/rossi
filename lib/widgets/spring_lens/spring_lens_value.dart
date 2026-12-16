@@ -31,9 +31,10 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/widgets.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    hide SpringDescription;
 import 'package:zephyr/config/global/global_setting.dart'
     show eInkInstantRoutes;
-import 'package:zephyr/widgets/control_shape.dart';
 import 'package:zephyr/widgets/motion/motion_level.dart';
 
 /// 越过边界时把超出量收敛掉，返回**实际**越过的距离。
@@ -66,8 +67,7 @@ class SpringLensValue extends ChangeNotifier
   double _now = 0;
   double _start = 0;
 
-  static final SpringDescription _reducedSpring =
-      SpringDescription.withDampingRatio(mass: 1, stiffness: 700, ratio: 1.0);
+  static final SpringDescription _reducedSpring = VenireMotion.snappyPress;
 
   @override
   double get value => _value;
@@ -368,11 +368,11 @@ abstract final class LensMetrics {
   /// 鼠标悬停高亮的透明度。
   static const double hoverAlpha = 0.08;
 
-  /// 悬停时被指着的那格追过去的比例。
-  static const double hoverMagnet = 0.2;
+  /// 悬停磁吸已禁用（保持 0，避免悬停拉扯选中态与点击目标）。
+  static const double hoverMagnet = 0.0;
 
-  /// 悬停时整条 bar 的鼓起。
-  static const double hoverSwell = 0.4;
+  /// 悬停时整条 bar 的鼓起（已禁用）。
+  static const double hoverSwell = 0.0;
 
   /// 甩动投射：取松手前 [flingProjection] 内的位移当作额外的格数。
   static const Duration flingProjection = Duration(milliseconds: 100);
@@ -394,43 +394,22 @@ abstract final class LensMetrics {
   /// 被拽出的那部分再拉长多少（沿被拽方向的那一轴）。
   static const double pullStretch = 0.5;
 
-  // ── 弹簧 ───────────────────────────────────────────────────────────────
-  //
-  // 四根分工：跟手（短、要跟）、落位（长、带一点过冲）、悬停（软）、淡入淡出
-  //（最短）。档位照Dock 那份，别随手改其中一根而不看另外三根。
+  // ── 弹簧（统一接入 venire_design_system 临界阻尼零过冲弹簧） ───────────
 
-  /// 跟手：手指按住拖动时逐帧重定目标的那一根。
-  static final SpringDescription track =
-      SpringDescription.withDurationAndBounce(
-        duration: const Duration(milliseconds: 120),
-      );
+  /// 跟手：手指按住拖动时逐帧重定目标。
+  static const SpringDescription track = VenireMotion.snappyPress;
 
-  /// 抬起 / 切档落位。
-  static final SpringDescription settle =
-      SpringDescription.withDurationAndBounce(
-        duration: const Duration(milliseconds: 500),
-        bounce: 0.32,
-      );
+  /// 抬起 / 切档落位（临界阻尼、零过冲）。
+  static const SpringDescription settle = VenireMotion.defaultSpatial;
 
-  /// 悬停的磁吸。
-  static final SpringDescription hover =
-      SpringDescription.withDurationAndBounce(
-        duration: const Duration(milliseconds: 260),
-        bounce: 0.18,
-      );
+  /// 悬停过渡（临界阻尼、零过冲）。
+  static const SpringDescription hover = VenireMotion.fastSpatial;
 
-  /// 淡入淡出（悬停高亮）。
-  static final SpringDescription fade = SpringDescription.withDurationAndBounce(
-    duration: const Duration(milliseconds: 200),
-  );
+  /// 淡入淡出（临界阻尼、零过冲）。
+  static const SpringDescription fade = VenireMotion.fastSpatial;
 
-  /// 按钮按下鼓起（`ElasticPress` 的 `lift`）：比 [track] 慢一点，好让「鼓」
-  /// 这件事看得见；带一点过冲，手感才不死。
-  static final SpringDescription press =
-      SpringDescription.withDurationAndBounce(
-        duration: const Duration(milliseconds: 280),
-        bounce: 0.2,
-      );
+  /// 按钮按下反馈（临界阻尼、零过冲）。
+  static const SpringDescription press = VenireMotion.snappyPress;
 }
 
 /// 选中态那颗 lens 的盒子，**已经按 [LensSlots.axis] 摆正**（可以直接喂给
@@ -544,7 +523,7 @@ class SpringLensIndicator extends StatelessWidget {
     final child = DecoratedBox(
       decoration: ShapeDecoration(
         color: color,
-        shape: ControlShape.withCorner(corner),
+        shape: VenireShapes.allShape((corner) ?? VenireShapes.medium),
       ),
     );
     return slots.axis == Axis.horizontal

@@ -3,7 +3,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 书签列表与文件夹共用的轻量表单；输入无效时留在弹层内解释原因。
 class ShelfListEditor extends StatefulWidget {
@@ -118,7 +118,7 @@ class _ShelfListEditorState extends State<ShelfListEditor> {
       ),
       actions: [
         if (widget.onDelete != null)
-          ElasticButton(
+          VenireElasticButton(
             child: TextButton.icon(
               style: TextButton.styleFrom(
                 foregroundColor: scheme.error,
@@ -130,7 +130,7 @@ class _ShelfListEditorState extends State<ShelfListEditor> {
               label: Text(t.common.deleteListLabel),
             ),
           ),
-        ElasticButton(
+        VenireElasticButton(
           child: TextButton(
             style: TextButton.styleFrom(
               shape: AppShape.all(14),
@@ -140,7 +140,7 @@ class _ShelfListEditorState extends State<ShelfListEditor> {
             child: Text(t.common.cancel),
           ),
         ),
-        ElasticButton(
+        VenireElasticButton(
           child: FilledButton.icon(
             style: FilledButton.styleFrom(
               shape: AppShape.all(14),

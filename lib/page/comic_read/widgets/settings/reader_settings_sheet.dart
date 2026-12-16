@@ -14,15 +14,18 @@ import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show
-        ConnectedButtonGroup,
-        ConnectedButtonItem,
-        ConnectedButtonOption,
-        ConnectedButtonSize,
-        ConnectedButtonStyle;
+    hide
+        M3ETheme,
+        NavigationDock,
+        NavigationDockDestination,
+        PopupPlacement,
+        SpringDescription,
+        clampNarrowNavigationWidth,
+        kDefaultNarrowNavigationWidth,
+        kMaxNarrowNavigationWidth,
+        kMinNarrowNavigationWidth;
 import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_tuning_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/current_page_image_info_section.dart';
@@ -39,7 +42,6 @@ import 'package:zephyr/main.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -419,7 +421,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                                               ),
                                             ),
                                           Expanded(
-                                            child: RetainedPanelSwitcher(
+                                            child: VenireRetainedPanelSwitcher(
                                               key: _panelsKey,
                                               selectedId:
                                                   tabs[selectedIndex].name,

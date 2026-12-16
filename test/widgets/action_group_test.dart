@@ -1,4 +1,4 @@
-// 工具条分组槽（`ActionGroup`）与其按钮的度量判据。
+// 工具条分组槽（`VenireActionGroup`）与其按钮的度量判据。
 //
 //   env -u HTTP_PROXY -u HTTPS_PROXY -u http_proxy -u https_proxy \
 //     flutter test test/widgets/action_group_test.dart
@@ -21,7 +21,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/widgets/action_group.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 夹具：给足空间，免得量到的几何被挤压。
 Widget _harness(Widget child) => MaterialApp(
@@ -30,51 +30,51 @@ Widget _harness(Widget child) => MaterialApp(
 
 /// 两颗图标键 + 组内间距的**标准一组**。
 List<Widget> _twoIcons() => [
-  ActionIconButton(
+  VenireActionIconButton(
     glyph: AppGlyphs.search,
     tooltip: '第一颗',
     onPressed: () {},
   ),
-  const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
-  ActionIconButton(glyph: AppGlyphs.sliders, tooltip: '第二颗', onPressed: () {}),
+  const SizedBox(width: VenireActionGroupMetrics.gapWithinGroup),
+  VenireActionIconButton(glyph: AppGlyphs.sliders, tooltip: '第二颗', onPressed: () {}),
 ];
 
 void main() {
   testWidgets('横排：高锁 40，宽 = 两片槽壁 + 两颗键 + 一个组内间距', (tester) async {
-    await tester.pumpWidget(_harness(ActionGroup(children: _twoIcons())));
+    await tester.pumpWidget(_harness(VenireActionGroup(children: _twoIcons())));
     await tester.pumpAndSettle();
 
-    final well = tester.getRect(find.byType(ActionGroup));
-    expect(well.height, ActionGroupMetrics.buttonSize, reason: '横排锁的该是高度');
+    final well = tester.getRect(find.byType(VenireActionGroup));
+    expect(well.height, VenireActionGroupMetrics.buttonSize, reason: '横排锁的该是高度');
     expect(
       well.width,
-      ActionGroupMetrics.buttonSize * 2 +
-          ActionGroupMetrics.gapWithinGroup +
-          ActionGroupMetrics.wellPadding * 2,
+      VenireActionGroupMetrics.buttonSize * 2 +
+          VenireActionGroupMetrics.gapWithinGroup +
+          VenireActionGroupMetrics.wellPadding * 2,
     );
 
     // 槽正好箍住两端：左壁与右壁各一片。
     final first = tester.getRect(find.byTooltip('第一颗'));
     final last = tester.getRect(find.byTooltip('第二颗'));
-    expect(well.left, first.left - ActionGroupMetrics.wellPadding);
-    expect(well.right, last.right + ActionGroupMetrics.wellPadding);
-    // 组内间距是**调用方**给的（`ActionGroup` 自己不加分隔）：两颗键之间就是它。
-    expect(last.left - first.right, ActionGroupMetrics.gapWithinGroup);
+    expect(well.left, first.left - VenireActionGroupMetrics.wellPadding);
+    expect(well.right, last.right + VenireActionGroupMetrics.wellPadding);
+    // 组内间距是**调用方**给的（`VenireActionGroup` 自己不加分隔）：两颗键之间就是它。
+    expect(last.left - first.right, VenireActionGroupMetrics.gapWithinGroup);
   });
 
   testWidgets('竖排：宽锁 40，高按内容长（侧栏那一档）', (tester) async {
     await tester.pumpWidget(
       _harness(
-        ActionGroup(
+        VenireActionGroup(
           axis: Axis.vertical,
           children: [
-            ActionIconButton(
+            VenireActionIconButton(
               glyph: AppGlyphs.search,
               tooltip: '第一颗',
               onPressed: () {},
             ),
-            const SizedBox(height: ActionGroupMetrics.gapWithinGroup),
-            ActionIconButton(
+            const SizedBox(height: VenireActionGroupMetrics.gapWithinGroup),
+            VenireActionIconButton(
               glyph: AppGlyphs.sliders,
               tooltip: '第二颗',
               onPressed: () {},
@@ -85,21 +85,21 @@ void main() {
     );
     await tester.pumpAndSettle();
 
-    final well = tester.getRect(find.byType(ActionGroup));
-    expect(well.width, ActionGroupMetrics.buttonSize, reason: '竖排锁的该是宽度');
+    final well = tester.getRect(find.byType(VenireActionGroup));
+    expect(well.width, VenireActionGroupMetrics.buttonSize, reason: '竖排锁的该是宽度');
     expect(
       well.height,
-      ActionGroupMetrics.buttonSize * 2 +
-          ActionGroupMetrics.gapWithinGroup +
-          ActionGroupMetrics.wellPadding * 2,
+      VenireActionGroupMetrics.buttonSize * 2 +
+          VenireActionGroupMetrics.gapWithinGroup +
+          VenireActionGroupMetrics.wellPadding * 2,
       reason: '竖排的高被锁成 40 时，内容会被挤爆 —— 这里是那条回归判据',
     );
 
     final first = tester.getRect(find.byTooltip('第一颗'));
     final last = tester.getRect(find.byTooltip('第二颗'));
-    expect(well.top, first.top - ActionGroupMetrics.wellPadding);
-    expect(well.bottom, last.bottom + ActionGroupMetrics.wellPadding);
-    expect(last.top - first.bottom, ActionGroupMetrics.gapWithinGroup);
+    expect(well.top, first.top - VenireActionGroupMetrics.wellPadding);
+    expect(well.bottom, last.bottom + VenireActionGroupMetrics.wellPadding);
+    expect(last.top - first.bottom, VenireActionGroupMetrics.gapWithinGroup);
   });
 
   testWidgets('图标钮 40 见方、图标 20；禁用就是 onPressed: null', (tester) async {
@@ -108,21 +108,21 @@ void main() {
         Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            ActionIconButton(
+            VenireActionIconButton(
               glyph: AppGlyphs.search,
               tooltip: '可用',
               onPressed: () {},
             ),
-            const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
-            ActionIconButton(
+            const SizedBox(width: VenireActionGroupMetrics.gapWithinGroup),
+            VenireActionIconButton(
               glyph: AppGlyphs.search,
               tooltip: '不可用',
               enabled: false,
               onPressed: () {},
             ),
-            const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
+            const SizedBox(width: VenireActionGroupMetrics.gapWithinGroup),
             // 「在这儿了，点了也没去处」：画成禁用色但仍然可点。
-            ActionIconButton(
+            VenireActionIconButton(
               glyph: AppGlyphs.search,
               tooltip: '暗着但可点',
               muted: true,
@@ -138,14 +138,14 @@ void main() {
       final trigger = find.byTooltip(tooltip);
       expect(
         tester.getSize(trigger),
-        const Size.square(ActionGroupMetrics.buttonSize),
+        const Size.square(VenireActionGroupMetrics.buttonSize),
         reason: '$tooltip 不是 40 见方',
       );
       expect(
         tester.getSize(
           find.descendant(of: trigger, matching: find.byType(GlyphIcon)),
         ),
-        const Size.square(ActionGroupMetrics.iconSize),
+        const Size.square(VenireActionGroupMetrics.iconSize),
         reason: '$tooltip 的图标不是 20 —— 缺省是 24，那会把整条顶高',
       );
     }
@@ -179,7 +179,7 @@ void main() {
       Builder(
         builder: (context) {
           scheme = Theme.of(context).colorScheme;
-          return ActionToggleButton(
+          return VenireActionToggleButton(
             glyph: AppGlyphs.clock,
             tooltip: '开关',
             on: on,
@@ -210,7 +210,7 @@ void main() {
     // 选中态不是「换个颜色」：glyph 走 `AnimatedGlyph`，fill 0→1 涨成实心。
     // 这条是那条回归判据 —— 早先选中只换底色与前景色，图标本身纹丝不动。
     Widget bar({required bool on}) => _harness(
-      ActionToggleButton(
+      VenireActionToggleButton(
         glyph: AppGlyphs.search,
         tooltip: '开关',
         on: on,
@@ -246,9 +246,9 @@ void main() {
             return Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                ActionGroup(children: _twoIcons()),
+                VenireActionGroup(children: _twoIcons()),
                 const SizedBox(height: 8),
-                ActionGroup(fill: scheme.primaryContainer, children: _twoIcons()),
+                VenireActionGroup(fill: scheme.primaryContainer, children: _twoIcons()),
               ],
             );
           },
@@ -260,7 +260,7 @@ void main() {
     Color fillOf(int index) {
       final container = tester.widget<Container>(
         find.descendant(
-          of: find.byType(ActionGroup).at(index),
+          of: find.byType(VenireActionGroup).at(index),
           matching: find.byType(Container),
         ),
       );

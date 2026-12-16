@@ -178,7 +178,7 @@ Future<String> getRossiConfigPath() async {
 /// 获取 Rust 侧设置库（`SettingsDb`）的路径。
 ///
 /// 名字沿用 mImageViewer 的 `settings.db`：那个 SQLite 后端就是从这里搬过来的
-/// （见 `rust/local_core/src/settings_db.rs` 的头注释），文件管理器的目录级视图状态
+/// （见 `rust/wulfperl/src/settings_db.rs` 的头注释），文件管理器的目录级视图状态
 /// 就存在它的 `file_manager_view_states` 表里。
 ///
 /// 为什么由 Dart 给路径而不是 Rust 自己猜：Windows 便携版、Android 的 AppSupport 回退

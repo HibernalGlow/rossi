@@ -441,7 +441,7 @@ extension _LocalSourceDebugLoadPart on _LocalSourceDebugPageState {
   /// 这里「解码」= Rust 解码器 **+ FRB 过桥**（字节量级 = 位图大小），
   /// 读页那一段并了进来（所以 `read` 记 0）；「建图」= `decodeImageFromPixels`。
   /// **Rust 侧解码本身的单价从 Dart 侧量不到**，要用
-  /// `cargo run -p rossi_local_core --bin scale_probe` 量。
+  /// `cargo run -p wulfperl --bin scale_probe` 量。
   ///
   /// ## `targetWidth` 不是可选优化
   ///

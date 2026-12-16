@@ -1,4 +1,4 @@
-// 按钮按压形变（`ElasticPress` / `ElasticButton`）与 tab 栏切换（`SpringLensBar`）
+// 按钮按压形变（`VenireElasticPress` / `VenireElasticButton`）与 tab 栏切换（`SpringLensBar`）
 // 的 widget 判据。
 //
 // # 判据钉的是什么
@@ -14,7 +14,7 @@
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 
@@ -49,8 +49,8 @@ Widget _host({
               draggable: draggable,
             ),
             const SizedBox(height: 40),
-            // 一颗走 `ElasticButton` 的按钮，判据读它被形变包住之后的矩形。
-            ElasticButton(
+            // 一颗走 `VenireElasticButton` 的按钮，判据读它被形变包住之后的矩形。
+            VenireElasticButton(
               child: IconButton(
                 onPressed: () {},
                 icon: const Icon(Icons.add),
@@ -319,7 +319,7 @@ void main() {
       await tester.pumpAndSettle();
 
       final transform = find.descendant(
-        of: find.byType(ElasticButton),
+        of: find.byType(VenireElasticButton),
         matching: find.byType(PressTransform),
       );
       expect(transform, findsOneWidget, reason: '按钮必须被 PressTransform 包住');
@@ -354,7 +354,7 @@ void main() {
         MaterialApp(
           home: Scaffold(
             body: Center(
-              child: ElasticButton(
+              child: VenireElasticButton(
                 enabled: false,
                 child: IconButton(onPressed: null, icon: const Icon(Icons.add)),
               ),

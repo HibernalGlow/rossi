@@ -13,7 +13,7 @@ import 'package:zephyr/page/comic_info/bloc/get_comic_info_bloc.dart';
 import 'package:zephyr/page/comic_info/models/comic_magnet.dart';
 import 'package:zephyr/page/comic_info/models/unified_plugin_preview.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/toast.dart';

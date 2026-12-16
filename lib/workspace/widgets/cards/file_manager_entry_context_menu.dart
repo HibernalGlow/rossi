@@ -6,7 +6,7 @@ import 'package:zephyr/workspace/model/file_manager_entry_menu_definition.dart';
 import 'package:zephyr/workspace/model/file_manager_entry_menu_spec.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
-import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 /// 文件管理器**一个条目**的右键菜单宿主。
@@ -93,7 +93,7 @@ class FileManagerEntryContextMenuRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ContextMenuRegion(enabled: enabled, onOpen: _openAt, child: child);
+    return VenireGestureContextMenuRegion(enabled: enabled, onOpen: _openAt, child: child);
   }
 }
 

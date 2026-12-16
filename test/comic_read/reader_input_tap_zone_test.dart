@@ -529,7 +529,7 @@ void main() {
     });
 
     test('空间动作的语义解析与 Rust 引擎同构（isNext = isPageRight != rightToLeft）', () {
-      // 与 rust/local_core/src/operation_binding/resolve.rs 的 resolve_page_turn 对齐。
+      // 与 rust/wulfperl/src/operation_binding/resolve.rs 的 resolve_page_turn 对齐。
       expect(
         ReaderGestureLogic.spatialPageTurnIsNext(
           isPageRight: true,

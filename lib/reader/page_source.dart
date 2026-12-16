@@ -2,7 +2,7 @@
 ///
 /// # 这一层为什么必须存在
 ///
-/// 在它之前，同一份文件被**打开两次**：CPU 兜底路走 `local_core` 的 FRB 接口开一份，
+/// 在它之前，同一份文件被**打开两次**：CPU 兜底路走 `wulfperl` 的 FRB 接口开一份，
 /// GPU 路让 native 侧再开一份，两边各自维护「有几页、现在是第几页、拒绝原因是哪类」。
 /// 两份状态会在三处悄悄漂移：页数（读了两个不同时刻的目录）、拒绝类别
 /// （只有 FRB 那条能给出「固实 RAR」这类精确分类）、以及生命周期
@@ -31,7 +31,7 @@ import 'dart:typed_data';
 class PageRef {
   const PageRef({required this.index, required this.name, required this.size});
 
-  /// 页序下标。**权威在 Rust 侧**（`rossi_local_core` 的自然序），Dart 不得重排。
+  /// 页序下标。**权威在 Rust 侧**（`wulfperl` 的自然序），Dart 不得重排。
   final int index;
 
   /// 展示名。
@@ -175,11 +175,11 @@ enum PageSourceRejectionKind {
 ///
 /// 它存在的理由：GPU 路的契约是「像素不过桥」，所以后端必须能自己打开文件、
 /// 自己读第 N 页。而「同一页」在两侧必须指同一件东西 —— 这里的 [index] 与
-/// [PageRef.index] 同源（都来自 `rossi_local_core` 的页序），因此
+/// [PageRef.index] 同源（都来自 `wulfperl` 的页序），因此
 /// `(path, index)` 是一个**跨后端有效的页标识**，不需要第二个来源去数页。
 ///
 /// 注意这条一致性**不是**靠在这里做同步维持的，而是因为两侧跑的是同一份枚举代码
-/// （`rossi_gpu_present` 依赖 `rossi_local_core`，用的是同一个 `LocalSource::open`）。
+/// （`rossi_gpu_present` 依赖 `wulfperl`，用的是同一个 `LocalSource::open`）。
 /// 也正因为它依赖「两侧同一份代码」这个前提，显示节点必须**交叉校验页数**
 /// （见 `GpuPresentController.present`）—— 前提失效时要能立刻发现，而不是画错页。
 class RasterTargetRef {

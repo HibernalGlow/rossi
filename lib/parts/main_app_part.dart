@@ -385,22 +385,34 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
                       );
                     }
                   }
+                  final effectiveMotionLevel =
+                      globalSettingState
+                          .eInkSetting
+                          .shouldRemoveRouteTransition
+                      ? MotionLevel.off
+                      : globalSettingState.motionLevel;
+                  final effectiveMotionTier =
+                      (widget.embeddedInVenire
+                          ? VenireMotionScope.maybeOf(context)
+                          : null) ??
+                      toVenireMotionTier(effectiveMotionLevel);
                   // 第三方依赖仍有 legacy Material widget，需要这个桥接层提供旧主题
                   // 与本地化上下文；待依赖迁移后可移除。
                   // ignore: deprecated_member_use
                   return MaterialUiCompatibilityBridge(
-                    // 动效等级与主题形状放在最外层：任意深度的控件都能响应切换。
-                    child: MotionLevelScope(
-                      level:
-                          globalSettingState
-                              .eInkSetting
-                              .shouldRemoveRouteTransition
-                          ? MotionLevel.off
-                          : globalSettingState.motionLevel,
-                      child: ThemeShapeScope(
-                        radius: themeShapeRadius,
-                        style: globalSettingState.expressiveShapeStyle,
-                        child: AppIdentityMigrationNotice(child: content),
+                    // 动效等级与主题形状放在最外层：同步挂载 VenireMotionScope 与 MotionLevelScope。
+                    child: CalmColorsThemeBridge(
+                      isAMOLED: host == null && globalSettingState.isAMOLED,
+                      child: VenireMotionScope(
+                        tier: effectiveMotionTier,
+                        child: MotionLevelScope(
+                          level: fromVenireMotionTier(effectiveMotionTier),
+                          child: ThemeShapeScope(
+                            radius: themeShapeRadius,
+                            style: globalSettingState.expressiveShapeStyle,
+                            child: AppIdentityMigrationNotice(child: content),
+                          ),
+                        ),
                       ),
                     ),
                   );

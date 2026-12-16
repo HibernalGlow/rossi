@@ -1,7 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_fill.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_settings_controls.dart';
@@ -57,7 +57,7 @@ class LibraryGapFillChoices extends StatelessWidget {
             runSpacing: 4,
             children: [
               for (final mode in LibraryGapFill.values)
-                ElasticButton(
+                VenireElasticButton(
                   enabled: !MediaQuery.disableAnimationsOf(context),
                   child: ChoiceChip(
                     label: Text(mode.label),

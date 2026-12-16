@@ -387,40 +387,42 @@ extension _BottomControlsLayoutPart on _BottomWidgetState {
           constraints: BoxConstraints(
             maxWidth: isWideLayout ? maxWidth : double.infinity,
           ),
-          child: mui.M3ECard(
+          child: KeyedSubtree(
             key: const ValueKey('reader-video-bottom-bar'),
-            variant: mui.M3ECardVariant.filled,
-            color: context.theme.colorScheme.surfaceContainerLow,
-            clipBehavior: Clip.antiAlias,
-            padding: EdgeInsets.zero,
-            focusable: false,
-            showFocusRing: false,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Padding(
+                KeyedSubtree(
                   key: const ValueKey('reader-video-toolbar'),
-                  padding: const EdgeInsets.symmetric(vertical: 6),
                   child: _buildControlButtons(
                     totalSlots: totalSlots,
                     showThumbnailStrip: showThumbnailStrip,
                     screenWidth: screenWidth,
                   ),
                 ),
+                const SizedBox(height: 6),
                 controls.builder(true, visible),
-                if (showThumbnailStrip && totalSlots > 1)
-                  _buildThumbnailStrip(
-                    embedded: true,
-                    height: _BottomWidgetState._fusedStripHeight,
-                    totalPages: totalSlots,
-                    currentSlot: currentSlot,
-                    comicId: comicId,
-                    from: widget.from,
-                    localSource: localSource,
-                    docs: docs,
-                    onSelectPage: _jumpToSlot,
-                    rightToLeft: rightToLeft,
+                if (showThumbnailStrip && totalSlots > 1) ...[
+                  const SizedBox(height: 6),
+                  Material(
+                    color: context.theme.colorScheme.surfaceContainerLow,
+                    elevation: 3,
+                    borderRadius: BorderRadius.circular(24),
+                    clipBehavior: Clip.antiAlias,
+                    child: _buildThumbnailStrip(
+                      embedded: true,
+                      height: _BottomWidgetState._fusedStripHeight,
+                      totalPages: totalSlots,
+                      currentSlot: currentSlot,
+                      comicId: comicId,
+                      from: widget.from,
+                      localSource: localSource,
+                      docs: docs,
+                      onSelectPage: _jumpToSlot,
+                      rightToLeft: rightToLeft,
+                    ),
                   ),
+                ],
               ],
             ),
           ),

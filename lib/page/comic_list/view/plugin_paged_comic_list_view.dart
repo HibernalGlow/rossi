@@ -1,4 +1,3 @@
-import 'package:zephyr/ui/ui.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/comic_list/service/plugin_list_navigation_controller.dart';
 import 'package:zephyr/page/comic_list/service/plugin_list_position_store.dart';
@@ -19,7 +18,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/widgets/error_view.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 export 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_cubit.dart';
 export 'package:zephyr/page/comic_list/cubit/plugin_paged_comic_list_state.dart';

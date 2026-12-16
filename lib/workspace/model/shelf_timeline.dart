@@ -7,7 +7,7 @@
 /// # 为什么时间线不做成 `LibraryViewMode` 的第七档
 ///
 /// `LibraryViewMode` 与 Rust 侧 `FileManagerViewMode` 是**一一对应**的
-/// （`rust/local_core/src/file_manager/types.rs`，并且有一条往返测试钉着六种模式）。
+/// （`rust/wulfperl/src/file_manager/types.rs`，并且有一条往返测试钉着六种模式）。
 /// 加一档会连带：文件管理器的视图菜单里冒出一个「时间线」（那里根本没有
 /// 「阅读时间」这个概念）、Dart↔Rust 的映射表要补一支、`LibraryEntrySurface`
 /// 的六路 switch 要补第七路 —— 为了一个书架专属的东西去动三家共用的行契约，

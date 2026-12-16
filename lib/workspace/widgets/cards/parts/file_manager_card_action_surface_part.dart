@@ -20,14 +20,18 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
   Future<void> _openActionCustomizer(
     BuildContext context,
     FileManagerSnapshot snapshot,
-    VenireTopWorkspaceConfig config,
-  ) async {
+    VenireTopWorkspaceConfig config, {
+    String? initialExtraTabId,
+  }) async {
+    final wallTab = _canvasKey.currentState?.buildCustomizerTab();
     final result = await showVenireTopWorkspaceCustomizer<void>(
       context,
       title: t.settings.fileManagerCustomize,
       initialConfig: config,
       actionSpecs: _allFileManagerActionSpecs(context, snapshot),
       supportsInlineSearch: false,
+      extraTabs: [if (wallTab != null) wallTab],
+      initialExtraTabId: initialExtraTabId,
     );
     if (result != null && context.mounted) {
       _persistActionConfig(context, result);
@@ -136,7 +140,7 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
       targetBuilder: (open) => IconButton(
         tooltip: tooltip,
         onPressed: !_busy ? open : null,
-        style: FileManagerToolbarIconButton.style(context),
+        style: FileManagerToolbarIconButton.materialUiStyle(context),
         icon: GlyphIcon(glyph),
       ),
       popupBuilder: (_) => CommonPopupMenu(items: items),
@@ -509,11 +513,7 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
       contentBuilder: (context, previewOnly) => previewOnly
           ? Tooltip(
               message: snapshot.activePath,
-              child: Text(
-                snapshot.activePath,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-              ),
+              child: Text(snapshot.activePath),
             )
           : _buildBreadcrumbs(context, snapshot),
       overflowItemBuilder: (context, previewOnly) => VenireMoreMenuItem(
@@ -560,11 +560,24 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
         selected: false,
         enabled: snapshot.layoutMode == FileManagerLayoutMode.content && !_busy,
         defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
-        onPressed: () => _canvasKey.currentState?.toggleEditorial(),
+        onPressed: () => _openActionCustomizer(
+          context,
+          snapshot,
+          _actionConfig(context),
+          initialExtraTabId:
+              LibraryEditorialCanvasState.displayWallCustomizerTabId,
+        ),
         build: () => LibraryPresentationButton(
           canvasKey: _canvasKey,
           enabled:
               !_busy && snapshot.layoutMode == FileManagerLayoutMode.content,
+          onOpenSettings: () => _openActionCustomizer(
+            context,
+            snapshot,
+            _actionConfig(context),
+            initialExtraTabId:
+                LibraryEditorialCanvasState.displayWallCustomizerTabId,
+          ),
         ),
       ),
       sortSpec,
@@ -722,6 +735,26 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
   Widget _buildToolbar(BuildContext context, FileManagerSnapshot snapshot) {
     final config = _actionConfig(context);
     final allSpecs = _allFileManagerActionSpecs(context, snapshot);
+    final breadcrumb = allSpecs.firstWhere((spec) => spec.id == 'breadcrumbs');
+    final actionSpecs = allSpecs
+        .where((spec) => spec.id != 'breadcrumbs')
+        .toList();
+    final actionRules = config.actions
+        .where((rule) => rule.id != 'breadcrumbs')
+        .toList();
+    final breadcrumbRule = normalizeVenireTopWorkspaceRules(
+      configured: config.actions,
+      available: [
+        (
+          id: 'breadcrumbs',
+          defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+        ),
+      ],
+    ).single;
+    final overflowBreadcrumb =
+        breadcrumbRule.placement == VenireTopWorkspaceItemPlacement.overflow
+        ? breadcrumb.overflowItemBuilder?.call(context, false)
+        : null;
     return LayoutBuilder(
       builder: (context, constraints) => ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
@@ -730,8 +763,10 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
           child: Row(
             children: [
               VenireCustomizableActionGroup(
-                specs: allSpecs,
-                rules: config.actions,
+                specs: actionSpecs,
+                rules: actionRules,
+                extraOverflowItems: [?overflowBreadcrumb],
+                displayMode: config.actionDisplayMode,
                 onOpenCustomize: () =>
                     _openActionCustomizer(context, snapshot, config),
                 customizeActionLabel: t.settings.fileManagerCustomize,
@@ -751,6 +786,29 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildBreadcrumbRow(
+    BuildContext context,
+    FileManagerSnapshot snapshot,
+  ) {
+    final config = _actionConfig(context);
+    final rules = normalizeVenireTopWorkspaceRules(
+      configured: config.actions,
+      available: [
+        (
+          id: 'breadcrumbs',
+          defaultPlacement: VenireTopWorkspaceItemPlacement.visible,
+        ),
+      ],
+    );
+    if (rules.single.placement != VenireTopWorkspaceItemPlacement.visible) {
+      return const SizedBox.shrink();
+    }
+    return Padding(
+      padding: const EdgeInsets.only(top: 4),
+      child: _buildBreadcrumbs(context, snapshot),
     );
   }
 

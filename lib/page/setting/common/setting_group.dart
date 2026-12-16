@@ -7,7 +7,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import 'package:venire_design_system/icons.dart';
 /// 相邻设置共享外轮廓，内部只留短圆角与间隙，不给每行另套一张卡片。
@@ -149,7 +149,7 @@ class SettingGroup extends StatelessWidget {
                             ? ActionBubbleTarget(
                                 enabled: true,
                                 corner: 20,
-                                child: ElasticPress(enabled: true, child: row),
+                                child: VenireElasticPress(enabled: true, child: row),
                               )
                             : row,
                       );

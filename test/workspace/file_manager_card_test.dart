@@ -5,6 +5,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -20,6 +21,7 @@ import 'package:zephyr/workspace/widgets/cards/file_manager_content_layout.dart'
 import 'package:zephyr/workspace/widgets/library_view/library_view.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_thumbnail.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/widgets/navigation/path_breadcrumb.dart';
 part 'parts/file_manager_card_test_fakes_part.dart';
 part 'parts/file_manager_card_test_fixture_part.dart';
 part 'parts/file_manager_card_test_helper_part.dart';
@@ -856,15 +858,21 @@ void main() {
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
-  testWidgets('面包屑左对齐：放得下的路径不顶到行尾', (tester) async {
+  testWidgets('面包屑独立于工具栏占行且无无界宽度异常', (tester) async {
     await _pumpCard(tester, width: 260);
-    final scroll = find.byKey(const ValueKey('file-manager-breadcrumb-scroll'));
+    final breadcrumb = find.byType(PathBreadcrumb);
+    final toolbar = find.byType(VenireCustomizableActionGroup);
+    expect(breadcrumb, findsOneWidget);
+    expect(toolbar, findsOneWidget);
     expect(
-      tester
-          .getTopLeft(find.byKey(const ValueKey('file-manager-breadcrumb:/')))
-          .dx,
-      closeTo(tester.getTopLeft(scroll).dx, 1),
+      tester.getTopLeft(breadcrumb).dy,
+      greaterThanOrEqualTo(tester.getBottomLeft(toolbar).dy),
     );
+    expect(
+      find.byKey(const ValueKey('file-manager-breadcrumb:/books')),
+      findsOneWidget,
+    );
+    expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 }

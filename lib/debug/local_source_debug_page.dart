@@ -13,7 +13,7 @@ part 'parts/local_source_debug_load_part.dart';
 part 'parts/local_source_debug_prefetch_part.dart';
 part 'parts/local_source_debug_view_part.dart';
 
-/// 本地来源（判据 A）的调试页：把 `rossi_local_core` 的读取路径真正跑起来。
+/// 本地来源（判据 A）的调试页：把 `wulfperl` 的读取路径真正跑起来。
 ///
 /// 四条边界，写在这里免得以后误读：
 ///
@@ -24,7 +24,7 @@ part 'parts/local_source_debug_view_part.dart';
 ///    `texture-bridge`）。Rust 路目前要把整块 RGBA 过桥，所以本页的帧率**不能**
 ///    当作判据 B/C 的结论。
 /// 1b. **Rust 路的瓶颈不在解码，在搬运，所以它必须降采样。** 2026-09-16 实测
-///    （`cargo run -p rossi_local_core --bin scale_probe`，5464×8192 的 AVIF）：
+///    （`cargo run -p wulfperl --bin scale_probe`，5464×8192 的 AVIF）：
 ///    Rust 侧全尺寸解码 + 装箱只要 **267 ms**（其中 dav1d 249 ms），
 ///    而当时 App 里同一页量到 `解码 1526.8 ms` —— **83% 花在「170 MB 过桥 +
 ///    173 MB 的 `decodeImageFromPixels`」**。位图降到 3.4 MB 时整段掉到 300–400 ms。

@@ -8,7 +8,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
@@ -466,6 +466,6 @@ class ExpressiveToggleTile extends StatelessWidget {
       return Opacity(opacity: 0.55, child: card);
     }
 
-    return ElasticPress(enabled: animate, child: card);
+    return VenireElasticPress(enabled: animate, child: card);
   }
 }

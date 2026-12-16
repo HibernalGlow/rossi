@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
@@ -8,7 +8,6 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
-import 'package:zephyr/widgets/section_header.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/type/enum.dart';
 
@@ -122,7 +121,7 @@ class DiscoverSchemeRenderer {
         final action = asJsonMap(node['action']);
         if (title.trim().isNotEmpty) {
           yield SliverToBoxAdapter(
-            child: SectionHeader(
+            child: VenireSectionHeader(
               title: title.let(convertChineseForDisplay),
               onTap: _isActionable(action) ? () => onAction(action) : null,
             ),
@@ -261,7 +260,7 @@ class DiscoverSchemeRenderer {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SectionHeader(
+              VenireSectionHeader(
                 title: title.let(convertChineseForDisplay),
                 subtitle: subtitle.let(convertChineseForDisplay),
                 onTap: _isActionable(section['action'])

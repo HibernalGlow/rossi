@@ -18,7 +18,6 @@ import 'package:zephyr/page/comic_info/widgets/episode_read_mark_controller.dart
 import 'package:zephyr/page/comic_info/widgets/episode_read_marker.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -26,7 +25,7 @@ import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 class EpButtonWidget extends StatelessWidget {
   static const double fixedHeight = 56;

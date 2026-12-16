@@ -106,7 +106,7 @@ class ImageSurface extends StatefulWidget {
   /// 是否**显示时**裁掉这一页四周的白/黑余白（自动裁边）。
   ///
   /// 只改可见区域与缩放，像素一律不动 —— 检测算法是 mImageViewer
-  /// `margin_fit.rs` 的移植（Rust 侧 `rossi_local_core::margin_fit`），
+  /// `margin_fit.rs` 的移植（Rust 侧 `wulfperl::margin_fit`），
   /// 检测说「裁不动」就照原样画。
   final bool autoTrimMargins;
   final SurfaceTrimDetector trimDetector;

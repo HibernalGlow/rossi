@@ -4,7 +4,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 只在阅读设置面板启用渐进说明，共用控件在工作台里仍可直接展示说明。
 class SettingsPresentationScope extends InheritedWidget {
@@ -250,7 +250,7 @@ class SettingsToggleGroup extends StatelessWidget {
                       SizedBox(
                         width: width,
                         child: ActionBubbleTarget(
-                          child: ElasticButton(
+                          child: VenireElasticButton(
                             enabled: !MediaQuery.disableAnimationsOf(context),
                             child: Semantics(
                               toggled: option.selected,

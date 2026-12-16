@@ -4,7 +4,7 @@ import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
 /// 切段与展开入口固定在标题栏；窄标题只显示进度，极窄时保留展开入口。
@@ -127,7 +127,7 @@ class InsightDetailButton extends StatelessWidget {
                 onPressed: open,
               ),
             )
-          : ElasticButton(
+          : VenireElasticButton(
               child: Tooltip(
                 message: description ?? '展开$title',
                 child: TextButton.icon(
@@ -136,7 +136,7 @@ class InsightDetailButton extends StatelessWidget {
                     padding: const EdgeInsets.symmetric(horizontal: 6),
                     minimumSize: Size.square(compact ? 32 : 48),
                     tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  ).merge(ElasticPress.buttonStyle),
+                  ).merge(VenireElasticPress.materialUiButtonStyle),
                   icon: showIcon
                       ? const GlyphIcon(AppGlyphs.openInFull, size: 18)
                       : null,

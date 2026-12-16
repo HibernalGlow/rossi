@@ -10,7 +10,7 @@ import 'package:zephyr/page/search/widget/history.dart';
 import 'package:zephyr/page/search/widget/source_select_dialog.dart';
 import 'package:zephyr/page/search_result/widgets/categories_select.dart';
 import 'package:zephyr/page/search_result/widgets/page_skip.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// CalmUI 迁移后的搜索系弹窗冒烟测试：
 /// 统一走 showCalmDialog 后，弹窗仍能正常打开、切换取值、应用/取消返回。

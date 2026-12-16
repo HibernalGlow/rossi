@@ -19,7 +19,7 @@ import 'package:zephyr/workspace/widgets/panels/panel_card_list.dart';
 
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_tab_strip.dart';
-import 'package:zephyr/workspace/widgets/panels/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import '../test_helper.dart';
 
@@ -254,7 +254,7 @@ void main() {
     await tester.pump(const Duration(milliseconds: 40));
     expect(tester.state(find.byType(SpringLensBar)), same(lensState));
     expect(lens().position, greaterThan(start));
-    final switcher = find.byType(RetainedPanelSwitcher);
+    final switcher = find.byType(VenireRetainedPanelSwitcher);
     final opacity = tester
         .widgetList<FadeTransition>(
           find.descendant(of: switcher, matching: find.byType(FadeTransition)),

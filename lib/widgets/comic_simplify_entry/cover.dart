@@ -6,7 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';

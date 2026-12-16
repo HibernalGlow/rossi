@@ -2,7 +2,7 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
-import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/library_view/shelf_list_chip.dart';
 import 'package:zephyr/workspace/widgets/library_view/shelf_list_rail.dart';
 
@@ -48,14 +48,14 @@ Rect _labelBox(Rect rect) => Rect.fromLTRB(
 
 /// 读 chip 当前的缩放（x/y）。
 ///
-/// 形变只走 paint 层，所以必须从 `JellyHover` 那颗 `Transform` 的矩阵里读；
+/// 形变只走 paint 层，所以必须从 `VenireHoverProgress` 那颗 `Transform` 的矩阵里读；
 /// `getRect`/`getSize` 永远返回静止尺寸 —— 那正是我们要保住的性质（tooltip
 /// 与相邻档的点击区不被形变挤走），不能拿它当「有没有放大」的尺。
 Matrix4? _jellyTransform(WidgetTester tester) => tester
     .widget<Transform>(
       find
           .descendant(
-            of: find.byType(JellyHover),
+            of: find.byType(VenireHoverProgress),
             matching: find.byType(Transform),
           )
           .first,
@@ -195,8 +195,8 @@ void main() {
     });
   });
 
-  group('悬停果冻', () {
-    testWidgets('鼠标移上去鼓起来并过冲，移开回弹到原尺寸', (tester) async {
+  group('悬停过渡', () {
+    testWidgets('鼠标移入移出不做弹簧缩放过冲，尺寸始终保持 1.0', (tester) async {
       final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
       await gesture.addPointer(location: const Offset(-200, -200));
       addTearDown(gesture.removePointer);
@@ -210,29 +210,23 @@ void main() {
       await gesture.moveTo(tester.getCenter(find.byType(ChoiceChip)));
       await tester.pump();
 
-      // 逐帧采样：过冲必须真的出现（值越过稳态），否则「回弹」只是补间淡入。
-      var maxX = 1.0;
-      for (var frame = 0; frame < 40; frame++) {
+      for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        if (_scaleX(tester) > maxX) maxX = _scaleX(tester);
+        expect(_scaleX(tester), closeTo(1, 0.001), reason: '悬停不应触发弹簧缩放');
+        expect(_scaleY(tester), closeTo(1, 0.001), reason: '悬停不应触发弹簧缩放');
       }
-      final steady = 1 + JellyHover.hoverScale;
-      expect(maxX, greaterThan(steady), reason: '横轴没有过冲 ⇒ 不是弹簧，是补间');
       await tester.pumpAndSettle();
-      expect(_scaleX(tester), closeTo(steady, 0.02));
-      expect(_scaleY(tester), closeTo(steady, 0.02));
+      expect(_scaleX(tester), closeTo(1, 0.001));
+      expect(_scaleY(tester), closeTo(1, 0.001));
 
-      // 移开：回弹同样要往下过冲
       await gesture.moveTo(const Offset(-200, -200));
       await tester.pump();
-      var minOnExit = 9.9;
-      for (var frame = 0; frame < 45; frame++) {
+      for (var frame = 0; frame < 20; frame++) {
         await tester.pump(const Duration(milliseconds: 16));
-        if (_scaleX(tester) < minOnExit) minOnExit = _scaleX(tester);
+        expect(_scaleX(tester), closeTo(1, 0.001), reason: '移开不应触发回弹过冲');
       }
-      expect(minOnExit, lessThan(steady), reason: '回弹没有过冲 ⇒ 读起来像淡出而不是果冻');
       await tester.pumpAndSettle();
-      expect(_scaleX(tester), closeTo(1, 0.01));
+      expect(_scaleX(tester), closeTo(1, 0.001));
     });
 
     testWidgets('悬停把轮廓收成一半，选中收成胶囊，静止回到不规则', (tester) async {

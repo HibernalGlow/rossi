@@ -16,7 +16,7 @@ import 'package:zephyr/widgets/plat/rossi_plat_tab_menu.dart';
 import 'package:zephyr/widgets/plat/rossi_plat_theme.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search/view/search_page.dart';
-import 'package:zephyr/widgets/action_group.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/image_sleep.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
@@ -444,14 +444,14 @@ class _DiscoverPlatViewState extends State<DiscoverPlatView> {
 /// 标签条末尾那一组动作。横向档排在行的最右，竖向档排在轨的最下。
 ///
 /// 走全应用统一的那一份（`widgets/action_group.dart`）：药丸槽 +
-/// `ActionIconButton`（内含 `ElasticButton` 的跟手形变）。
+/// `VenireActionIconButton`（内含 `ElasticButton` 的跟手形变）。
 ///
 /// **别在这里写裸 `IconButton`** —— 那样这一组就没有「按住鼓一下、按住拖会跟着
 /// 手指走」的动效，见方与圆角也与别的工具条各漂一点（2026-10-11 用户指出：
 /// 发现页右上角没统一）。
 ///
 /// 两种朝向只是**换一个 `axis`**：横条里三颗横排、竖轨里三颗竖排；
-/// 槽的圆角、槽壁厚度、组内间距都由 `ActionGroup` 给，不另写一套。
+/// 槽的圆角、槽壁厚度、组内间距都由 `VenireActionGroup` 给，不另写一套。
 class _BarActions extends StatelessWidget {
   const _BarActions({
     required this.vertical,
@@ -471,21 +471,21 @@ class _BarActions extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    // `ActionGroup` 不负责组内间距，由调用方插 —— 与 `navigation_bar.dart` 的
+    // `VenireActionGroup` 不负责组内间距，由调用方插 —— 与 `navigation_bar.dart` 的
     // Dock 尾部同一口径（组内 4、组间 12，间距分级就是分组本身）。
     Widget gap() => SizedBox(
-      width: vertical ? 0 : ActionGroupMetrics.gapWithinGroup,
-      height: vertical ? ActionGroupMetrics.gapWithinGroup : 0,
+      width: vertical ? 0 : VenireActionGroupMetrics.gapWithinGroup,
+      height: vertical ? VenireActionGroupMetrics.gapWithinGroup : 0,
     );
 
     return ListenableBuilder(
       listenable: toolbar,
-      builder: (context, _) => ActionGroup(
+      builder: (context, _) => VenireActionGroup(
         axis: vertical ? Axis.vertical : Axis.horizontal,
         children: [
           if (toolbar.presentation != null) ...[
             Builder(
-              builder: (anchor) => ActionIconButton(
+              builder: (anchor) => VenireActionIconButton(
                 glyph: AppGlyphs.palette,
                 // 与工具条上那颗展墙键共用一句提示：单击进面板、长按快速开关。
                 tooltip: LibraryPresentationButton.tooltip,
@@ -497,14 +497,14 @@ class _BarActions extends StatelessWidget {
           ],
           // 「自定义插件顺序」改的是首页那张列表，只在首页摆出来。
           if (onHome) ...[
-            ActionIconButton(
+            VenireActionIconButton(
               glyph: AppGlyphs.sort,
               tooltip: t.discover.customOrder,
               onPressed: onCustomizeOrder,
             ),
             gap(),
           ],
-          ActionIconButton(
+          VenireActionIconButton(
             glyph: AppGlyphs.search,
             tooltip: t.discover.search,
             onPressed: onSearch,
@@ -527,7 +527,7 @@ class _BarActions extends StatelessWidget {
 /// `FluentPopupMenuButton`（淡入 + 从锚点缩放），是全仓最后一颗没收敛的左键菜单。
 ///
 /// 触发键**不套** `ElasticButton`：托盘自己就从这颗键长出来，两套形变叠在一起会读成
-/// 脏（与 `ActionIconButton` 里把 ripple 关掉是同一个理由）。
+/// 脏（与 `VenireActionIconButton` 里把 ripple 关掉是同一个理由）。
 ///
 /// 顺带修掉一处地雷：旧版给 `PopupMenuButton` 传了 `constraints: 32×32`，
 /// 而那个参数是**菜单**的尺寸约束（SDK 原文 "Optional size constraints for the
@@ -553,12 +553,12 @@ class _DisplayOptionsButton extends StatelessWidget {
     }
 
     return CommonPopupBox<void>(
-      // 与同一排另外两颗共用一份度量（`ActionIconButton.style`）：
+      // 与同一排另外两颗共用一份度量（`VenireActionIconButton.style`）：
       // 少传这一档它会退回 48 的缺省档，把整行顶高（而这一排横向只有 48）。
       targetBuilder: (open) => IconButton(
         tooltip: t.discover.tabDisplay,
         onPressed: open,
-        style: ActionIconButton.style(context),
+        style: VenireActionIconButton.materialUiStyle(context),
         icon: const GlyphIcon(AppGlyphs.sliders),
       ),
       popupBuilder: (_) => CommonPopupMenu(

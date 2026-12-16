@@ -2,7 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_panels.dart';
 import 'package:zephyr/widgets/navigation/panel_switcher_tabs.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 class _ShelfProbe extends StatefulWidget {
   const _ShelfProbe(this.id);
@@ -81,7 +81,7 @@ void main() {
         )
         .opacity
         .value;
-    expect(find.byType(RetainedPanelSwitcher), findsOneWidget);
+    expect(find.byType(VenireRetainedPanelSwitcher), findsOneWidget);
     expect(shelf(1, hidden: true), findsNothing);
     final original = tester.state<_ShelfProbeState>(shelf(0));
     await tester.drag(find.byType(ListView), const Offset(0, -300));

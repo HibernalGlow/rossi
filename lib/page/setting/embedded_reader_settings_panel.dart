@@ -472,7 +472,7 @@ class _RossiCompactTogglePill extends StatelessWidget {
               ),
               if (selected) ...[
                 const SizedBox(width: 4),
-                Icon(Icons.check_rounded, size: 12, color: scheme.secondary),
+                GlyphIcon(AppGlyphs.check, size: 12, color: scheme.secondary),
               ],
             ],
           ),

@@ -1,7 +1,6 @@
+import 'package:flutter/material.dart' as flutter;
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    show VenireEnergyTheme, toMaterialUiColorScheme;
-import 'package:zephyr/ui/theme/calm_theme.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
@@ -50,6 +49,38 @@ CalmColors calmColorsFromExpressiveScheme(
     shadowColor: scheme.shadow,
     density: density,
   );
+}
+
+/// 将当前激活的 [Theme]（`material_ui`）色板同步为 `flutter.Theme` 的 [CalmColors] 扩展，
+/// 挂在 [MaterialUiCompatibilityBridge] 内部，使 `context.calm` 在所有主题/AMOLED/暗色模式下
+/// 都能准确读取到当前主题色板。
+class CalmColorsThemeBridge extends StatelessWidget {
+  const CalmColorsThemeBridge({
+    super.key,
+    required this.child,
+    this.isAMOLED = false,
+  });
+
+  final Widget child;
+  final bool isAMOLED;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final flutterTheme = flutter.Theme.of(context);
+    final calmColors = calmColorsFromExpressiveScheme(
+      scheme,
+      isAMOLED: isAMOLED,
+    );
+    final mergedExtensions = flutterTheme.extensions.values
+        .where((ext) => ext is! CalmColors)
+        .followedBy([calmColors])
+        .toList();
+    return flutter.Theme(
+      data: flutterTheme.copyWith(extensions: mergedExtensions),
+      child: child,
+    );
+  }
 }
 
 /// Material 3 Expressive 统一色板生成入口。
@@ -154,18 +185,24 @@ ThemeData buildAppThemeData({
     );
   }
   if (effectiveStyle == AppUiThemeStyle.calm) {
-    return CalmTheme.build(
-      brightness: brightness,
-      seedColor: calmSeedColor,
-      isAmoled: isAMOLED,
-      colorScheme: useResolvedColorScheme ? expressiveColorScheme : null,
-      colors: useResolvedColorScheme
-          ? calmColorsFromExpressiveScheme(
-              expressiveColorScheme,
-              isAMOLED: isAMOLED,
-            )
-          : null,
-      textThemeTransform: textThemeTransform,
+    return toMaterialUiThemeData(
+      CalmTheme.build(
+        brightness: brightness,
+        seedColor: calmSeedColor,
+        isAmoled: isAMOLED,
+        colorScheme: useResolvedColorScheme
+            ? fromMaterialUiColorScheme(expressiveColorScheme)
+            : null,
+        colors: useResolvedColorScheme
+            ? calmColorsFromExpressiveScheme(
+                expressiveColorScheme,
+                isAMOLED: isAMOLED,
+              )
+            : null,
+        textThemeTransform: (base) => fromMaterialUiTextTheme(
+          textThemeTransform(toMaterialUiTextTheme(base)),
+        ),
+      ),
     );
   }
   final baseTheme = brightness == Brightness.dark
@@ -199,10 +236,6 @@ ThemeData buildExpressiveThemeData({
     primaryTextTheme,
   );
   final scaffoldBg = isDark && isAMOLED ? Colors.black : colorScheme.surface;
-  final bridgedCalm = calmColorsFromExpressiveScheme(
-    colorScheme,
-    isAMOLED: isAMOLED,
-  );
 
   return ThemeData(
     useMaterial3: true,
@@ -215,7 +248,6 @@ ThemeData buildExpressiveThemeData({
     canvasColor: colorScheme.surfaceContainer,
     textTheme: expressiveTextTheme,
     primaryTextTheme: expressivePrimaryTextTheme,
-    extensions: [bridgedCalm],
     appBarTheme: AppBarTheme(
       backgroundColor: scaffoldBg,
       foregroundColor: colorScheme.onSurface,

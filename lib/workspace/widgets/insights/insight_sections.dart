@@ -1,6 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/card_header_actions.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_header_controls.dart';
 
@@ -58,7 +58,7 @@ class _InsightSectionPagerState extends State<InsightSectionPager> {
                 overflow: TextOverflow.ellipsis,
               ),
             )
-          : RetainedPanelSwitcher(
+          : VenireRetainedPanelSwitcher(
               axis: Axis.vertical,
               selectedId: '$_index',
               children: {

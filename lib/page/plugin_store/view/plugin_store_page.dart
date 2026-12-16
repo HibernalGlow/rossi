@@ -8,7 +8,6 @@ import 'package:zephyr/plugin/source_visibility_policy.dart';
 import 'package:zephyr/page/plugin_store/widgets/cloud_plugin_card.dart';
 import 'package:zephyr/page/plugin_store/widgets/plugin_store_status_banner.dart';
 import 'package:zephyr/plugin/utils/plugin_local_file_picker.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -18,7 +17,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
 class PluginStorePage extends StatelessWidget {

@@ -1,5 +1,5 @@
 // 发现页右上角那一组动作：必须走全应用统一的那一份
-// （`ActionGroup` + `ActionIconButton` + `ElasticButton`），两种朝向都塞得下。
+// （`VenireActionGroup` + `VenireActionIconButton` + `VenireElasticButton`），两种朝向都塞得下。
 //
 // 2026-10-11 用户口径：「发现界面右上角为什么你不统一呢 —— 就是和其他按钮一样，
 // 也换成 GLYPH 图标，以及加入拖动动效」。
@@ -18,8 +18,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tabs.dart';
 import 'package:zephyr/page/discover/widgets/discover_plat_view.dart';
-import 'package:zephyr/widgets/action_group.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/icons/icons.dart';
 
 /// 首页那一条（locked），于是「自定义插件顺序」那颗也在 —— 三颗齐。
@@ -91,12 +90,12 @@ Future<_MemSettingCubit> _pump(
 }
 
 void main() {
-  testWidgets('那一组就是全应用统一的那份：药丸槽 + 每颗都套 ElasticButton', (tester) async {
+  testWidgets('那一组就是全应用统一的那份：药丸槽 + 每颗都套 VenireElasticButton', (tester) async {
     final tabs = _tabs();
     await _pump(tester, tabs);
     expect(tester.takeException(), isNull);
 
-    final group = find.byType(ActionGroup);
+    final group = find.byType(VenireActionGroup);
     expect(group, findsOneWidget, reason: '那一组必须走统一的药丸槽');
 
     // 图标必须是**自绘 glyph**（`GlyphIcon`），不是 Material `Icon` ——
@@ -110,20 +109,20 @@ void main() {
     }
     expect(find.byType(Icon), findsNothing, reason: '这一组里不该再混 Material 图标');
 
-    // 每一颗都要套 `ElasticButton` ⇒ 才有「按住鼓一下 + 按住拖跟着手指走」。
+    // 每一颗都要套 `VenireElasticButton` ⇒ 才有「按住鼓一下 + 按住拖跟着手指走」。
     // 这一条就是用户说的「动效没迁过来」的判据。
     //
-    // 用**相对数量**而不是写死 3：组里那颗菜单触发键不是 `ActionIconButton`
+    // 用**相对数量**而不是写死 3：组里那颗菜单触发键不是 `VenireActionIconButton`
     // （它是 `FluentPopupMenuButton`），而「自定义顺序」按 `onHome` 条件渲染。
-    final buttons = find.byType(ActionIconButton).evaluate().length;
+    final buttons = find.byType(VenireActionIconButton).evaluate().length;
     final elastic = find
-        .descendant(of: group, matching: find.byType(ElasticButton))
+        .descendant(of: group, matching: find.byType(VenireElasticButton))
         .evaluate()
         .length;
     expect(buttons, greaterThanOrEqualTo(2));
     // 「标签显示」那颗触发键走 `CommonPopupBox`（托盘自己从锚点长出来），
-    // 刻意不叠 `ElasticButton` —— 两套形变叠在一起会读成脏。
-    expect(elastic, buttons, reason: '每颗动作键都要套 ElasticButton；弹出触发键自带生长动画，不叠');
+    // 刻意不叠 `VenireElasticButton` —— 两套形变叠在一起会读成脏。
+    expect(elastic, buttons, reason: '每颗动作键都要套 VenireElasticButton；弹出触发键自带生长动画，不叠');
 
     // M2 的菜单不该再出现：本仓的弹出菜单**只有一份动画**（淡入 + 从锚点缩放）。
     expect(
@@ -139,7 +138,7 @@ void main() {
     await _pump(tester, tabs);
     expect(tester.takeException(), isNull);
 
-    final group = tester.getSize(find.byType(ActionGroup));
+    final group = tester.getSize(find.byType(VenireActionGroup));
     expect(group.height, lessThanOrEqualTo(48), reason: '顶栏只有 48 高');
     // 反面对照：这一组**确实**是那一组，不是别处飘来的空壳。
     expect(group.width, greaterThan(0));
@@ -152,7 +151,7 @@ void main() {
     await _pump(tester, tabs, preferred: DiscoverTabBarSide.left);
     expect(tester.takeException(), isNull, reason: '竖轨那一档溢出了');
 
-    final group = tester.getSize(find.byType(ActionGroup));
+    final group = tester.getSize(find.byType(VenireActionGroup));
     // 轨最窄 68，`RossiPlatTheme.railPadding` 左右各 6 ⇒ 动作组最多 56 宽。
     expect(group.width, lessThanOrEqualTo(56), reason: '轨最窄那一档只有 56 可用');
     tabs.dispose();
@@ -161,14 +160,14 @@ void main() {
   testWidgets('两种朝向都切一遍：不抛，且每一档那一组都在', (tester) async {
     final tabs = _tabs();
     await _pump(tester, tabs);
-    expect(find.byType(ActionGroup), findsOneWidget);
+    expect(find.byType(VenireActionGroup), findsOneWidget);
 
     for (final side in DiscoverTabBarSide.values) {
       tabs.setSide(side);
       await tester.pumpAndSettle();
       expect(tester.takeException(), isNull, reason: '切到「${side.label}」之后抛了');
       expect(
-        find.byType(ActionGroup),
+        find.byType(VenireActionGroup),
         findsOneWidget,
         reason: '「${side.label}」这一档那一组不见了',
       );

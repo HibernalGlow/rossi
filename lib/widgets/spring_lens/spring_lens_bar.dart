@@ -36,10 +36,9 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/control_shape.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
 part 'spring_lens_painter.dart';
 part 'spring_lens_slot.dart';
@@ -166,11 +165,9 @@ class SpringLensBarState extends State<SpringLensBar>
     widget.selectedIndex.toDouble(),
   );
   late final SpringLensValue _lift = SpringLensValue(this, 0);
-  late final SpringLensValue _hover = SpringLensValue(this, 0);
-  late final SpringLensValue _hoverShow = SpringLensValue(this, 0);
   late final SpringLensValue _stretch = SpringLensValue(this, 0);
   late final Listenable _motion = Listenable.merge([_lens, _lift]);
-  late final Listenable _hoverMotion = Listenable.merge([_hover, _hoverShow]);
+  final ValueNotifier<int?> _hoveredIndex = ValueNotifier<int?>(null);
 
   int? _pointer;
   int? _pressedIndex;
@@ -178,7 +175,6 @@ class SpringLensBarState extends State<SpringLensBar>
   bool _dragging = false;
   VelocityTracker? _tracker;
   Offset? _cursor;
-  final ValueNotifier<double?> _hoverAt = ValueNotifier(null);
 
   int get _lastIndex => math.max(0, widget.tabs.length - 1);
 
@@ -198,9 +194,10 @@ class SpringLensBarState extends State<SpringLensBar>
     // 目的地数量变了（下标可能被夹到别处）时直接落位，不弹。
     if (oldWidget.tabs.length != widget.tabs.length) {
       _lens.jumpTo(_selectedIndex.toDouble());
+      _hoveredIndex.value = null;
       return;
     }
-    final rest = _lensRest;
+    final rest = _selectedIndex.toDouble();
     if (_pressedIndex == null && _lens.target != rest) {
       _lens.springTo(rest, LensMetrics.settle);
     }
@@ -210,10 +207,8 @@ class SpringLensBarState extends State<SpringLensBar>
   void dispose() {
     _lens.dispose();
     _lift.dispose();
-    _hover.dispose();
-    _hoverShow.dispose();
     _stretch.dispose();
-    _hoverAt.dispose();
+    _hoveredIndex.dispose();
     super.dispose();
   }
 
@@ -262,33 +257,10 @@ class SpringLensBarState extends State<SpringLensBar>
   double _alongOf(Offset localPosition) =>
       widget.axis == Axis.horizontal ? localPosition.dx : localPosition.dy;
 
-  /// 静止时lens 该在哪儿（被指针磁吸时会偏一点点）。
-  double get _lensRest {
-    final hoverAt = _hoverAt.value;
-    if (hoverAt == null || hoverAt.round() != _selectedIndex) {
-      return _selectedIndex.toDouble();
-    }
-    final index = hoverAt.round();
-    return index + (hoverAt - index) * LensMetrics.hoverMagnet;
-  }
-
-  void _leanLens() {
-    if (_pressedIndex != null || _lens.target.round() != _selectedIndex) {
-      return;
-    }
-    final rest = _lensRest;
-    if (_lens.target != rest) {
-      _lens.springTo(rest, LensMetrics.hover);
-    }
-  }
-
-  // ── 悬停（鼠标那一支） ───────────────────────────────────────────────────
+  // ── 悬停（普通逐格淡入高亮，不做弹簧滑行或磁吸） ─────────────────────────
 
   void _handleHover(PointerHoverEvent event) {
-    // 引擎会在触摸落下前合成一次 hover，而那只触摸指针会一直留着 ——
-    // 于是点一下之后高亮会赖着不走。触摸这一支与非完整动效档位整个不接。
-    if (event.kind == PointerDeviceKind.touch ||
-        !ExpressiveMotion.isHoverMotionEnabled(context)) {
+    if (event.kind == PointerDeviceKind.touch) {
       return;
     }
     final slots = _lastSlots;
@@ -296,23 +268,14 @@ class SpringLensBarState extends State<SpringLensBar>
     _cursor = event.localPosition;
     final position = slots.positionAt(
       _alongOf(event.localPosition),
-      overdrag: LensMetrics.overdrag,
+      overdrag: 0,
     );
-    _hoverAt.value = position;
-    if (_hoverShow.target == 0 && _hoverShow.value == 0) {
-      _hover.jumpTo(position);
-    } else {
-      _hover.springTo(position, LensMetrics.hover);
-    }
-    _hoverShow.springTo(1, LensMetrics.fade);
-    _leanLens();
+    _hoveredIndex.value = slots.indexAt(position);
   }
 
   void _handleExit(PointerExitEvent event) {
     _cursor = null;
-    _hoverShow.springTo(0, LensMetrics.fade);
-    _hoverAt.value = null;
-    _leanLens();
+    _hoveredIndex.value = null;
   }
 
   // ── 按下 / 拖动 / 甩动 ──────────────────────────────────────────────────
@@ -324,8 +287,7 @@ class SpringLensBarState extends State<SpringLensBar>
     _pointer = event.pointer;
     _tracker = VelocityTracker.withKind(event.kind)
       ..addPosition(event.timeStamp, event.position);
-    _hoverShow.springTo(0, LensMetrics.fade);
-    _hoverAt.value = null;
+    _hoveredIndex.value = null;
     if (widget.draggable) {
       _lift.springTo(1, LensMetrics.press);
     }
@@ -545,21 +507,45 @@ class SpringLensBarState extends State<SpringLensBar>
                   ),
                 ),
               ),
-              // ② 悬停高亮也在内容之下 —— 它只是一层淡底，不该盖住图标。
+              // ② 普通悬停高亮（接入 venire_design_system microEffect 淡入淡出，不做弹簧滚动追踪）。
               Positioned.fill(
                 child: IgnorePointer(
-                  child: RepaintBoundary(
-                    child: CustomPaint(
-                      painter: _HoverPainter(
-                        repaint: _hoverMotion,
-                        slots: slots,
-                        position: _hover,
-                        opacity: _hoverShow,
-                        color: colorScheme.onSurface,
-                        axis: widget.axis,
-                        corner: widget.lensCorner,
-                      ),
-                    ),
+                  child: ValueListenableBuilder<int?>(
+                    valueListenable: _hoveredIndex,
+                    builder: (context, hoveredIndex, _) {
+                      final spec = ExpressiveMotion.roleOf(
+                        context,
+                        VenireMotionRole.microEffect,
+                      );
+                      return Stack(
+                        children: [
+                          for (var i = 0; i < widget.tabs.length; i++)
+                            Positioned(
+                              left: horizontal ? slots.startOf(i) : 0,
+                              top: horizontal ? 0 : slots.startOf(i),
+                              width: horizontal ? slots.spanOf(i) : null,
+                              height: horizontal ? null : slots.spanOf(i),
+                              right: horizontal ? null : 0,
+                              bottom: horizontal ? 0 : null,
+                              child: AnimatedOpacity(
+                                opacity: hoveredIndex == i ? 1.0 : 0.0,
+                                duration: spec.duration,
+                                curve: spec.curve,
+                                child: DecoratedBox(
+                                  decoration: ShapeDecoration(
+                                    color: colorScheme.onSurface.withValues(
+                                      alpha: LensMetrics.hoverAlpha,
+                                    ),
+                                    shape: VenireShapes.allShape(
+                                      widget.lensCorner ?? VenireShapes.medium,
+                                    ),
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
+                      );
+                    },
                   ),
                 ),
               ),
@@ -711,6 +697,93 @@ class SpringLensBarState extends State<SpringLensBar>
     return slots.positionAt(
       _alongOf(localPosition),
       overdrag: LensMetrics.overdrag,
+    );
+  }
+}
+
+/// 只在 paint 层施加形变的自绘层。布局与命中测试始终按静止位置算。
+class PressTransform extends SingleChildRenderObjectWidget {
+  const PressTransform({
+    super.key,
+    required this.lift,
+    required this.pull,
+    super.child,
+  });
+
+  /// 按下程度（0..1）：鼓起多少。
+  final double lift;
+
+  /// 被手指拽走的量（像素）。
+  final Offset pull;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) {
+    return RenderPressTransform(lift: lift, pull: pull);
+  }
+
+  @override
+  void updateRenderObject(
+    BuildContext context,
+    RenderPressTransform renderObject,
+  ) {
+    renderObject
+      ..lift = lift
+      ..pull = pull;
+  }
+}
+
+class RenderPressTransform extends RenderProxyBox {
+  RenderPressTransform({required this._lift, required Offset pull})
+    : _pull = pull;
+
+  double _lift;
+  Offset _pull;
+
+  set lift(double value) {
+    if (value == _lift) return;
+    _lift = value;
+    markNeedsPaint();
+  }
+
+  set pull(Offset value) {
+    if (value == _pull) return;
+    _pull = value;
+    markNeedsPaint();
+  }
+
+  Matrix4 get _transform {
+    final swell =
+        1 +
+        _lift *
+            math.min(
+              LensMetrics.pressGrowth * 2,
+              LensMetrics.maxPressGrowth / size.longestSide,
+            );
+    final scaleX =
+        swell * (1 + _pull.dx.abs() / size.width * LensMetrics.pullStretch);
+    final scaleY =
+        swell * (1 + _pull.dy.abs() / size.height * LensMetrics.pullStretch);
+    final center = size.center(Offset.zero);
+    return Matrix4.diagonal3Values(scaleX, scaleY, 1)..setTranslationRaw(
+      center.dx * (1 - scaleX) + _pull.dx,
+      center.dy * (1 - scaleY) + _pull.dy,
+      0,
+    );
+  }
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    if (child == null || size.isEmpty || (_lift == 0 && _pull == .zero)) {
+      layer = null;
+      super.paint(context, offset);
+      return;
+    }
+    layer = context.pushTransform(
+      needsCompositing,
+      offset,
+      _transform,
+      super.paint,
+      oldLayer: layer is TransformLayer ? layer as TransformLayer? : null,
     );
   }
 }

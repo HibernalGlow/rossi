@@ -5,7 +5,7 @@ import 'package:zephyr/reader/page_animation.dart';
 
 /// 容器嗅探与「按后缀就知道会不会动」这两条判定的测试。
 ///
-/// 夹具全部**按容器规范手写字节**（与 Rust 侧 `local_core/src/animation.rs`
+/// 夹具全部**按容器规范手写字节**（与 Rust 侧 `wulfperl/src/animation.rs`
 /// 的夹具同一份结构，两边对拍），不依赖仓库里的二进制样本。
 void main() {
   List<int> pngChunk(String fourcc, List<int> payload) => <int>[

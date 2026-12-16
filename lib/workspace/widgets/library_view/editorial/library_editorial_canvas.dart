@@ -9,7 +9,9 @@ import 'package:flutter/rendering.dart'
     show RenderAbstractViewport, ScrollDirection;
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireExpressiveCarousel;
+    show VenireExpressiveCarousel, VenireTopWorkspaceCustomizerTab;
+import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/workspace/model/library_presentation_preferences.dart';
 import 'package:zephyr/workspace/model/shelf_timeline.dart';
 import 'package:zephyr/workspace/service/library_presentation_store.dart';
@@ -488,38 +490,77 @@ class LibraryEditorialCanvasState extends State<LibraryEditorialCanvas> {
   List<LibraryGapWidgetSpec> get _gapKit =>
       widget.gapWidgets ?? defaultLibraryGapWidgets();
 
-  Future<void> openSettings(BuildContext anchorContext) async {
+  static const String displayWallCustomizerTabId = 'display-wall';
+
+  Set<LibraryWeight> get _availableWeights => {
+    LibraryWeight.order,
+    LibraryWeight.balanced,
+    LibraryWeight.imageShape,
+    if (widget.weightSignals.isNotEmpty) LibraryWeight.signals,
+    if (widget.fileStats || widget.entries.any((e) => e.itemCount != null))
+      LibraryWeight.count,
+    if (widget.fileStats || widget.entries.any((e) => e.byteSize != null))
+      LibraryWeight.bytes,
+    if (widget.entries.any((e) => e.timestamp != null)) LibraryWeight.recent,
+    if (widget.entries.any((e) => e.progress != null || e.reading == true))
+      LibraryWeight.progress,
+  };
+
+  LibraryCoverTapAction? get _defaultCoverTapAction =>
+      widget.detailBuilder == null
+      ? null
+      : widget.tapOpensDetail
+      ? LibraryCoverTapAction.expandDetails
+      : LibraryCoverTapAction.openDetails;
+
+  double? get _availableWallWidth {
     final box = context.findRenderObject();
+    return box is RenderBox && box.hasSize
+        ? math.max(1.0, box.size.width - widget.padding.horizontal)
+        : null;
+  }
+
+  /// 构造可嵌入 `showVenireTopWorkspaceCustomizer` 的「展墙自定义」共享上下文页签。
+  VenireTopWorkspaceCustomizerTab buildCustomizerTab() {
+    final controller = LibraryWallSettingsController(
+      initialValue: _presentation,
+      defaults: widget.initialPresentation,
+      signals: widget.weightSignals,
+    );
+    return VenireTopWorkspaceCustomizerTab(
+      id: displayWallCustomizerTabId,
+      label: t.workspace.displayWallCustom,
+      icon: const GlyphIcon(AppGlyphs.gradient, size: 15),
+      onReset: controller.reset,
+      onApply: () {
+        if (mounted && controller.dirty) {
+          unawaited(_change(controller.value));
+        }
+      },
+      builder: (_) => LibraryWallSettingsEmbedded(
+        controller: controller,
+        gapWidgets: _gapKit,
+        fileStats: widget.fileStats,
+        hasReading: widget.entries.any((e) => e.onRead != null),
+        availableWidth: _availableWallWidth,
+        defaultCoverTapAction: _defaultCoverTapAction,
+        availableWeights: _availableWeights,
+      ),
+    );
+  }
+
+  Future<void> openSettings(BuildContext anchorContext) async {
     final result = await showLibrarySizeSettings(
       anchorContext,
       _presentation,
       widget.weightSignals,
-      availableWidth: box is RenderBox && box.hasSize
-          ? math.max(1.0, box.size.width - widget.padding.horizontal)
-          : null,
+      availableWidth: _availableWallWidth,
       defaults: widget.initialPresentation,
       gapWidgets: _gapKit,
       fileStats: widget.fileStats,
       hasReading: widget.entries.any((e) => e.onRead != null),
-      defaultCoverTapAction: widget.detailBuilder == null
-          ? null
-          : widget.tapOpensDetail
-          ? LibraryCoverTapAction.expandDetails
-          : LibraryCoverTapAction.openDetails,
-      availableWeights: {
-        LibraryWeight.order,
-        LibraryWeight.balanced,
-        LibraryWeight.imageShape,
-        if (widget.weightSignals.isNotEmpty) LibraryWeight.signals,
-        if (widget.fileStats || widget.entries.any((e) => e.itemCount != null))
-          LibraryWeight.count,
-        if (widget.fileStats || widget.entries.any((e) => e.byteSize != null))
-          LibraryWeight.bytes,
-        if (widget.entries.any((e) => e.timestamp != null))
-          LibraryWeight.recent,
-        if (widget.entries.any((e) => e.progress != null || e.reading == true))
-          LibraryWeight.progress,
-      },
+      defaultCoverTapAction: _defaultCoverTapAction,
+      availableWeights: _availableWeights,
     );
     if (mounted && result != null) await _change(result);
   }

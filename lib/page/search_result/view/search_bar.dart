@@ -1,4 +1,3 @@
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -13,14 +12,13 @@ import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart';
 
 class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
   const SearchResultBar({super.key});
@@ -382,12 +380,12 @@ class _PluginAdvancedSearchDialogState
                 const SizedBox(width: 10),
                 OutlinedButton(
                   onPressed: () async {
-                    final values = await showMultiChoiceListDialog(
+                    final values = await showVenireMultiChoiceDialog(
                       context,
                       title: label,
                       options: options
                           .map(
-                            (option) => MultiChoiceDialogOption(
+                            (option) => VenireMultiChoiceOption(
                               label:
                                   option['label']?.toString() ??
                                   option['value']?.toString() ??

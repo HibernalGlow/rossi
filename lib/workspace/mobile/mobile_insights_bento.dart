@@ -6,7 +6,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/mobile/mobile_workspace_motion.dart';
 import 'package:zephyr/workspace/model/history_insights.dart';
 import 'package:zephyr/workspace/model/history_week_heatline.dart';
@@ -89,7 +89,7 @@ class _AsymmetricStatBento extends StatelessWidget {
         children: [
           Expanded(
             flex: 11,
-            child: ElasticPress(
+            child: VenireElasticPress(
               enabled: ExpressiveMotion.isElasticPressEnabled(context),
               child: GestureDetector(
                 onTap: () {

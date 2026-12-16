@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/control_shape.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 
 /// 页签的业务内容。选中背景、手势和滚动由 [PanelSwitcherTabs] 统一处理。
@@ -94,7 +94,7 @@ class PanelSwitcherTabs extends StatelessWidget {
       draggable: true,
       // MD3 Expressive 连接式胶囊页签：文字模式用完整胶囊轮廓 + primaryContainer 色阶，
       // 与独立动作按钮的多边形形态形成清晰语义区隔。
-      lensCorner: textTabs ? 999 : ControlShape.compactCorner,
+      lensCorner: textTabs ? 999 : VenireShapes.small,
       lensColor: textTabs ? colors.primaryContainer : colors.primary,
       tintColor: textTabs ? null : colors.onPrimary,
       lensShadow: null,

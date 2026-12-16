@@ -17,7 +17,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/widgets/action_group.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
@@ -336,26 +336,26 @@ void main() {
     }
   });
 
-  testWidgets('出图：ActionGroup 工具条槽（横排 / 竖排 / 禁用 / muted）', (tester) async {
+  testWidgets('出图：VenireActionGroup 工具条槽（横排 / 竖排 / 禁用 / muted）', (tester) async {
     final scheme = ColorScheme.fromSeed(
       seedColor: _seed,
       brightness: Brightness.dark,
     );
     List<Widget> icons({bool lastDisabled = false, bool muted = false}) => [
-      ActionIconButton(
+      VenireActionIconButton(
         glyph: AppGlyphs.search,
         tooltip: '搜索',
         onPressed: () {},
       ),
-      const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
-      ActionIconButton(
+      const SizedBox(width: VenireActionGroupMetrics.gapWithinGroup),
+      VenireActionIconButton(
         glyph: AppGlyphs.dashboard,
         tooltip: '面板',
         onPressed: () {},
         muted: muted,
       ),
-      const SizedBox(width: ActionGroupMetrics.gapWithinGroup),
-      ActionIconButton(
+      const SizedBox(width: VenireActionGroupMetrics.gapWithinGroup),
+      VenireActionIconButton(
         glyph: AppGlyphs.history,
         tooltip: lastDisabled ? '禁用' : '历史',
         onPressed: lastDisabled ? null : () {},
@@ -369,13 +369,13 @@ void main() {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _section('ActionGroup · 横排（末颗禁用）', scheme),
+          _section('VenireActionGroup · 横排（末颗禁用）', scheme),
           const SizedBox(height: 8),
-          ActionGroup(children: icons(lastDisabled: true)),
+          VenireActionGroup(children: icons(lastDisabled: true)),
           const SizedBox(height: 18),
-          _section('ActionGroup · 横排 + 显式底色 fill', scheme),
+          _section('VenireActionGroup · 横排 + 显式底色 fill', scheme),
           const SizedBox(height: 8),
-          ActionGroup(
+          VenireActionGroup(
             fill: scheme.secondaryContainer,
             children: icons(muted: true),
           ),
@@ -387,9 +387,9 @@ void main() {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    _section('ActionGroup · 竖排（侧栏那一档）', scheme),
+                    _section('VenireActionGroup · 竖排（侧栏那一档）', scheme),
                     const SizedBox(height: 8),
-                    ActionGroup(axis: Axis.vertical, children: icons()),
+                    VenireActionGroup(axis: Axis.vertical, children: icons()),
                   ],
                 ),
               ),
@@ -400,11 +400,11 @@ void main() {
                   children: [
                     _section('两颗键之间不自动加分隔：间距由调用方给', scheme),
                     const SizedBox(height: 8),
-                    ActionGroup(
+                    VenireActionGroup(
                       children: [
                         ...icons(),
                         const SizedBox(width: 18),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.tools,
                           tooltip: '设置',
                           onPressed: () {},

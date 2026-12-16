@@ -7,7 +7,7 @@ import 'package:zephyr/service/operation_binding/action_labels.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/radial/radial_action_icons.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 class RadialIconPickerTile extends StatelessWidget {
   const RadialIconPickerTile({
@@ -70,7 +70,7 @@ class _RadialIconPicker extends StatelessWidget {
               final id = radialIconActionIds[index];
               final label = labels[id] ?? id;
               return ActionBubbleTarget(
-                child: ElasticPress(
+                child: VenireElasticPress(
                   enabled: motion,
                   child: Semantics(
                     selected: id == selected,
@@ -122,7 +122,7 @@ class _RadialIconPicker extends StatelessWidget {
           onPressed: () => Navigator.of(context).pop(),
           child: Text(t.common.cancel),
         ),
-        ElasticPress(
+        VenireElasticPress(
           enabled: motion,
           child: TextButton(
             onPressed: () {

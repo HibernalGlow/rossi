@@ -10,7 +10,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 ///
 /// # 它同时是**会话的唯一持有者**
 ///
-/// `local_core` 的会话 id 在这里归口：打开、取页、关闭都经过这一个对象。
+/// `wulfperl` 的会话 id 在这里归口：打开、取页、关闭都经过这一个对象。
 /// 这不是整洁问题 —— 会话是判据 D 的观测对象（`localOpenSessionCount()`
 /// 不允许单调上升），而**会话泄漏不体现在 RSS 里**，只能靠计数看。
 /// 收敛之前，界面自己存着 id 且 `dispose` 里从不关闭，于是「重复打开同一本书」
@@ -20,7 +20,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 ///
 /// GPU 路**不走这里取像素**：它拿 [rasterTargetFor] 给出的 `(path, index)`，
 /// 由 native 侧自己打开文件、自己解码（像素不过桥）。两侧能对同一页达成一致，
-/// 是因为跑的是同一份枚举代码（`rossi_gpu_present` 依赖 `rossi_local_core`），
+/// 是因为跑的是同一份枚举代码（`rossi_gpu_present` 依赖 `wulfperl`），
 /// 而不是因为在这里做了什么同步 —— 所以页数要被交叉校验，见 [GpuPresentController]。
 class LocalPageSource implements PageSource, TranslationScopeBearing {
   /// 位置参数而不是命名参数：字段是私有的，而**命名参数不能以下划线开头**，
@@ -35,7 +35,7 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
 
   bool _closed = false;
 
-  /// Rust 侧 `local_core` 会话 id（供 Rust 侧直读管线复用，免跨桥拷贝像素）。
+  /// Rust 侧 `wulfperl` 会话 id（供 Rust 侧直读管线复用，免跨桥拷贝像素）。
   BigInt get sessionId => _id;
 
   @override

@@ -1,7 +1,7 @@
 part of 'spring_lens_bar.dart';
 
 Path _lensPath(Rect rect, double? corner) =>
-    ControlShape.path(rect, corner: corner);
+    VenireShapes.allShape(corner ?? VenireShapes.medium).getOuterPath(rect);
 
 /// 画选中态那颗lens。只画不布局。
 ///
@@ -89,66 +89,4 @@ class SpringLensPainter extends CustomPainter {
       old.color != color ||
       old.corner != corner ||
       old.shadow != shadow;
-}
-
-/// 画鼠标悬停那层高亮（跟着指针磁吸）。
-class _HoverPainter extends CustomPainter {
-  _HoverPainter({
-    required Listenable repaint,
-    required this.slots,
-    required this.position,
-    required this.opacity,
-    required this.color,
-    required this.axis,
-    required this.corner,
-  }) : super(repaint: repaint);
-
-  final LensSlots slots;
-  final ValueListenable<double> position;
-  final ValueListenable<double> opacity;
-  final double? corner;
-  final Color color;
-  final Axis axis;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final alpha = LensMetrics.hoverAlpha * opacity.value.clamp(0.0, 1.0);
-    if (alpha == 0 || slots.isEmpty || size.isEmpty) return;
-    final real = slots.resolvedTo(size);
-    if (real == null || real.isEmpty) return;
-    final index = real.indexAt(position.value);
-    final rect = lensRect(
-      slots: real,
-      position: position.value,
-      velocity: 0,
-      lift: 0,
-    );
-    final band = axis == Axis.horizontal
-        ? Rect.fromLTWH(
-            rect.left,
-            real.crossStart,
-            real.spanOf(index),
-            real.crossSize,
-          )
-        : Rect.fromLTWH(
-            real.crossStart,
-            rect.top,
-            real.crossSize,
-            real.spanOf(index),
-          );
-    if (band.width <= 0 || band.height <= 0) return;
-    canvas.drawPath(
-      _lensPath(band, corner),
-      Paint()..color = color.withValues(alpha: alpha),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_HoverPainter old) =>
-      old.slots != slots ||
-      old.axis != axis ||
-      old.position != position ||
-      old.opacity != opacity ||
-      old.corner != corner ||
-      old.color != color;
 }

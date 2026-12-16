@@ -7,14 +7,12 @@ import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
-import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
 import 'package:zephyr/workspace/model/card_menu_definition.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/card_header_actions.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_control_kit.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
@@ -248,7 +246,7 @@ class CollapsibleCard extends StatelessWidget {
                             ),
                           );
                           final header = expressive
-                              ? ElasticPress(
+                              ? VenireElasticPress(
                                   enabled: !eInkInstantRoutes,
                                   child: titleRegion,
                                 )
@@ -323,7 +321,7 @@ class CollapsibleCard extends StatelessWidget {
                     // 网格槽位由跨度决定；正文滚动或自行适配，标题与手柄留在原位。
                     if (bounds.hasBoundedHeight)
                       Expanded(
-                        child: RetainedPanelSwitcher(
+                        child: VenireRetainedPanelSwitcher(
                           selectedId: isExpanded ? 'content' : 'collapsed',
                           children: {
                             'content': scrollContent
@@ -413,7 +411,7 @@ class CollapsibleCard extends StatelessWidget {
         : BorderRadius.circular(radius);
 
     return CardHeaderActionsHost(
-      builder: (context, headerActions) => ContextMenuRegion(
+      builder: (context, headerActions) => VenireGestureContextMenuRegion(
         // 卡片内部有 `TextField` / `InkWell` / 滚动视图，次键会被它们抢走，
         // 所以要 `robustSecondaryTap`（照搬原来那份私有 Listener 实现）。
         robustSecondaryTap: true,

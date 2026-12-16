@@ -21,7 +21,7 @@ import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/plugin/source_visibility.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
@@ -301,7 +301,7 @@ class _PluginHome extends StatelessWidget {
       child: ActionBubbleTarget(
         enabled: !eInkInstantRoutes,
         corner: 28,
-        child: ElasticPress(
+        child: VenireElasticPress(
           enabled: animate,
           child: Material(
             key: const ValueKey('discover-plugin-store-banner'),

@@ -7,7 +7,7 @@ import 'package:zephyr/service/operation_binding/binding_doc.dart';
 /// 返回 false 表示：我不关心这个键，继续往下传
 ///
 /// **这是绑定表不可用时的回退路径**（开关关着 / 出厂表还没播种 / 用户导坏了）。
-/// 表在位时按键判断全在 Rust 引擎（`rossi_local_core::operation_binding`），
+/// 表在位时按键判断全在 Rust 引擎（`wulfperl::operation_binding`），
 /// 这里的一份名单不参与 —— 否则「删掉一条绑定它还在生效」（见
 /// `ReaderInputController.handleKeyEvent`）。留着它的理由是：阅读器不能因为
 /// 一张坏表而失灵，而改造前的这套判断已被验证过。

@@ -33,7 +33,6 @@ import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_floating_actions.dart';
 import 'package:zephyr/widgets/expressive/shelf_list_editor.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
@@ -51,7 +50,7 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_f
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 
 import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 part 'parts/folder_shelf_content_part.dart';
 part 'parts/folder_shelf_editorial_part.dart';

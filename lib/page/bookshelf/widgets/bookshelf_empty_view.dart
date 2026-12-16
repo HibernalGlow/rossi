@@ -1,6 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 书架空态：居中轻盈占位 + 可选刷新胶囊，整页仍可下拉刷新。
 class BookshelfEmptyView extends StatelessWidget {

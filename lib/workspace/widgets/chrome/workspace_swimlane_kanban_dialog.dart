@@ -8,20 +8,53 @@ import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/cubit/workspace_state.dart';
 
 /// Rossi 顶部工作区自定义配置持久化存储（与 Ptilo 共用 [VenireTopWorkspaceConfig] 协议）。
+///
+/// 支持全局顶部 chrome（[instance]）以及任意泳道/面板顶栏（[forSurface]）独立持久化。
 class RossiTopWorkspaceConfigStore extends ChangeNotifier {
-  RossiTopWorkspaceConfigStore._();
+  RossiTopWorkspaceConfigStore._({
+    required String prefsKey,
+    required VenireTopWorkspaceConfig initialConfig,
+  }) : _prefsKey = prefsKey,
+       _config = initialConfig;
 
   static final RossiTopWorkspaceConfigStore instance =
-      RossiTopWorkspaceConfigStore._();
+      RossiTopWorkspaceConfigStore._(
+        prefsKey: 'rossi.workspace.top_chrome.config.v1',
+        initialConfig: const VenireTopWorkspaceConfig(
+          showInlineSearch: false,
+          mergeHeaderRows: true,
+          tabDisplayMode: VenireTopWorkspaceTabMode.selectedOnly,
+          actionDisplayMode: ConnectedButtonDisplayMode.iconOnly,
+        ),
+      );
 
-  static const String _prefsKey = 'rossi.workspace.top_chrome.config.v1';
+  static final Map<String, RossiTopWorkspaceConfigStore> _surfaces =
+      <String, RossiTopWorkspaceConfigStore>{};
 
-  VenireTopWorkspaceConfig _config = const VenireTopWorkspaceConfig(
-    showInlineSearch: false,
-    mergeHeaderRows: true,
-    tabDisplayMode: VenireTopWorkspaceTabMode.selectedOnly,
-    actionDisplayMode: ConnectedButtonDisplayMode.iconOnly,
-  );
+  static RossiTopWorkspaceConfigStore forSurface(
+    String surfaceId, {
+    VenireTopWorkspaceConfig? fallback,
+  }) {
+    final store = _surfaces.putIfAbsent(
+      surfaceId,
+      () => RossiTopWorkspaceConfigStore._(
+        prefsKey: 'rossi.workspace.surface.$surfaceId.config.v1',
+        initialConfig:
+            fallback ??
+            const VenireTopWorkspaceConfig(
+              showInlineSearch: false,
+              mergeHeaderRows: true,
+              tabDisplayMode: VenireTopWorkspaceTabMode.expanded,
+              actionDisplayMode: ConnectedButtonDisplayMode.iconOnly,
+            ),
+      ),
+    );
+    store.ensureLoaded();
+    return store;
+  }
+
+  final String _prefsKey;
+  VenireTopWorkspaceConfig _config;
   bool _loaded = false;
 
   VenireTopWorkspaceConfig get config => _config;
@@ -133,10 +166,7 @@ Future<void> showWorkspaceSwimlaneKanbanDialog(
                     ],
                   ),
                 ),
-                Divider(
-                  height: 1,
-                  color: scheme.outlineVariant.withValues(alpha: 0.3),
-                ),
+                const CalmDivider(),
                 Flexible(
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(16),

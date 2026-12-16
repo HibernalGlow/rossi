@@ -19,9 +19,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/widgets/section_header.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
@@ -613,8 +612,8 @@ void main() {
               hint: '在书详情里选章节，长按可以一次选一片',
             ),
             const SizedBox(height: 16),
-            _h('SectionHeader（仓里那份分组标题，和上面 ExpressiveSection 是一对）', scheme),
-            const SectionHeader(title: '下载', subtitle: '队列与并发'),
+            _h('VenireSectionHeader（仓里那份分组标题，和上面 ExpressiveSection 是一对）', scheme),
+            const VenireSectionHeader(title: '下载', subtitle: '队列与并发'),
           ],
         ),
       );
@@ -647,47 +646,6 @@ void main() {
                 SpringLensTab(child: Text('发现')),
                 SpringLensTab(child: Text('下载')),
                 SpringLensTab(child: Text('设置')),
-              ],
-            ),
-            const SizedBox(height: 20),
-            _h(
-              'LiquidGlassSurface · thin / regular / thick（压在渐变底上才看得出折射）',
-              scheme,
-            ),
-            Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                for (final thickness in LiquidGlassThickness.values)
-                  Padding(
-                    padding: const EdgeInsets.only(right: 14),
-                    child: Container(
-                      width: 220,
-                      height: 150,
-                      decoration: BoxDecoration(
-                        gradient: LinearGradient(
-                          begin: Alignment.topLeft,
-                          end: Alignment.bottomRight,
-                          colors: [
-                            scheme.primary,
-                            scheme.tertiary,
-                            scheme.secondary,
-                          ],
-                        ),
-                      ),
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: LiquidGlassSurface(
-                          thickness: thickness,
-                          child: Center(
-                            child: Text(
-                              thickness.name,
-                              style: const TextStyle(fontSize: 13),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
               ],
             ),
             const SizedBox(height: 20),

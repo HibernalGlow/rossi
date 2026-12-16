@@ -1,8 +1,8 @@
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/config/global/global_setting.dart'
     show eInkInstantRoutes;
 import 'package:zephyr/widgets/motion/motion_level.dart';
-import 'package:zephyr/widgets/navigation/spring_curve.dart';
 
 export 'package:zephyr/widgets/motion/motion_level.dart';
 
@@ -25,26 +25,81 @@ class MotionLevelScope extends InheritedWidget {
       oldWidget.level != level;
 }
 
-/// 尺寸变化用临界阻尼收敛弹簧（无过冲，防止圆角/高度插值变负），
-/// 透明度用独立有界曲线；同时统一尊重全局 [MotionLevel]、墨水屏与系统减少动画设置。
-abstract final class ExpressiveMotion {
-  static const spatialDuration = Duration(milliseconds: 260);
-  static const exitDuration = Duration(milliseconds: 160);
-  static const effectDuration = Duration(milliseconds: 140);
+/// Rossi [MotionLevel] 与 `venire_design_system` [VenireMotionTier] 的双向映射。
+VenireMotionTier toVenireMotionTier(MotionLevel level) => switch (level) {
+  MotionLevel.off => VenireMotionTier.off,
+  MotionLevel.reduced => VenireMotionTier.reduced,
+  MotionLevel.standard => VenireMotionTier.standard,
+  MotionLevel.full => VenireMotionTier.rich,
+};
 
-  /// 临界阻尼弹簧（dampingRatio = 1.0，参考 PtiloExpressiveMotionScheme）：
-  /// 保持敏捷跟手感，同时彻底杜绝过冲导致的负圆角与多余尾帧重绘。
-  static final spatialCurve = SpringCurve(
-    SpringDescription.withDampingRatio(mass: 1, stiffness: 460, ratio: 1.0),
-    seconds: .26,
-  );
+MotionLevel fromVenireMotionTier(VenireMotionTier tier) => switch (tier) {
+  VenireMotionTier.off => MotionLevel.off,
+  VenireMotionTier.reduced => MotionLevel.reduced,
+  VenireMotionTier.standard => MotionLevel.standard,
+  VenireMotionTier.rich => MotionLevel.full,
+};
+
+/// 接入 `venire_design_system` 的统一动效门面：
+/// - 空间曲线与时长直接消费 [VenireMotion]（临界阻尼、零过冲）；
+/// - 动效档位优先跟随宿主 [VenireMotionScope]，回退本地 [MotionLevelScope] 与系统无障碍设置。
+abstract final class ExpressiveMotion {
+  static const spatialDuration = VenireMotion.navMorphTransition;
+  static const exitDuration = VenireMotion.fastEffects;
+  static const effectDuration = VenireMotion.fastEffects;
+
+  /// 直接复用 Venire Design System 的临界阻尼零过冲弹簧曲线。
+  static Curve get spatialCurve => VenireMotion.standardSpatialCurve;
 
   /// 解析当前上下文最终生效的动效等级。
   static MotionLevel levelOf(BuildContext context) {
     if (eInkInstantRoutes || MediaQuery.disableAnimationsOf(context)) {
       return MotionLevel.off;
     }
-    return MotionLevelScope.maybeOf(context) ?? activeMotionLevel;
+    final local = MotionLevelScope.maybeOf(context);
+    if (local != null) return local;
+    final hostTier = VenireMotionScope.maybeOf(context);
+    if (hostTier != null) return fromVenireMotionTier(hostTier);
+    return activeMotionLevel;
+  }
+
+  /// 解析当前上下文对应的 [VenireMotionTier]。
+  static VenireMotionTier tierOf(BuildContext context) =>
+      toVenireMotionTier(levelOf(context));
+
+  /// 解析语义角色对应的 [VenireMotionSpec]，并对齐本地 [MotionLevel]。
+  static VenireMotionSpec roleOf(BuildContext context, VenireMotionRole role) {
+    final spec = VenireMotionRegistry.resolve(context, role);
+    final level = levelOf(context);
+    final tier = toVenireMotionTier(level);
+    if (spec.tier == tier) return spec;
+    if (tier.isOff) {
+      return VenireMotionSpec(
+        role: role,
+        tier: VenireMotionTier.off,
+        spring: VenireMotion.defaultSpatial,
+        duration: Duration.zero,
+        curve: Curves.linear,
+        enableSpatialTransform: false,
+        enableSharedFlight: false,
+        staggerStep: Duration.zero,
+      );
+    }
+    final isReduced = tier == VenireMotionTier.reduced;
+    return VenireMotionSpec(
+      role: role,
+      tier: tier,
+      spring: spec.spring,
+      duration: tier.resolveDuration(spec.duration),
+      curve: isReduced ? Curves.easeOut : spec.curve,
+      enableSpatialTransform: !isReduced && spec.enableSpatialTransform,
+      enableSharedFlight: tier == VenireMotionTier.rich && spec.enableSharedFlight,
+      staggerStep: isReduced ? Duration.zero : spec.staggerStep,
+      slideDistance: spec.slideDistance,
+      exitScale: spec.exitScale,
+      enterScale: spec.enterScale,
+      parallaxExitFactor: spec.parallaxExitFactor,
+    );
   }
 
   /// 当前是否允许播放任何动画（非 off）。
@@ -58,9 +113,9 @@ abstract final class ExpressiveMotion {
   static bool isElasticPressEnabled(BuildContext context) =>
       levelOf(context).allowsElasticPress;
 
-  /// 当前是否允许高开销悬停特效（气泡追踪 / 果冻悬停 / 视差）。
+  /// 当前是否允许悬停反馈动效（普通淡入淡出，不含弹簧追踪/果冻弹跳）。
   static bool isHoverMotionEnabled(BuildContext context) =>
-      levelOf(context).allowsHoverEffects;
+      !levelOf(context).isOff;
 
   /// 当前是否允许形状连续形变（Morph）。
   static bool isShapeMorphEnabled(BuildContext context) =>
@@ -70,23 +125,15 @@ abstract final class ExpressiveMotion {
   static bool isBlurTransitionEnabled(BuildContext context) =>
       levelOf(context).allowsBlurTransitions;
 
-  /// 按当前动效等级缩放动画时长：
-  /// - `off`：Duration.zero
-  /// - `reduced`：缩短为 55%（短促轻量）
-  /// - `standard` / `full`：原始时长
-  static Duration duration(BuildContext context, Duration base) {
-    return switch (levelOf(context)) {
-      MotionLevel.off => Duration.zero,
-      MotionLevel.reduced => Duration(
-        milliseconds: (base.inMilliseconds * 0.55).round(),
-      ),
-      MotionLevel.standard || MotionLevel.full => base,
-    };
-  }
+  /// 按当前动效等级通过 [VenireMotionTier.resolveDuration] 缩放动画时长。
+  static Duration duration(BuildContext context, Duration base) =>
+      tierOf(context).resolveDuration(base);
 
   /// 按当前动效等级返回空间过渡曲线。
   static Curve spatialCurveOf(BuildContext context) =>
-      levelOf(context).allowsSpring ? spatialCurve : Curves.easeOutCubic;
+      levelOf(context).allowsSpring
+          ? VenireMotion.standardSpatialCurve
+          : Curves.easeOut;
 }
 
 /// 区域从触发处下方展开，关闭时同时收回高度与透明度。

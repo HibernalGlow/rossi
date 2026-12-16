@@ -282,61 +282,111 @@ class SwimlaneColumn extends StatelessWidget {
       (c) => c.state.interaction.panelTabSortMode,
     );
     final moreAnchorKey = GlobalKey();
+    final store = RossiTopWorkspaceConfigStore.forSurface('lane_header');
 
-    final trailingItems = <ConnectedButtonItem>[
-      if (fit.showCustomize)
-        ConnectedButtonItem(
-          key: ValueKey<String>('rossi_lane_customize:$laneId'),
-          icon: const GlyphIcon(AppGlyphs.dashboard, size: 15),
-          label: Text(t.settings.swimlanePanelKanban),
-          tooltip: '${t.settings.swimlanePanelKanban}（直接自定义泳道与面板）',
-          onPressed: () => showWorkspaceSwimlaneKanbanDialog(
-            context,
-            context.read<WorkspaceCubit>(),
+    List<VenireTopWorkspaceActionSpec> buildActionSpecs({
+      required bool applyWidthFit,
+    }) {
+      return <VenireTopWorkspaceActionSpec>[
+        if (!applyWidthFit || fit.showCustomize)
+          VenireTopWorkspaceActionSpec(
+            id: 'swimlane-kanban',
+            key: ValueKey<String>('rossi_lane_customize:$laneId'),
+            icon: const GlyphIcon(AppGlyphs.dashboard, size: 15),
+            label: t.settings.swimlanePanelKanban,
+            tooltip: '${t.settings.swimlanePanelKanban}（直接自定义泳道与面板）',
+            onPressed: () => showWorkspaceSwimlaneKanbanDialog(
+              context,
+              context.read<WorkspaceCubit>(),
+            ),
           ),
-        ),
-      if (fit.showSolo)
-        ConnectedButtonItem(
-          key: ValueKey<String>('rossi_lane_solo:$laneId'),
+        if (!_paged && (!applyWidthFit || fit.showSolo))
+          VenireTopWorkspaceActionSpec(
+            id: 'solo',
+            key: ValueKey<String>('rossi_lane_solo:$laneId'),
+            icon: GlyphIcon(
+              AppGlyphs.target,
+              fill: isSolo ? 1.0 : 0.0,
+              size: 15,
+            ),
+            label: isSolo ? t.workspace.exitSolo : t.workspace.soloThisLane,
+            tooltip: isSolo
+                ? t.workspace.exitSoloEn
+                : t.workspace.soloThisLaneEn,
+            selected: isSolo,
+            onPressed: onToggleSolo,
+          ),
+        if (!_paged && (!applyWidthFit || fit.showCollapse))
+          VenireTopWorkspaceActionSpec(
+            id: 'collapse',
+            key: ValueKey<String>('rossi_lane_collapse:$laneId'),
+            icon: const GlyphIcon(AppGlyphs.fold, size: 15),
+            label: t.workspace.collapseToBar,
+            tooltip: t.workspace.collapseToBarEn,
+            onPressed: onToggleCollapse,
+          ),
+        VenireTopWorkspaceActionSpec(
+          id: 'panel-sort-mode',
           icon: GlyphIcon(
-            AppGlyphs.target,
-            fill: isSolo ? 1.0 : 0.0,
+            editing ? AppGlyphs.checkCircle : AppGlyphs.edit,
             size: 15,
           ),
-          label: Text(isSolo ? t.workspace.exitSolo : t.workspace.soloThisLane),
-          tooltip: isSolo
-              ? t.workspace.exitSoloEn
-              : t.workspace.soloThisLaneEn,
-          selected: isSolo,
-          onPressed: onToggleSolo,
-        ),
-      if (fit.showCollapse)
-        ConnectedButtonItem(
-          key: ValueKey<String>('rossi_lane_collapse:$laneId'),
-          icon: const GlyphIcon(AppGlyphs.fold, size: 15),
-          label: Text(t.workspace.collapseToBar),
-          tooltip: t.workspace.collapseToBarEn,
-          onPressed: onToggleCollapse,
-        ),
-      if (fit.showMore)
-        ConnectedButtonItem(
-          key: moreAnchorKey,
-          icon: const GlyphIcon(AppGlyphs.more, size: 15),
-          label: const Text('更多'),
-          tooltip: editing
-              ? t.workspace.editingLayoutFinishInMenu
-              : t.workspace.laneMoreEditLayout,
+          label: editing ? t.workspace.finishLayout : t.workspace.customLayout,
           selected: editing,
+          defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
           onPressed: () {
-            final box =
-                moreAnchorKey.currentContext?.findRenderObject() as RenderBox?;
-            final pos = box != null && box.hasSize
-                ? box.localToGlobal(Offset(0, box.size.height + 4))
-                : Offset.zero;
-            _laneMenu().show(context, pos);
+            final cubit = context.read<WorkspaceCubit>();
+            final interaction = cubit.state.interaction;
+            cubit.setInteraction(
+              interaction.copyWith(
+                panelTabSortMode: !interaction.panelTabSortMode,
+              ),
+            );
           },
         ),
-    ];
+        if (!_paged && onResetWidth != null)
+          VenireTopWorkspaceActionSpec(
+            id: 'reset-width',
+            icon: const GlyphIcon(AppGlyphs.resize, size: 15),
+            label: t.workspace.doubleTapResetLaneWidth,
+            defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
+            onPressed: onResetWidth,
+          ),
+        if (!applyWidthFit || fit.showMore)
+          VenireTopWorkspaceActionSpec(
+            id: 'lane-more',
+            key: moreAnchorKey,
+            icon: const GlyphIcon(AppGlyphs.more, size: 15),
+            label: t.common.more,
+            tooltip: editing
+                ? t.workspace.editingLayoutFinishInMenu
+                : t.workspace.laneMoreEditLayout,
+            selected: editing,
+            onPressed: () {
+              final box =
+                  moreAnchorKey.currentContext?.findRenderObject()
+                      as RenderBox?;
+              final pos = box != null && box.hasSize
+                  ? box.localToGlobal(Offset(0, box.size.height + 4))
+                  : Offset.zero;
+              _laneMenu().show(context, pos);
+            },
+          ),
+      ];
+    }
+
+    Future<void> openLaneHeaderCustomizer() async {
+      final result = await showVenireTopWorkspaceCustomizer<void>(
+        context,
+        title: titleOverride ?? config.title,
+        initialConfig: store.config,
+        actionSpecs: buildActionSpecs(applyWidthFit: false),
+        supportsInlineSearch: false,
+      );
+      if (result != null) {
+        await store.update(result);
+      }
+    }
 
     Widget titleArea = _paged
         ? Text(
@@ -438,16 +488,27 @@ class SwimlaneColumn extends StatelessWidget {
             const SizedBox(width: 6),
           ],
 
-          // 右侧动作区统一为 MD3E ConnectedButtonGroup（泳道自定义 / 独占 / 折叠 / 更多）
-          if (trailingItems.isNotEmpty)
-            ConnectedButtonGroup(
-              size: ConnectedButtonSize.xs,
-              style: ConnectedButtonStyle.tonal,
-              displayMode: ConnectedButtonDisplayMode.iconOnly,
-              height: 30,
-              spacing: 2,
-              items: trailingItems,
-            ),
+          // 右侧动作区接入 Venire 顶部工作区自定义体系（泳道自定义 / 独占 / 折叠 / 更多）
+          ListenableBuilder(
+            listenable: store,
+            builder: (context, _) {
+              final surfaceConfig = store.config;
+              final specs = buildActionSpecs(applyWidthFit: true);
+              if (specs.isEmpty) return const SizedBox.shrink();
+              return VenireCustomizableActionGroup(
+                specs: specs,
+                rules: surfaceConfig.actions,
+                displayMode: surfaceConfig.actionDisplayMode,
+                onOpenCustomize: openLaneHeaderCustomizer,
+                customizeActionLabel: '自定义泳道顶栏',
+                overflowTooltip: t.common.more,
+                size: ConnectedButtonSize.xs,
+                height: 30,
+                spacing: 2,
+                autoOverflow: false,
+              );
+            },
+          ),
         ],
       ),
     );

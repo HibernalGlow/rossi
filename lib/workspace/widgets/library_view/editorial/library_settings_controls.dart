@@ -3,7 +3,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 一组调节共享外轮廓，内部以短圆角连接，避免给每项套独立卡片。
 class LibrarySettingsGroup extends StatelessWidget {
@@ -163,7 +163,7 @@ class LibrarySettingsToggle extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return ElasticButton(
+    return VenireElasticButton(
       enabled: !MediaQuery.disableAnimationsOf(context),
       child: FilterChip(
         label: Text(label),

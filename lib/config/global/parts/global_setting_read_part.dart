@@ -34,7 +34,7 @@ abstract class ReadSettingState with _$ReadSettingState {
     // 自动裁页面四周的白/黑余白：**显示时**放大内容区，一个像素都不改。
     //
     // 检测算法是 mImageViewer `margin_fit.rs` 的移植（Rust 侧
-    // `rossi_local_core::margin_fit`），检测不了 / 满版出血 / 灰色背景一律返回
+    // `wulfperl::margin_fit`），检测不了 / 满版出血 / 灰色背景一律返回
     // 「不裁」。放这里而不是阅读器 State：阅读页每个 route 一份 State，换书换章
     // 就重建，而这个值得跨书保持，并且要能被「本漫独立设置」逐本覆盖。
     @Default(false) bool autoTrimPageMargins,

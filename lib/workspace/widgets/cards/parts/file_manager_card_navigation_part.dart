@@ -127,7 +127,7 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
     return CommonPopupBox(
       targetBuilder: (open) => IconButton(
         tooltip: t.workspace.pathActions,
-        style: ElasticPress.buttonStyle,
+        style: VenireElasticPress.materialUiButtonStyle,
         onPressed: !_busy ? open : null,
         icon: const GlyphIcon(AppGlyphs.chevronDown, size: 20),
       ),
@@ -169,7 +169,7 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
             child: SingleChildScrollView(
               scrollDirection: Axis.horizontal,
               child: SpringLensBar(
-                lensCorner: ControlShape.corner,
+                lensCorner: VenireShapes.medium,
                 tabSizes: [
                   for (final tab in snapshot.tabs) _tabExtent(context, tab),
                 ],
@@ -205,8 +205,8 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
                                   canvasColor: Colors.transparent,
                                 ),
                                 child: InputChip(
-                                  shape: ControlShape.withCorner(
-                                    ControlShape.compactCorner,
+                                  shape: VenireShapes.allShape(
+                                    VenireShapes.small,
                                   ),
                                   color: const WidgetStatePropertyAll(
                                     Colors.transparent,
@@ -403,7 +403,7 @@ extension _FileManagerCardNavigationPart on _FileManagerCardState {
       );
     }
 
-    return ContextMenuRegion(
+    return VenireGestureContextMenuRegion(
       behavior: HitTestBehavior.opaque,
       hapticOnLongPress: true,
       enabled: !_busy,

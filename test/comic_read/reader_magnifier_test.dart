@@ -2,7 +2,7 @@
 ///
 /// (a)(b) 两组的数字逐条抄自上游 mImageViewer 的单元测试
 /// `loupe_mapping_keeps_source_scale_and_exposes_outside_background`
-/// （`vendor/mimageviewer/src/ui_fullscreen.rs:66142-66175`）：那边是 egui `Rect`、
+/// （mImageViewer 上游 UI 参考实现）：那边是 egui `Rect`、
 /// 这边是 `dart:ui` 的 `Rect`，但两边算的是同一把尺，所以期望值可以直接对齐。
 library;
 

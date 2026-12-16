@@ -14,13 +14,13 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/mobile/mobile_workspace_motion.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireDivider, VenireElasticPress;
 
 /// 模块 D：轻量级「阅读工具舱」（Quick Pod + 居中悬浮配置卡）。
 ///
@@ -293,7 +293,7 @@ class _QuickToolTile extends StatelessWidget {
     return ActionBubbleTarget(
       enabled: !eInkInstantRoutes,
       corner: 22,
-      child: ElasticPress(
+      child: VenireElasticPress(
         enabled: ExpressiveMotion.isElasticPressEnabled(context),
         child: body,
       ),

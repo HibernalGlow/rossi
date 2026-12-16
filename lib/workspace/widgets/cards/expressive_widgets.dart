@@ -4,7 +4,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_control_kit.dart';
 import 'package:zephyr/workspace/widgets/insights/insight_components.dart';
 
@@ -203,7 +203,7 @@ class ExpressiveTile extends StatelessWidget {
     return ActionBubbleTarget(
       enabled: !eInkInstantRoutes,
       corner: 18,
-      child: ElasticPress(
+      child: VenireElasticPress(
         enabled: animate,
         child: Semantics(
           button: true,

@@ -576,7 +576,7 @@ Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,不该出现
     /// （`video.toggle-play` → `video.play-pause` 等）正是靠这条断言兜住的。
     test('Dart 侧的 video 动作 id 必须逐条出现在 Rust 注册表里', () {
       final vocab = File(
-        'rust/local_core/src/operation_binding/vocabulary.rs',
+        'rust/wulfperl/src/operation_binding/vocabulary.rs',
       ).readAsStringSync();
       expect(
         kVideoActionIds.toSet().length,
@@ -595,7 +595,7 @@ Comment: 0,0:00:00.00,0:00:01.00,Default,,0,0,0,,不该出现
 
     test('注册表里的每条 video 动作在 Dart 都有登记（双向）', () {
       final vocab = File(
-        'rust/local_core/src/operation_binding/vocabulary.rs',
+        'rust/wulfperl/src/operation_binding/vocabulary.rs',
       ).readAsStringSync();
       final registered = RegExp(
         r'"(video\.[a-z-]+)"',

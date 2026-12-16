@@ -6,7 +6,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
@@ -733,7 +733,7 @@ class _VariableCapsule extends StatelessWidget {
     final seed = expressiveBlobSeed(variable);
     final animate = !eInkInstantRoutes;
 
-    return ElasticPress(
+    return VenireElasticPress(
       enabled: animate,
       child: Material(
         color: tones.container.withValues(alpha: .82),

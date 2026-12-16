@@ -4,7 +4,6 @@ import 'package:zephyr/icons/icons.dart';
 
 import 'package:zephyr/page/comic_info/action/comic_info_action_entry.dart';
 import 'package:zephyr/page/comic_info/action/comic_info_action_scope.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 
 /// 详情页的**纵向悬浮胶囊**（桌面）。移动端那条底部条见车道 G。
 ///
@@ -92,33 +91,20 @@ class ComicInfoActionRail extends StatelessWidget {
             ],
           ),
         );
-        // Material 两档都要留着：它是 IconButton 水波纹的宿主。玻璃档涂成透明，
-        // 只承墨不填色；实底档才上 surfaceContainerHigh（描边同理，玻璃自带边缘高光）。
-        final surface = Material(
-          color: glass ? Colors.transparent : colorScheme.surfaceContainerHigh,
+        // 统一使用 Material 表面（遵循 venire.DESIGN：禁用通用玻璃拟态）。
+        return Material(
+          color: glass
+              ? colorScheme.surfaceContainerHigh.withValues(alpha: 0.92)
+              : colorScheme.surfaceContainerHigh,
           shape: StadiumBorder(
-            side: glass
-                ? BorderSide.none
-                : BorderSide(color: colorScheme.outlineVariant),
+            side: BorderSide(color: colorScheme.outlineVariant),
           ),
           clipBehavior: Clip.antiAlias,
-          // 阴影交给 elevation：实底档要能看出浮在内容上；玻璃档的投影由
-          // LiquidGlassSurface 自己按材质给，这里再叠一层就糊了。
-          elevation: glass ? 0 : 2,
+          elevation: glass ? 1 : 2,
           child: ConstrainedBox(
             constraints: BoxConstraints(maxHeight: maxHeight),
             child: body,
           ),
-        );
-        if (!glass) {
-          return surface;
-        }
-        return LiquidGlassSurface(
-          // 压在漫画内容上的一小条前景：走 regular 那档（卡片/弹窗档），
-          // 不像整屏顶栏那样要 thick —— 它只盖住正文的一小条边。
-          thickness: LiquidGlassThickness.regular,
-          borderRadius: BorderRadius.circular(pillRadius),
-          child: surface,
         );
       },
     );

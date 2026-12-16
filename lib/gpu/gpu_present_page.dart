@@ -485,7 +485,7 @@ class _GpuPresentPageState extends State<GpuPresentPage> {
               ),
               _stat('呈现器', _gpuStateLabel()),
               // 判据 D 的探针：换书 / 反复打开后这个数必须回落。
-              _stat('local_core 会话', '$_sessions'),
+              _stat('wulfperl 会话', '$_sessions'),
               if (stats != null) ...<Widget>[
                 _stat('适配器', stats.adapter.isEmpty ? '—' : stats.adapter),
                 _stat('LUID 命中 Flutter', stats.luidKnown ? '是' : '否（跨卡共享有风险）'),

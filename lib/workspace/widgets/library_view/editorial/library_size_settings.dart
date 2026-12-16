@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_fill.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_settings.dart';
@@ -16,7 +15,81 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_weight_s
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_cover_tap_settings.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireDivider, VenireElasticButton;
+
+/// 供嵌入式展墙自定义面板（如共享顶部工作区自定义弹窗）持有草稿与重置状态。
+class LibraryWallSettingsController extends ChangeNotifier {
+  LibraryWallSettingsController({
+    required LibraryPresentation initialValue,
+    required this.defaults,
+    required this.signals,
+  }) : _value = initialValue;
+
+  final LibraryPresentation defaults;
+  final List<LibraryWeightSignal> signals;
+  LibraryPresentation _value;
+  bool _dirty = false;
+
+  LibraryPresentation get value => _value;
+  bool get dirty => _dirty;
+
+  void update(LibraryPresentation next) {
+    _value = next;
+    _dirty = true;
+    notifyListeners();
+  }
+
+  void reset() {
+    HapticFeedback.selectionClick();
+    _value = defaults.copyWith(
+      signalWeights: {
+        ..._value.signalWeights,
+        ...defaults.signalWeights,
+        for (final s in signals) s.id: s.defaultWeight,
+      },
+    );
+    _dirty = true;
+    notifyListeners();
+  }
+}
+
+/// 可直接嵌入顶部工作区自定义弹窗的展墙自定义视图（复用同一套控件与滚动目录）。
+class LibraryWallSettingsEmbedded extends StatelessWidget {
+  const LibraryWallSettingsEmbedded({
+    super.key,
+    required this.controller,
+    this.gapWidgets = const [],
+    required this.fileStats,
+    required this.hasReading,
+    this.availableWidth,
+    this.defaultCoverTapAction,
+    required this.availableWeights,
+  });
+
+  final LibraryWallSettingsController controller;
+  final List<LibraryGapWidgetSpec> gapWidgets;
+  final bool fileStats;
+  final bool hasReading;
+  final double? availableWidth;
+  final LibraryCoverTapAction? defaultCoverTapAction;
+  final Set<LibraryWeight> availableWeights;
+
+  @override
+  Widget build(BuildContext context) => _LibrarySizeSettings(
+    value: controller.value,
+    controller: controller,
+    embedded: true,
+    signals: controller.signals,
+    defaults: controller.defaults,
+    gapWidgets: gapWidgets,
+    fileStats: fileStats,
+    hasReading: hasReading,
+    availableWidth: availableWidth,
+    defaultCoverTapAction: defaultCoverTapAction,
+    availableWeights: availableWeights,
+  );
+}
 
 Future<LibraryPresentation?> showLibrarySizeSettings(
   BuildContext context,
@@ -56,10 +129,6 @@ Future<LibraryPresentation?> showLibrarySizeSettings(
 );
 
 /// 展墙自定义面板的分组：按「用户来这排找什么」切，而不是按代码里的书写顺序。
-///
-/// 阅读设置给了一份可参照的答案：一屏只讲一件事，靠一排页签换场。这里同样
-/// 把原先纵向平铺的尺寸 / 布局 / 空隙 / 封面向导 / 权重拆成五页，页签常驻
-/// 顶部 —— 大多数调整在两次点击内到达，面板本身不再是一条长卷。
 enum _WallTab { size, layout, components, cover, weights }
 
 extension _WallTabX on _WallTab {
@@ -83,6 +152,8 @@ extension _WallTabX on _WallTab {
 class _LibrarySizeSettings extends StatefulWidget {
   const _LibrarySizeSettings({
     required this.value,
+    this.controller,
+    this.embedded = false,
     required this.signals,
     required this.defaults,
     this.gapWidgets = const [],
@@ -93,6 +164,8 @@ class _LibrarySizeSettings extends StatefulWidget {
     required this.availableWeights,
   });
   final LibraryPresentation value;
+  final LibraryWallSettingsController? controller;
+  final bool embedded;
   final List<LibraryWeightSignal> signals;
   final LibraryPresentation defaults;
   final List<LibraryGapWidgetSpec> gapWidgets;
@@ -105,7 +178,17 @@ class _LibrarySizeSettings extends StatefulWidget {
 }
 
 class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
-  late LibraryPresentation value = widget.value;
+  late LibraryPresentation _localValue = widget.value;
+
+  LibraryPresentation get value => widget.controller?.value ?? _localValue;
+  set value(LibraryPresentation next) {
+    final ctrl = widget.controller;
+    if (ctrl != null) {
+      ctrl.update(next);
+    } else {
+      _localValue = next;
+    }
+  }
 
   /// 连续滚动下「当前在哪一页」由滚动位置决定，而不是由一次点击决定。
   /// 底部导航条只是这条长内容上的目录：点它滚过去，滚过去它也自己亮起来。
@@ -119,15 +202,21 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
   /// 一个分段都会把选中项闪一下。
   bool _scrollSyncing = false;
 
+  void _onControllerChanged() {
+    if (mounted) setState(() {});
+  }
+
   @override
   void initState() {
     super.initState();
     _tab = _tabs.first;
     _scroll.addListener(_onScroll);
+    widget.controller?.addListener(_onControllerChanged);
   }
 
   @override
   void dispose() {
+    widget.controller?.removeListener(_onControllerChanged);
     _scroll
       ..removeListener(_onScroll)
       ..dispose();
@@ -203,8 +292,35 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
     );
   }
 
+  Widget _buildBodyColumn(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Expanded(
+        child: KeyedSubtree(
+          key: _viewportKey,
+          child: SingleChildScrollView(
+            controller: _scroll,
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (final (index, tab) in _tabs.indexed)
+                  _section(context, tab, first: index == 0),
+              ],
+            ),
+          ),
+        ),
+      ),
+      const SizedBox(height: 8),
+      _bottomTabs(context),
+    ],
+  );
+
   @override
   Widget build(BuildContext context) {
+    if (widget.embedded) {
+      return _buildBodyColumn(context);
+    }
     final theme = Theme.of(context);
     return PopupPanel(
       maxWidth: 880,
@@ -219,29 +335,7 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
               : 640.0;
           return SizedBox(
             height: math.min(available, 560.0),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: KeyedSubtree(
-                    key: _viewportKey,
-                    child: SingleChildScrollView(
-                      controller: _scroll,
-                      padding: const EdgeInsets.only(bottom: 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          for (final (index, tab) in _tabs.indexed)
-                            _section(context, tab, first: index == 0),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _bottomTabs(context),
-              ],
-            ),
+            child: _buildBodyColumn(context),
           );
         },
       ),
@@ -365,7 +459,7 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
               NavigationDockDestination(glyph: tab.icon, label: tab.label),
           ],
           selectedIndex: selected,
-          trailing: _applyButton(context),
+          trailing: widget.embedded ? null : _applyButton(context),
           onSelected: (index) {
             if (index < 0 || index >= tabs.length) return;
             _scrollTo(tabs[index]);
@@ -664,7 +758,7 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
             runSpacing: 4,
             children: [
               for (final count in choices)
-                ElasticButton(
+                VenireElasticButton(
                   enabled: !MediaQuery.disableAnimationsOf(context),
                   child: ChoiceChip(
                     label: Text(t.workspace.slotCount(count: count)),

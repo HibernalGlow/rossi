@@ -41,24 +41,12 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_presenta
 import 'package:zephyr/workspace/service/library_file_statistics.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_inline_details.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show
-        ConnectedButtonSize,
-        M3ELoadingIndicator,
-        M3EProgressIndicator,
-        VenireMoreMenuButton,
-        VenireMoreMenuItem,
-        VenireCustomizableActionGroup,
-        VenireTopWorkspaceActionSpec,
-        VenireTopWorkspaceConfig,
-        VenireTopWorkspaceItemPlacement,
-        showVenireTopWorkspaceCustomizer;
+    hide PopupPlacement;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
-import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/control_shape.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/src/rust/api/file_manager/browse.dart';
 import 'package:zephyr/src/rust/api/file_manager/entry_ops.dart';
@@ -68,7 +56,6 @@ import 'package:zephyr/src/rust/api/file_manager/tree.dart';
 import 'package:zephyr/widgets/search/search_history_field.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
 import 'package:zephyr/widgets/navigation/path_breadcrumb.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 part 'parts/file_manager_card_model_part.dart';
@@ -95,7 +82,7 @@ const _searchDefaultDepth = 6;
 /// Rust 驱动的文件浏览卡片。
 ///
 /// 卡片不保存路径、页签、历史或穿透结果；这些状态都来自
-/// `rossi_local_core::FileManagerState` 的快照。Flutter 这里只做布局、事件转发和
+/// `wulfperl::FileManagerState` 的快照。Flutter 这里只做布局、事件转发和
 /// 把 Rust 返回的 `openedPath` 交给已有 Reader 路由。
 class FileManagerCard extends StatefulWidget {
   final bool isExpanded;
@@ -439,6 +426,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
             const SizedBox(height: 6),
           ],
           _buildToolbar(context, snapshot),
+          _buildBreadcrumbRow(context, snapshot),
           const SizedBox(height: 6),
           ExpressiveReveal(
             visible: _searchExpanded || snapshot.searchQuery.isNotEmpty,

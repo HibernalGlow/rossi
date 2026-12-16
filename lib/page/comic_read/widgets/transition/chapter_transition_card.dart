@@ -1,10 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_read/model/seamless_transition_state.dart';
-import 'package:zephyr/ui/ui.dart';
 
 import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 章节衔接卡片：上一话 → 加载状态 → 下一话。
 ///

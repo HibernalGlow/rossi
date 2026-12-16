@@ -1,8 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
-import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 分类轨里的单选项（书签面板那条「全部 / 未分类 / 各列表」）。
 ///
@@ -22,7 +21,7 @@ import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
 /// | 状态 | 形状进度 | 触感 |
 /// |---|---|---|
 /// | 未选中、静止 | 0（不规则原形） | — |
-/// | 鼠标悬停 | 0.55（收成一半） | [JellyHover] 两轴不同步的鼓 + 回弹 |
+/// | 鼠标悬停 | 0.55（收成一半） | [VenireHoverProgress] 两轴不同步的鼓 + 回弹 |
 /// | 选中 | 1（胶囊） | 同上，另有按下形变 |
 ///
 /// 悬停时轮廓「收一半」而不是直接变胶囊，是为了让三态读起来是一条连续的形变
@@ -75,9 +74,9 @@ class ShelfListChip extends StatelessWidget {
 
     return Padding(
       padding: const EdgeInsets.only(right: 4),
-      child: JellyHover(
+      child: VenireHoverProgress(
         enabled: animate,
-        builder: (context, swellX, _) => ElasticButton(
+        builder: (context, swellX, _) => VenireElasticButton(
           enabled: animate,
           child: ChoiceChip(
             label: ConstrainedBox(

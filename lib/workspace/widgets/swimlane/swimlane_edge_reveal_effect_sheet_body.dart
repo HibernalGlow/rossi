@@ -227,11 +227,7 @@ class SwimlaneEdgeRevealEffectSheetBody extends StatelessWidget {
                   onChanged: (v) =>
                       _updateEffect(effect.copyWith(clickToSwitch: v)),
                 ),
-                Divider(
-                  height: 1,
-                  indent: 48,
-                  color: scheme.outlineVariant.withValues(alpha: 0.35),
-                ),
+                const CalmDivider(),
                 _SheetSwitchRow(
                   icon: AppGlyphs.alignVerticalCenter,
                   title: t.settings.edgeRevealEffectFollowPointer,
@@ -241,11 +237,7 @@ class SwimlaneEdgeRevealEffectSheetBody extends StatelessWidget {
                       _updateEffect(effect.copyWith(followPointerY: v)),
                 ),
                 if (effect.style == EdgeRevealEffectStyle.pill) ...[
-                  Divider(
-                    height: 1,
-                    indent: 48,
-                    color: scheme.outlineVariant.withValues(alpha: 0.35),
-                  ),
+                  const CalmDivider(),
                   _SheetSwitchRow(
                     icon: AppGlyphs.info,
                     title: t.settings.edgeRevealEffectShowLabel,

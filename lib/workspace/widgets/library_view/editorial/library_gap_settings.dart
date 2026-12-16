@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_fill.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_preview.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_gap_shape.dart';
@@ -152,7 +152,7 @@ class _LibraryGapSettingsBodyState extends State<LibraryGapSettingsBody> {
           runSpacing: 4,
           children: [
             for (final mode in LibraryGapFill.values)
-              ElasticButton(
+              VenireElasticButton(
                 enabled: !MediaQuery.disableAnimationsOf(context),
                 child: ChoiceChip(
                   label: Text(mode.label),
@@ -295,7 +295,7 @@ class _LibraryGapSettingsBodyState extends State<LibraryGapSettingsBody> {
     final scheme = theme.colorScheme;
     Widget tab(_GapTab value, String label, int count, Key key) {
       final selected = _tab == value;
-      return ElasticButton(
+      return VenireElasticButton(
         enabled: !MediaQuery.disableAnimationsOf(context),
         child: ChoiceChip(
           key: key,
@@ -425,7 +425,7 @@ class _LibraryGapSettingsBodyState extends State<LibraryGapSettingsBody> {
       button: true,
       selected: enabled,
       label: label,
-      child: ElasticButton(
+      child: VenireElasticButton(
         enabled: !MediaQuery.disableAnimationsOf(context),
         child: InkWell(
           key: key,

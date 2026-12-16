@@ -6,7 +6,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 只排列入口，功能页面与路由由宿主沿用应用已有实现。
 enum WorkspaceTool {
@@ -97,7 +97,7 @@ class WorkspaceToolsPanel extends StatelessWidget {
           child: ActionBubbleTarget(
             enabled: !eInkInstantRoutes,
             corner: 28,
-            child: ElasticPress(
+            child: VenireElasticPress(
               enabled:
                   !eInkInstantRoutes &&
                   !MediaQuery.disableAnimationsOf(context),
@@ -202,7 +202,7 @@ class WorkspaceToolsPanel extends StatelessWidget {
   ) => ActionBubbleTarget(
     enabled: !eInkInstantRoutes,
     corner: 24,
-    child: ElasticPress(
+    child: VenireElasticPress(
       enabled: !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context),
       child: FilledButton.tonal(
         key: ValueKey('workspace-tool:${tool.name}'),
@@ -215,7 +215,7 @@ class WorkspaceToolsPanel extends StatelessWidget {
                   ),
                   shape: const StadiumBorder(),
                 )
-                .merge(ElasticPress.buttonStyle)
+                .merge(VenireElasticPress.materialUiButtonStyle)
                 .copyWith(
                   overlayColor: const WidgetStatePropertyAll(
                     Colors.transparent,

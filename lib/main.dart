@@ -17,8 +17,7 @@ import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:logger/logger.dart';
 import 'package:flutter/material.dart' as flutter show ColorScheme, ThemeMode;
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart'
-    show VenireColorScope, VenireSystemColorsBuilder, toMaterialUiColorScheme;
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:venire_window_chrome/venire_window_chrome.dart'
     show VenireTitleBarDragArea, VenireWindowChromeScope;
 import 'package:zephyr/service/app_identity/freya_paths.dart';
@@ -70,7 +69,6 @@ import 'package:zephyr/service/startup_database_snapshot_service.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/api/system.dart' as rust_system;
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/error/uncaught_error_log.dart';
 import 'package:zephyr/util/layout/layout_overflow_guard.dart';
@@ -921,14 +919,23 @@ Widget? buildEmbeddedRossiReaderWidget(
             child: Listener(
               behavior: HitTestBehavior.translucent,
               onPointerDown: (event) => PopupPointerOrigin.record(event.position),
-              child: MotionLevelScope(
-                level: settingState.eInkSetting.shouldRemoveRouteTransition
-                    ? MotionLevel.off
-                    : settingState.motionLevel,
-                child: ThemeShapeScope(
-                  radius: kDefaultPanelRadius,
-                  style: settingState.expressiveShapeStyle,
-                  child: content,
+              child: VenireMotionScope(
+                tier:
+                    VenireMotionScope.maybeOf(context) ??
+                    toVenireMotionTier(
+                      settingState.eInkSetting.shouldRemoveRouteTransition
+                          ? MotionLevel.off
+                          : settingState.motionLevel,
+                    ),
+                child: MotionLevelScope(
+                  level: settingState.eInkSetting.shouldRemoveRouteTransition
+                      ? MotionLevel.off
+                      : settingState.motionLevel,
+                  child: ThemeShapeScope(
+                    radius: kDefaultPanelRadius,
+                    style: settingState.expressiveShapeStyle,
+                    child: content,
+                  ),
                 ),
               ),
             ),
@@ -942,7 +949,9 @@ Widget? buildEmbeddedRossiReaderWidget(
             // 与 MyApp 对齐：确保嵌入式阅读器及局部弹层中的 legacy Material 控件
             // 与 material_ui 主题保持同一明暗色板与本地化上下文。
             // ignore: deprecated_member_use
-            child: MaterialUiCompatibilityBridge(child: scopedChild),
+            child: MaterialUiCompatibilityBridge(
+              child: CalmColorsThemeBridge(child: scopedChild),
+            ),
           );
         },
       ),

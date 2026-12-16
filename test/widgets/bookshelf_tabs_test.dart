@@ -37,14 +37,15 @@ void main() {
     await tester.tap(find.text('历史'));
     await tester.pumpAndSettle();
     expect(selected, 1);
-    // 页签只该有自己的 lens 高亮；外面即使包了 ActionBubbleRegion，
-    // 也不该被页签的悬停点亮出第二层气泡。
-    final bubbles = tester
-        .widgetList<CustomPaint>(find.byType(CustomPaint))
-        .map((paint) => paint.foregroundPainter)
-        .whereType<ActionBubblePainter>()
-        .toList();
-    expect(bubbles, isEmpty, reason: '页签悬停不该触发外层粉色气泡');
+    // 页签只该有自己的高亮，不挂载跨目标 ActionBubbleTarget。
+    expect(
+      find.descendant(
+        of: find.byType(PanelSwitcherTabs),
+        matching: find.byType(ActionBubbleTarget),
+      ),
+      findsNothing,
+      reason: '页签悬停不该触发外层第二层气泡',
+    );
     final lens = tester
         .widgetList<CustomPaint>(find.byType(CustomPaint))
         .map((paint) => paint.painter)

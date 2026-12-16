@@ -6,7 +6,7 @@
 // ③ descriptor 的形状必须与核心逐字段一致（差一个字符那条绑定就永远不生效）；
 // ④ 重置只重写预设那几条，用户自绑的一条不动。
 //
-// 几何与解析的判据在 Rust 侧（`cargo test -p rossi_local_core`）：那边才是算术与
+// 几何与解析的判据在 Rust 侧（`cargo test -p wulfperl`）：那边才是算术与
 // 预设的唯一权威，这里重复断言一遍只会造成两处同时改才能过的冗余。
 
 import 'dart:convert';

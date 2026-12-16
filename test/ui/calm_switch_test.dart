@@ -1,6 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/ui/components/calm_controls.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 void main() {
   testWidgets('Calm switch delegates enabled and disabled behavior to Switch', (

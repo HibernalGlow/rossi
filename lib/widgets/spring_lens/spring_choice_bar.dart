@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/control_shape.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 
 /// 单选排序 / 筛选轨：文字的实测宽度与选中气泡共用同一份槽位。
@@ -38,13 +38,13 @@ class SpringChoiceBar<T> extends StatelessWidget {
       child: Container(
         decoration: BoxDecoration(
           color: scheme.surfaceContainerLow,
-          borderRadius: BorderRadius.circular(ControlShape.trackCorner),
+          borderRadius: BorderRadius.circular(VenireShapes.large),
         ),
         padding: const EdgeInsets.all(4),
         child: SizedBox(
           height: 40,
           child: SpringLensBar(
-            lensCorner: ControlShape.corner,
+            lensCorner: VenireShapes.medium,
             tabs: [
               for (final option in options)
                 SpringLensTab(

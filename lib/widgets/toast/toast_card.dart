@@ -6,7 +6,6 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/util/theme/status_accent.dart';
 import 'package:zephyr/util/toast/toast_style.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 import 'package:zephyr/icons/icons.dart';
 
 /// 提示条类型。
@@ -176,38 +175,26 @@ class _ToastCardState extends State<ToastCard>
       child: content,
     );
 
-    if (spec.liquidGlass) {
-      // 玻璃走全仓统一的液态玻璃材质（提示条属于「浮层卡片」档）。
-      // 不透明度缩进材质里 —— 别用 `Opacity` 包 BackdropFilter，
-      // 那会把已经模糊好的背景再罩一层雾，还会多一次 saveLayer。
-      content = LiquidGlassSurface(
-        thickness: LiquidGlassThickness.regular,
-        borderRadius: radius,
-        opacity: spec.opacity,
-        child: content,
-      );
-    } else {
-      content = Opacity(
-        opacity: spec.opacity,
-        child: Container(
-          clipBehavior: Clip.antiAlias,
-          decoration: BoxDecoration(
-            color: scheme.surfaceContainerHigh,
-            borderRadius: radius,
-            // MD3 的 elevated 面靠容器色 + 投影分层，不再叠一圈描边
-            //（玻璃那条分支由 LiquidGlassSurface 自己给边缘）。
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withValues(alpha: 0.22),
-                blurRadius: 14,
-                offset: const Offset(0, 6),
-              ),
-            ],
-          ),
-          child: content,
+    content = Opacity(
+      opacity: spec.opacity,
+      child: Container(
+        clipBehavior: Clip.antiAlias,
+        decoration: BoxDecoration(
+          color: spec.liquidGlass
+              ? scheme.surfaceContainerHigh.withValues(alpha: 0.92)
+              : scheme.surfaceContainerHigh,
+          borderRadius: radius,
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.22),
+              blurRadius: 14,
+              offset: const Offset(0, 6),
+            ),
+          ],
         ),
-      );
-    }
+        child: content,
+      ),
+    );
 
     // 悬停时先暂停倒计时，让用户来得及读完；移开再接着走。
     if (_countdown != null) {

@@ -4,7 +4,7 @@ import 'dart:ui' show Rect, Size;
 ///
 /// 这里没有像素、没有纹理、也不碰桥：只做「内容矩形该怎么摆」的算术，
 /// 以及「哪种阅读模式允许裁哪几条边」的判定。检测算法本身是 mImageViewer
-/// `src/margin_fit.rs` 的移植，住在 Rust 侧（`rossi_local_core::margin_fit`）。
+/// `src/margin_fit.rs` 的移植，住在 Rust 侧（`wulfperl::margin_fit`）。
 ///
 /// 口径与上游一致：**只改变可见区域与缩放，源像素一律不动**。所以开关来回切
 /// 不需要重生成大图，也不会污染超分的输入或 OCR 读到的原图。

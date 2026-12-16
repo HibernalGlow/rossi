@@ -5,7 +5,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/page/search/widget/history.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 class _TestGlobalSettingCubit extends GlobalSettingCubit {
   _TestGlobalSettingCubit(List<String> history) {

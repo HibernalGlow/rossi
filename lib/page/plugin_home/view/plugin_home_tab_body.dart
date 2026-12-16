@@ -9,7 +9,7 @@ import 'package:zephyr/page/comic_list/view/plugin_paged_comic_list_view.dart';
 import 'package:zephyr/page/discover/service/discover_router.dart';
 import 'package:zephyr/page/discover/view/discover_scheme_renderer.dart';
 import 'package:zephyr/page/plugin_home/plugin_home_bundle.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 
 /// tab 内容：scene 走 ComicList 现成渲染管线（无独立 Scaffold/AppBar），

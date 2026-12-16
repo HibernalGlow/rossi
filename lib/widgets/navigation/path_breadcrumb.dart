@@ -1,13 +1,10 @@
 import 'dart:math' as math;
 
 import 'package:flutter/services.dart';
-import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
-import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 part 'path_breadcrumb_surface.dart';
 
@@ -74,174 +71,100 @@ class PathBreadcrumb extends StatelessWidget {
               horizontal: 6,
               vertical: _expressive ? 2 : 0,
             ),
-            child: Row(
-              children: [
-                Expanded(
-                  child: LayoutBuilder(
-                    builder: (context, constraints) {
-                      final available = constraints.maxWidth;
-                      final widths = entries.map((entry) {
-                        if (entry.isRoot) return 48.0;
-                        final painter = TextPainter(
-                          text: TextSpan(text: entry.label, style: textStyle),
-                          textDirection: Directionality.of(context),
-                          textScaler: MediaQuery.textScalerOf(context),
-                          maxLines: 1,
-                        )..layout();
-                        final width = (painter.width + (_expressive ? 44 : 28))
-                            .clamp(48.0, 200.0);
-                        painter.dispose();
-                        return width;
-                      }).toList();
-                      // 从最深层向前保留，根目录始终可见。省略的祖先在统一弹层中可达。
-                      var firstTail = 1;
-                      double extent() =>
-                          widths.fold(0.0, (a, b) => a + b) +
-                          math.max(0, entries.length - 1) * 16;
-                      if (entries.length > 2 && extent() > available) {
-                        firstTail = entries.length - 1;
-                        var used = widths.first + 48 + 32 + widths.last;
-                        while (firstTail > 2 &&
-                            used + widths[firstTail - 1] + 16 <= available) {
-                          firstTail--;
-                          used += widths[firstTail] + 16;
-                        }
-                      }
-                      final hidden = entries.length > 2 && firstTail > 1
-                          ? entries.sublist(1, firstTail)
-                          : const <PathCrumb>[];
-                      final visible = [
-                        if (entries.isNotEmpty) entries.first,
-                        ...entries.skip(firstTail),
-                      ];
-                      final fixed = visible
-                          .take(math.max(0, visible.length - 1))
-                          .fold(
-                            0.0,
-                            (sum, entry) =>
-                                sum + widths[entries.indexOf(entry)],
-                          );
-                      final separators =
-                          math.max(0, visible.length - 1) * 16 +
-                          (hidden.isNotEmpty ? 64 : 0);
-                      final lastWidth = math.max(
-                        48.0,
-                        available - fixed - separators,
-                      );
-                      return SingleChildScrollView(
-                        key: viewportKey,
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (
-                              var index = 0;
-                              index < visible.length;
-                              index++
-                            ) ...[
-                              if (index > 0) _separator(scheme),
-                              if (index == 1 && hidden.isNotEmpty) ...[
-                                CommonPopupBox(
-                                  targetBuilder: (open) => _crumbButton(
-                                    context,
-                                    motion: motion,
-                                    width: 48,
-                                    tooltip: overflowLabel,
-                                    onPressed: enabled ? open : null,
-                                    child: const Text(
-                                      '…',
-                                      style: TextStyle(fontSize: 20),
-                                    ),
-                                  ),
-                                  popupBuilder: (_) => CommonPopupMenu(
-                                    items: [
-                                      for (final entry in hidden)
-                                        CommonPopupMenuItem(
-                                          label: entry.label,
-                                          onPressed: enabled
-                                              ? () => onSelected(entry)
-                                              : null,
-                                        ),
-                                    ],
+            child: LayoutBuilder(
+              builder: (context, constraints) {
+                final available = constraints.maxWidth.isFinite
+                    ? constraints.maxWidth
+                    : MediaQuery.sizeOf(context).width;
+                final children = <Widget>[];
+                for (var index = 0; index < entries.length; index++) {
+                  if (index > 0) children.add(_separator(scheme));
+                  final entry = entries[index];
+                  final painter = TextPainter(
+                    text: TextSpan(text: entry.label, style: textStyle),
+                    textDirection: Directionality.of(context),
+                    textScaler: MediaQuery.textScalerOf(context),
+                  )..layout(maxWidth: available);
+                  final width = entry.isRoot
+                      ? 48.0
+                      : (painter.width + (_expressive ? 44 : 28)).clamp(
+                          48.0,
+                          available,
+                        );
+                  painter.dispose();
+                  children.add(
+                    _crumbButton(
+                      context,
+                      key: itemKey?.call(entry),
+                      motion: motion,
+                      width: width,
+                      tooltip: entry.id,
+                      current: entry.isCurrent,
+                      root: entry.isRoot,
+                      onPressed: enabled
+                          ? () {
+                              HapticFeedback.selectionClick();
+                              onSelected(entry);
+                            }
+                          : null,
+                      child: entry.isRoot
+                          ? const GlyphIcon(AppGlyphs.home, size: 22)
+                          : Text(
+                              entry.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.start,
+                              style: textStyle.copyWith(
+                                color: !enabled
+                                    ? scheme.onSurface.withValues(alpha: .38)
+                                    : entry.isCurrent
+                                    ? (_expressive
+                                          ? scheme.onPrimaryContainer
+                                          : scheme.primary)
+                                    : scheme.onSurfaceVariant,
+                                fontWeight: entry.isCurrent
+                                    ? FontWeight.w700
+                                    : FontWeight.w500,
+                              ),
+                            ),
+                    ),
+                  );
+                }
+                if (trailing != null) {
+                  children.add(
+                    ActionBubbleTarget(
+                      corner: 24,
+                      enabled: animate && enabled,
+                      child: VenireElasticPress(
+                        enabled: motion && enabled,
+                        child: SizedBox(
+                          width: 48,
+                          height: 48,
+                          child: Stack(
+                            fit: StackFit.expand,
+                            children: [
+                              if (_expressive)
+                                Padding(
+                                  padding: const EdgeInsets.all(6),
+                                  child: M3EShapeContainer(
+                                    kind: M3EShapeKind.cookie4Sided,
+                                    color: scheme.secondaryContainer,
                                   ),
                                 ),
-                                _separator(scheme),
-                              ],
-                              _crumbButton(
-                                context,
-                                key: itemKey?.call(visible[index]),
-                                motion: motion,
-                                width: index == visible.length - 1
-                                    ? math.min(
-                                        widths[entries.indexOf(visible[index])],
-                                        lastWidth,
-                                      )
-                                    : widths[entries.indexOf(visible[index])],
-                                tooltip: visible[index].id,
-                                current: visible[index].isCurrent,
-                                root: visible[index].isRoot,
-                                onPressed: enabled
-                                    ? () {
-                                        HapticFeedback.selectionClick();
-                                        onSelected(visible[index]);
-                                      }
-                                    : null,
-                                child: visible[index].isRoot
-                                    ? const GlyphIcon(AppGlyphs.home, size: 22)
-                                    : Text(
-                                        visible[index].label,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: textStyle.copyWith(
-                                          color: !enabled
-                                              ? scheme.onSurface.withValues(
-                                                  alpha: .38,
-                                                )
-                                              : visible[index].isCurrent
-                                              ? (_expressive
-                                                    ? scheme.onPrimaryContainer
-                                                    : scheme.primary)
-                                              : scheme.onSurfaceVariant,
-                                          fontWeight: visible[index].isCurrent
-                                              ? FontWeight.w700
-                                              : FontWeight.w500,
-                                        ),
-                                      ),
-                              ),
+                              trailing!,
                             ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                if (trailing != null)
-                  ActionBubbleTarget(
-                    corner: 24,
-                    enabled: animate && enabled,
-                    child: ElasticPress(
-                      enabled: motion && enabled,
-                      child: SizedBox(
-                        width: 48,
-                        height: 48,
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            if (_expressive)
-                              Padding(
-                                padding: const EdgeInsets.all(6),
-                                child: M3EShapeContainer(
-                                  kind: M3EShapeKind.cookie4Sided,
-                                  color: scheme.secondaryContainer,
-                                ),
-                              ),
-                            trailing!,
-                          ],
+                          ),
                         ),
                       ),
                     ),
-                  ),
-              ],
+                  );
+                }
+                return Wrap(
+                  key: viewportKey,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  children: children,
+                );
+              },
             ),
           ),
         ),
@@ -280,7 +203,7 @@ class PathBreadcrumb extends StatelessWidget {
         child: ActionBubbleTarget(
           corner: 24,
           enabled: animate && onPressed != null,
-          child: ElasticPress(
+          child: VenireElasticPress(
             enabled: motion && onPressed != null,
             child: SizedBox(
               key: key,
@@ -320,7 +243,7 @@ class PathBreadcrumb extends StatelessWidget {
                               tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                               shape: const StadiumBorder(),
                             )
-                            .merge(ElasticPress.buttonStyle)
+                            .merge(VenireElasticPress.materialUiButtonStyle)
                             .copyWith(
                               overlayColor: const WidgetStatePropertyAll(
                                 Colors.transparent,

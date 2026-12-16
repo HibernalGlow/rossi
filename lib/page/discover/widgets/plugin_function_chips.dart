@@ -9,8 +9,7 @@ import 'package:zephyr/page/discover/service/plugin_function_kind.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
-import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 插件卡上那一排 MD3 Expressive 功能胶囊。
 ///
@@ -19,8 +18,8 @@ import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
 ///   - 浏览类（`browse`）走 `secondaryContainer` 实心 tonal；
 ///   - 用户个人类（`library`）走 `primaryContainer` 实心 tonal（跟随全局主色，避免旧版暗黄褐色突兀）；
 ///   - 工具与兜底类（`tool`）走透明底 + `outline` 描边的 assist chip；
-/// - **形态与物理动效**：静止态为超椭圆圆角（`RoundedSuperellipseBorder`），悬停时经 [JellyHover]
-///   双轴弹簧连续收成全圆角胶囊（stadium），按压时经 [ElasticButton] 触发空间弹簧形变与触觉反馈。
+/// - **形态与物理动效**：静止态为超椭圆圆角（`RoundedSuperellipseBorder`），悬停时经 [VenireHoverProgress]
+///   双轴弹簧连续收成全圆角胶囊（stadium），按压时经 [VenireElasticButton] 触发空间弹簧形变与触觉反馈。
 class PluginFunctionChips extends StatelessWidget {
   const PluginFunctionChips({
     super.key,
@@ -96,13 +95,13 @@ class PluginFunctionChips extends StatelessWidget {
         ? BorderSide(color: colorScheme.outline)
         : BorderSide.none;
 
-    return JellyHover(
+    return VenireHoverProgress(
       enabled: animate,
       builder: (context, swellX, _) {
         final morph = swellX.clamp(0.0, 1.0);
         // 静止态为 14dp 超椭圆圆角，悬停/按压时平滑过渡为 24dp 胶囊（Stadium）。
         final cornerRadius = 14.0 + 10.0 * morph;
-        return ElasticButton(
+        return VenireElasticButton(
           enabled: animate,
           child: ActionChip(
             avatar: GlyphIcon(_iconOf(kind), size: 16, color: foreground),

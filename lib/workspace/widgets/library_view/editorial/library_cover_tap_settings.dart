@@ -2,7 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_presentation.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_settings_controls.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -28,7 +28,7 @@ class LibraryCoverTapSettings extends StatelessWidget {
         for (final action in LibraryCoverTapAction.values)
           Padding(
             padding: const EdgeInsets.all(8),
-            child: ElasticButton(
+            child: VenireElasticButton(
               enabled: !MediaQuery.disableAnimationsOf(context),
               child: Semantics(
                 selected: action == value,

@@ -12,10 +12,9 @@ import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/search/search_history_field.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 
 export 'package:zephyr/page/setting/common/setting_detail_scope.dart'
     show SettingSectionSpec;
@@ -263,7 +262,7 @@ class _SettingBrowserState extends State<SettingBrowser> {
                   borderRadius: BorderRadius.circular(isTablet ? 24 : 28),
                   child: ColoredBox(
                     color: theme.colorScheme.surface,
-                    child: RetainedPanelSwitcher(
+                    child: VenireRetainedPanelSwitcher(
                       selectedId: selected.id,
                       axis: Axis.vertical,
                       children: {
@@ -601,7 +600,7 @@ class _SettingBrowserState extends State<SettingBrowser> {
                   corner: 24,
                   observeFocus: false,
                   enabled: true,
-                  child: ElasticPress(enabled: true, child: itemTile),
+                  child: VenireElasticPress(enabled: true, child: itemTile),
                 )
               : itemTile,
         );
@@ -798,7 +797,7 @@ class _SettingSubtreeNodeState extends State<_SettingSubtreeNode> {
         corner: 16,
         observeFocus: false,
         enabled: enableNodeMotion,
-        child: ElasticPress(
+        child: VenireElasticPress(
           enabled: enableNodeMotion,
           child: AnimatedContainer(
             duration: ExpressiveMotion.duration(

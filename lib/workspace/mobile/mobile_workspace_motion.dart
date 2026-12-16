@@ -6,14 +6,14 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 /// 移动端工作台通用的 **MD3 Expressive 动效与交互原语**。
 ///
 /// 统一遵循 Rossi 的 [ExpressiveMotion] 等级与墨水屏瞬间直达口径：
 /// - 仅在首次挂载时播放轻量错峰入场，滚动时不重复触发、不抢触控帧率；
-/// - 非对称圆角 Bento 磁贴内置 [ActionBubbleTarget] + [ElasticPress]；
+/// - 非对称圆角 Bento 磁贴内置 [ActionBubbleTarget] + [VenireElasticPress]；
 /// - 多页签切换使用连通式 Expressive 胶囊轨（[MobileConnectedPillTabs]）；
 /// - 移动详情/工具配置优先采用居中悬浮卡片（[showMobileFloatingWorkbenchDialog]）。
 
@@ -142,7 +142,7 @@ class MobileSectionHeader extends StatelessWidget {
           ] else
             const Spacer(),
           if (actionLabel != null && onAction != null)
-            ElasticPress(
+            VenireElasticPress(
               enabled: ExpressiveMotion.isElasticPressEnabled(context),
               child: InkWell(
                 onTap: () {
@@ -302,7 +302,7 @@ class MobileExpressiveBentoTile extends StatelessWidget {
     return ActionBubbleTarget(
       enabled: !eInkInstantRoutes,
       corner: 20,
-      child: ElasticPress(
+      child: VenireElasticPress(
         enabled: ExpressiveMotion.isElasticPressEnabled(context),
         child: card,
       ),

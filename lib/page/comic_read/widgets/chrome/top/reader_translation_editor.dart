@@ -1,3 +1,4 @@
+import 'package:zephyr/widgets/popup_select_field.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
@@ -58,22 +59,14 @@ class _ReaderTranslationEditPanelState
         children: [
           Text(t.ocr.editCurrentTranslationSubtitle),
           const SizedBox(height: 12),
-          DropdownButtonFormField<int>(
-            initialValue: _box,
-            isExpanded: true,
-            items: [
+          PopupSelectField<int>(
+            label: t.ocr.editCurrentTranslationSubtitle,
+            value: _box,
+            options: {
               for (final (i, block) in widget.layer.boxes.indexed)
-                DropdownMenuItem(
-                  value: i,
-                  child: Text(
-                    '${i + 1}. ${block.source}',
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                  ),
-                ),
-            ],
+                i: '${i + 1}. ${block.source}',
+            },
             onChanged: (value) {
-              if (value == null) return;
               setState(() => _box = value);
               _text.text = widget.layer.boxes[value].text;
             },

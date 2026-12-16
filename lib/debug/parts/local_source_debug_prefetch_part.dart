@@ -24,7 +24,7 @@ extension _LocalSourceDebugPrefetchPart on _LocalSourceDebugPageState {
   /// 这里只递状态、并按节奏再问一次。目标顺序同样来自 Rust
   /// （`local_prefetch_targets` → 上游 `interleaved_prefetch_positions`）。
   ///
-  /// **刻意不在这一层写第二套策略。** 一旦本地也判一次，`rossi_local_core::prefetch_policy`
+  /// **刻意不在这一层写第二套策略。** 一旦本地也判一次，`wulfperl::prefetch_policy`
   /// 里那 13 条测试就管不到真实行为了 —— 我们手搓的「180 ms 延迟 + 一个布尔」
   /// 就是它的退化版，被替换掉正是这次搬运的目的。
   void _schedulePrefetch() {

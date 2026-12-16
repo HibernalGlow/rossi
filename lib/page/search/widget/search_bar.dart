@@ -1,4 +1,4 @@
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,7 +15,6 @@ import 'package:zephyr/plugin/source_visibility.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/util/async/debouncer.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -465,12 +464,12 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
                   size: CalmButtonSize.xs,
                   variant: CalmButtonVariant.secondary,
                   onPressed: () async {
-                    final values = await showMultiChoiceListDialog(
+                    final values = await showVenireMultiChoiceDialog(
                       context,
                       title: label,
                       options: options
                           .map(
-                            (option) => MultiChoiceDialogOption(
+                            (option) => VenireMultiChoiceOption(
                               label:
                                   option['label']?.toString() ??
                                   option['value']?.toString() ??

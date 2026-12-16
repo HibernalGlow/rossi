@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/workspace/widgets/panels/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 class _Panel extends StatefulWidget {
   const _Panel(this.id);
@@ -55,7 +55,7 @@ void main() {
       home: MediaQuery(
         data: MediaQueryData(disableAnimations: reduceMotion),
         child: Scaffold(
-          body: RetainedPanelSwitcher(selectedId: selected, children: panels),
+          body: VenireRetainedPanelSwitcher(selectedId: selected, children: panels),
         ),
       ),
     );
@@ -128,7 +128,7 @@ void main() {
       };
       Widget host(String selected) => MaterialApp(
         home: Scaffold(
-          body: RetainedPanelSwitcher(selectedId: selected, children: panels),
+          body: VenireRetainedPanelSwitcher(selectedId: selected, children: panels),
         ),
       );
       await tester.pumpWidget(host('a'));
@@ -140,7 +140,7 @@ void main() {
         for (final entry in counts.entries) entry.key: [...entry.value],
       };
       final transitions = find.descendant(
-        of: find.byType(RetainedPanelSwitcher),
+        of: find.byType(VenireRetainedPanelSwitcher),
         matching: find.byType(FadeTransition),
       );
       final transition = tester

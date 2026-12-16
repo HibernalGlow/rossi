@@ -41,14 +41,14 @@ final class ReaderNaturalText extends ReaderNaturalChunk {
 
 /// 把文件名切成自然序键。
 ///
-/// 逐条对齐 `vendor/mimageviewer/src/ui_helpers.rs` 的 `natural_sort_key`
-/// （本仓 `rust/local_core/src/ui_helpers.rs` 用的是同一份函数体）：
+/// 逐条对齐 Wulfperl 的 `ui_helpers.rs` 的 `natural_sort_key`
+/// （本仓 `rust/wulfperl/src/ui_helpers.rs` 用的是同一份函数体）：
 /// 先转小写；连续数字当**一个数值**（溢出即饱和）；文本段丢掉非字母数字，
 /// 全空则该段不产出 —— 于是 `#1.jpg` 与 `1.jpg` 的键相同，
 /// 平局交给调用方按源下标定序。全角数字（`０-９`）也算数字。
 ///
-/// 上游的枚举把 `Text` 排在 `Num` 前面，`local_core` 有意保留了 `Num` 在前
-/// （见那份文件里的「Rossi 保留数字块先于文本块」注释），这里跟 `local_core` 一致。
+/// 上游的枚举把 `Text` 排在 `Num` 前面，`wulfperl` 有意保留了 `Num` 在前
+/// （见那份文件里的「Rossi 保留数字块先于文本块」注释），这里跟 `wulfperl` 一致。
 List<ReaderNaturalChunk> readerNaturalSortKey(String name) {
   final lower = name.toLowerCase();
   final chunks = <ReaderNaturalChunk>[];
@@ -129,7 +129,7 @@ int compareReaderNaturalKeys(
       if (c != 0) return c;
       continue;
     }
-    // 类型不同：数字块在前（与 local_core 的枚举顺序一致）。
+    // 类型不同：数字块在前（与 wulfperl 的枚举顺序一致）。
     return left is ReaderNaturalNum ? -1 : 1;
   }
   return a.length.compareTo(b.length);

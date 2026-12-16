@@ -3,7 +3,7 @@ import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 export 'expressive_shape.dart' show ExpressiveButtonShape;
 
@@ -74,7 +74,7 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
           states.contains(WidgetState.pressed),
         );
         return elasticEnabled
-            ? ElasticButton(enabled: true, child: button)
+            ? VenireElasticButton(enabled: true, child: button)
             : button;
       },
     );
@@ -131,7 +131,7 @@ class _ExpressiveIconButtonState extends State<ExpressiveIconButton> {
           }
           return scheme.onPrimaryContainer;
         }),
-      ).merge(ElasticPress.buttonStyle),
+      ).merge(VenireElasticPress.materialUiButtonStyle),
       icon: Transform.rotate(
         angle: ((value - 1).clamp(0.0, 1.0)) * widget.activeTurns * 6.283185307,
         child: GlyphIcon(

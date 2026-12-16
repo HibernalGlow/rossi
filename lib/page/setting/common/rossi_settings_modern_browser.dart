@@ -11,7 +11,6 @@ import 'package:zephyr/page/setting/common/rossi_settings_ui_controller.dart';
 import 'package:zephyr/page/setting/common/setting_browser.dart';
 import 'package:zephyr/page/setting/common/setting_detail_scope.dart';
 import 'package:zephyr/page/setting/common/setting_scroll_spy.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
 
 /// Rossi 最新版设置主从浏览器（对齐 Ptilo `PtiloSettingsView`）：
 /// - 桌面 / 平板：可收起 Bento 视觉侧栏（316/372dp）↔ 76dp `VenireSidebar` 图标轨（支持排序自定义）；
@@ -264,7 +263,7 @@ class _RossiSettingsModernBrowserState
           id: 'rossi_switch_legacy_ui',
           label: t.settings.settingsClassicUi,
           tooltip: t.settings.settingsSwitchToClassicUi,
-          icon: const Icon(Icons.history_rounded, size: 20),
+          icon: const GlyphIcon(AppGlyphs.history, size: 20),
           onTap: () =>
               RossiSettingsUiController.instance.setUseLegacySettingsUi(true),
         ),
@@ -295,7 +294,7 @@ class _RossiSettingsModernBrowserState
                     tooltip: MaterialLocalizations.of(context)
                         .backButtonTooltip,
                     onPressed: widget.onBack,
-                    icon: const Icon(Icons.arrow_back_rounded),
+                    icon: const GlyphIcon(AppGlyphs.arrowBack),
                   ),
                   const SizedBox(width: 4),
                 ],
@@ -322,7 +321,7 @@ class _RossiSettingsModernBrowserState
                     ),
                     onPressed: () => RossiSettingsUiController.instance
                         .setUseLegacySettingsUi(true),
-                    icon: const Icon(Icons.history_rounded, size: 17),
+                    icon: const GlyphIcon(AppGlyphs.history, size: 17),
                     label: Text(t.settings.settingsClassicUi),
                   ),
                 ),
@@ -333,7 +332,7 @@ class _RossiSettingsModernBrowserState
                     onPressed: RossiSettingsUiController
                         .instance
                         .toggleSidebarCollapsed,
-                    icon: const Icon(Icons.menu_open_rounded, size: 20),
+                    icon: const GlyphIcon(AppGlyphs.layoutTabs, size: 20),
                   ),
               ],
             ),
@@ -387,7 +386,7 @@ class _RossiSettingsModernBrowserState
   }) {
     _visited.add(selected.id);
     final scheme = Theme.of(context).colorScheme;
-    final detailSwitcher = RetainedPanelSwitcher(
+    final detailSwitcher = VenireRetainedPanelSwitcher(
       selectedId: selected.id,
       axis: Axis.vertical,
       children: {

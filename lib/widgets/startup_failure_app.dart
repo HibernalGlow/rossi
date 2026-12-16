@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/util/theme/expressive_theme.dart';
 
 /// 启动阶段（第一次 `runApp` 之前）失败时的兜底界面。
 ///
@@ -23,12 +24,21 @@ class StartupFailureApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: CalmTheme.build(brightness: Brightness.light),
-      darkTheme: CalmTheme.build(brightness: Brightness.dark),
-      home: _StartupFailureView(
-        stage: stage,
-        error: error,
-        stackTrace: stackTrace,
+      theme: toMaterialUiThemeData(
+        CalmTheme.build(brightness: Brightness.light),
+      ),
+      darkTheme: toMaterialUiThemeData(
+        CalmTheme.build(brightness: Brightness.dark),
+      ),
+      // ignore: deprecated_member_use
+      home: MaterialUiCompatibilityBridge(
+        child: CalmColorsThemeBridge(
+          child: _StartupFailureView(
+            stage: stage,
+            error: error,
+            stackTrace: stackTrace,
+          ),
+        ),
       ),
     );
   }

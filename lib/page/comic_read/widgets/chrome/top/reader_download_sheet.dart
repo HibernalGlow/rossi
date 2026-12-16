@@ -2,7 +2,8 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator, VenireAdaptiveSheet;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3EProgressIndicator, VenireAdaptiveSheet, VenireElasticPress;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:zephyr/util/theme/status_accent.dart';
@@ -21,7 +22,6 @@ import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/icons/icons.dart';
 
 /// 弹出阅读器下载管理面板
@@ -252,7 +252,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
               ],
             ),
           ),
-          ElasticPress(
+          VenireElasticPress(
             child: IconButton(
               icon: const GlyphIcon(AppGlyphs.close),
               tooltip: t.common.close,
@@ -457,7 +457,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
       children: [
         // 1. 开始 / 继续 / 暂停 按钮
         if (!hasTask && !isDownloaded)
-          ElasticPress(
+          VenireElasticPress(
             child: FilledButton.icon(
               style: stadiumStyle,
               icon: const GlyphIcon(AppGlyphs.download),
@@ -475,7 +475,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
             ),
           ),
         if (isDownloading)
-          ElasticPress(
+          VenireElasticPress(
             child: FilledButton.tonalIcon(
               style: stadiumStyle,
               icon: const GlyphIcon(AppGlyphs.pause),
@@ -489,7 +489,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
             ),
           ),
         if (isPaused)
-          ElasticPress(
+          VenireElasticPress(
             child: FilledButton.icon(
               style: stadiumStyle,
               icon: const GlyphIcon(AppGlyphs.play),
@@ -503,7 +503,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
             ),
           ),
         if (isFailed)
-          ElasticPress(
+          VenireElasticPress(
             child: FilledButton.icon(
               style: stadiumStyle,
               icon: const GlyphIcon(AppGlyphs.refresh),
@@ -518,7 +518,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
 
         // 2. 重新下载按钮
         if (hasTask || isDownloaded)
-          ElasticPress(
+          VenireElasticPress(
             child: OutlinedButton.icon(
               style: outlinedStyle,
               icon: const GlyphIcon(AppGlyphs.reset),
@@ -529,7 +529,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
 
         // 3. 删除下载按钮
         if (hasTask || isDownloaded)
-          ElasticPress(
+          VenireElasticPress(
             child: OutlinedButton.icon(
               style: OutlinedButton.styleFrom(
                 foregroundColor: colorScheme.error,
@@ -550,7 +550,7 @@ class _ReaderDownloadSheetState extends State<_ReaderDownloadSheet> {
           ),
 
         // 4. 查看全部下载任务
-        ElasticPress(
+        VenireElasticPress(
           child: FilledButton.tonalIcon(
             style: FilledButton.styleFrom(
               shape: const StadiumBorder(),

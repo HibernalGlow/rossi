@@ -1,16 +1,16 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireMoreMenuButton, VenireMoreMenuItem;
+    show ConnectedButtonSize, VenireCustomizableActionGroup, VenireMoreMenuButton, VenireMoreMenuItem, VenireRetainedPanelSwitcher, VenireTopWorkspaceActionSpec, VenireTopWorkspaceItemPlacement, showVenireTopWorkspaceCustomizer;
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/registry/workspace_panel_registry.dart';
 import 'package:zephyr/workspace/router/workspace_lane_dispatch.dart';
+import 'package:zephyr/workspace/widgets/chrome/workspace_swimlane_kanban_dialog.dart';
 import 'package:zephyr/workspace/widgets/containers/embedded_upstream_page.dart';
 import 'package:zephyr/workspace/widgets/panels/panel_card_list.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/workspace/widgets/panels/retained_panel_switcher.dart';
 import 'package:zephyr/config/global/global_setting.dart'
     show eInkInstantRoutes;
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
@@ -92,7 +92,7 @@ class _LanePanelHostState extends State<LanePanelHost> {
     // 访问过就留着：切换只做视觉过渡，不摘掉面板的导航和业务状态。
     _visited.add(activePanel.id);
 
-    return RetainedPanelSwitcher(
+    return VenireRetainedPanelSwitcher(
       selectedId: activePanel.id,
       children: {
         for (final panel in panels)
@@ -231,31 +231,32 @@ class PanelHeaderBar extends StatelessWidget {
     final hidden = WorkspaceCardRegistry.I.hiddenCardsForPanel(panelId, board);
     if (panel == null) return const SizedBox.shrink();
 
+    final store = RossiTopWorkspaceConfigStore.forSurface('panel_header');
+
     return LayoutBuilder(
       builder: (context, constraints) {
         final width = constraints.maxWidth;
-        final iconOnly = width < 360;
         final showHiddenCount = width >= 420;
 
-        final hiddenButton = VenireMoreMenuButton(
+        Widget buildHiddenPill(bool previewOnly) => VenireMoreMenuButton(
           tooltip: t.workspace.restoreCollapsedCards,
           itemsBuilder: (_) => [
             for (final card in hidden)
               VenireMoreMenuItem(
                 leading: GlyphIcon(card.icon, size: 18, color: scheme.primary),
                 label: card.title,
-                onPressed: () => cubit.setCardVisible(card.id, true),
+                onPressed: previewOnly
+                    ? () {}
+                    : () => cubit.setCardVisible(card.id, true),
               ),
           ],
           child: Container(
             width: showHiddenCount ? 52 : 40,
-            height: 36,
+            height: 32,
             padding: EdgeInsets.symmetric(horizontal: showHiddenCount ? 8 : 0),
             decoration: BoxDecoration(
               color: scheme.surfaceContainerHighest,
-              // Expressive 的「一颗带计数的胶囊」：与卡内那批状态胶囊同形，
-              // 不再是随手一个 14 圆角方块。
-              borderRadius: BorderRadius.circular(18),
+              borderRadius: BorderRadius.circular(16),
             ),
             child: Stack(
               alignment: Alignment.center,
@@ -263,7 +264,7 @@ class PanelHeaderBar extends StatelessWidget {
               children: [
                 GlyphIcon(
                   AppGlyphs.eyeOff,
-                  size: 19,
+                  size: 17,
                   color: scheme.onSurfaceVariant,
                 ),
                 Positioned(
@@ -293,74 +294,71 @@ class PanelHeaderBar extends StatelessWidget {
           ),
         );
 
-        final editButton = iconOnly
-            ? Tooltip(
-                message: isEditing
-                    ? t.workspace.finishLayout
-                    : t.workspace.customLayout,
-                child: IconButton.filledTonal(
-                  onPressed: onToggleEditing,
-                  icon: AnimatedSwitcher(
-                    duration: const Duration(milliseconds: 220),
-                    reverseDuration: const Duration(milliseconds: 140),
-                    switchInCurve: Curves.easeOutBack,
-                    switchOutCurve: Curves.easeIn,
-                    child: GlyphIcon(
-                      isEditing ? AppGlyphs.checkCircle : AppGlyphs.gridPlus,
-                      key: ValueKey<bool>(isEditing),
-                      size: 19,
+        final actionSpecs = <VenireTopWorkspaceActionSpec>[
+          if (hidden.isNotEmpty)
+            VenireTopWorkspaceActionSpec(
+              id: 'restore-hidden',
+              label: t.workspace.restoreCollapsedCards,
+              tooltip: t.workspace.restoreCollapsedCards,
+              icon: const GlyphIcon(AppGlyphs.eyeOff, size: 16),
+              contentBuilder: (context, previewOnly) =>
+                  buildHiddenPill(previewOnly),
+              overflowItemBuilder: (context, previewOnly) => VenireMoreMenuItem(
+                label: '${t.workspace.restoreCollapsedCards} (${hidden.length})',
+                leading: const GlyphIcon(AppGlyphs.eyeOff, size: 16),
+                subItems: [
+                  for (final card in hidden)
+                    VenireMoreMenuItem(
+                      leading: GlyphIcon(
+                        card.icon,
+                        size: 16,
+                        color: scheme.primary,
+                      ),
+                      label: card.title,
+                      onPressed: previewOnly
+                          ? () {}
+                          : () => cubit.setCardVisible(card.id, true),
                     ),
-                  ),
-                  style: IconButton.styleFrom(
-                    minimumSize: const Size.square(36),
-                    fixedSize: const Size.square(36),
-                    padding: EdgeInsets.zero,
-                    tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                    backgroundColor: isEditing
-                        ? scheme.primaryContainer
-                        : scheme.secondaryContainer,
-                    foregroundColor: isEditing
-                        ? scheme.onPrimaryContainer
-                        : scheme.onSecondaryContainer,
-                    shape: const StadiumBorder(),
-                  ),
-                ),
-              )
-            : FilledButton.tonalIcon(
-                onPressed: onToggleEditing,
-                icon: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 220),
-                  reverseDuration: const Duration(milliseconds: 140),
-                  switchInCurve: Curves.easeOutBack,
-                  switchOutCurve: Curves.easeIn,
-                  child: GlyphIcon(
-                    isEditing ? AppGlyphs.checkCircle : AppGlyphs.gridPlus,
-                    key: ValueKey<bool>(isEditing),
-                    size: 18,
-                  ),
-                ),
-                label: AnimatedSwitcher(
-                  duration: const Duration(milliseconds: 180),
-                  child: Text(
-                    isEditing
-                        ? t.workspace.finishLayout
-                        : t.workspace.customLayout,
-                    key: ValueKey<bool>(isEditing),
-                  ),
-                ),
-                style: FilledButton.styleFrom(
-                  minimumSize: const Size(0, 36),
-                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                  padding: const EdgeInsets.symmetric(horizontal: 12),
-                  backgroundColor: isEditing
-                      ? scheme.primaryContainer
-                      : scheme.secondaryContainer,
-                  foregroundColor: isEditing
-                      ? scheme.onPrimaryContainer
-                      : scheme.onSecondaryContainer,
-                  shape: const StadiumBorder(),
-                ),
-              );
+                ],
+              ),
+            ),
+          VenireTopWorkspaceActionSpec(
+            id: 'edit-layout',
+            label: isEditing
+                ? t.workspace.finishLayout
+                : t.workspace.customLayout,
+            tooltip: isEditing
+                ? t.workspace.finishLayout
+                : t.workspace.customLayout,
+            icon: GlyphIcon(
+              isEditing ? AppGlyphs.checkCircle : AppGlyphs.gridPlus,
+              size: 16,
+            ),
+            selected: isEditing,
+            onPressed: onToggleEditing,
+          ),
+          VenireTopWorkspaceActionSpec(
+            id: 'swimlane-kanban',
+            label: t.settings.swimlanePanelKanban,
+            tooltip: t.settings.swimlanePanelKanban,
+            icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
+            defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
+            onPressed: () => showWorkspaceSwimlaneKanbanDialog(context, cubit),
+          ),
+        ];
+
+        Future<void> openCustomizer() async {
+          final result = await showVenireTopWorkspaceCustomizer<void>(
+            context,
+            title: panel.title,
+            initialConfig: store.config,
+            actionSpecs: actionSpecs,
+            supportsInlineSearch: false,
+          );
+          if (result != null) {
+            await store.update(result);
+          }
+        }
 
         final chromeDuration = eInkInstantRoutes
             ? Duration.zero
@@ -369,60 +367,78 @@ class PanelHeaderBar extends StatelessWidget {
                 ExpressiveMotion.spatialDuration,
               );
 
-        return AnimatedContainer(
-          duration: chromeDuration,
-          curve: ExpressiveMotion.spatialCurve,
-          height: 44,
-          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-          decoration: BoxDecoration(
-            color: isEditing
-                ? scheme.primaryContainer.withValues(alpha: 0.28)
-                : scheme.surfaceContainer,
-            border: Border(
-              bottom: BorderSide(
-                color: isEditing
-                    ? scheme.primary.withValues(alpha: 0.42)
-                    : scheme.outlineVariant.withValues(alpha: 0.28),
+        return GestureDetector(
+          behavior: HitTestBehavior.translucent,
+          onLongPress: openCustomizer,
+          onSecondaryTap: openCustomizer,
+          child: AnimatedContainer(
+            duration: chromeDuration,
+            curve: ExpressiveMotion.spatialCurve,
+            height: 44,
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+            decoration: BoxDecoration(
+              color: isEditing
+                  ? scheme.primaryContainer.withValues(alpha: 0.28)
+                  : scheme.surfaceContainer,
+              border: Border(
+                bottom: BorderSide(
+                  color: isEditing
+                      ? scheme.primary.withValues(alpha: 0.42)
+                      : scheme.outlineVariant.withValues(alpha: 0.28),
+                ),
               ),
             ),
-          ),
-          child: Row(
-            children: [
-              // 面板图标座与卡片图标座同一套语言（cookie 形），
-              // 编辑态换边数与配色，形状之间用淡入淡出而不是硬切。
-              AnimatedSwitcher(
-                duration: chromeDuration,
-                switchInCurve: Curves.easeOutBack,
-                switchOutCurve: Curves.easeIn,
-                child: ExpressiveIconBadge(
-                  key: ValueKey<bool>(isEditing),
-                  icon: panel.icon,
-                  size: 32,
-                  glyphSize: 18,
-                  color: isEditing ? scheme.primary : scheme.primaryContainer,
-                  foreground: isEditing
-                      ? scheme.onPrimary
-                      : scheme.onPrimaryContainer,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  panel.title,
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.05,
+            child: Row(
+              children: [
+                // 面板图标座与卡片图标座同一套语言（cookie 形），
+                // 编辑态换边数与配色，形状之间用淡入淡出而不是硬切。
+                AnimatedSwitcher(
+                  duration: chromeDuration,
+                  switchInCurve: Curves.easeOutBack,
+                  switchOutCurve: Curves.easeIn,
+                  child: ExpressiveIconBadge(
+                    key: ValueKey<bool>(isEditing),
+                    icon: panel.icon,
+                    size: 32,
+                    glyphSize: 18,
+                    color: isEditing ? scheme.primary : scheme.primaryContainer,
+                    foreground: isEditing
+                        ? scheme.onPrimary
+                        : scheme.onPrimaryContainer,
                   ),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
                 ),
-              ),
-              if (hidden.isNotEmpty) ...[
-                hiddenButton,
-                const SizedBox(width: 6),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    panel.title,
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 0.05,
+                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                ListenableBuilder(
+                  listenable: store,
+                  builder: (context, _) {
+                    final surfaceConfig = store.config;
+                    return VenireCustomizableActionGroup(
+                      specs: actionSpecs,
+                      rules: surfaceConfig.actions,
+                      displayMode: surfaceConfig.actionDisplayMode,
+                      onOpenCustomize: openCustomizer,
+                      customizeActionLabel: '自定义面板顶栏',
+                      overflowTooltip: t.common.more,
+                      size: ConnectedButtonSize.xs,
+                      height: 32,
+                      spacing: 2,
+                      autoOverflow: false,
+                    );
+                  },
+                ),
               ],
-              editButton,
-            ],
+            ),
           ),
         );
       },

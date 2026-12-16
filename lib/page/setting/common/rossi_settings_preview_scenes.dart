@@ -267,7 +267,7 @@ class RossiSceneSettingRow extends StatelessWidget {
             ),
           ],
           const SizedBox(width: 5),
-          Icon(Icons.chevron_right_rounded, size: 17, color: scheme.outline),
+          GlyphIcon(AppGlyphs.chevronForward, size: 17, color: scheme.outline),
         ],
       ),
     );
@@ -442,7 +442,7 @@ class _RossiSceneIllustration extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Icon(Icons.auto_stories_rounded, color: scheme.primary),
+                    GlyphIcon(AppGlyphs.book, color: scheme.primary),
                   ],
                 ),
               ),
@@ -470,7 +470,7 @@ class _RossiSceneIllustration extends StatelessWidget {
                           ),
                         ),
                       ),
-                    Icon(Icons.menu_book_rounded, color: scheme.secondary),
+                    GlyphIcon(AppGlyphs.book, color: scheme.secondary),
                   ],
                 ),
               ),
@@ -551,11 +551,7 @@ class _RossiSceneIllustration extends StatelessWidget {
                 Expanded(
                   child: ClipRRect(
                     borderRadius: BorderRadius.circular(VenireShapes.full),
-                    child: LinearProgressIndicator(
-                      value: 0.34 + i * 0.2,
-                      minHeight: 6,
-                      backgroundColor: scheme.surfaceContainerHighest,
-                    ),
+                    child: M3EProgressIndicator.linear(value: 0.58),
                   ),
                 ),
               ],
@@ -589,9 +585,9 @@ class _RossiSceneIllustration extends StatelessWidget {
         mainAxisAlignment: MainAxisAlignment.spaceEvenly,
         children: [
           _ConnectionNode(icon: Icons.phone_android_rounded, color: tones[0]),
-          Icon(Icons.arrow_forward_rounded, color: scheme.outline),
+          GlyphIcon(AppGlyphs.arrowForward, color: scheme.outline),
           _ConnectionNode(icon: Icons.cloud_rounded, color: tones[1]),
-          Icon(Icons.arrow_forward_rounded, color: scheme.outline),
+          GlyphIcon(AppGlyphs.arrowForward, color: scheme.outline),
           _ConnectionNode(icon: Icons.storage_rounded, color: tones[2]),
         ],
       ),

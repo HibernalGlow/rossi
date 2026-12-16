@@ -4,7 +4,7 @@
 // `docs/adr/0021-flclash-navigation-port-and-gpl-relicense.md`。
 //
 // 相对原文的偏离（其余逐字未动）：
-// 1. import 换成本仓路径：`SpringCurve` 来自 `lib/widgets/navigation/spring_curve.dart`、
+// 1. import 换成本仓路径：`VenireSpringCurve` 来自 `lib/widgets/navigation/spring_curve.dart`、
 //    `AppShape` / `AppCorner` 来自 `lib/widgets/navigation/navigation_shape.dart`、
 //    `context.colorScheme` / `context.textTheme` 来自
 //    `lib/widgets/navigation/navigation_context.dart`、图标来自 `lib/icons/`；
@@ -26,9 +26,9 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/widgets/navigation/navigation_context.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
-import 'package:zephyr/widgets/navigation/spring_curve.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireDivider, VenireSpringCurve;
 
 part 'navigation/popup_layout.dart';
 part 'navigation/popup_overlay_motion.dart';
@@ -120,7 +120,7 @@ final _fullscreenOpenSeconds = _secondsOf(_fullscreenOpenDuration);
 
 final _fullscreenCloseSeconds = _secondsOf(_fullscreenCloseDuration);
 
-final _growSpring = SpringCurve(
+final _growSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 500),
     bounce: 0.3,
@@ -128,7 +128,7 @@ final _growSpring = SpringCurve(
   seconds: _openSeconds,
 );
 
-final _fullscreenGrowSpring = SpringCurve(
+final _fullscreenGrowSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 340),
     bounce: 0.06,
@@ -136,14 +136,14 @@ final _fullscreenGrowSpring = SpringCurve(
   seconds: _fullscreenOpenSeconds,
 );
 
-final _fullscreenShrinkSpring = SpringCurve(
+final _fullscreenShrinkSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 240),
   ),
   seconds: _fullscreenCloseSeconds,
 ).flipped;
 
-final _moveYSpring = SpringCurve(
+final _moveYSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 340),
     bounce: 0.12,
@@ -151,7 +151,7 @@ final _moveYSpring = SpringCurve(
   seconds: _openSeconds,
 );
 
-final _moveXSpring = SpringCurve(
+final _moveXSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 520),
     bounce: 0.2,
@@ -159,7 +159,7 @@ final _moveXSpring = SpringCurve(
   seconds: _openSeconds,
 );
 
-final _fullscreenMoveSpring = SpringCurve(
+final _fullscreenMoveSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 320),
     bounce: 0.04,
@@ -167,28 +167,28 @@ final _fullscreenMoveSpring = SpringCurve(
   seconds: _fullscreenOpenSeconds,
 );
 
-final _shrinkSpring = SpringCurve(
+final _shrinkSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 340),
   ),
   seconds: _closeSeconds,
 ).flipped;
 
-final _returnXSpring = SpringCurve(
+final _returnXSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 300),
   ),
   seconds: _closeSeconds,
 ).flipped;
 
-final _returnYSpring = SpringCurve(
+final _returnYSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 440),
   ),
   seconds: _closeSeconds,
 ).flipped;
 
-final _unfoldSpring = SpringCurve(
+final _unfoldSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 420),
     bounce: 0.2,
@@ -196,7 +196,7 @@ final _unfoldSpring = SpringCurve(
   seconds: _secondsOf(_unfoldDuration),
 );
 
-final _frameSpring = SpringCurve(
+final _frameSpring = VenireSpringCurve(
   SpringDescription.withDurationAndBounce(
     duration: const Duration(milliseconds: 150),
   ),

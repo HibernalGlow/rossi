@@ -3,7 +3,7 @@
 /// 容器嗅探移植自 mImageViewer 的
 /// `canonical_image_loader.rs::probe_static_animation`
 /// （`apng_has_multiple_frames` / `webp_has_animation`），与 Rust 侧
-/// `rust/local_core/src/animation.rs` 是同一条规则的**两份实现**：
+/// `rust/wulfperl/src/animation.rs` 是同一条规则的**两份实现**：
 /// 一份在拍平之前拦住在 Rust 里跑的那条（禁漫反混淆），一份拦住在 Dart 里跑的那条
 /// （RealSR 超分、以及本地页的渲染路径选择）。改一处必须改另一处 ——
 /// Rust 侧 `page_order::animated_name_table_matches_the_dart_side` 已经钉住后缀表，

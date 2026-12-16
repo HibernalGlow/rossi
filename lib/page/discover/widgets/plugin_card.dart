@@ -1,4 +1,3 @@
-import 'package:zephyr/ui/ui.dart';
 import 'package:flutter/services.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
@@ -11,7 +10,6 @@ import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 import 'package:venire_design_system/icons.dart';
@@ -131,7 +129,7 @@ class PluginCard extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 8),
-          ElasticButton(
+          VenireElasticButton(
             enabled: animate,
             child: FilledButton.tonal(
               style: FilledButton.styleFrom(shape: const StadiumBorder()),
@@ -329,7 +327,7 @@ class PluginCard extends StatelessWidget {
     required VoidCallback? onPressed,
   }) {
     final scheme = Theme.of(context).colorScheme;
-    return ElasticButton(
+    return VenireElasticButton(
       enabled: animate && enabled,
       child: IconButton(
         tooltip: tooltip,

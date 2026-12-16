@@ -1,4 +1,4 @@
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -8,7 +8,6 @@ import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_sections.dar
 import 'package:zephyr/page/setting/common/plugin_user_info_card.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/icons/icons.dart';
 
@@ -350,12 +349,12 @@ class PluginSettingsContent extends StatelessWidget {
           : t.search.selectedCount(count: current.length),
       trailing: const GlyphIcon(AppGlyphs.sliders, size: 18),
       onTap: () async {
-        final picked = await showMultiChoiceListDialog(
+        final picked = await showVenireMultiChoiceDialog(
           context,
           title: label,
           options: options
               .map(
-                (item) => MultiChoiceDialogOption(
+                (item) => VenireMultiChoiceOption(
                   label: item.label,
                   value: item.value.toString(),
                 ),

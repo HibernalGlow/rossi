@@ -39,7 +39,7 @@ void main() {
       expect(readerNaturalOrder(const ['1.jpg', '#1.jpg']), <int>[0, 1]);
     });
 
-    test('数字块排在文本块前（与 local_core 的枚举顺序一致）', () {
+    test('数字块排在文本块前（与 wulfperl 的枚举顺序一致）', () {
       expect(
         compareReaderNaturalKeys(
           readerNaturalSortKey('1BACKUP'),

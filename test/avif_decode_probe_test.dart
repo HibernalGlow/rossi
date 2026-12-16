@@ -18,7 +18,7 @@ import 'package:flutter_test/flutter_test.dart';
 /// 这个文件留着只为记录这处宿主差异本身 —— 它正是一次教训的物证。
 ///
 /// 背景：`E:\1Hub\EH\G44 不会受伤...zip` 里 30 张**全是 `.avif`**，而
-/// `rust/local_core` 的 `IMAGE_EXTENSIONS` 不含 avif（它按 `image` crate 的
+/// `rust/wulfperl` 的 `IMAGE_EXTENSIONS` 不含 avif（它按 `image` crate 的
 /// feature 集划线），于是归档被枚举成 **0 页** —— UI 表现为「打开 zip 没反应」。
 ///
 /// 样本由 `.workbuddy/tmp/` 提供（从真实归档里抽出的原始字节，不入库）；

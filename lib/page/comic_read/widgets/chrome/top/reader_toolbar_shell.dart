@@ -1,7 +1,7 @@
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_shapes/venire_shapes.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -315,7 +315,7 @@ class ReaderToolbarIconButton extends StatelessWidget {
 
     return ActionBubbleTarget(
       enabled: enabled && onPressed != null,
-      child: ElasticButton(
+      child: VenireElasticButton(
         enabled:
             enabled &&
             onPressed != null &&
@@ -338,7 +338,7 @@ class ReaderToolbarIconButton extends StatelessWidget {
               shape: RoundedRectangleBorder(
                 borderRadius: BorderRadius.circular(selected ? 16 : 24),
               ),
-            ).merge(ElasticPress.buttonStyle),
+            ).merge(VenireElasticPress.materialUiButtonStyle),
             icon: AnimatedGlyph(glyph: icon, filled: selected),
           ),
         ),
@@ -416,7 +416,7 @@ class ReaderToolbarToggleChip extends StatelessWidget {
       child: ActionBubbleTarget(
         enabled: enabled,
         corner: 24,
-        child: ElasticButton(
+        child: VenireElasticButton(
           enabled: enabled,
           child: InkWell(
             onTap: enabled ? onTap : null,

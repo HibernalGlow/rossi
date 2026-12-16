@@ -1,3 +1,4 @@
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -157,7 +158,7 @@ class _GlobalSettingPageState extends State<GlobalSettingPage> {
                       key: const ValueKey('rossi_settings_modern_toggle'),
                       onPressed: () => RossiSettingsUiController.instance
                           .setUseLegacySettingsUi(false),
-                      icon: const Icon(Icons.auto_awesome_rounded, size: 18),
+                      icon: const GlyphIcon(AppGlyphs.sparkle, size: 18),
                       label: Text(t.settings.settingsNewCanvasUi),
                     ),
                   ),

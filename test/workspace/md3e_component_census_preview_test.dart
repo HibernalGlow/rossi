@@ -12,9 +12,8 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
 import 'package:zephyr/util/toast/toast_style.dart';
-import 'package:zephyr/widgets/action_group.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/common_popup.dart';
-import 'package:zephyr/widgets/control_shape.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/expressive/expressive_blob.dart';
 import 'package:zephyr/widgets/expressive/expressive_icon_button.dart';
@@ -22,9 +21,7 @@ import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 import 'package:zephyr/widgets/expressive/shelf_list_editor.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/gesture_lock.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_shape.dart';
 import 'package:zephyr/widgets/navigation/panel_switcher_tabs.dart';
@@ -32,8 +29,6 @@ import 'package:zephyr/widgets/navigation/path_breadcrumb.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/popup_select_field.dart';
 import 'package:zephyr/widgets/radial/expressive_ray_menu.dart';
-import 'package:zephyr/widgets/section_header.dart';
-import 'package:zephyr/widgets/spring_lens/jelly_hover.dart';
 import 'package:zephyr/widgets/spring_lens/spring_choice_bar.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_bar.dart';
 import 'package:zephyr/widgets/toast/toast_card.dart';
@@ -754,7 +749,7 @@ void main() {
     await _write(tester, boundary, 'a4b-expressive-icon-button-light');
   });
 
-  testWidgets('A5 ActionGroup / ActionIconButton / ActionToggleButton', (
+  testWidgets('A5 VenireActionGroup / VenireActionIconButton / VenireActionToggleButton', (
     tester,
   ) async {
     final boundary = GlobalKey();
@@ -769,53 +764,53 @@ void main() {
             blocks: [
               _Block(
                 title:
-                    'ActionGroup(children:, fill:, axis: Axis.horizontal, bubbleTargets:) + '
-                    'ActionIconButton(glyph:, tooltip:, onPressed:, enabled:, muted:, onLongPress:) + '
-                    'ActionToggleButton(glyph:, tooltip:, on:, onPressed:, enabled:) — 横排锁高 40',
+                    'VenireActionGroup(children:, fill:, axis: Axis.horizontal, bubbleTargets:) + '
+                    'VenireActionIconButton(glyph:, tooltip:, onPressed:, enabled:, muted:, onLongPress:) + '
+                    'VenireActionToggleButton(glyph:, tooltip:, on:, onPressed:, enabled:) — 横排锁高 40',
                 child: Row(
                   children: [
-                    ActionGroup(
+                    VenireActionGroup(
                       children: [
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.chevronBack,
                           tooltip: '后退',
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.chevronForward,
                           tooltip: '前进',
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.arrowUp,
                           tooltip: '上一级',
                           onPressed: () {},
                         ),
                         const SizedBox(
-                          width: ActionGroupMetrics.gapBetweenGroups,
+                          width: VenireActionGroupMetrics.gapBetweenGroups,
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.refresh,
                           tooltip: '刷新（enabled=false）',
                           enabled: false,
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.home,
                           tooltip: '主页（muted）',
                           muted: true,
                           onPressed: () {},
                         ),
                         const SizedBox(
-                          width: ActionGroupMetrics.gapBetweenGroups,
+                          width: VenireActionGroupMetrics.gapBetweenGroups,
                         ),
-                        ActionToggleButton(
+                        VenireActionToggleButton(
                           glyph: AppGlyphs.eye,
                           tooltip: '穿透模式（on）',
                           on: true,
                           onPressed: () {},
                         ),
-                        ActionToggleButton(
+                        VenireActionToggleButton(
                           glyph: AppGlyphs.pin,
                           tooltip: '固定（off）',
                           on: false,
@@ -824,15 +819,15 @@ void main() {
                       ],
                     ),
                     const SizedBox(width: 24),
-                    ActionGroup(
+                    VenireActionGroup(
                       fill: scheme.tertiaryContainer,
                       children: [
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.search,
                           tooltip: '搜索',
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.sort,
                           tooltip: '排序',
                           onPressed: () {},
@@ -844,30 +839,30 @@ void main() {
               ),
               _Block(
                 title:
-                    'ActionGroup(axis: Axis.vertical) — 同一份槽，换方向不换口径（竖排锁宽 40）；右：fill 另传一档',
+                    'VenireActionGroup(axis: Axis.vertical) — 同一份槽，换方向不换口径（竖排锁宽 40）；右：fill 另传一档',
                 child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    ActionGroup(
+                    VenireActionGroup(
                       axis: Axis.vertical,
                       children: [
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.layers,
                           tooltip: '图层',
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.gridPlus,
                           tooltip: '网格',
                           onPressed: () {},
                         ),
-                        ActionToggleButton(
+                        VenireActionToggleButton(
                           glyph: AppGlyphs.bookmark,
                           tooltip: '书签（on）',
                           on: true,
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.settings,
                           tooltip: '设置（disabled）',
                           enabled: false,
@@ -876,16 +871,16 @@ void main() {
                       ],
                     ),
                     const SizedBox(width: 24),
-                    ActionGroup(
+                    VenireActionGroup(
                       axis: Axis.vertical,
                       fill: scheme.secondaryContainer,
                       children: [
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.wand,
                           tooltip: '魔法',
                           onPressed: () {},
                         ),
-                        ActionIconButton(
+                        VenireActionIconButton(
                           glyph: AppGlyphs.more,
                           tooltip: '更多',
                           onPressed: () {},
@@ -896,12 +891,12 @@ void main() {
                 ),
               ),
               const _Block(
-                title: 'ActionGroupMetrics（全应用一份的度量）',
+                title: 'VenireActionGroupMetrics（全应用一份的度量）',
                 child: Text(
                   'buttonSize 40 · iconSize 20 · gapWithinGroup 4 · gapBetweenGroups 12 · '
-                  'wellPadding 2 · radius = ControlShape.trackCorner 16\n'
+                  'wellPadding 2 · radius = VenireShapes.large 16\n'
                   '工具条按钮的按压反馈是 ElasticPress 形变（不是水波纹），所以 '
-                  'ActionIconButton.style 把 pressed 档 overlay 抹平。',
+                  'VenireActionIconButton.style 把 pressed 档 overlay 抹平。',
                   style: TextStyle(fontSize: 11.5, height: 1.5),
                 ),
               ),
@@ -2764,7 +2759,7 @@ void main() {
                     ],
                     selectedIndex: 1,
                     onSelected: (_) {},
-                    trailing: ActionIconButton(
+                    trailing: VenireActionIconButton(
                       glyph: AppGlyphs.add,
                       tooltip: '新建',
                       onPressed: () {},
@@ -3007,7 +3002,7 @@ void main() {
                     onSelected: (_) {},
                     overflowLabel: '折叠',
                     style: BreadcrumbStyle.expressive,
-                    trailing: ActionIconButton(
+                    trailing: VenireActionIconButton(
                       glyph: AppGlyphs.refresh,
                       tooltip: '刷新',
                       onPressed: () {},
@@ -3045,10 +3040,10 @@ void main() {
               runSpacing: 4,
               children: [
                 for (final (label, shape) in <(String, OutlinedBorder)>[
-                  ('ControlShape.rounded 12', ControlShape.rounded),
-                  ('ControlShape.track 16', ControlShape.track),
-                  ('ControlShape.withCorner(8)', ControlShape.withCorner(8)),
-                  ('ControlShape.withCorner(14)', ControlShape.withCorner(14)),
+                  ('VenireShapes.allShape(VenireShapes.medium) 12', VenireShapes.allShape(VenireShapes.medium)),
+                  ('VenireShapes.cardShape 16', VenireShapes.cardShape),
+                  ('VenireShapes.allShape(8)', VenireShapes.allShape(8)),
+                  ('VenireShapes.allShape(14)', VenireShapes.allShape(14)),
                   ('AppShape.full（RoundedSuperellipse）', AppShape.full),
                 ])
                   _Cell(
@@ -3089,113 +3084,6 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     await _write(tester, boundary, 'c3-breadcrumb-and-shape-tokens-dark');
-  });
-
-  testWidgets('C4 LiquidGlassSurface 厚度档 + 退化档', (tester) async {
-    final boundary = GlobalKey();
-    await _pumpSheet(
-      tester,
-      boundary: boundary,
-      size: const Size(1160, 560),
-      child: Padding(
-        padding: const EdgeInsets.all(20),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            const Text(
-              'LiquidGlassSurface(child:, thickness: LiquidGlassThickness, borderRadius / radius, '
-              'lightAngle:, opacity:, enabled:, spec: LiquidGlassSpec, shadowScale:) — 身后必须有东西才读得出 blur',
-              style: TextStyle(
-                fontSize: 12.5,
-                fontWeight: FontWeight.w800,
-                height: 1.35,
-              ),
-            ),
-            const SizedBox(height: 12),
-            Expanded(
-              child: Stack(
-                children: [
-                  Positioned.fill(
-                    child: CustomPaint(painter: _BackdropPainter()),
-                  ),
-                  Positioned(
-                    left: 24,
-                    top: 20,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        for (final thickness in LiquidGlassThickness.values)
-                          Padding(
-                            padding: const EdgeInsets.only(bottom: 12),
-                            child: LiquidGlassSurface(
-                              thickness: thickness,
-                              radius: kDefaultPanelRadius,
-                              child: SizedBox(
-                                width: 430,
-                                height: 46,
-                                child: Center(
-                                  child: Text(
-                                    'thickness = ${thickness.name}',
-                                    style: const TextStyle(fontSize: 13),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                      ],
-                    ),
-                  ),
-                  Positioned(
-                    right: 24,
-                    top: 20,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.end,
-                      children: [
-                        LiquidGlassSurface(
-                          thickness: LiquidGlassThickness.thick,
-                          borderRadius: BorderRadius.circular(28),
-                          opacity: .82,
-                          lightAngle: 210,
-                          shadowScale: 1.6,
-                          child: const SizedBox(
-                            width: 250,
-                            height: 92,
-                            child: Center(
-                              child: Text(
-                                'borderRadius 28 / opacity .82\nlightAngle 210 / shadowScale 1.6',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(fontSize: 12, height: 1.4),
-                              ),
-                            ),
-                          ),
-                        ),
-                        const SizedBox(height: 14),
-                        LiquidGlassSurface(
-                          enabled: false,
-                          borderRadius: BorderRadius.circular(16),
-                          child: const SizedBox(
-                            width: 250,
-                            height: 62,
-                            child: Center(
-                              child: Text(
-                                'enabled = false（不 blur 的退化档）',
-                                style: TextStyle(fontSize: 12),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-    expect(tester.takeException(), isNull);
-    await _write(tester, boundary, 'c4-liquid-glass-dark');
   });
 
   testWidgets('C5 ExpressiveRayMenu（轮盘）', (tester) async {
@@ -3514,7 +3402,7 @@ void main() {
   });
 
   testWidgets(
-    'C8 SectionHeader / PopupSelectField / FluentPopupMenuButton / ErrorView / ToastCard',
+    'C8 VenireSectionHeader / PopupSelectField / FluentPopupMenuButton / ErrorView / ToastCard',
     (tester) async {
       final boundary = GlobalKey();
       await _pumpSheet(
@@ -3524,13 +3412,13 @@ void main() {
         child: _Blocks(
           blocks: [
             _Block(
-              title: 'SectionHeader(title:, subtitle:, onTap:, margin:)',
+              title: 'VenireSectionHeader(title:, subtitle:, onTap:, margin:)',
               child: SizedBox(
                 width: 640,
                 child: Column(
                   children: [
-                    const SectionHeader(title: '没有右箭头的分节', subtitle: '副标题在右'),
-                    SectionHeader(
+                    const VenireSectionHeader(title: '没有右箭头的分节', subtitle: '副标题在右'),
+                    VenireSectionHeader(
                       title: '可以点进去的分节',
                       subtitle: '3 项',
                       onTap: () {},
@@ -3822,20 +3710,20 @@ void main() {
           ),
           _Block(
             title:
-                'JellyHover(builder: (context, swellX, swellY) => …) 静止档 + 一屏标准 Expressive 控件（M3EButton / M3EChip / M3ESwitch / M3ESlider / M3EFab）',
+                'VenireHoverProgress(builder: (context, swellX, swellY) => …) 静止档 + 一屏标准 Expressive 控件（M3EButton / M3EChip / M3ESwitch / M3ESlider / M3EFab）',
             child: Wrap(
               spacing: 12,
               runSpacing: 12,
               children: [
-                JellyHover(
+                VenireHoverProgress(
                   builder: (context, swellX, swellY) => Container(
                     width: 170,
                     height: 64,
                     decoration: BoxDecoration(
                       color: Theme.of(context).colorScheme.secondaryContainer,
-                      borderRadius: BorderRadius.circular(ControlShape.corner),
+                      borderRadius: BorderRadius.circular(VenireShapes.medium),
                     ),
-                    child: const Center(child: Text('JellyHover 内容')),
+                    child: const Center(child: Text('VenireHoverProgress 内容')),
                   ),
                 ),
                 M3EButton(
@@ -4649,7 +4537,7 @@ void main() {
     await _write(tester, boundary, 'c11-gesture-board-and-reveal-dark');
   });
 
-  testWidgets('C12 showMultiChoiceListDialog（PopupPanel + CheckboxListTile）', (
+  testWidgets('C12 showVenireMultiChoiceDialog（PopupPanel + CheckboxListTile）', (
     tester,
   ) async {
     final boundary = GlobalKey();
@@ -4660,13 +4548,13 @@ void main() {
       child: Builder(
         builder: (context) => Center(
           child: FilledButton(
-            onPressed: () => showMultiChoiceListDialog(
+            onPressed: () => showVenireMultiChoiceDialog(
               context,
               title: '选择要导出的图源',
               options: const [
-                MultiChoiceDialogOption(label: 'Bika', value: 'bika'),
-                MultiChoiceDialogOption(label: '禁漫', value: 'jm'),
-                MultiChoiceDialogOption(label: '本地', value: 'local'),
+                VenireMultiChoiceOption(label: 'Bika', value: 'bika'),
+                VenireMultiChoiceOption(label: '禁漫', value: 'jm'),
+                VenireMultiChoiceOption(label: '本地', value: 'local'),
               ],
               initialSelected: const {'bika'},
               useFilledConfirmButton: true,

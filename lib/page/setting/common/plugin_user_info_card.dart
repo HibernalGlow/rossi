@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 import 'package:zephyr/type/enum.dart';
 

@@ -1,7 +1,7 @@
 /// 放大镜层：跟着指针在画面上摆一颗取样透镜。
 ///
 /// 门序逐条对齐上游 mImageViewer 的 `draw_fs_loupe_if_active`
-/// （`vendor/mimageviewer/src/ui_fullscreen.rs:41723-41845`）：
+/// （mImageViewer 上游 UI 参考实现）：
 /// 先判开关，再判「有没有要跟的指针」，再判「取样窗口里还有没有画面」，
 /// 再判旋转，最后才是几何与画。**任何一道不过就整块不画**，
 /// 不留上一帧的焦点（上游那几条都是 `return`）。

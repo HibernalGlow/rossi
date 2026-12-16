@@ -1,11 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 import 'package:zephyr/widgets/expressive/expressive_shape.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator, VenireElasticButton, VenireElasticPress;
 
 /// 阅读增强的统一入口。触控区域固定，形状跟随项目的弹簧选中态。
 class ReaderToolbarFeatureButton extends StatefulWidget {
@@ -105,7 +105,7 @@ class _ReaderToolbarFeatureButtonState extends State<ReaderToolbarFeatureButton>
             onLongPressCancel: widget.onLongPressEnd,
             child: ActionBubbleTarget(
               corner: 24,
-              child: ElasticButton(
+              child: VenireElasticButton(
                 enabled: !MediaQuery.disableAnimationsOf(context),
                 child: ListenableBuilder(
                   listenable: _selection,
@@ -137,7 +137,7 @@ class _ReaderToolbarFeatureButtonState extends State<ReaderToolbarFeatureButton>
                               to: widget.shape!.pressedShape,
                               progress: _selection.value,
                             ),
-                    ).merge(ElasticPress.buttonStyle),
+                    ).merge(VenireElasticPress.materialUiButtonStyle),
                     child: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [

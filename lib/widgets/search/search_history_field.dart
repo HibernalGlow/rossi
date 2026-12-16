@@ -7,7 +7,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/search/search_history_popup.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 typedef HistorySearchFieldBuilder = Widget Function(
   BuildContext context,
@@ -233,7 +233,7 @@ class _SearchHistoryAutocompleteState extends State<SearchHistoryAutocomplete> {
     canRequestFocus: false,
     descendantsAreTraversable: false,
     child: TextFieldTapRegion(
-      child: ElasticPress(
+      child: VenireElasticPress(
         key: _buttonKey,
         enabled:
             widget.enabled &&
@@ -241,7 +241,7 @@ class _SearchHistoryAutocompleteState extends State<SearchHistoryAutocomplete> {
             !MediaQuery.disableAnimationsOf(context),
         child: IconButton.filledTonal(
           tooltip: t.search.history,
-          style: ElasticPress.buttonStyle.merge(
+          style: VenireElasticPress.materialUiButtonStyle.merge(
             IconButton.styleFrom(
               minimumSize: const Size(48, 48),
               backgroundColor: Colors.transparent,

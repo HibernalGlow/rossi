@@ -4,7 +4,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/type/breadcrumb_style.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/navigation/path_breadcrumb.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 直接预览生产组件，两种样式使用同一条示例路径。
 class BreadcrumbStylePicker extends StatelessWidget {
@@ -38,7 +38,7 @@ class BreadcrumbStylePicker extends StatelessWidget {
               child: ActionBubbleTarget(
                 enabled: animate,
                 corner: 20,
-                child: ElasticPress(
+                child: VenireElasticPress(
                   enabled: animate && !MediaQuery.disableAnimationsOf(context),
                   child: Material(
                     color: value == style

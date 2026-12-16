@@ -46,13 +46,20 @@ void main() {
     addTearDown(tester.view.reset);
   }
 
-  ActionBubblePainter bubble(WidgetTester tester) => tester
-      .widgetList<CustomPaint>(find.byType(CustomPaint))
-      .map((paint) => paint.foregroundPainter)
-      .whereType<ActionBubblePainter>()
-      .first;
+  AnimatedOpacity hoverOverlayFor(WidgetTester tester, String label) =>
+      tester.widget<AnimatedOpacity>(
+        find.descendant(
+          of: find
+              .ancestor(
+                of: find.text(label),
+                matching: find.byType(ActionBubbleTarget),
+              )
+              .first,
+          matching: find.byType(AnimatedOpacity),
+        ),
+      );
 
-  testWidgets('分类高亮连续移动，途中反向不跳位；切换保留详情编辑状态', (tester) async {
+  testWidgets('分类悬停使用普通淡入淡出高亮，切换保留详情编辑状态', (tester) async {
     await viewport(tester);
     await tester.pumpWidget(host());
     await tester.pumpAndSettle();
@@ -60,18 +67,17 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.text('外观')));
     await tester.pumpAndSettle();
-    final first = bubble(tester).rect();
+    expect(hoverOverlayFor(tester, '外观').opacity, 1.0);
+    expect(hoverOverlayFor(tester, '文件').opacity, 0.0);
     await mouse.moveTo(tester.getCenter(find.text('文件')));
     await tester.pump();
-    expect(bubble(tester).rect(), first);
-    await tester.pump(const Duration(milliseconds: 80));
-    final travelling = bubble(tester).rect();
-    expect(travelling.center.dy, greaterThan(first.center.dy));
-    await mouse.moveTo(tester.getCenter(find.text('外观')));
-    await tester.pump();
-    expect(bubble(tester).rect().center.dy, closeTo(travelling.center.dy, .01));
+    expect(hoverOverlayFor(tester, '外观').opacity, 0.0);
+    expect(hoverOverlayFor(tester, '文件').opacity, 1.0);
     await tester.pumpAndSettle();
-    expect(bubble(tester).rect().center.dy, closeTo(first.center.dy, .01));
+    await mouse.moveTo(tester.getCenter(find.text('外观')));
+    await tester.pumpAndSettle();
+    expect(hoverOverlayFor(tester, '外观').opacity, 1.0);
+    expect(hoverOverlayFor(tester, '文件').opacity, 0.0);
     await mouse.removePointer();
     await tester.enterText(find.byKey(const ValueKey('input-a')), '保留的内容');
     await tester.tap(find.text('文件'));
@@ -82,7 +88,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('减少动画时悬停立即落位，不留下弹簧帧', (tester) async {
+  testWidgets('减少动画时悬停过渡时长缩短，无弹簧帧残留', (tester) async {
     await viewport(tester);
     await tester.pumpWidget(host(reduced: true));
     await tester.pumpAndSettle();
@@ -90,13 +96,14 @@ void main() {
     await mouse.addPointer(location: Offset.zero);
     await mouse.moveTo(tester.getCenter(find.text('外观')));
     await tester.pump();
-    final first = bubble(tester).rect();
+    final overlayA = hoverOverlayFor(tester, '外观');
+    expect(overlayA.opacity, 1.0);
+    expect(overlayA.duration, lessThan(ExpressiveMotion.effectDuration));
     await mouse.moveTo(tester.getCenter(find.text('文件')));
     await tester.pump();
-    expect(bubble(tester).rect().center.dy, greaterThan(first.center.dy));
-    final landed = bubble(tester).rect();
-    await tester.pump(const Duration(milliseconds: 200));
-    expect(bubble(tester).rect(), landed);
+    expect(hoverOverlayFor(tester, '外观').opacity, 0.0);
+    expect(hoverOverlayFor(tester, '文件').opacity, 1.0);
+    await tester.pumpAndSettle();
     await mouse.removePointer();
   });
 

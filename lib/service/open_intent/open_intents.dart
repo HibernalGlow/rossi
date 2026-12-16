@@ -13,7 +13,7 @@ import 'package:zephyr/util/storage/path_util.dart';
 /// 能用的 `BuildContext`，push 不了任何路由。所以先在进程里存着，首页挂载后一次取走。
 ///
 /// # 为什么不做扩展名白名单
-/// 「什么算能打开的东西」判定在 Rust（`rossi_local_core`：散图文件夹、zip/cbz、
+/// 「什么算能打开的东西」判定在 Rust（`wulfperl`：散图文件夹、zip/cbz、
 /// rar/cbr、7z/cb7、tar 系列，以及 pdf），Dart 这边再抄一份必然抄漏 ——
 /// 漏掉的类型会在菜单里被拒成「打不开这种类型」，而那是假话。
 /// 这里只挡两件事：**网络地址**（`http://…` 不是磁盘路径）和**根本不存在的路径**。

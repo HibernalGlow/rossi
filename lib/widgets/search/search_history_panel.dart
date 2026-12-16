@@ -5,7 +5,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 两个历史入口共用现成的 Expressive 分组列表与全仓弹层表面。
 class SearchHistoryPanel extends StatefulWidget {
@@ -125,7 +125,7 @@ class _SearchHistoryPanelState extends State<SearchHistoryPanel> {
                             enabled: animate,
                             observeFocus: false,
                             corner: 20,
-                            child: ElasticPress(
+                            child: VenireElasticPress(
                               enabled: animate,
                               child: M3EListItem(
                                 headline: widget.queries[index],
@@ -145,10 +145,10 @@ class _SearchHistoryPanelState extends State<SearchHistoryPanel> {
                     ),
                   ),
                   const SizedBox(height: 8),
-                  ElasticPress(
+                  VenireElasticPress(
                     enabled: animate,
                     child: TextButton.icon(
-                      style: ElasticPress.buttonStyle.merge(
+                      style: VenireElasticPress.materialUiButtonStyle.merge(
                         TextButton.styleFrom(
                           minimumSize: const Size(48, 48),
                           shape: const StadiumBorder(),

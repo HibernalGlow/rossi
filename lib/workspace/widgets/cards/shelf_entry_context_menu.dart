@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
-import 'package:zephyr/widgets/context_menu/context_menu_region.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/model/shelf_entry_menu_definition.dart';
 import 'package:zephyr/workspace/model/shelf_entry_menu_spec.dart';
 
@@ -28,7 +28,7 @@ import 'package:zephyr/workspace/model/shelf_entry_menu_spec.dart';
 ///
 /// # 触发方式：桌面右键 + 触摸长按
 ///
-/// 两个手势都挂，不按平台分叉（理由见 `ContextMenuRegion` 顶部注释）：
+/// 两个手势都挂，不按平台分叉（理由见 `VenireGestureContextMenuRegion` 顶部注释）：
 /// 按 `defaultTargetPlatform` 分叉会在「带触摸屏的桌面」上错。
 class ShelfEntryContextMenuRegion extends StatelessWidget {
   const ShelfEntryContextMenuRegion({
@@ -81,7 +81,7 @@ class ShelfEntryContextMenuRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return ContextMenuRegion(enabled: enabled, onOpen: _openAt, child: child);
+    return VenireGestureContextMenuRegion(enabled: enabled, onOpen: _openAt, child: child);
   }
 }
 

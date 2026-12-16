@@ -2,7 +2,7 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -212,7 +212,7 @@ class InsightSelectable extends StatelessWidget {
   Widget build(BuildContext context) => ActionBubbleTarget(
     enabled: !eInkInstantRoutes,
     corner: 12,
-    child: ElasticPress(
+    child: VenireElasticPress(
       enabled: !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(context),
       child: TextButton(
         onPressed: onSelected,
@@ -225,7 +225,7 @@ class InsightSelectable extends StatelessWidget {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 )
-                .merge(ElasticPress.buttonStyle)
+                .merge(VenireElasticPress.materialUiButtonStyle)
                 .copyWith(
                   overlayColor: const WidgetStatePropertyAll(
                     Colors.transparent,

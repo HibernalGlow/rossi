@@ -23,7 +23,6 @@ import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/gpu/local_file_tree_sheet.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
@@ -37,13 +36,18 @@ import 'package:zephyr/network/sync/sync_service.dart';
 import 'package:zephyr/util/async/debouncer.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireNavigationLayerBuilder;
+    hide
+        NavigationDock,
+        NavigationDockDestination,
+        clampNarrowNavigationWidth,
+        kDefaultNarrowNavigationWidth,
+        kMaxNarrowNavigationWidth,
+        kMinNarrowNavigationWidth;
 import 'package:venire_window_chrome/venire_window_chrome.dart';
 import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
 import 'package:zephyr/widgets/navigation/navigation_dock.dart';
 import 'package:zephyr/widgets/navigation/navigation_layout.dart';
 import 'package:zephyr/widgets/navigation/rossi_navigation_visual_prefs.dart';
-import 'package:zephyr/widgets/action_group.dart';
 import 'package:zephyr/widgets/navigation/navigation_entries.dart';
 import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
 import 'package:zephyr/workspace/model/workspace_presence.dart';
@@ -560,14 +564,14 @@ class _NavigationBarState extends State<NavigationBar> {
                 labelMode: visualPrefs.dockLabelMode,
                 trailing: bottomEntries.isEmpty
                     ? null
-                    : ActionGroup(
+                    : VenireActionGroup(
                         children: [
                           for (final (index, id) in bottomEntries.indexed) ...[
                             if (index > 0)
                               const SizedBox(
-                                width: ActionGroupMetrics.gapWithinGroup,
+                                width: VenireActionGroupMetrics.gapWithinGroup,
                               ),
-                            ActionIconButton(
+                            VenireActionIconButton(
                               glyph: id.glyph,
                               tooltip: id.label,
                               onPressed: () => _invokeAction(id),

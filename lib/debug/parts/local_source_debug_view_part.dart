@@ -152,7 +152,7 @@ extension _LocalSourceDebugViewPart on _LocalSourceDebugPageState {
           padding: EdgeInsets.all(24),
           child: Text(
             '选一个漫画文件夹，或一个 CBZ / CBR 归档。\n'
-            '读取路径：Dart → FRB → rossi_local_core → 归档，每页都重开归档（不常驻句柄）。\n'
+            '读取路径：Dart → FRB → wulfperl → 归档，每页都重开归档（不常驻句柄）。\n'
             '翻页后看「分段耗时」：读页 / 解码 / 上屏 各占多少。',
             textAlign: TextAlign.center,
           ),

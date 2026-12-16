@@ -13,7 +13,7 @@ import 'package:zephyr/src/rust/api/mimage_onnx.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
 abstract final class ImageDenoiseModel {
-  // 与 vendor/mimageviewer 的已审计权重一致；更新上游时显式更新版本和摘要。
+  // 与 Wulfperl 来源清单中的已审计权重一致；更新上游时显式更新版本和摘要。
   static const revision = 'bb6ca0c665544da10b1acb061b590512acd0a4a4';
   static const expectedBytes = 29620809;
   static const digest =

@@ -1,5 +1,5 @@
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/motion/retained_panel_switcher.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 书架内容与泳道共用同一套过渡，访问过的列表保留状态。
 class BookshelfPanels extends StatefulWidget {
@@ -45,7 +45,7 @@ class _BookshelfPanelsState extends State<BookshelfPanels> {
       onHorizontalDragUpdate: (details) =>
           _dragDistance += details.primaryDelta ?? 0,
       onHorizontalDragEnd: _finishSwipe,
-      child: RetainedPanelSwitcher(
+      child: VenireRetainedPanelSwitcher(
         selectedId: '${widget.selectedIndex}',
         children: {
           for (var i = 0; i < widget.children.length; i++)

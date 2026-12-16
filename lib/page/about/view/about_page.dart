@@ -16,7 +16,7 @@ import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/service/update/check_update.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/workspace/widgets/cards/expressive_widgets.dart';
 
 // --- 项目标识 ---
@@ -268,7 +268,7 @@ class _AboutPageState extends State<AboutPage> {
           final scale = MediaQuery.textScalerOf(context).scale(16) / 16;
           final compact = constraints.maxWidth < 420 * scale.clamp(1.0, 1.5);
 
-          final avatar = ElasticPress(
+          final avatar = VenireElasticPress(
             enabled: animate,
             child: Stack(
               clipBehavior: Clip.none,
@@ -572,7 +572,7 @@ class _AboutPageState extends State<AboutPage> {
                       ),
                     ),
                     const SizedBox(width: 8),
-                    ElasticButton(
+                    VenireElasticButton(
                       enabled:
                           !eInkInstantRoutes &&
                           !MediaQuery.disableAnimationsOf(context),
@@ -840,7 +840,7 @@ class _AboutPageState extends State<AboutPage> {
             ),
           ),
           actions: [
-            ElasticButton(
+            VenireElasticButton(
               enabled:
                   !eInkInstantRoutes && !MediaQuery.disableAnimationsOf(ctx),
               child: FilledButton.tonal(

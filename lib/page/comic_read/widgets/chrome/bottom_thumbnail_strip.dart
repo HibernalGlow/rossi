@@ -12,7 +12,7 @@ import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// Expressive 水平胶卷缩略图条（Thumbnail Strip）。
 ///
@@ -380,7 +380,7 @@ class _BottomThumbnailStripState extends State<BottomThumbnailStrip> {
 
     return ActionBubbleTarget(
       corner: 16,
-      child: ElasticButton(
+      child: VenireElasticButton(
         enabled: !MediaQuery.disableAnimationsOf(context),
         child: Semantics(
           label: t.reader.thumbnailStripJumpToPage(page: index + 1),

@@ -4,7 +4,6 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_info/action/comic_info_action_entry.dart';
 import 'package:zephyr/page/comic_info/action/comic_info_action_scope.dart';
 import 'package:zephyr/page/comic_info/widgets/comic_info_action_rail.dart';
-import 'package:zephyr/widgets/glass/liquid_glass.dart';
 
 /// 只测 rail 本身：不起 `ComicInfoPage`（那要 ObjectBox + 好几个 bloc + 一次网络），
 /// 用一个假 scope 钉住「点下去之后到底调了哪个方法」——也就是派发真的按注册表 id 走，
@@ -214,7 +213,7 @@ void main() {
       );
       expect(find.byType(IconButton), findsNWidgets(2), reason: 'glass=$glass');
       expect(
-        find.byType(glass ? LiquidGlassSurface : Material),
+        find.byType(Material),
         findsWidgets,
         reason: 'glass=$glass 时该有它那一档承底',
       );

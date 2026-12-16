@@ -128,35 +128,36 @@ void main() {
     expect(opened, [WorkspaceTool.settings]);
   });
 
-  testWidgets('快捷入口沿用连续悬停，减少动画时立即反馈', (tester) async {
+  testWidgets('快捷入口使用逐项普通悬停高亮，减少动画时瞬时反馈', (tester) async {
     await tester.pumpWidget(subject(width: 700, reduced: true));
     await tester.pumpAndSettle();
     final pointer = await tester.createGesture(kind: PointerDeviceKind.mouse);
     await pointer.addPointer(location: Offset.zero);
-    ActionBubblePainter painter() =>
-        tester
-                .widget<CustomPaint>(
-                  find
-                      .ancestor(
-                        of: tool(WorkspaceTool.appearance),
-                        matching: find.byWidgetPredicate(
-                          (widget) =>
-                              widget is CustomPaint &&
-                              widget.foregroundPainter is ActionBubblePainter,
-                        ),
-                      )
-                      .first,
+    double hoverOpacity(WorkspaceTool target) {
+      final bubbleTarget = find.ancestor(
+        of: tool(target),
+        matching: find.byType(ActionBubbleTarget),
+      );
+      return tester
+          .widget<AnimatedOpacity>(
+            find
+                .descendant(
+                  of: bubbleTarget.first,
+                  matching: find.byType(AnimatedOpacity),
                 )
-                .foregroundPainter!
-            as ActionBubblePainter;
+                .first,
+          )
+          .opacity;
+    }
+
     await pointer.moveTo(tester.getCenter(tool(WorkspaceTool.appearance)));
     await tester.pump();
-    final first = painter().rect();
-    expect(painter().alpha(), 1);
+    expect(hoverOpacity(WorkspaceTool.appearance), 1.0);
+    expect(hoverOpacity(WorkspaceTool.reader), 0.0);
     await pointer.moveTo(tester.getCenter(tool(WorkspaceTool.reader)));
     await tester.pump();
-    expect(painter().rect(), isNot(first));
-    expect(painter().alpha(), 1);
+    expect(hoverOpacity(WorkspaceTool.appearance), 0.0);
+    expect(hoverOpacity(WorkspaceTool.reader), 1.0);
     await pointer.removePointer();
   });
 

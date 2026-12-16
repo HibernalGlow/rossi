@@ -8,7 +8,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/reader/animated_frame_controller.dart';
 import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/spring_lens/elastic_press.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 动图逐帧缩略图条（用于底栏展开缩略图时按每一帧显示动图内容）。
 class AnimatedFrameThumbnailStrip extends StatefulWidget {
@@ -354,7 +354,7 @@ class _AnimatedFrameThumbnailStripState
     final activeBorderColor = theme.colorScheme.primary;
     return ActionBubbleTarget(
       corner: 16,
-      child: ElasticButton(
+      child: VenireElasticButton(
         enabled: !MediaQuery.disableAnimationsOf(context),
         child: Semantics(
           label: '第 ${frame.index + 1} 帧',
@@ -503,7 +503,7 @@ class AnimatedFrameProgressBar extends StatelessWidget {
                 ),
               ),
               Expanded(
-                child: Slider(
+                child: M3ESlider(
                   value: current.toDouble(),
                   min: 0,
                   max: (total - 1).toDouble(),

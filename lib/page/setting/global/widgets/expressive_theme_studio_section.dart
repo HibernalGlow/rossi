@@ -3,8 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/energy.dart'
     show VenireThemeStyleOption, VenireThemeStyleSwitcherCard;
-import 'package:venire_design_system/venire_design_system.dart'
-    show EnergyThemePack, ExpressiveThemePack, VenireSlider;
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';

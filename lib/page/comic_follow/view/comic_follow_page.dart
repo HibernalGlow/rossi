@@ -1,4 +1,3 @@
-import 'package:zephyr/ui/ui.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +19,7 @@ import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
 class ComicFollowPage extends StatefulWidget {

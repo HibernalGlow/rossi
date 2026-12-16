@@ -150,7 +150,7 @@ abstract class DiscoverSettingState with _$DiscoverSettingState {
 /// 操作绑定（ADR-0015）的持久化。
 ///
 /// [bindingsJson] 存的是**引擎的绑定包**（`InputBindingsConfig` 的 JSON，
-/// schema 的权威在 `rossi_local_core::operation_binding`）：Dart 侧只当字符串拿着，
+/// schema 的权威在 `wulfperl::operation_binding`）：Dart 侧只当字符串拿着，
 /// 需要时整串喂给 FRB。这里**不建**一套 Dart 强类型镜像 —— 建了就得跟着 schema 改生成物，
 /// 而 ADR-0015 要的是「换外壳时绑定表零改动」。
 ///

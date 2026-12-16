@@ -45,7 +45,7 @@ Future<Float32List> localVideoWavePeaks({
 /// 和 [`local_page_bytes`] 的分工必须说清，否则很容易用错：
 /// - `local_page_bytes` 给的是**编码字节**，Dart 侧自己解 —— 只对 Dart 引擎认识的格式有效。
 ///   Windows 引擎没有 AV1 解码器，所以 avif 走那条路只会得到
-///   `Could not decompress image.`（实测见 `rossi_local_core::page_order`）。
+///   `Could not decompress image.`（实测见 `wulfperl::page_order`）。
 /// - 这一条走 **Rust 侧解码器**，是 avif 目前唯一能出图的路。
 ///
 /// # `target_width`：这个参数决定这条路径能不能用
@@ -57,7 +57,7 @@ Future<Float32List> localVideoWavePeaks({
 ///
 /// 给了 `target_width` 之后，位图按宽度降采样（不放大），后面那 1260 ms
 /// 随位图大小等比下降：缩到 768 px 时位图 3.4 MB，Rust 侧总成本约 305 ms。
-/// 完整档位实测见 `rossi_local_core::decode::decode_rgba_scaled`。
+/// 完整档位实测见 `wulfperl::decode::decode_rgba_scaled`。
 ///
 /// # 这是过渡形态，不是终点
 ///
@@ -134,7 +134,7 @@ int localOpenSessionCount() =>
 /// 关闭全部会话。用于「换书」「退出阅读器」这类整批释放的场景。
 int localCloseAll() => RustLib.instance.api.crateApiLocalLocalCloseAll();
 
-/// 装上用户自定义的媒体格式表。见 `rossi_local_core::media_formats`。
+/// 装上用户自定义的媒体格式表。见 `wulfperl::media_formats`。
 ///
 /// 三个参数都是**小写、不含点**的后缀列表，空数组表示该档不覆盖默认：
 /// - `image` / `video`：非空即**替换**内置默认表（neoview `media.ts:64-65` 的语义）。
@@ -203,7 +203,7 @@ class LocalDecodeFailure {
 enum LocalDecodeFailureKind {
   /// 核心没有这个格式的解码器（`heic` / `heif`；`jxl` 开了后端 feature 就进
   /// 核心档了），要交外壳 —— 而外壳解得动与否取决于平台
-  /// （Windows 引擎实测解不动，见 `rossi_local_core::page_order`）。
+  /// （Windows 引擎实测解不动，见 `wulfperl::page_order`）。
   shellOnlyFormat,
 
   /// 核心有解码器但没解出来：字节损坏、内容与格式不符等。
@@ -551,7 +551,7 @@ class LocalSourceInfo {
           totalBytes == other.totalBytes;
 }
 
-/// 来源类型。与 `rossi_local_core::SourceKind` 一一对应（单独声明是为了不受
+/// 来源类型。与 `wulfperl::SourceKind` 一一对应（单独声明是为了不受
 /// 依赖里的类型改动直接影响 Dart 侧的枚举名）。
 enum LocalSourceKind { folder, zip, rar, mediaFile }
 
