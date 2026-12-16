@@ -137,6 +137,8 @@ dependencies:
   flutter_sticky_header: ^0.11.0 # UI: 分组吸顶组头
   venire_media_player:
     path: ../../flutter/packages/venire_media_player
+  venire_contracts:
+    path: ../../flutter/packages/venire_contracts
   venire_assets:
     path: ../../flutter/packages/venire_assets
 

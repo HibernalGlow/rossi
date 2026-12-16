@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:venire_contracts/venire_contracts.dart'
+    show ReaderPlaybackHandoff;
 import 'package:venire_media_player/venire_media_player.dart' as player;
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/video/rossi_media_player_adapter.dart';
@@ -30,6 +32,7 @@ class VideoPageSurface extends StatelessWidget {
     this.onScreenshotTaken,
     this.active = true,
     this.fit = BoxFit.contain,
+    this.playbackHandoff,
   });
 
   final player.VideoPageTarget target;
@@ -48,6 +51,7 @@ class VideoPageSurface extends StatelessWidget {
   final ValueChanged<String>? onScreenshotTaken;
   final bool active;
   final BoxFit fit;
+  final ReaderPlaybackHandoff? playbackHandoff;
 
   @override
   Widget build(BuildContext context) {
@@ -86,6 +90,7 @@ class VideoPageSurface extends StatelessWidget {
       onScreenshotTaken: onScreenshotTaken,
       active: active,
       fit: fit,
+      playbackHandoff: playbackHandoff,
     );
   }
 }

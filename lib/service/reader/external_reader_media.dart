@@ -166,10 +166,17 @@ class ExternalReaderMediaRegistry {
       _registeredSources.add(normalized);
     }
     final key = _key(entry.sourceId, entry.comicId);
-    _entries.remove(key);
+    final replaced = _entries.remove(key);
+    if (replaced?.playbackHandoff != null &&
+        !identical(replaced!.playbackHandoff, entry.playbackHandoff)) {
+      unawaited(replaced.playbackHandoff!.release());
+    }
     _entries[key] = entry;
     while (_entries.length > _maxEntries) {
-      _entries.remove(_entries.keys.first);
+      final evicted = _entries.remove(_entries.keys.first);
+      if (evicted?.playbackHandoff != null) {
+        unawaited(evicted!.playbackHandoff!.release());
+      }
     }
   }
 
