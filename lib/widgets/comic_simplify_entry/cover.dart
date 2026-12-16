@@ -1,21 +1,31 @@
 import 'dart:io';
 
-import 'package:zephyr/widgets/library_image_geometry.dart';
-
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/config/global/theme_shape.dart';
 import 'package:zephyr/main.dart';
 import 'package:venire_design_system/venire_design_system.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
 
 import 'package:zephyr/widgets/picture_bloc/bloc/picture_bloc.dart';
 import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
-
-import 'package:venire_design_system/icons.dart';
 import 'package:venire_assets/venire_assets.dart';
+
+/// 暂时把当前书架已解码的封面交给同图源的新卡片，避免列表重排时闪回占位。
+/// 缓存仅由书架动效持有，不创建全局图片缓存。
+class CoverThumbnailScope extends InheritedWidget {
+  const CoverThumbnailScope({
+    super.key,
+    required this.images,
+    required super.child,
+  });
+
+  final Map<PictureInfo, ImageProvider> images;
+
+  @override
+  bool updateShouldNotify(CoverThumbnailScope oldWidget) => false;
+}
 
 class CoverWidget extends StatefulWidget {
   final String fileServer;
@@ -39,6 +49,32 @@ class CoverWidget extends StatefulWidget {
     this.height,
   });
 
+  /// 读取一张已挂载封面的实际边界与解码 provider，供书架重排动画复用。
+  static ({Rect bounds, PictureInfo picture, ImageProvider? image})? snapshot(
+    BuildContext card,
+  ) {
+    ({Rect bounds, PictureInfo picture, ImageProvider? image})? result;
+    void visit(Element element) {
+      if (result != null) return;
+      if (element is StatefulElement && element.state is _CoverWidgetState) {
+        final bounds = ComicCoverFlight.bounds(element);
+        if (bounds != null) {
+          final state = element.state as _CoverWidgetState;
+          result = (
+            bounds: bounds,
+            picture: state._pictureInfo,
+            image: state._imageProvider,
+          );
+        }
+        return;
+      }
+      element.visitChildElements(visit);
+    }
+
+    card.visitChildElements(visit);
+    return result;
+  }
+
   @override
   State<CoverWidget> createState() => _CoverWidgetState();
 }
@@ -50,12 +86,16 @@ class _CoverWidgetState extends State<CoverWidget> {
 
   /// 封面 provider 缓存（防闪，见 success 分支注释）。
   ImageProvider? _imageProvider;
+  ImageProvider? _placeholder;
   String? _imageProviderPath;
 
   @override
   void initState() {
     super.initState();
     _pictureInfo = _buildPictureInfo();
+    _placeholder = context
+        .getInheritedWidgetOfExactType<CoverThumbnailScope>()
+        ?.images[_pictureInfo];
     // Bloc 由 State 持有：build 里只引用，不创建。
     // 以前写在 BlocProvider.create 闭包里，每次 build 都会 new 一个 Bloc
     // 并 add 一次 GetPicture（实例被丢弃但 IO 已发出），纯浪费。
@@ -76,6 +116,9 @@ class _CoverWidgetState extends State<CoverWidget> {
     if (sourceChanged) {
       _pictureInfo = _buildPictureInfo();
       _imageProvider = null;
+      _placeholder = context
+          .getInheritedWidgetOfExactType<CoverThumbnailScope>()
+          ?.images[_pictureInfo];
       _bloc.add(GetPicture(_pictureInfo));
     } else if (sizeChanged) {
       // 仅尺寸变化时只重建 ResizeImage，不重新触发磁盘/网络 PictureBloc 请求。
@@ -128,6 +171,12 @@ class _CoverWidgetState extends State<CoverWidget> {
           builder: (context, state) {
             switch (state.status) {
               case PictureLoadStatus.initial:
+                if (_placeholder != null) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(radius),
+                    child: ComicCoverPreview(image: _placeholder),
+                  );
+                }
                 // 占位保持静态（不用骨架动画/转圈）：墨水屏模式下反复重绘
                 // 会留下残影，静态微图标在所有平台都不会持续驱动刷新。
                 return Container(
@@ -160,6 +209,7 @@ class _CoverWidgetState extends State<CoverWidget> {
                     policy: ResizeImagePolicy.fit,
                   );
                 }
+                _placeholder = null;
                 return RepaintBoundary(
                   // 用解析后的绝对文件路径做 key：路径一变，图片元素强制
                   // 重建，不依赖 Flutter 复用旧 State。

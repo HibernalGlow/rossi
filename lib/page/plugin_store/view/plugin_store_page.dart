@@ -1,5 +1,6 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
@@ -14,6 +15,7 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/search/search_history_field.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 
@@ -32,14 +34,16 @@ class PluginStorePage extends StatelessWidget {
   }
 }
 
-class PluginStorePageContent extends StatefulWidget {
+class PluginStorePageContent extends ConsumerStatefulWidget {
   const PluginStorePageContent({super.key});
 
   @override
-  State<PluginStorePageContent> createState() => _PluginStorePageContentState();
+  ConsumerState<PluginStorePageContent> createState() =>
+      _PluginStorePageContentState();
 }
 
-class _PluginStorePageContentState extends State<PluginStorePageContent> {
+class _PluginStorePageContentState
+    extends ConsumerState<PluginStorePageContent> {
   final TextEditingController _searchController = TextEditingController();
 
   @override
@@ -61,12 +65,11 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
 
   @override
   Widget build(BuildContext context) {
-    bool showRestricted = false;
-    try {
-      showRestricted = context.select(
-        (GlobalSettingCubit cubit) => cubit.state.showRestrictedSources,
-      );
-    } catch (_) {}
+    final showRestricted = ref.watch(
+      globalSettingNotifierProvider.select(
+        (setting) => setting.showRestrictedSources,
+      ),
+    );
     return BlocBuilder<PluginStoreCubit, PluginStoreState>(
       builder: (context, state) {
         return CalmPageScaffold(

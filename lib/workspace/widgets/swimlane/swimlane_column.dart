@@ -281,7 +281,6 @@ class SwimlaneColumn extends StatelessWidget {
     final editing = context.select<WorkspaceCubit, bool>(
       (c) => c.state.interaction.panelTabSortMode,
     );
-    final moreAnchorKey = GlobalKey();
     final store = RossiTopWorkspaceConfigStore.forSurface('lane_header');
 
     List<VenireTopWorkspaceActionSpec> buildActionSpecs({
@@ -327,11 +326,15 @@ class SwimlaneColumn extends StatelessWidget {
           ),
         VenireTopWorkspaceActionSpec(
           id: 'panel-sort-mode',
+          key: ValueKey<String>('rossi_lane_edit_layout:$laneId'),
           icon: GlyphIcon(
-            editing ? AppGlyphs.checkCircle : AppGlyphs.edit,
+            editing ? AppGlyphs.checkCircle : AppGlyphs.sort,
             size: 15,
           ),
-          label: editing ? t.workspace.finishLayout : t.workspace.customLayout,
+          label: editing ? t.workspace.finishEditing : t.workspace.editLayout,
+          tooltip: editing
+              ? t.workspace.editingLayoutFinishInMenu
+              : t.workspace.editLayout,
           selected: editing,
           defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
           onPressed: () {
@@ -343,34 +346,31 @@ class SwimlaneColumn extends StatelessWidget {
               ),
             );
           },
+          overflowItemBuilder: (_, previewOnly) => VenireMoreMenuItem(
+            label: editing ? t.workspace.finishEditing : t.workspace.editLayout,
+            subtitle: t.workspace.editLongPressHints,
+            glyph: editing ? AppGlyphs.checkCircle : AppGlyphs.sort,
+            checked: editing,
+            onPressed: previewOnly
+                ? () {}
+                : () {
+                    final cubit = context.read<WorkspaceCubit>();
+                    final interaction = cubit.state.interaction;
+                    cubit.setInteraction(
+                      interaction.copyWith(
+                        panelTabSortMode: !interaction.panelTabSortMode,
+                      ),
+                    );
+                  },
+          ),
         ),
         if (!_paged && onResetWidth != null)
           VenireTopWorkspaceActionSpec(
             id: 'reset-width',
             icon: const GlyphIcon(AppGlyphs.resize, size: 15),
-            label: t.workspace.doubleTapResetLaneWidth,
+            label: t.workspace.restoreDefaultWidth,
             defaultPlacement: VenireTopWorkspaceItemPlacement.overflow,
             onPressed: onResetWidth,
-          ),
-        if (!applyWidthFit || fit.showMore)
-          VenireTopWorkspaceActionSpec(
-            id: 'lane-more',
-            key: moreAnchorKey,
-            icon: const GlyphIcon(AppGlyphs.more, size: 15),
-            label: t.common.more,
-            tooltip: editing
-                ? t.workspace.editingLayoutFinishInMenu
-                : t.workspace.laneMoreEditLayout,
-            selected: editing,
-            onPressed: () {
-              final box =
-                  moreAnchorKey.currentContext?.findRenderObject()
-                      as RenderBox?;
-              final pos = box != null && box.hasSize
-                  ? box.localToGlobal(Offset(0, box.size.height + 4))
-                  : Offset.zero;
-              _laneMenu().show(context, pos);
-            },
           ),
       ];
     }
@@ -498,10 +498,16 @@ class SwimlaneColumn extends StatelessWidget {
               return VenireCustomizableActionGroup(
                 specs: specs,
                 rules: surfaceConfig.actions,
+                extraOverflowItems: _laneMenu().buildVenireOverflowItems(
+                  context,
+                ),
                 displayMode: surfaceConfig.actionDisplayMode,
                 onOpenCustomize: openLaneHeaderCustomizer,
                 customizeActionLabel: '自定义泳道顶栏',
-                overflowTooltip: t.common.more,
+                overflowKey: ValueKey<String>('rossi_lane_more:$laneId'),
+                overflowTooltip: editing
+                    ? t.workspace.editingLayoutFinishInMenu
+                    : t.workspace.laneMoreEditLayout,
                 size: ConnectedButtonSize.xs,
                 height: 30,
                 spacing: 2,

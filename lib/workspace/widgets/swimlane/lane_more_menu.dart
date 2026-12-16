@@ -1,5 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show VenireMoreMenuItem;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
@@ -409,6 +411,94 @@ class LaneMenu {
         // 「先退全屏」与「不是栈顶就不动」两条判断，抄一份就有两处会漂移。
         WorkspaceNavigationBridge.instance.exitWorkspace();
     }
+  }
+
+  /// 供 `SwimlaneColumn` 的单个 `VenireCustomizableActionGroup` 尾部 `···` 菜单复用的
+  /// 泳道级扩展项（与右键栏头共用同一套 `apply` 分派，避免栏头出现两颗重复的 `···` 按钮）。
+  List<VenireMoreMenuItem> buildVenireOverflowItems(BuildContext context) {
+    final cubit = context.read<WorkspaceCubit>();
+    final state = cubit.state;
+    final lane = state.layout.lanes[laneId];
+    if (lane == null) return const <VenireMoreMenuItem>[];
+
+    final bar = lane.panelBar;
+    final chrome = state.interaction.showTopChrome;
+    final widthBadge = state.interaction.showLaneWidthBadge;
+
+    return <VenireMoreMenuItem>[
+      if (panelSide != null)
+        VenireMoreMenuItem(
+          label: bar.mode == PanelBarMode.pinned
+              ? t.contextMenu.panelBarDockTo(label: _dockLabel(bar.dock))
+              : t.workspace.panelBarFloating,
+          glyph: bar.mode == PanelBarMode.pinned
+              ? _dockGlyph(bar.dock)
+              : AppGlyphs.pip,
+          subItems: [
+            VenireMoreMenuItem(
+              label: bar.mode == PanelBarMode.pinned
+                  ? t.workspace.switchToFloating
+                  : t.workspace.pinHere,
+              glyph: AppGlyphs.pin,
+              onPressed: () => apply(context, 'barMode'),
+            ),
+            VenireMoreMenuItem(
+              label: bar.constrained
+                  ? t.workspace.allowLeaveLane
+                  : t.workspace.confineToLane,
+              glyph: bar.constrained ? AppGlyphs.lockOpen : AppGlyphs.lock,
+              checked: !bar.constrained,
+              onPressed: () => apply(context, 'barConstrained'),
+            ),
+            for (final dock in PanelBarDock.values)
+              VenireMoreMenuItem(
+                label: t.workspace.dockToName(label: _dockLabel(dock)),
+                glyph: _dockGlyph(dock),
+                checked: bar.mode == PanelBarMode.pinned && bar.dock == dock,
+                onPressed: () => apply(context, 'dock:${dock.name}'),
+              ),
+            VenireMoreMenuItem(
+              label: t.workspace.restorePanelBarPosition,
+              subtitle: t.workspace.backToLaneHeaderDefault,
+              glyph: AppGlyphs.undo,
+              dividerBefore: true,
+              onPressed: () => apply(context, 'barReset'),
+            ),
+          ],
+        ),
+      if (!paged) ...[
+        VenireMoreMenuItem(
+          label: widthBadge
+              ? t.workspace.hideLaneWidthBadge
+              : t.contextMenu.widthBadge,
+          subtitle: t.workspace.theWidthBadgeNextToHeader,
+          glyph: AppGlyphs.resize,
+          checked: widthBadge,
+          onPressed: () => apply(context, 'widthBadge'),
+        ),
+        VenireMoreMenuItem(
+          label: t.settings.edgeRevealEffect,
+          subtitle: t.settings.edgeRevealEffectMenuHint,
+          glyph: AppGlyphs.sparkle,
+          onPressed: () => apply(context, 'edgeRevealEffect'),
+        ),
+      ],
+      VenireMoreMenuItem(
+        label: chrome
+            ? t.workspace.hideWorkspaceTopBar
+            : t.workspace.showWorkspaceTopBar,
+        subtitle: t.workspace.topBarIsThatRow,
+        glyph: chrome ? AppGlyphs.eye : AppGlyphs.eyeOff,
+        checked: chrome,
+        onPressed: () => apply(context, 'topChrome'),
+      ),
+      VenireMoreMenuItem(
+        label: t.workspace.exitWorkspace,
+        subtitle: t.workspace.samePathAsBackKey,
+        glyph: AppGlyphs.arrowBack,
+        onPressed: () => apply(context, 'exit'),
+      ),
+    ];
   }
 
   /// 停靠左右 = 竖分两栏，停靠上下 = 横分两行（`rowsTwo` 是本仓给词表补的）。
