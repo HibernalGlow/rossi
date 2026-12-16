@@ -55,7 +55,6 @@ import 'package:zephyr/util/reader/reader_top_bar_style.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
-import 'package:zephyr/widgets/fluent_dropdown.dart';
 
 part 'reader_settings_gesture_tab.dart';
 part 'reader_settings_picture_tab.dart';
