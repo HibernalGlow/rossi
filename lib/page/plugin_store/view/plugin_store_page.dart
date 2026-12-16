@@ -14,7 +14,6 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/search/search_history_field.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
