@@ -34,6 +34,22 @@ final class ExternalReaderMediaSessionLease {
   }
 }
 
+/// Tracks the external media lease owned by the current Reader page.
+/// Replacing a page's media closes the previous source session immediately,
+/// while the new lease remains owned until the page closes or is replaced.
+final class ExternalReaderMediaSessionLeaseOwner {
+  ExternalReaderMediaSessionLease? _lease;
+
+  Future<void> replace(ExternalReaderMediaSessionLease? lease) async {
+    if (identical(_lease, lease)) return;
+    final previous = _lease;
+    _lease = lease;
+    await previous?.close();
+  }
+
+  Future<void> close() => replace(null);
+}
+
 /// 由外部模块（如 Ptilo）注入给 Rossi 阅读器的单作品媒体会话描述（ADR-0015）。
 final class ExternalReaderMediaEntry {
   const ExternalReaderMediaEntry({
