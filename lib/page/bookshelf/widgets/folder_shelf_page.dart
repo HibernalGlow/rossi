@@ -55,7 +55,6 @@ import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/widgets/comic_cover_transition.dart';
 
 import 'package:venire_design_system/venire_design_system.dart' hide Cubic;
-import 'package:flutter/animation.dart' as animation;
 
 part 'parts/folder_shelf_content_part.dart';
 part 'parts/folder_shelf_editorial_part.dart';
@@ -359,9 +358,14 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     super.didUpdateWidget(oldWidget);
     // 隐藏文件夹是查询层行为：切换后必须重载，否则平铺列表拿不到
     // 文件夹内的漫画（单纯重过滤只能把文件夹卡片藏起来）。
-    if (oldWidget.refreshSignal != widget.refreshSignal ||
-        oldWidget.hideFolders != widget.hideFolders ||
-        oldWidget.hideFolderComics != widget.hideFolderComics) {
+    if (shouldReloadShelfQuery(
+      previousRefreshSignal: oldWidget.refreshSignal,
+      refreshSignal: widget.refreshSignal,
+      previousHideFolders: oldWidget.hideFolders,
+      hideFolders: widget.hideFolders,
+      previousHideFolderComics: oldWidget.hideFolderComics,
+      hideFolderComics: widget.hideFolderComics,
+    )) {
       context.read<FolderShelfBloc>().add(
         FolderShelfLoadRequested(
           search: widget.search,
