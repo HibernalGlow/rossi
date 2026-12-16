@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -31,10 +32,12 @@ void main() {
     addTearDown(tester.view.reset);
 
     await tester.pumpWidget(
-      MaterialApp(
-        home: BlocProvider<PluginStoreCubit>(
-          create: (_) => _StoreCubit(),
-          child: const PluginStorePageContent(),
+      ProviderScope(
+        child: MaterialApp(
+          home: BlocProvider<PluginStoreCubit>(
+            create: (_) => _StoreCubit(),
+            child: const PluginStorePageContent(),
+          ),
         ),
       ),
     );
