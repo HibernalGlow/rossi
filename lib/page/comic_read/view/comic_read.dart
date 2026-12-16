@@ -257,6 +257,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   late final ReaderInputController _inputController; // 输入控制器
   LocalBookNavigationController? _bookNavigation;
   ShelfBookNavigationController? _shelfBookNavigation;
+  ExternalReaderMediaSessionLease? _externalMediaSessionLease;
 
   /// 登记到 [ReaderInputBridge] 的按键处理器。留住**同一个 tear-off**，
   /// 注销时才能对上（`detach` 用 `identical` 判定）。
@@ -296,6 +297,9 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
     super.initState();
     observerController = ListObserverController(controller: scrollController);
     _type = widget.type;
+    _externalMediaSessionLease = ExternalReaderMediaRegistry.instance
+        .lookup(widget.from, widget.comicId)
+        ?.createSessionLease();
     // 绑定本漫独立阅读设置（仅 readMode），供有效值计算使用。
     ref
         .read(comicReadPreferenceNotifierProvider.notifier)
@@ -351,6 +355,10 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    final mediaSessionLease = _externalMediaSessionLease;
+    if (mediaSessionLease != null) {
+      unawaited(_closeExternalMediaSession(mediaSessionLease));
+    }
     unawaited(_lifecycleController.dispose());
     _volumeKeyPageTurnSubscription?.close();
     final readerKeyDispatch = _readerKeyDispatch;
@@ -383,6 +391,16 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
       ref.read(comicReadPreferenceNotifierProvider.notifier).unbind();
     } catch (_) {}
     super.dispose();
+  }
+
+  Future<void> _closeExternalMediaSession(
+    ExternalReaderMediaSessionLease lease,
+  ) async {
+    try {
+      await lease.close();
+    } catch (_) {
+      // 来源资源清理失败不得阻止 Rossi Reader 页面卸载。
+    }
   }
 
   void _setReaderLandscape(bool enabled) {

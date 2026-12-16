@@ -17,6 +17,16 @@ import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/type/enum.dart';
 
 void main() {
+  test('reader media session lease releases its source once', () async {
+    var closed = 0;
+    final lease = ExternalReaderMediaSessionLease(() async => closed++);
+
+    await lease.close();
+    await lease.close();
+
+    expect(closed, 1);
+  });
+
   test(
     'snapshot, resolver and source actions are scoped to each work',
     () async {

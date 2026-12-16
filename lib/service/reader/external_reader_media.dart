@@ -20,6 +20,20 @@ import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 /// 解析外部源图片 URL 为本地缓存路径的异步回调。
 typedef ExternalReaderFileResolver = Future<String?> Function(String url);
 
+/// Reader 单次页面会话持有的来源资源释放句柄。
+final class ExternalReaderMediaSessionLease {
+  ExternalReaderMediaSessionLease(this._onReaderClosed);
+
+  final FutureOr<void> Function()? _onReaderClosed;
+  bool _closed = false;
+
+  Future<void> close() async {
+    if (_closed) return;
+    _closed = true;
+    await _onReaderClosed?.call();
+  }
+}
+
 /// 由外部模块（如 Ptilo）注入给 Rossi 阅读器的单作品媒体会话描述（ADR-0015）。
 final class ExternalReaderMediaEntry {
   const ExternalReaderMediaEntry({
@@ -38,6 +52,7 @@ final class ExternalReaderMediaEntry {
     this.initialKept = false,
     this.initialWatchLater = false,
     this.onProgressChanged,
+    this.onReaderClosed,
     this.onToggleBookmark,
     this.onToggleKeep,
     this.onToggleWatchLater,
@@ -65,6 +80,7 @@ final class ExternalReaderMediaEntry {
   final bool initialKept;
   final bool initialWatchLater;
   final void Function(int pageIndex, int totalPages)? onProgressChanged;
+  final FutureOr<void> Function()? onReaderClosed;
   final Future<bool> Function()? onToggleBookmark;
   final Future<bool> Function()? onToggleKeep;
   final Future<bool> Function()? onToggleWatchLater;
@@ -75,6 +91,9 @@ final class ExternalReaderMediaEntry {
   /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
   final void Function()? onOpenInBubble;
   final ReaderPlaybackHandoff? playbackHandoff;
+
+  ExternalReaderMediaSessionLease createSessionLease() =>
+      ExternalReaderMediaSessionLease(onReaderClosed);
 
   static String formatSourceLabel(String sourceId) {
     final trimmed = sourceId.trim();
