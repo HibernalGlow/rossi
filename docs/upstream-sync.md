@@ -984,14 +984,14 @@ Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/
 - 补齐当前源码所需的 FRB 绑定。工作区生成结果包含 read-mark 七个 API 和 OCR dispatcher；生成涉及整个 `crate::api`，输出规模较大，必须作为一套绑定审阅。**暂存 index 仍缺 OCR dispatcher，故不能把 index 状态称为自洽。**
 - 保留 GPU presenter、OCR、RealSR/QNN 等 Rossi 独有能力。书架页面已恢复独有拖选和卡片飞行动效的生产接线；该动效路径尚未完成完整交互回归。
 - 修复服务端插件获取客户端构造参数，并修复插件图片代理对有效 HTTP 错误/部分内容响应的状态码、响应头和响应体透传。图片代理改动提交为 `c2b9ccb7`。
-- 云插件抓取、插件详情与初始化恢复上游 C/S 分流。同步字段、桥接和图片状态码之外，图片插件请求的非 2xx 端到端行为仍需进一步验证。
+- 云插件抓取、插件详情、初始化和图片请求恢复上游 C/S 分流。章节下载目标文件夹选择器也恢复了记忆排序方向，定向排序逻辑测试通过。同步字段、桥接和图片状态码之外，图片插件请求的非 2xx 端到端行为仍需进一步验证。
 
 **验证结果**：
 
 - `cargo test -p breeze-server --locked`：58 项单元测试和 54 项集成测试通过。
 - `cargo test -p breeze-core --lib --locked`：142 项通过，1 项忽略。`cargo test -p breeze-core --test schema`：5 项通过，覆盖 schema v5 与 `ComicChapterReadMark` 表。
-- WebDAV 定向单测 4 项通过；OCR FRB 相关 Dart 文件定向 `dart analyze` 退出码 0；插件服务端桥接 8 项通过，HTTP shared/web 定向测试 29 项通过；书架拖选 2 项通过。多个受全局 Dart 编译问题影响的 Flutter 测试未能加载用例。
+- WebDAV 定向单测 4 项通过；OCR FRB 相关 Dart 文件定向 `dart analyze` 退出码 0；插件服务端桥接与抓取测试 26 项通过，HTTP shared/web 定向测试 29 项通过；文件夹排序逻辑 4 项通过，书架拖选 2 项通过。SQLite 同步测试因缺少本机 `build/native_assets/macos/libwindcore.dylib` 未进入断言；其他若干 Flutter widget 测试受 SkSL shader 资源和测试本地化环境阻断。
 - 全仓 `flutter analyze --no-pub` 报告 256 个 error、共 756 项问题，主要集中在阅读器拆分接口、旧数据库 API、缺失主题/滚动导入及生成 API 不匹配。尚未达到项目全仓 error 清零门槛。
 - macOS Release 构建未取得成功或失败终态。尝试运行约 11 分钟后因共享 `/Volumes/BOX/rossi-target` Cargo 构建锁等待而中止，不能记作构建通过。依赖原生库的 Flutter 用例及 `./script/refresh_release_dylib.sh` 流程也尚未完成。
 
-**平台范围与未决项**：Linux/iOS 为 P2，保留后续平台构建验证；OHOS 依用户决定不作为本轮依赖维护或验收门槛。OCR 候选树曾发现暂存 FRB dispatcher 与保留 OCR API 不一致，工作区生成输出已修复该缺口，但尚未完成 Linux/iOS 原生构建验证。OHOS NCNN helper 的候选生产调度接线仍需后续核实。全量 Flutter 编译与 macOS Release 构建仍是当前合并验收阻塞，不应据此宣称整体迁移完成。
+**平台范围与未决项**：Linux/iOS 为 P2，保留后续平台构建验证；OHOS 依用户决定不作为本轮依赖维护或验收门槛。OCR 候选树曾发现暂存 FRB dispatcher 与保留 OCR API 不一致，工作区生成输出已修复该缺口，但尚未完成 Linux/iOS 原生构建验证。OHOS NCNN helper 的候选生产调度接线仍需后续核实。全仓 `flutter analyze` 仍有大量既存/待适配 lint、warning 与 info，之前全量日志记录 256 个 error；本轮定向 `flutter analyze lib/page/comic_read lib/page/bookshelf --no-pub` 已无 error。macOS Release 构建仍未成功完成，不应据此宣称整体迁移验收完成。
