@@ -8,6 +8,7 @@ class QjsFetchImageHttpResult {
     required this.bytes,
     this.statusCode,
     this.responseBodyLength,
+    this.responseHeaders = const {},
     this.error,
   });
 
@@ -17,6 +18,7 @@ class QjsFetchImageHttpResult {
   final Uint8List bytes;
   final int? statusCode;
   final int? responseBodyLength;
+  final Map<String, String> responseHeaders;
   final String? error;
 
   factory QjsFetchImageHttpResult.fromCbor(
@@ -40,6 +42,7 @@ class QjsFetchImageHttpResult {
         decoded['responseBodyLength'],
         field: 'responseBodyLength',
       ),
+      responseHeaders: _readStringMap(decoded['responseHeaders']),
       error: _readNullableString(decoded['error'], field: 'error'),
     );
   }
@@ -82,5 +85,20 @@ class QjsFetchImageHttpResult {
       return value;
     }
     throw FormatException('图片请求结果字段 $field 不是字符串');
+  }
+
+  static Map<String, String> _readStringMap(Object? value) {
+    if (value == null) return const {};
+    if (value is! Map) {
+      throw const FormatException('图片请求结果字段 responseHeaders 不是对象');
+    }
+    return Map.unmodifiable(
+      value.map((key, item) {
+        if (key is! String || item is! String) {
+          throw const FormatException('图片请求结果字段 responseHeaders 格式无效');
+        }
+        return MapEntry(key, item);
+      }),
+    );
   }
 }

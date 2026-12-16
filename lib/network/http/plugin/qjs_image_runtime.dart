@@ -1,8 +1,11 @@
 import 'dart:typed_data';
+import 'dart:convert';
 
 import 'package:cbor/simple.dart' as cbor;
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/network/http/plugin/qjs_fetch_image_result.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge_server.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/util/async/worker_pool.dart';
 
@@ -25,6 +28,19 @@ Future<QjsFetchImageHttpResult> executeQjsFetchImageResult({
   String? runtimeName,
   String? taskGroupKey,
 }) async {
+  final bridge = PluginRuntimeBridge.I;
+  if (bridge is ServerPluginRuntimeBridge) {
+    // C/S 客户端让服务端运行插件并取图，保留其真实 HTTP 状态与响应头。
+    final decodedArgs = _decodeImageArgs(argsJson);
+    final imageUrl = decodedArgs['url']?.toString() ?? '';
+    final timeout = decodedArgs['timeoutMs'];
+    return bridge.fetchImage(
+      source: pluginId,
+      url: imageUrl,
+      timeoutMs: timeout is num ? timeout.toInt() : 30000,
+      runtimeName: runtimeName ?? pluginId,
+    );
+  }
   final result = await runQjsTask<QjsCallResult>(
     pluginId: pluginId,
     fnPath: fnPath,
@@ -40,4 +56,13 @@ Future<QjsFetchImageHttpResult> executeQjsFetchImageResult({
     encoded: bytes,
     source: source,
   ));
+}
+
+Map<String, dynamic> _decodeImageArgs(String argsJson) {
+  try {
+    final decoded = jsonDecode(argsJson);
+    return decoded is Map ? Map<String, dynamic>.from(decoded) : const {};
+  } catch (_) {
+    return const {};
+  }
 }

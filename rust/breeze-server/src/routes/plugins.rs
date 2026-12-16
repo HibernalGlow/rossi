@@ -233,23 +233,31 @@ async fn proxy_image(state: AppState, uuid: String, query: ImageQuery) -> ApiRes
         .await
         .map_err(ApiError::internal)?;
 
-    if image.bytes.is_empty() {
-        return Err(ApiError::internal(anyhow::anyhow!(
-            "plugin returned an empty image for {}",
-            query.url
-        )));
-    }
-
     let content_type = image::detect_content_type(&image.bytes);
     let mut response = Response::new(Body::from(image.bytes));
-    *response.status_mut() = StatusCode::OK;
+    *response.status_mut() = image
+        .status_code
+        .and_then(|code| StatusCode::from_u16(code).ok())
+        .unwrap_or(StatusCode::OK);
+    for (name, value) in &image.response_headers {
+        let Ok(name) = axum::http::header::HeaderName::from_bytes(name.as_bytes()) else {
+            continue;
+        };
+        let Ok(value) = HeaderValue::from_str(value) else {
+            continue;
+        };
+        if name != header::CONTENT_LENGTH && name != header::TRANSFER_ENCODING {
+            response.headers_mut().insert(name, value);
+        }
+    }
     response
         .headers_mut()
-        .insert(header::CONTENT_TYPE, HeaderValue::from_static(content_type));
-    response.headers_mut().insert(
-        header::CACHE_CONTROL,
-        HeaderValue::from_static("public, max-age=86400"),
-    );
+        .entry(header::CONTENT_TYPE)
+        .or_insert_with(|| HeaderValue::from_static(content_type));
+    response
+        .headers_mut()
+        .entry(header::CACHE_CONTROL)
+        .or_insert_with(|| HeaderValue::from_static("public, max-age=86400"));
     Ok(response)
 }
 

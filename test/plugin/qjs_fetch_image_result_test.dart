@@ -11,6 +11,7 @@ void main() {
       'bytes': Uint8List.fromList([0, 1, 255]),
       'statusCode': 404,
       'responseBodyLength': 3,
+      'responseHeaders': {'content-type': 'image/png'},
       'error': 'HTTP 404',
     });
 
@@ -23,6 +24,7 @@ void main() {
     expect(result.bytes, [0, 1, 255]);
     expect(result.statusCode, 404);
     expect(result.responseBodyLength, 3);
+    expect(result.responseHeaders, {'content-type': 'image/png'});
     expect(result.error, 'HTTP 404');
   });
 

@@ -1328,6 +1328,37 @@ class BreezeServerClient {
     return ServerPluginCallResult(source: uuid, bytes: body);
   }
 
+  /// 通过服务端插件图片路由取图，并保留上游 HTTP 元数据。
+  Future<http.Response> fetchPluginImage({
+    required String uuid,
+    required String url,
+    int? timeoutMs,
+    String? runtimeName,
+  }) async {
+    final uri = buildServerApiUri(
+      baseUrl,
+      '$breezeServerApiPrefix/plugins/${_seg(uuid)}/image',
+      <String, String?>{
+        'url': url.trim(),
+        if (timeoutMs != null && timeoutMs > 0) 'timeoutMs': '$timeoutMs',
+        if (runtimeName != null && runtimeName.trim().isNotEmpty)
+          'runtimeName': runtimeName.trim(),
+      },
+    );
+    if (uri == null) throw StateError('breeze-server baseUrl is invalid');
+    final request = http.Request('GET', uri);
+    final response = await _http.send(request).timeout(requestTimeout);
+    return http.Response.bytes(
+      await response.stream.toBytes().timeout(requestTimeout),
+      response.statusCode,
+      headers: response.headers,
+      request: response.request,
+      isRedirect: response.isRedirect,
+      persistentConnection: response.persistentConnection,
+      reasonPhrase: response.reasonPhrase,
+    );
+  }
+
   /// 组装 `GET /api/v1/plugins/{uuid}/image?url=&deobfuscate=&timeoutMs=`。
   ///
   /// 返回空串表示 [baseUrl] 不可用。
