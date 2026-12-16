@@ -1,11 +1,10 @@
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
 import 'package:zephyr/plugin/source_visibility.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -84,15 +83,17 @@ class _AdvancedSearchDialogState extends ConsumerState<AdvancedSearchDialog> {
 
   Widget _buildSourceRow() {
     final registry = ref.watch(pluginRegistryProvider);
+    final showRestricted = ref.watch(
+      globalSettingNotifierProvider.select(
+        (state) => state.showRestrictedSources,
+      ),
+    );
     final sources = PluginRegistryService.I.sortPlugins(
       filterRestrictedPlugins(
         registry.plugins.values.where(
           (plugin) => plugin.isEnabled && !plugin.isDeleted,
         ),
-        showRestricted: context
-            .watch<GlobalSettingCubit>()
-            .state
-            .showRestrictedSources,
+        showRestricted: showRestricted,
       ),
     );
 
