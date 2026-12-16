@@ -2,7 +2,7 @@ part of '../comic_read.dart';
 
 extension _ComicReadInteractionPart on _ComicReadPageState {
   Widget _columnModeWidget({required bool enableDoublePage}) {
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     final isRtl = isReverseRowReadMode(readSetting.readMode);
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
@@ -113,9 +113,8 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
     );
   }
 
-  Widget _rowModeWidget() => Builder(
-    builder: (context) {
-      final readSetting = context.watchEffectiveReadSetting();
+  Widget _rowModeWidget() {
+    final readSetting = ref.watchEffectiveReadSetting();
     final seamlessCubit = context.read<ReaderSeamlessCubit>();
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
     final entries = seamlessCubit.buildRowEntries(readSetting);
@@ -132,11 +131,11 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
       pageController: _pageController,
       scrollPhysics: _isScrollLockedByMultiTouch
           ? const NeverScrollableScrollPhysics()
-          : context
-                .watch<GlobalSettingCubit>()
-                .state
-                .eInkSetting
-                .shouldRemoveScrollBounce
+          : ref.watch(
+              globalSettingNotifierProvider.select(
+                (state) => state.eInkSetting.shouldRemoveScrollBounce,
+              ),
+            )
           ? const ClampingScrollPhysics()
           : const BouncingScrollPhysics(),
       onPageDragStart: _inputController.restoreScaleForPageDrag,
@@ -216,5 +215,5 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
             }
           : (_) {},
     );
-  });
+  }
 }

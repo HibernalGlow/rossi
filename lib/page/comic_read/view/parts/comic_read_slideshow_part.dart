@@ -34,7 +34,7 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
 
   /// 仅暂停/继续计时，不改动用户设置项本身（与自动滚屏同一契约）。
   void _toggleSlideshowPaused() {
-    final effective = context.readEffectiveReadSetting();
+    final effective = ref.readEffectiveReadSetting();
     _slideshowController.togglePaused(
       decideTick: () => _decideSlideshowTick(readSetting: effective),
       onAdvance: () => _actionController.onSlideshowTick(
@@ -56,27 +56,32 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
 
   /// 屏上驻留指示：放映开着且没被关掉提示时才画。
   Widget _slideshowControlWidget(BuildContext innerContext) {
-    final readSetting = innerContext.select(
-      (GlobalSettingCubit c) => c.state.readSetting,
-    );
-    if (!readSetting.slideshowEnabled || !readSetting.slideshowShowProgress) {
-      return const Positioned.fill(
-        child: IgnorePointer(child: SizedBox.shrink()),
-      );
-    }
-    final slot = innerContext.select((ReaderCubit c) => c.state.currentSlot);
-    final running = innerContext.select(
-      (ReaderCubit c) => c.state.slideshowRunning,
-    );
-    final paused = innerContext.select(
-      (ReaderCubit c) => c.state.slideshowPaused,
-    );
-    final seamless = innerContext.read<ReaderSeamlessCubit>();
-    return ReaderSlideshowProgress(
-      chapterPageNumber: seamless.mapGlobalToLocalSlot(slot) + 1,
-      chapterPageTotal: seamless.effectiveCurrentChapterSlotCount(),
-      isPaused: paused,
-      isRunning: running,
+    return Consumer(
+      builder: (context, ref, _) {
+        final readSetting = ref.watchEffectiveReadSetting();
+        if (!readSetting.slideshowEnabled ||
+            !readSetting.slideshowShowProgress) {
+          return const Positioned.fill(
+            child: IgnorePointer(child: SizedBox.shrink()),
+          );
+        }
+        final slot = innerContext.select(
+          (ReaderCubit c) => c.state.currentSlot,
+        );
+        final running = innerContext.select(
+          (ReaderCubit c) => c.state.slideshowRunning,
+        );
+        final paused = innerContext.select(
+          (ReaderCubit c) => c.state.slideshowPaused,
+        );
+        final seamless = innerContext.read<ReaderSeamlessCubit>();
+        return ReaderSlideshowProgress(
+          chapterPageNumber: seamless.mapGlobalToLocalSlot(slot) + 1,
+          chapterPageTotal: seamless.effectiveCurrentChapterSlotCount(),
+          isPaused: paused,
+          isRunning: running,
+        );
+      },
     );
   }
 
@@ -151,7 +156,7 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
 
   /// 循环本章：回到本章第一格继续放。
   void _loopSlideshowToChapterStart() {
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     final seamless = context.read<ReaderSeamlessCubit>();
     final firstSlot = seamless.mapLocalToGlobalSlot(0);
     unawaited(_jumpToGlobalSlot(firstSlot));
@@ -165,9 +170,9 @@ extension _ComicReadSlideshowPart on _ComicReadPageState {
 
   /// 章末停表：把设置写回 false，让顶栏那颗芯片与屏上指示当场换相。
   void _stopSlideshow() {
-    context.read<GlobalSettingCubit>().updateReadSetting(
-      (s) => s.copyWith(slideshowEnabled: false),
-    );
+    ref
+        .read(globalSettingNotifierProvider.notifier)
+        .updateReadSetting((s) => s.copyWith(slideshowEnabled: false));
     context.read<ReaderCubit>().updateSlideshowState(
       running: false,
       paused: false,

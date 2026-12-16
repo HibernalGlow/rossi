@@ -6,7 +6,9 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/page/comic_read/controller/reader_action_controller.dart';
@@ -34,6 +36,7 @@ import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scop
 /// 把具体动作委托给 [ReaderActionController]，把页面级回调交回 State。
 class ReaderInputController {
   ReaderInputController({
+    required this.ref,
     required this.context,
     required this.readerCubit,
     required this.pageController,
@@ -49,6 +52,7 @@ class ReaderInputController {
     this.onSwitchBook,
   });
 
+  final WidgetRef ref;
   final BuildContext context;
   final ReaderCubit readerCubit;
   late ReaderActionController actionController;
@@ -267,7 +271,7 @@ class ReaderInputController {
 
   /// 条漫放大后连续滚动是否生效：仅条漫模式且设置开启。
   bool get zoomedContinuousScrollActive {
-    final setting = context.readEffectiveReadSetting();
+    final setting = ref.readEffectiveReadSetting();
     return setting.zoomedContinuousScroll && isColumnReadMode(setting.readMode);
   }
 
@@ -276,9 +280,8 @@ class ReaderInputController {
       (_activeTouchPointers.isNotEmpty || _zoomedScrollHandoff.isActive);
 
   /// 构建阅读核心交互层：键盘、手势、缩放、多指锁滚动。
-  Widget buildInteractiveViewer([BuildContext? buildContext]) {
-    final effectiveContext = buildContext ?? context;
-    final readSetting = effectiveContext.watchEffectiveReadSetting();
+  Widget buildInteractiveViewer() {
+    final readSetting = ref.watchEffectiveReadSetting();
     final continuousScroll = zoomedContinuousScrollActive;
 
     return Focus(
@@ -376,7 +379,7 @@ class ReaderInputController {
       handleKeyEvent(event);
 
   bool _acceptsDoubleTap(PointerDownEvent event) {
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     // 旧设置是全阅读区双击，保留其作用范围。自定义绑定则交给同一个核心按
     // 本次设备、按键、区域和活跃上下文判定，不用遍历整张表猜是否需要等待。
     if (readSetting.doubleTapZoom || readSetting.doubleTapOpenMenu) return true;
@@ -420,7 +423,7 @@ class ReaderInputController {
     final input = _pointerBindings.deferredAreaClick;
     final claimed = _pointerBindings.claimed;
     if (tap == null || !context.mounted) return;
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     if (!claimed &&
         kind != null &&
         isBindingTouchPointer(kind) &&
@@ -501,7 +504,7 @@ class ReaderInputController {
       }
     }
     if (bindings != null && _pointerBindings.claimed) return;
-    final readSetting = context.readEffectiveReadSetting();
+    final readSetting = ref.readEffectiveReadSetting();
     if (readSetting.doubleTapZoom) {
       _onDoubleTapZoom();
       return;
@@ -785,7 +788,8 @@ class ReaderInputController {
     _lastWheelEventTime = now;
 
     // 1. 冷却检查：同向 280ms 强冷却，反向 120ms 快速回翻短冷却
-    final isReverse = _lastWheelActionDirection != null &&
+    final isReverse =
+        _lastWheelActionDirection != null &&
         _lastWheelActionDirection != currentDirection;
     final requiredCooldown = isReverse
         ? kWheelReverseCooldown
@@ -805,7 +809,8 @@ class ReaderInputController {
     if (_wheelAbsorbingInertia &&
         !isReverse &&
         gapSinceLastEvent < kWheelGestureGap) {
-      final isNewImpulse = absDelta > _lastWheelAbsDelta * 1.5 && absDelta >= 12.0;
+      final isNewImpulse =
+          absDelta > _lastWheelAbsDelta * 1.5 && absDelta >= 12.0;
       if (!isNewImpulse) {
         _lastWheelAbsDelta = absDelta;
         final before = transformationController.value.clone();

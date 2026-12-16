@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
@@ -7,6 +8,9 @@ import 'package:zephyr/page/comic_read/controller/reader_action_controller.dart'
 import 'package:zephyr/page/comic_read/controller/reader_input_controller.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
 import 'package:zephyr/page/comic_read/method/reader_gesture_logic.dart';
+import 'package:zephyr/provider/comic_read_preference_provider.dart'
+    as riverpod;
+import 'package:zephyr/provider/global_setting_provider.dart';
 
 // ── 这一组判据盯的是什么 ────────────────────────────────────────────────────
 //
@@ -34,6 +38,7 @@ class _ZoneRecorder {
 class _SpyActionController extends ReaderActionController {
   _SpyActionController({
     required super.context,
+    required super.ref,
     required super.scrollController,
     required super.pageController,
     required this.recorder,
@@ -56,16 +61,16 @@ class _TestSettingCubit extends GlobalSettingCubit {
 }
 
 /// 真 [ReaderInputController]（不是替身）——被测的就是它手里那对落点/尺码。
-class _LaneHarness extends StatefulWidget {
+class _LaneHarness extends ConsumerStatefulWidget {
   const _LaneHarness({super.key, required this.recorder});
 
   final _ZoneRecorder recorder;
 
   @override
-  State<_LaneHarness> createState() => _LaneHarnessState();
+  ConsumerState<_LaneHarness> createState() => _LaneHarnessState();
 }
 
-class _LaneHarnessState extends State<_LaneHarness> {
+class _LaneHarnessState extends ConsumerState<_LaneHarness> {
   final _pageController = PageController();
   final _scrollController = ScrollController();
   final _transformationController = TransformationController();
@@ -76,6 +81,7 @@ class _LaneHarnessState extends State<_LaneHarness> {
     super.initState();
     final recorder = widget.recorder;
     _input = ReaderInputController(
+      ref: ref,
       context: context,
       readerCubit: context.read<ReaderCubit>(),
       pageController: _pageController,
@@ -92,6 +98,7 @@ class _LaneHarnessState extends State<_LaneHarness> {
     _input.setActionController(
       _SpyActionController(
         context: context,
+        ref: ref,
         scrollController: _scrollController,
         pageController: _pageController,
         recorder: recorder,
@@ -149,37 +156,48 @@ Future<_ZoneRecorder> _pumpReader(
 
   final recorder = _ZoneRecorder();
   await tester.pumpWidget(
-    MaterialApp(
-      home: MultiBlocProvider(
-        providers: [
-          BlocProvider<GlobalSettingCubit>(
-            create: (_) => _TestSettingCubit(read: read),
-          ),
-          // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
-          BlocProvider<ComicReadPreferenceCubit>(
-            create: (_) => ComicReadPreferenceCubit(),
-          ),
-        ],
-        child: BlocProvider<ReaderCubit>(
-          create: (_) => ReaderCubit(),
-          child: Builder(
-            builder: (context) => Align(
-              alignment: Alignment.topLeft,
-              child: Padding(
-                padding: EdgeInsets.only(
-                  left: geometry.laneOrigin.dx,
-                  top: geometry.laneOrigin.dy,
-                ),
-                child: SizedBox(
-                  width: geometry.lane.width,
-                  height: geometry.lane.height,
-                  child: MediaQuery(
-                    data: MediaQuery.of(context).copyWith(size: geometry.lane),
-                    // 每条几何一个 key：不然 `pumpWidget` 会复用 Element、
-                    // `initState` 不再执行，控制器还连着上一块几何。
-                    child: _LaneHarness(
-                      key: ValueKey<String>(geometry.label),
-                      recorder: recorder,
+    ProviderScope(
+      overrides: [
+        globalSettingNotifierProvider.overrideWithValue(
+          GlobalSettingState(readSetting: read),
+        ),
+        riverpod.comicReadPreferenceNotifierProvider.overrideWithValue(
+          const riverpod.ComicReadPreferenceState(),
+        ),
+      ],
+      child: MaterialApp(
+        home: MultiBlocProvider(
+          providers: [
+            BlocProvider<GlobalSettingCubit>(
+              create: (_) => _TestSettingCubit(read: read),
+            ),
+            // 上游的 readEffectiveReadSetting() 要求树上有这个 cubit（真机由 main.dart 注册）。
+            BlocProvider<ComicReadPreferenceCubit>(
+              create: (_) => ComicReadPreferenceCubit(),
+            ),
+          ],
+          child: BlocProvider<ReaderCubit>(
+            create: (_) => ReaderCubit(),
+            child: Builder(
+              builder: (context) => Align(
+                alignment: Alignment.topLeft,
+                child: Padding(
+                  padding: EdgeInsets.only(
+                    left: geometry.laneOrigin.dx,
+                    top: geometry.laneOrigin.dy,
+                  ),
+                  child: SizedBox(
+                    width: geometry.lane.width,
+                    height: geometry.lane.height,
+                    child: MediaQuery(
+                      data: MediaQuery.of(context)
+                          .copyWith(size: geometry.lane),
+                      // 每条几何一个 key：不然 `pumpWidget` 会复用 Element、
+                      // `initState` 不再执行，控制器还连着上一块几何。
+                      child: _LaneHarness(
+                        key: ValueKey<String>(geometry.label),
+                        recorder: recorder,
+                      ),
                     ),
                   ),
                 ),
