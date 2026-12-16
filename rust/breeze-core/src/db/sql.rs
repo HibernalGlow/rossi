@@ -200,11 +200,11 @@ impl DbHandle {
         let (mut conn, stmt_pending) = open_connection(path, false, MAIN_STMT_CACHE)?;
         // auto_vacuum / journal_mode 是写进数据库头的库级设置，主连接
         // 打开时执行一次即可；事务连接不必每次建连都再检查一遍。
-        conn.execute_batch(
-            "PRAGMA auto_vacuum=INCREMENTAL;
-             PRAGMA journal_mode=WAL;",
-        )
-        .context("configure SQLite database")?;
+        // 在 Android 外部存储 FUSE 上 WAL 可能不可用，通过 freya_core 自动回退到 DELETE 模式。
+        let _ = conn.execute_batch("PRAGMA auto_vacuum=INCREMENTAL;");
+        if let Err(err) = freya_core::apply_sqlite_journal_pragmas(&conn) {
+            tracing::warn!("configure SQLite journal mode fallback warning: {err}");
+        }
         let tx_pending = new_pending();
         attach_rollback_hook(&mut conn, [stmt_pending.clone(), tx_pending.clone()])
             .context("register SQLite rollback hook")?;

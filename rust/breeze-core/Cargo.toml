@@ -52,6 +52,8 @@ sha2 = "0.10.9"
 hmac = "0.12.1"
 # 旧 ObjectBox 数据导入：自带 LMDB 0.9.70 C 源码，32 位 target 开 MDB_VL32。
 breeze-lmdb = { path = "../lmdb_vl32" }
+wulfperl = { path = "../wulfperl", default-features = false }
+freya_core = { path = "../../../../core/freya_core" }
 flate2 = "1.1.9"
 zstd = "0.13.3"
 brotli = "8.0.4"
