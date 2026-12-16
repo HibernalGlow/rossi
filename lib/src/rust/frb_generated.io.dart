@@ -6,11 +6,27 @@
 import 'api/comic_archive.dart';
 import 'api/data_backup.dart';
 import 'api/database.dart';
+import 'api/file_manager/browse.dart';
+import 'api/file_manager/entry_ops.dart';
+import 'api/file_manager/search.dart';
+import 'api/file_manager/settings.dart';
+import 'api/file_manager/tree.dart';
+import 'api/file_manager/types.dart';
+import 'api/file_ops.dart';
+import 'api/font.dart';
+import 'api/freya_storage.dart';
+import 'api/freya_sync.dart';
 import 'api/http.dart';
 import 'api/image.dart';
+import 'api/local.dart';
+import 'api/local_thumbnail.dart';
 import 'api/localization.dart';
 import 'api/logger.dart';
+import 'api/margin_fit.dart';
 import 'api/memory.dart';
+import 'api/mimage_onnx.dart';
+import 'api/ocr.dart';
+import 'api/operation_binding.dart';
 import 'api/qjs.dart';
 import 'api/simple.dart';
 import 'api/sync_device.dart';
@@ -39,6 +55,10 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   });
 
   CrossPlatformFinalizerArg
+  get rust_arc_decrement_strong_count_FreyaSyncLeasePtr => wire
+      ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLeasePtr;
+
+  CrossPlatformFinalizerArg
   get rust_arc_decrement_strong_count_HttpClientPtr => wire
       ._rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpClientPtr;
 
@@ -50,6 +70,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException dco_decode_AnyhowException(dynamic raw);
 
   @protected
+  FreyaSyncLease
+  dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    dynamic raw,
+  );
+
+  @protected
   HttpClient
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpClient(
     dynamic raw,
@@ -58,6 +84,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   LogHttpMakeWriter
   dco_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogHttpMakeWriter(
+    dynamic raw,
+  );
+
+  @protected
+  FreyaSyncLease
+  dco_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
     dynamic raw,
   );
 
@@ -76,6 +108,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, String> dco_decode_Map_String_String_None(dynamic raw);
+
+  @protected
+  Map<String, (int, int)> dco_decode_Map_String_record_u_32_u_32_None(
+    dynamic raw,
+  );
+
+  @protected
+  FreyaSyncLease
+  dco_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    dynamic raw,
+  );
 
   @protected
   HttpClient
@@ -112,10 +155,32 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool dco_decode_bool(dynamic raw);
 
   @protected
+  FreyaSyncLease
+  dco_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    dynamic raw,
+  );
+
+  @protected
   bool dco_decode_box_autoadd_bool(dynamic raw);
 
   @protected
+  ContentBBox dco_decode_box_autoadd_content_b_box(dynamic raw);
+
+  @protected
   FetchInit dco_decode_box_autoadd_fetch_init(dynamic raw);
+
+  @protected
+  FileManagerEntry dco_decode_box_autoadd_file_manager_entry(dynamic raw);
+
+  @protected
+  FileManagerNewTabOptions dco_decode_box_autoadd_file_manager_new_tab_options(
+    dynamic raw,
+  );
+
+  @protected
+  FileOpsClipboardMode dco_decode_box_autoadd_file_ops_clipboard_mode(
+    dynamic raw,
+  );
 
   @protected
   HttpClientOptions dco_decode_box_autoadd_http_client_options(dynamic raw);
@@ -125,6 +190,26 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageInfo dco_decode_box_autoadd_image_info(dynamic raw);
+
+  @protected
+  LocalBookNavigationTarget dco_decode_box_autoadd_local_book_navigation_target(
+    dynamic raw,
+  );
+
+  @protected
+  LocalDecodeFailure dco_decode_box_autoadd_local_decode_failure(dynamic raw);
+
+  @protected
+  LocalPagePixels dco_decode_box_autoadd_local_page_pixels(dynamic raw);
+
+  @protected
+  LocalRejection dco_decode_box_autoadd_local_rejection(dynamic raw);
+
+  @protected
+  LocalSourceInfo dco_decode_box_autoadd_local_source_info(dynamic raw);
+
+  @protected
+  OcrModelPaths dco_decode_box_autoadd_ocr_model_paths(dynamic raw);
 
   @protected
   PackInfo dco_decode_box_autoadd_pack_info(dynamic raw);
@@ -140,13 +225,103 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int dco_decode_box_autoadd_u_32(dynamic raw);
+
+  @protected
   BigInt dco_decode_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int dco_decode_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  ContentBBox dco_decode_content_b_box(dynamic raw);
+
+  @protected
+  double dco_decode_f_32(dynamic raw);
+
+  @protected
+  double dco_decode_f_64(dynamic raw);
 
   @protected
   FetchInit dco_decode_fetch_init(dynamic raw);
 
   @protected
   FetchResponse dco_decode_fetch_response(dynamic raw);
+
+  @protected
+  FileManagerActionResult dco_decode_file_manager_action_result(dynamic raw);
+
+  @protected
+  FileManagerBreadcrumb dco_decode_file_manager_breadcrumb(dynamic raw);
+
+  @protected
+  FileManagerChild dco_decode_file_manager_child(dynamic raw);
+
+  @protected
+  FileManagerDirectoryChoice dco_decode_file_manager_directory_choice(
+    dynamic raw,
+  );
+
+  @protected
+  FileManagerDirectoryColumn dco_decode_file_manager_directory_column(
+    dynamic raw,
+  );
+
+  @protected
+  FileManagerEntry dco_decode_file_manager_entry(dynamic raw);
+
+  @protected
+  FileManagerEntryFilter dco_decode_file_manager_entry_filter(dynamic raw);
+
+  @protected
+  FileManagerInternalItemsMode dco_decode_file_manager_internal_items_mode(
+    dynamic raw,
+  );
+
+  @protected
+  FileManagerLayoutMode dco_decode_file_manager_layout_mode(dynamic raw);
+
+  @protected
+  FileManagerNewTabOptions dco_decode_file_manager_new_tab_options(dynamic raw);
+
+  @protected
+  FileManagerNewTabPolicy dco_decode_file_manager_new_tab_policy(dynamic raw);
+
+  @protected
+  FileManagerSnapshot dco_decode_file_manager_snapshot(dynamic raw);
+
+  @protected
+  FileManagerSortField dco_decode_file_manager_sort_field(dynamic raw);
+
+  @protected
+  FileManagerSortOrder dco_decode_file_manager_sort_order(dynamic raw);
+
+  @protected
+  FileManagerTab dco_decode_file_manager_tab(dynamic raw);
+
+  @protected
+  FileManagerTreeRow dco_decode_file_manager_tree_row(dynamic raw);
+
+  @protected
+  FileManagerTreeSnapshot dco_decode_file_manager_tree_snapshot(dynamic raw);
+
+  @protected
+  FileManagerViewMode dco_decode_file_manager_view_mode(dynamic raw);
+
+  @protected
+  FileOpsClipboardMode dco_decode_file_ops_clipboard_mode(dynamic raw);
+
+  @protected
+  FileOpsItemResult dco_decode_file_ops_item_result(dynamic raw);
+
+  @protected
+  FileOpsItemStatus dco_decode_file_ops_item_status(dynamic raw);
+
+  @protected
+  FileOpsReport dco_decode_file_ops_report(dynamic raw);
+
+  @protected
+  FileOpsSnapshot dco_decode_file_ops_snapshot(dynamic raw);
 
   @protected
   HttpClientOptions dco_decode_http_client_options(dynamic raw);
@@ -170,7 +345,53 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> dco_decode_list_String(dynamic raw);
 
   @protected
+  List<FileManagerBreadcrumb> dco_decode_list_file_manager_breadcrumb(
+    dynamic raw,
+  );
+
+  @protected
+  List<FileManagerChild> dco_decode_list_file_manager_child(dynamic raw);
+
+  @protected
+  List<FileManagerDirectoryChoice>
+  dco_decode_list_file_manager_directory_choice(dynamic raw);
+
+  @protected
+  List<FileManagerDirectoryColumn>
+  dco_decode_list_file_manager_directory_column(dynamic raw);
+
+  @protected
+  List<FileManagerEntry> dco_decode_list_file_manager_entry(dynamic raw);
+
+  @protected
+  List<FileManagerTab> dco_decode_list_file_manager_tab(dynamic raw);
+
+  @protected
+  List<FileManagerTreeRow> dco_decode_list_file_manager_tree_row(dynamic raw);
+
+  @protected
+  List<FileOpsItemResult> dco_decode_list_file_ops_item_result(dynamic raw);
+
+  @protected
+  List<LocalFileTreeNode> dco_decode_list_local_file_tree_node(dynamic raw);
+
+  @protected
+  List<LocalPageInfo> dco_decode_list_local_page_info(dynamic raw);
+
+  @protected
+  List<LocalRootLocation> dco_decode_list_local_root_location(dynamic raw);
+
+  @protected
+  List<OcrBlock> dco_decode_list_ocr_block(dynamic raw);
+
+  @protected
+  Float32List dco_decode_list_prim_f_32_strict(dynamic raw);
+
+  @protected
   Int64List dco_decode_list_prim_i_64_strict(dynamic raw);
+
+  @protected
+  Uint32List dco_decode_list_prim_u_32_strict(dynamic raw);
 
   @protected
   List<int> dco_decode_list_prim_u_8_loose(dynamic raw);
@@ -179,10 +400,83 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   Uint8List dco_decode_list_prim_u_8_strict(dynamic raw);
 
   @protected
+  List<(String, (int, int))> dco_decode_list_record_string_record_u_32_u_32(
+    dynamic raw,
+  );
+
+  @protected
   List<(String, String)> dco_decode_list_record_string_string(dynamic raw);
 
   @protected
   List<TaggedAllocation> dco_decode_list_tagged_allocation(dynamic raw);
+
+  @protected
+  LocalBookNavigationTarget dco_decode_local_book_navigation_target(
+    dynamic raw,
+  );
+
+  @protected
+  LocalDecodeFailure dco_decode_local_decode_failure(dynamic raw);
+
+  @protected
+  LocalDecodeFailureKind dco_decode_local_decode_failure_kind(dynamic raw);
+
+  @protected
+  LocalFileTreeNode dco_decode_local_file_tree_node(dynamic raw);
+
+  @protected
+  LocalPageDecodeResult dco_decode_local_page_decode_result(dynamic raw);
+
+  @protected
+  LocalPageInfo dco_decode_local_page_info(dynamic raw);
+
+  @protected
+  LocalPageLoadContract dco_decode_local_page_load_contract(dynamic raw);
+
+  @protected
+  LocalPageLoadPriority dco_decode_local_page_load_priority(dynamic raw);
+
+  @protected
+  LocalPageLoadStats dco_decode_local_page_load_stats(dynamic raw);
+
+  @protected
+  LocalPagePixels dco_decode_local_page_pixels(dynamic raw);
+
+  @protected
+  LocalPrefetchDecision dco_decode_local_prefetch_decision(dynamic raw);
+
+  @protected
+  LocalRejection dco_decode_local_rejection(dynamic raw);
+
+  @protected
+  LocalRejectionKind dco_decode_local_rejection_kind(dynamic raw);
+
+  @protected
+  LocalRootLocation dco_decode_local_root_location(dynamic raw);
+
+  @protected
+  LocalSourceInfo dco_decode_local_source_info(dynamic raw);
+
+  @protected
+  LocalSourceKind dco_decode_local_source_kind(dynamic raw);
+
+  @protected
+  LocalSourceOpenResult dco_decode_local_source_open_result(dynamic raw);
+
+  @protected
+  OcrBlock dco_decode_ocr_block(dynamic raw);
+
+  @protected
+  OcrModelPaths dco_decode_ocr_model_paths(dynamic raw);
+
+  @protected
+  OcrPageResult dco_decode_ocr_page_result(dynamic raw);
+
+  @protected
+  OcrStageEpPlan dco_decode_ocr_stage_ep_plan(dynamic raw);
+
+  @protected
+  OcrStageEps dco_decode_ocr_stage_eps(dynamic raw);
 
   @protected
   Map<String, String>? dco_decode_opt_Map_String_String_None(dynamic raw);
@@ -196,10 +490,31 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? dco_decode_opt_String(dynamic raw);
 
   @protected
+  FreyaSyncLease?
+  dco_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    dynamic raw,
+  );
+
+  @protected
   bool? dco_decode_opt_box_autoadd_bool(dynamic raw);
 
   @protected
+  ContentBBox? dco_decode_opt_box_autoadd_content_b_box(dynamic raw);
+
+  @protected
   FetchInit? dco_decode_opt_box_autoadd_fetch_init(dynamic raw);
+
+  @protected
+  FileManagerEntry? dco_decode_opt_box_autoadd_file_manager_entry(dynamic raw);
+
+  @protected
+  FileManagerNewTabOptions?
+  dco_decode_opt_box_autoadd_file_manager_new_tab_options(dynamic raw);
+
+  @protected
+  FileOpsClipboardMode? dco_decode_opt_box_autoadd_file_ops_clipboard_mode(
+    dynamic raw,
+  );
 
   @protected
   HttpClientOptions? dco_decode_opt_box_autoadd_http_client_options(
@@ -210,12 +525,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? dco_decode_opt_box_autoadd_i_64(dynamic raw);
 
   @protected
+  LocalBookNavigationTarget?
+  dco_decode_opt_box_autoadd_local_book_navigation_target(dynamic raw);
+
+  @protected
+  LocalDecodeFailure? dco_decode_opt_box_autoadd_local_decode_failure(
+    dynamic raw,
+  );
+
+  @protected
+  LocalPagePixels? dco_decode_opt_box_autoadd_local_page_pixels(dynamic raw);
+
+  @protected
+  LocalRejection? dco_decode_opt_box_autoadd_local_rejection(dynamic raw);
+
+  @protected
+  LocalSourceInfo? dco_decode_opt_box_autoadd_local_source_info(dynamic raw);
+
+  @protected
   QjsRuntimeBundleBuild? dco_decode_opt_box_autoadd_qjs_runtime_bundle_build(
     dynamic raw,
   );
 
   @protected
+  int? dco_decode_opt_box_autoadd_u_32(dynamic raw);
+
+  @protected
   BigInt? dco_decode_opt_box_autoadd_u_64(dynamic raw);
+
+  @protected
+  int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -244,7 +583,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   QjsRuntimeBundleBuild dco_decode_qjs_runtime_bundle_build(dynamic raw);
 
   @protected
+  (String, (int, int)) dco_decode_record_string_record_u_32_u_32(dynamic raw);
+
+  @protected
   (String, String) dco_decode_record_string_string(dynamic raw);
+
+  @protected
+  (int, int) dco_decode_record_u_32_u_32(dynamic raw);
 
   @protected
   RustMemoryInfo dco_decode_rust_memory_info(dynamic raw);
@@ -274,6 +619,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   AnyhowException sse_decode_AnyhowException(SseDeserializer deserializer);
 
   @protected
+  FreyaSyncLease
+  sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   HttpClient
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpClient(
     SseDeserializer deserializer,
@@ -282,6 +633,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   LogHttpMakeWriter
   sse_decode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogHttpMakeWriter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FreyaSyncLease
+  sse_decode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
     SseDeserializer deserializer,
   );
 
@@ -296,6 +653,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   Map<String, String> sse_decode_Map_String_String_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  Map<String, (int, int)> sse_decode_Map_String_record_u_32_u_32_None(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FreyaSyncLease
+  sse_decode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
     SseDeserializer deserializer,
   );
 
@@ -338,10 +706,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   bool sse_decode_bool(SseDeserializer deserializer);
 
   @protected
+  FreyaSyncLease
+  sse_decode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool sse_decode_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  ContentBBox sse_decode_box_autoadd_content_b_box(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FetchInit sse_decode_box_autoadd_fetch_init(SseDeserializer deserializer);
+
+  @protected
+  FileManagerEntry sse_decode_box_autoadd_file_manager_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerNewTabOptions sse_decode_box_autoadd_file_manager_new_tab_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsClipboardMode sse_decode_box_autoadd_file_ops_clipboard_mode(
+    SseDeserializer deserializer,
+  );
 
   @protected
   HttpClientOptions sse_decode_box_autoadd_http_client_options(
@@ -353,6 +747,36 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   ImageInfo sse_decode_box_autoadd_image_info(SseDeserializer deserializer);
+
+  @protected
+  LocalBookNavigationTarget sse_decode_box_autoadd_local_book_navigation_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalDecodeFailure sse_decode_box_autoadd_local_decode_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPagePixels sse_decode_box_autoadd_local_page_pixels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalRejection sse_decode_box_autoadd_local_rejection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalSourceInfo sse_decode_box_autoadd_local_source_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OcrModelPaths sse_decode_box_autoadd_ocr_model_paths(
+    SseDeserializer deserializer,
+  );
 
   @protected
   PackInfo sse_decode_box_autoadd_pack_info(SseDeserializer deserializer);
@@ -368,13 +792,133 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  int sse_decode_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   BigInt sse_decode_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int sse_decode_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  ContentBBox sse_decode_content_b_box(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_32(SseDeserializer deserializer);
+
+  @protected
+  double sse_decode_f_64(SseDeserializer deserializer);
 
   @protected
   FetchInit sse_decode_fetch_init(SseDeserializer deserializer);
 
   @protected
   FetchResponse sse_decode_fetch_response(SseDeserializer deserializer);
+
+  @protected
+  FileManagerActionResult sse_decode_file_manager_action_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerBreadcrumb sse_decode_file_manager_breadcrumb(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerChild sse_decode_file_manager_child(SseDeserializer deserializer);
+
+  @protected
+  FileManagerDirectoryChoice sse_decode_file_manager_directory_choice(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerDirectoryColumn sse_decode_file_manager_directory_column(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerEntry sse_decode_file_manager_entry(SseDeserializer deserializer);
+
+  @protected
+  FileManagerEntryFilter sse_decode_file_manager_entry_filter(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerInternalItemsMode sse_decode_file_manager_internal_items_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerLayoutMode sse_decode_file_manager_layout_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerNewTabOptions sse_decode_file_manager_new_tab_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerNewTabPolicy sse_decode_file_manager_new_tab_policy(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerSnapshot sse_decode_file_manager_snapshot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerSortField sse_decode_file_manager_sort_field(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerSortOrder sse_decode_file_manager_sort_order(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerTab sse_decode_file_manager_tab(SseDeserializer deserializer);
+
+  @protected
+  FileManagerTreeRow sse_decode_file_manager_tree_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerTreeSnapshot sse_decode_file_manager_tree_snapshot(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerViewMode sse_decode_file_manager_view_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsClipboardMode sse_decode_file_ops_clipboard_mode(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsItemResult sse_decode_file_ops_item_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsItemStatus sse_decode_file_ops_item_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsReport sse_decode_file_ops_report(SseDeserializer deserializer);
+
+  @protected
+  FileOpsSnapshot sse_decode_file_ops_snapshot(SseDeserializer deserializer);
 
   @protected
   HttpClientOptions sse_decode_http_client_options(
@@ -400,13 +944,80 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<String> sse_decode_list_String(SseDeserializer deserializer);
 
   @protected
+  List<FileManagerBreadcrumb> sse_decode_list_file_manager_breadcrumb(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerChild> sse_decode_list_file_manager_child(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerDirectoryChoice>
+  sse_decode_list_file_manager_directory_choice(SseDeserializer deserializer);
+
+  @protected
+  List<FileManagerDirectoryColumn>
+  sse_decode_list_file_manager_directory_column(SseDeserializer deserializer);
+
+  @protected
+  List<FileManagerEntry> sse_decode_list_file_manager_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerTab> sse_decode_list_file_manager_tab(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerTreeRow> sse_decode_list_file_manager_tree_row(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileOpsItemResult> sse_decode_list_file_ops_item_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LocalFileTreeNode> sse_decode_list_local_file_tree_node(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LocalPageInfo> sse_decode_list_local_page_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<LocalRootLocation> sse_decode_list_local_root_location(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<OcrBlock> sse_decode_list_ocr_block(SseDeserializer deserializer);
+
+  @protected
+  Float32List sse_decode_list_prim_f_32_strict(SseDeserializer deserializer);
+
+  @protected
   Int64List sse_decode_list_prim_i_64_strict(SseDeserializer deserializer);
+
+  @protected
+  Uint32List sse_decode_list_prim_u_32_strict(SseDeserializer deserializer);
 
   @protected
   List<int> sse_decode_list_prim_u_8_loose(SseDeserializer deserializer);
 
   @protected
   Uint8List sse_decode_list_prim_u_8_strict(SseDeserializer deserializer);
+
+  @protected
+  List<(String, (int, int))> sse_decode_list_record_string_record_u_32_u_32(
+    SseDeserializer deserializer,
+  );
 
   @protected
   List<(String, String)> sse_decode_list_record_string_string(
@@ -417,6 +1028,96 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   List<TaggedAllocation> sse_decode_list_tagged_allocation(
     SseDeserializer deserializer,
   );
+
+  @protected
+  LocalBookNavigationTarget sse_decode_local_book_navigation_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalDecodeFailure sse_decode_local_decode_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalDecodeFailureKind sse_decode_local_decode_failure_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalFileTreeNode sse_decode_local_file_tree_node(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPageDecodeResult sse_decode_local_page_decode_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPageInfo sse_decode_local_page_info(SseDeserializer deserializer);
+
+  @protected
+  LocalPageLoadContract sse_decode_local_page_load_contract(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPageLoadPriority sse_decode_local_page_load_priority(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPageLoadStats sse_decode_local_page_load_stats(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPagePixels sse_decode_local_page_pixels(SseDeserializer deserializer);
+
+  @protected
+  LocalPrefetchDecision sse_decode_local_prefetch_decision(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalRejection sse_decode_local_rejection(SseDeserializer deserializer);
+
+  @protected
+  LocalRejectionKind sse_decode_local_rejection_kind(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalRootLocation sse_decode_local_root_location(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalSourceInfo sse_decode_local_source_info(SseDeserializer deserializer);
+
+  @protected
+  LocalSourceKind sse_decode_local_source_kind(SseDeserializer deserializer);
+
+  @protected
+  LocalSourceOpenResult sse_decode_local_source_open_result(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  OcrBlock sse_decode_ocr_block(SseDeserializer deserializer);
+
+  @protected
+  OcrModelPaths sse_decode_ocr_model_paths(SseDeserializer deserializer);
+
+  @protected
+  OcrPageResult sse_decode_ocr_page_result(SseDeserializer deserializer);
+
+  @protected
+  OcrStageEpPlan sse_decode_ocr_stage_ep_plan(SseDeserializer deserializer);
+
+  @protected
+  OcrStageEps sse_decode_ocr_stage_eps(SseDeserializer deserializer);
 
   @protected
   Map<String, String>? sse_decode_opt_Map_String_String_None(
@@ -432,10 +1133,37 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   String? sse_decode_opt_String(SseDeserializer deserializer);
 
   @protected
+  FreyaSyncLease?
+  sse_decode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   bool? sse_decode_opt_box_autoadd_bool(SseDeserializer deserializer);
 
   @protected
+  ContentBBox? sse_decode_opt_box_autoadd_content_b_box(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FetchInit? sse_decode_opt_box_autoadd_fetch_init(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerEntry? sse_decode_opt_box_autoadd_file_manager_entry(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerNewTabOptions?
+  sse_decode_opt_box_autoadd_file_manager_new_tab_options(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileOpsClipboardMode? sse_decode_opt_box_autoadd_file_ops_clipboard_mode(
     SseDeserializer deserializer,
   );
 
@@ -448,12 +1176,44 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   PlatformInt64? sse_decode_opt_box_autoadd_i_64(SseDeserializer deserializer);
 
   @protected
+  LocalBookNavigationTarget?
+  sse_decode_opt_box_autoadd_local_book_navigation_target(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalDecodeFailure? sse_decode_opt_box_autoadd_local_decode_failure(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalPagePixels? sse_decode_opt_box_autoadd_local_page_pixels(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalRejection? sse_decode_opt_box_autoadd_local_rejection(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  LocalSourceInfo? sse_decode_opt_box_autoadd_local_source_info(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   QjsRuntimeBundleBuild? sse_decode_opt_box_autoadd_qjs_runtime_bundle_build(
     SseDeserializer deserializer,
   );
 
   @protected
+  int? sse_decode_opt_box_autoadd_u_32(SseDeserializer deserializer);
+
+  @protected
   BigInt? sse_decode_opt_box_autoadd_u_64(SseDeserializer deserializer);
+
+  @protected
+  int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -488,9 +1248,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  (String, (int, int)) sse_decode_record_string_record_u_32_u_32(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   (String, String) sse_decode_record_string_string(
     SseDeserializer deserializer,
   );
+
+  @protected
+  (int, int) sse_decode_record_u_32_u_32(SseDeserializer deserializer);
 
   @protected
   RustMemoryInfo sse_decode_rust_memory_info(SseDeserializer deserializer);
@@ -524,6 +1292,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void
+  sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    FreyaSyncLease self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpClient(
     HttpClient self,
     SseSerializer serializer,
@@ -533,6 +1308,13 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void
   sse_encode_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerLogHttpMakeWriter(
     LogHttpMakeWriter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_Auto_Ref_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    FreyaSyncLease self,
     SseSerializer serializer,
   );
 
@@ -555,6 +1337,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_Map_String_String_None(
     Map<String, String> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_Map_String_record_u_32_u_32_None(
+    Map<String, (int, int)> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void
+  sse_encode_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    FreyaSyncLease self,
     SseSerializer serializer,
   );
 
@@ -603,11 +1398,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_bool(bool self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    FreyaSyncLease self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_bool(bool self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_content_b_box(
+    ContentBBox self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_box_autoadd_fetch_init(
     FetchInit self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_file_manager_entry(
+    FileManagerEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_file_manager_new_tab_options(
+    FileManagerNewTabOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_file_ops_clipboard_mode(
+    FileOpsClipboardMode self,
     SseSerializer serializer,
   );
 
@@ -630,6 +1456,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_local_book_navigation_target(
+    LocalBookNavigationTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_local_decode_failure(
+    LocalDecodeFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_local_page_pixels(
+    LocalPagePixels self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_local_rejection(
+    LocalRejection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_local_source_info(
+    LocalSourceInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_box_autoadd_ocr_model_paths(
+    OcrModelPaths self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_box_autoadd_pack_info(
     PackInfo self,
     SseSerializer serializer,
@@ -648,13 +1510,163 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_box_autoadd_u_32(int self, SseSerializer serializer);
+
+  @protected
   void sse_encode_box_autoadd_u_64(BigInt self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_box_autoadd_u_8(int self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_content_b_box(ContentBBox self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_32(double self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_f_64(double self, SseSerializer serializer);
 
   @protected
   void sse_encode_fetch_init(FetchInit self, SseSerializer serializer);
 
   @protected
   void sse_encode_fetch_response(FetchResponse self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_manager_action_result(
+    FileManagerActionResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_breadcrumb(
+    FileManagerBreadcrumb self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_child(
+    FileManagerChild self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_directory_choice(
+    FileManagerDirectoryChoice self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_directory_column(
+    FileManagerDirectoryColumn self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_entry(
+    FileManagerEntry self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_entry_filter(
+    FileManagerEntryFilter self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_internal_items_mode(
+    FileManagerInternalItemsMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_layout_mode(
+    FileManagerLayoutMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_new_tab_options(
+    FileManagerNewTabOptions self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_new_tab_policy(
+    FileManagerNewTabPolicy self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_snapshot(
+    FileManagerSnapshot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_sort_field(
+    FileManagerSortField self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_sort_order(
+    FileManagerSortOrder self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tab(
+    FileManagerTab self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tree_row(
+    FileManagerTreeRow self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tree_snapshot(
+    FileManagerTreeSnapshot self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_view_mode(
+    FileManagerViewMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_ops_clipboard_mode(
+    FileOpsClipboardMode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_ops_item_result(
+    FileOpsItemResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_ops_item_status(
+    FileOpsItemStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_ops_report(FileOpsReport self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_file_ops_snapshot(
+    FileOpsSnapshot self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_http_client_options(
@@ -681,8 +1693,89 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_list_String(List<String> self, SseSerializer serializer);
 
   @protected
+  void sse_encode_list_file_manager_breadcrumb(
+    List<FileManagerBreadcrumb> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_child(
+    List<FileManagerChild> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_directory_choice(
+    List<FileManagerDirectoryChoice> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_directory_column(
+    List<FileManagerDirectoryColumn> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_entry(
+    List<FileManagerEntry> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_tab(
+    List<FileManagerTab> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_tree_row(
+    List<FileManagerTreeRow> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_ops_item_result(
+    List<FileOpsItemResult> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_local_file_tree_node(
+    List<LocalFileTreeNode> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_local_page_info(
+    List<LocalPageInfo> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_local_root_location(
+    List<LocalRootLocation> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_ocr_block(List<OcrBlock> self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_list_prim_f_32_strict(
+    Float32List self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_list_prim_i_64_strict(
     Int64List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_prim_u_32_strict(
+    Uint32List self,
     SseSerializer serializer,
   );
 
@@ -692,6 +1785,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_prim_u_8_strict(
     Uint8List self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_record_string_record_u_32_u_32(
+    List<(String, (int, int))> self,
     SseSerializer serializer,
   );
 
@@ -706,6 +1805,123 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
     List<TaggedAllocation> self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_local_book_navigation_target(
+    LocalBookNavigationTarget self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_decode_failure(
+    LocalDecodeFailure self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_decode_failure_kind(
+    LocalDecodeFailureKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_file_tree_node(
+    LocalFileTreeNode self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_page_decode_result(
+    LocalPageDecodeResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_page_info(LocalPageInfo self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_local_page_load_contract(
+    LocalPageLoadContract self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_page_load_priority(
+    LocalPageLoadPriority self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_page_load_stats(
+    LocalPageLoadStats self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_page_pixels(
+    LocalPagePixels self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_prefetch_decision(
+    LocalPrefetchDecision self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_rejection(
+    LocalRejection self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_rejection_kind(
+    LocalRejectionKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_root_location(
+    LocalRootLocation self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_source_info(
+    LocalSourceInfo self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_source_kind(
+    LocalSourceKind self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_local_source_open_result(
+    LocalSourceOpenResult self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ocr_block(OcrBlock self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ocr_model_paths(OcrModelPaths self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ocr_page_result(OcrPageResult self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_ocr_stage_ep_plan(
+    OcrStageEpPlan self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_ocr_stage_eps(OcrStageEps self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_Map_String_String_None(
@@ -723,11 +1939,42 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   void sse_encode_opt_String(String? self, SseSerializer serializer);
 
   @protected
+  void
+  sse_encode_opt_box_autoadd_Auto_Owned_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    FreyaSyncLease? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_bool(bool? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_content_b_box(
+    ContentBBox? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_box_autoadd_fetch_init(
     FetchInit? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_file_manager_entry(
+    FileManagerEntry? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_file_manager_new_tab_options(
+    FileManagerNewTabOptions? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_file_ops_clipboard_mode(
+    FileOpsClipboardMode? self,
     SseSerializer serializer,
   );
 
@@ -744,13 +1991,49 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_local_book_navigation_target(
+    LocalBookNavigationTarget? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_local_decode_failure(
+    LocalDecodeFailure? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_local_page_pixels(
+    LocalPagePixels? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_local_rejection(
+    LocalRejection? self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_opt_box_autoadd_local_source_info(
+    LocalSourceInfo? self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_opt_box_autoadd_qjs_runtime_bundle_build(
     QjsRuntimeBundleBuild? self,
     SseSerializer serializer,
   );
 
   @protected
+  void sse_encode_opt_box_autoadd_u_32(int? self, SseSerializer serializer);
+
+  @protected
   void sse_encode_opt_box_autoadd_u_64(BigInt? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
@@ -795,10 +2078,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_record_string_record_u_32_u_32(
+    (String, (int, int)) self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_record_string_string(
     (String, String) self,
     SseSerializer serializer,
   );
+
+  @protected
+  void sse_encode_record_u_32_u_32((int, int) self, SseSerializer serializer);
 
   @protected
   void sse_encode_rust_memory_info(
@@ -844,6 +2136,40 @@ class RustLibWire implements BaseWire {
   /// The symbols are looked up in [dynamicLibrary].
   RustLibWire(ffi.DynamicLibrary dynamicLibrary)
     : _lookup = dynamicLibrary.lookup;
+
+  void
+  rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLeasePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_zephyr_rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease',
+      );
+  late final _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease =
+      _rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLeasePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
+
+  void
+  rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+    ffi.Pointer<ffi.Void> ptr,
+  ) {
+    return _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease(
+      ptr,
+    );
+  }
+
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLeasePtr =
+      _lookup<ffi.NativeFunction<ffi.Void Function(ffi.Pointer<ffi.Void>)>>(
+        'frbgen_zephyr_rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease',
+      );
+  late final _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLease =
+      _rust_arc_decrement_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerFreyaSyncLeasePtr
+          .asFunction<void Function(ffi.Pointer<ffi.Void>)>();
 
   void
   rust_arc_increment_strong_count_RustOpaque_flutter_rust_bridgefor_generatedRustAutoOpaqueInnerHttpClient(
