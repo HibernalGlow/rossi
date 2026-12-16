@@ -1,6 +1,8 @@
 import 'dart:async';
 import 'dart:collection';
 
+import 'package:venire_contracts/venire_contracts.dart';
+
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/string_select.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart'
@@ -43,6 +45,7 @@ final class ExternalReaderMediaEntry {
     this.onOpenAuthor,
     this.onOpenTag,
     this.onOpenInBubble,
+    this.playbackHandoff,
   });
 
   final String sourceId;
@@ -71,6 +74,7 @@ final class ExternalReaderMediaEntry {
 
   /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
   final void Function()? onOpenInBubble;
+  final ReaderPlaybackHandoff? playbackHandoff;
 
   static String formatSourceLabel(String sourceId) {
     final trimmed = sourceId.trim();
@@ -118,7 +122,8 @@ final class ExternalReaderMediaEntry {
           type: 'tags',
           name: '标签',
           value: [
-            for (final tag in dedupedTags) normal.ComicInfoActionItem(name: tag),
+            for (final tag in dedupedTags)
+              normal.ComicInfoActionItem(name: tag),
           ],
         ),
       ],

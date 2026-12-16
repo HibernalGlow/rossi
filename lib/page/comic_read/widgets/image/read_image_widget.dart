@@ -611,10 +611,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                 );
               case PictureLoadStatus.failure:
                 if (state.result.toString().contains('404')) {
-                  return Image.asset(
-                    VenireAssets.error404,
-                    fit: BoxFit.fill,
-                  );
+                  return Image.asset(VenireAssets.error404, fit: BoxFit.fill);
                 } else {
                   return Container(
                     color: backgroundColor,
@@ -696,11 +693,11 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               ? uri.pathSegments.last
               : widget.pictureInfo.path)
         : file_path.basename(videoPath);
-    final headers =
-        ExternalReaderMediaRegistry.instance
-            .lookup(widget.pictureInfo.from, widget.pictureInfo.cartoonId)
-            ?.headers ??
-        const <String, String>{};
+    final externalEntry = ExternalReaderMediaRegistry.instance.lookup(
+      widget.pictureInfo.from,
+      widget.pictureInfo.cartoonId,
+    );
+    final headers = externalEntry?.headers ?? const <String, String>{};
     final sizeBytes = () {
       try {
         return File(videoPath).lengthSync();
@@ -737,6 +734,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
             ),
             labels: videoLabels(),
             active: isActive,
+            playbackHandoff: widget.index == externalEntry?.initialPage
+                ? externalEntry?.playbackHandoff
+                : null,
             settings: VideoPageSettings(
               autoplay: settings.autoPlay,
               controlsPinned: settings.controlsPinned,
