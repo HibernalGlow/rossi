@@ -1000,6 +1000,6 @@ Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/
 
 在 `781c039e` 合并提交之后继续按上游的 Riverpod 状态管理迁移推进。全局设置 Store 已作为设置状态与持久化正本，消费者按模块迁移；保留的 Cubit adapter 仅用于尚未迁移的旧消费者及 Rossi 扩展写入口，不表示全量 UI 已完成迁移。已接入的范围包括设置页、追更、书架筛选、部分阅读器设置与叠层、插件排序及插件商店图源可见性。阅读器叠层通过有效阅读设置读取本漫画覆盖；页码状态仍由 ReaderCubit 提供。阅读器屏幕设置保持全局语义。
 
-同步跟进修正了书架隐藏文件夹/文件夹漫画变化时的查询重载判断，纯策略测试覆盖两种变化和无变化场景。插件商店 Insets 测试补齐 Riverpod 与本地化测试宿主，现可执行。
+同步跟进修正了书架隐藏文件夹/文件夹漫画变化时的查询重载判断，纯策略测试覆盖两种变化和无变化场景。插件商店 Insets 测试补齐 Riverpod 与本地化测试宿主，现可执行。阅读器悬停设置也迁移到 Riverpod，全局设置读写保持原语义；对应命中测试通过 ProviderScope 和设置 Store override 提供测试状态。
 
-新增定向验证：书架筛选 10 项、拖选 2 项、刷新策略 3 项通过；插件商店 Insets 测试通过；相关 reader/settings/discover 消费文件的 `dart analyze` 与格式检查通过。阅读器设置面板测试和书架 isolate 测试因本机缺少 `windcore.framework/windcore` 未进入断言。Flutter 全仓测试尚未完整通过或完成。Linux/iOS 仍为 P2，未取得平台原生构建证据；OHOS 不纳入维护和验收范围。
+新增定向验证：书架筛选 10 项、拖选 2 项、刷新策略 3 项通过；插件商店 Insets 测试通过；reader hover 命中测试 7 项通过；相关 reader/settings/discover 消费文件的 `dart analyze` 与格式检查通过。阅读器设置面板测试和书架 isolate 测试因本机缺少 `windcore.framework/windcore` 未进入断言。Flutter 全仓测试尚未完整通过或完成。Linux/iOS 仍为 P2，未取得平台原生构建证据；OHOS 不纳入维护和验收范围。
