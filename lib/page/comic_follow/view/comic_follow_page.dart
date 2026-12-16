@@ -1,13 +1,16 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
+import 'package:zephyr/provider/comic_follow_provider.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
+import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/page/comic_follow/view/follow_display.dart';
+import 'package:zephyr/page/comic_follow/view/search_subscription_view.dart';
+import 'package:zephyr/page/search/widget/searchable_list_scaffold.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
@@ -17,65 +20,144 @@ import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
-class ComicFollowPage extends StatefulWidget {
+class ComicFollowPage extends ConsumerStatefulWidget {
   const ComicFollowPage({super.key});
 
   @override
-  State<ComicFollowPage> createState() => _ComicFollowPageState();
+  ConsumerState<ComicFollowPage> createState() => _ComicFollowPageState();
 }
 
-class _ComicFollowPageState extends State<ComicFollowPage> {
+enum _FollowTopTab { comicFollow, searchSubscription }
+
+class _ComicFollowPageState extends ConsumerState<ComicFollowPage> {
+  _FollowTopTab _tab = _FollowTopTab.comicFollow;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) {
-        context.read<ComicFollowCubit>().refreshHistories();
+        ref.read(comicFollowNotifierProvider.notifier).refreshHistories();
       }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    return const _ComicFollowPageContent();
+    ref.listen(
+      globalSettingNotifierProvider.select(
+        (state) => state.showSearchSubscription,
+      ),
+      (previous, next) {
+        if (!next && _tab == _FollowTopTab.searchSubscription && mounted) {
+          setState(() => _tab = _FollowTopTab.comicFollow);
+        }
+      },
+    );
+    final showSubscription = ref.watch(
+      globalSettingNotifierProvider.select(
+        (state) => state.showSearchSubscription,
+      ),
+    );
+    return _ComicFollowPageContent(
+      tab: showSubscription ? _tab : _FollowTopTab.comicFollow,
+      showSubscriptionTab: showSubscription,
+      onTabChanged: (tab) {
+        if (tab == _tab) return;
+        setState(() => _tab = tab);
+      },
+    );
   }
 }
 
-/// 追更列表页：顶部摘要条（更新数 + 检测 + 全部已读）+ 筛选行 + 单列列表。
+/// 追更 / 搜索订阅页签共用原位搜索壳，卡片视觉与交互继续沿用 Rossi 实现。
 class _ComicFollowPageContent extends StatelessWidget {
-  const _ComicFollowPageContent();
+  const _ComicFollowPageContent({
+    required this.tab,
+    required this.showSubscriptionTab,
+    required this.onTabChanged,
+  });
+
+  final _FollowTopTab tab;
+  final bool showSubscriptionTab;
+  final ValueChanged<_FollowTopTab> onTabChanged;
 
   @override
   Widget build(BuildContext context) {
-    return CalmPageScaffold(
-      title: t.comicFollow.title,
+    final isSubscription = tab == _FollowTopTab.searchSubscription;
+    return SearchableListScaffold(
+      title: isSubscription ? t.searchSubscription.title : t.comicFollow.title,
       maxContentWidth: 768,
-      body: BlocBuilder<ComicFollowCubit, ComicFollowState>(
-        builder: (context, state) {
-          switch (state.status) {
-            case ComicFollowStatus.initial:
-            case ComicFollowStatus.loading:
-              return const Center(child: CalmLoading());
-            case ComicFollowStatus.failure:
-              return ErrorView(
-                errorMessage: t.comicFollow.loadFailed(result: state.result),
-                onRetry: () =>
-                    context.read<ComicFollowCubit>().loadFromDatabase(),
-              );
-            case ComicFollowStatus.success:
-              if (state.items.isEmpty) {
-                return _buildEmptyView(context);
-              }
-              return _buildContent(context, state);
-          }
-        },
-      ),
+      builder: (context, query) {
+        if (!showSubscriptionTab) return _ComicFollowTabBody(query: query);
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 2),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: DefaultTabController(
+                  length: _FollowTopTab.values.length,
+                  initialIndex: tab.index,
+                  child: CalmSegmentedControl<_FollowTopTab>(
+                    value: tab,
+                    options: [
+                      (
+                        value: _FollowTopTab.comicFollow,
+                        label: t.searchSubscription.comicFollowTab,
+                        icon: Icons.notifications_active_outlined,
+                      ),
+                      (
+                        value: _FollowTopTab.searchSubscription,
+                        label: t.searchSubscription.title,
+                        icon: Icons.manage_search_rounded,
+                      ),
+                    ],
+                    onChanged: onTabChanged,
+                  ),
+                ),
+              ),
+            ),
+            Expanded(
+              child: isSubscription
+                  ? SearchSubscriptionView(query: query)
+                  : _ComicFollowTabBody(query: query),
+            ),
+          ],
+        );
+      },
     );
+  }
+}
+
+/// 漫画追更页保留 Rossi 的摘要、筛选和卡片样式，状态由 Riverpod notifier 驱动。
+class _ComicFollowTabBody extends ConsumerWidget {
+  const _ComicFollowTabBody({required this.query});
+
+  final String query;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(comicFollowNotifierProvider);
+    switch (state.status) {
+      case ComicFollowStatus.initial:
+      case ComicFollowStatus.loading:
+        return const Center(child: CalmLoading());
+      case ComicFollowStatus.failure:
+        return ErrorView(
+          errorMessage: t.comicFollow.loadFailed(result: state.result),
+          onRetry: () =>
+              ref.read(comicFollowNotifierProvider.notifier).loadFromDatabase(),
+        );
+      case ComicFollowStatus.success:
+        if (state.items.isEmpty) return _buildEmptyView(context);
+        return _buildContent(context, ref, state, query);
+    }
   }
 
   Widget _buildEmptyView(BuildContext context) {
@@ -118,24 +200,35 @@ class _ComicFollowPageContent extends StatelessWidget {
     );
   }
 
-  Widget _buildContent(BuildContext context, ComicFollowState state) {
-    final visibleItems = state.visibleItems;
+  Widget _buildContent(
+    BuildContext context,
+    WidgetRef ref,
+    ComicFollowState state,
+    String query,
+  ) {
+    final visibleItems = state.visibleItems(query);
     // 页面外壳已按 768 限宽居中，这里只做纵向三段式布局。
     return Column(
       children: [
         _SummaryBar(state: state),
         _FilterRow(state: state),
         Expanded(
-          child:
-              visibleItems.isEmpty && state.filter == ComicFollowFilter.unread
-              ? _buildFilteredEmptyView(context)
+          child: visibleItems.isEmpty && query.isNotEmpty
+              ? Center(
+                  child: CalmEmptyState(
+                    icon: Icons.search_off_rounded,
+                    title: t.search.noResults,
+                  ),
+                )
+              : visibleItems.isEmpty && state.filter == ComicFollowFilter.unread
+              ? _buildFilteredEmptyView(context, ref)
               : _FollowList(items: visibleItems),
         ),
       ],
     );
   }
 
-  Widget _buildFilteredEmptyView(BuildContext context) {
+  Widget _buildFilteredEmptyView(BuildContext context, WidgetRef ref) {
     final scheme = Theme.of(context).colorScheme;
     return Center(
       child: Column(
@@ -154,9 +247,9 @@ class _ComicFollowPageContent extends StatelessWidget {
           ),
           const SizedBox(height: 12),
           TextButton(
-            onPressed: () => context.read<ComicFollowCubit>().setFilter(
-              ComicFollowFilter.all,
-            ),
+            onPressed: () => ref
+                .read(comicFollowNotifierProvider.notifier)
+                .setFilter(ComicFollowFilter.all),
             child: Text(t.comicFollow.showAll),
           ),
         ],
@@ -166,13 +259,13 @@ class _ComicFollowPageContent extends StatelessWidget {
 }
 
 /// 顶部摘要条：更新计数 + 检测按钮 + 全部已读。
-class _SummaryBar extends StatelessWidget {
+class _SummaryBar extends ConsumerWidget {
   const _SummaryBar({required this.state});
 
   final ComicFollowState state;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final m = context.calmMetrics;
     final unread = state.updateCount;
@@ -238,15 +331,15 @@ class _SummaryBar extends StatelessWidget {
               IconButton(
                 tooltip: t.comicFollow.markAllReadHint,
                 icon: const GlyphIcon(AppGlyphs.checkDouble),
-                onPressed: () => _markAllAsRead(context),
+                onPressed: () => _markAllAsRead(context, ref),
               ),
             IconButton(
               tooltip: t.common.refresh,
               onPressed: state.isCheckingUpdates
                   ? null
-                  : () => context.read<ComicFollowCubit>().checkUpdates(
-                      userInitiated: true,
-                    ),
+                  : () => ref
+                        .read(comicFollowNotifierProvider.notifier)
+                        .checkUpdates(userInitiated: true),
               icon: state.isCheckingUpdates
                   ? const SizedBox(
                       width: 20,
@@ -261,8 +354,8 @@ class _SummaryBar extends StatelessWidget {
     );
   }
 
-  Future<void> _markAllAsRead(BuildContext context) async {
-    await context.read<ComicFollowCubit>().markAllAsRead();
+  Future<void> _markAllAsRead(BuildContext context, WidgetRef ref) async {
+    await ref.read(comicFollowNotifierProvider.notifier).markAllAsRead();
     if (context.mounted) {
       showSuccessToast(t.comicFollow.markAllReadDone);
     }
@@ -280,19 +373,14 @@ class _SummaryBar extends StatelessWidget {
 }
 
 /// 筛选行：全部 / 未读 胶囊分段控件 + 排序菜单。
-class _FilterRow extends StatelessWidget {
+class _FilterRow extends ConsumerWidget {
   const _FilterRow({required this.state});
 
   final ComicFollowState state;
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.calm;
-    final m = context.calmMetrics;
-    final cubit = context.read<ComicFollowCubit>();
-    final sortLabel = state.sort == ComicFollowSort.lastRead
-        ? t.comicFollow.lastRead
-        : t.comicFollow.lastUpdate;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final notifier = ref.read(comicFollowNotifierProvider.notifier);
 
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
@@ -312,7 +400,7 @@ class _FilterRow extends StatelessWidget {
                 icon: Icons.fiber_new_outlined,
               ),
             ],
-            onChanged: cubit.setFilter,
+            onChanged: notifier.setFilter,
           ),
           const Spacer(),
           CommonPopupBox<void>(
@@ -355,13 +443,13 @@ class _FilterRow extends StatelessWidget {
                   label: t.comicFollow.lastRead,
                   glyph: AppGlyphs.history,
                   checked: state.sort == ComicFollowSort.lastRead,
-                  onPressed: () => cubit.setSort(ComicFollowSort.lastRead),
+                  onPressed: () => notifier.setSort(ComicFollowSort.lastRead),
                 ),
                 CommonPopupMenuItem(
                   label: t.comicFollow.lastUpdate,
                   glyph: AppGlyphs.calendar,
                   checked: state.sort == ComicFollowSort.update,
-                  onPressed: () => cubit.setSort(ComicFollowSort.update),
+                  onPressed: () => notifier.setSort(ComicFollowSort.update),
                 ),
               ],
             ),
@@ -373,33 +461,31 @@ class _FilterRow extends StatelessWidget {
 }
 
 /// 单列列表：下拉刷新。
-class _FollowList extends StatelessWidget {
+class _FollowList extends ConsumerWidget {
   const _FollowList({required this.items});
 
   final List<ComicFollow> items;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(comicFollowNotifierProvider);
     return RefreshIndicator(
-      onRefresh: () =>
-          context.read<ComicFollowCubit>().checkUpdates(userInitiated: true),
-      child: BlocBuilder<ComicFollowCubit, ComicFollowState>(
-        builder: (context, state) {
-          return ListView.separated(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 2, 16, 88),
-            itemCount: items.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 10),
-            itemBuilder: (context, index) {
-              final follow = items[index];
-              return _FollowCard(
-                key: ValueKey(follow.uniqueKey),
-                follow: follow,
-                history: state.historyFor(follow),
-                hasUnreadUpdate: state.hasUnreadUpdate(follow),
-                unreadChapterCount: state.unreadChapterCount(follow),
-              );
-            },
+      onRefresh: () => ref
+          .read(comicFollowNotifierProvider.notifier)
+          .checkUpdates(userInitiated: true),
+      child: ListView.separated(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 2, 16, 88),
+        itemCount: items.length,
+        separatorBuilder: (_, _) => const SizedBox(height: 10),
+        itemBuilder: (context, index) {
+          final follow = items[index];
+          return _FollowCard(
+            key: ValueKey(follow.uniqueKey),
+            follow: follow,
+            history: state.historyFor(follow),
+            hasUnreadUpdate: state.hasUnreadUpdate(follow),
+            unreadChapterCount: state.unreadChapterCount(follow),
           );
         },
       ),
@@ -426,7 +512,7 @@ Widget? _comicFollowReadOverlay(BuildContext context, ComicFollow follow) {
   );
 }
 
-class _FollowCard extends StatelessWidget {
+class _FollowCard extends ConsumerWidget {
   const _FollowCard({
     super.key,
     required this.follow,
@@ -444,7 +530,7 @@ class _FollowCard extends StatelessWidget {
   static const _coverHeight = 112.0;
 
   @override
-  Widget build(BuildContext context) {
+  Widget build(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final scheme = Theme.of(context).colorScheme;
     final cover = resolveFollowCover(follow);
@@ -462,13 +548,13 @@ class _FollowCard extends StatelessWidget {
         child: GlyphIcon(AppGlyphs.delete, color: scheme.onErrorContainer),
       ),
       confirmDismiss: (_) => _askUnfollow(context),
-      onDismissed: (_) => _removeFollow(context),
+      onDismissed: (_) => _removeFollow(context, ref),
       child: MouseRegion(
         cursor: SystemMouseCursors.click,
         child: GestureDetector(
           behavior: HitTestBehavior.opaque,
-          onTap: () => _openDetail(context),
-          onLongPress: () => _onLongPress(context),
+          onTap: () => _openDetail(context, ref),
+          onLongPress: () => _onLongPress(context, ref),
           child: CalmCard(
             padding: EdgeInsets.zero,
             color: hasUnreadUpdate
@@ -491,15 +577,15 @@ class _FollowCard extends StatelessWidget {
                             children: [
                               _buildTitleRow(context),
                               const SizedBox(height: 4),
-                              _buildSourceLine(context),
+                              _buildSourceLine(context, ref),
                               const SizedBox(height: 8),
                               _buildProgress(context),
                               const SizedBox(height: 8),
-                              _buildLatestLine(context),
+                              _buildLatestLine(context, ref),
                               const SizedBox(height: 2),
                               _buildReadingLine(context),
                               const SizedBox(height: 6),
-                              _buildBottomRow(context),
+                              _buildBottomRow(context, ref),
                             ],
                           ),
                         ),
@@ -525,10 +611,10 @@ class _FollowCard extends StatelessWidget {
   }
 
   /// 长按走“菜单式”二次确认：先弹取消追更确认框，确认后真正移除并 toast。
-  Future<void> _onLongPress(BuildContext context) async {
+  Future<void> _onLongPress(BuildContext context, WidgetRef ref) async {
     final confirmed = await _askUnfollow(context);
     if (confirmed == true && context.mounted) {
-      await _removeFollow(context);
+      await _removeFollow(context, ref);
     }
   }
 
@@ -596,42 +682,42 @@ class _FollowCard extends StatelessWidget {
   }
 
   /// 来源插件名 + 作者，插件名走全局 cubit 的 infos，热切换。
-  Widget _buildSourceLine(BuildContext context) {
+  Widget _buildSourceLine(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final m = context.calmMetrics;
     final scheme = Theme.of(context).colorScheme;
-    return BlocSelector<PluginRegistryCubit, PluginRegistryState, String>(
-      selector: (registry) => registry.pluginName(follow.source),
-      builder: (context, pluginLabel) {
-        final parts = [
-          if (pluginLabel.isNotEmpty) pluginLabel,
-          ?parseFollowCreatorName(follow.creator),
-        ];
-        if (parts.isEmpty) {
-          return const SizedBox.shrink();
-        }
-        return Row(
-          children: [
-            GlyphIcon(AppGlyphs.globe, size: 13, color: scheme.outline),
-            const SizedBox(width: 4),
-            Expanded(
-              child: Text(
-                parts.join(' · '),
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(m.caption),
-                style: TextStyle(
-                  fontSize: m.caption,
-                  color: c.text2,
-                  height: 1.2,
-                  leadingDistribution: TextLeadingDistribution.even,
-                ),
-              ),
+    final pluginLabel = ref.watch(
+      pluginRegistryProvider.select(
+        (registry) => registry.pluginName(follow.source),
+      ),
+    );
+    final parts = [
+      if (pluginLabel.isNotEmpty) pluginLabel,
+      ?parseFollowCreatorName(follow.creator),
+    ];
+    if (parts.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    return Row(
+      children: [
+        GlyphIcon(AppGlyphs.globe, size: 13, color: scheme.outline),
+        const SizedBox(width: 4),
+        Expanded(
+          child: Text(
+            parts.join(' · '),
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            textHeightBehavior: kCalmTextHeightBehavior,
+            strutStyle: calmStrut(m.caption),
+            style: TextStyle(
+              fontSize: m.caption,
+              color: c.text2,
+              height: 1.2,
+              leadingDistribution: TextLeadingDistribution.even,
             ),
-          ],
-        );
-      },
+          ),
+        ),
+      ],
     );
   }
 
@@ -673,13 +759,13 @@ class _FollowCard extends StatelessWidget {
     );
   }
 
-  Widget _buildLatestLine(BuildContext context) {
+  Widget _buildLatestLine(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final m = context.calmMetrics;
     final scheme = Theme.of(context).colorScheme;
     if (follow.lastCheckFailed) {
       return GestureDetector(
-        onTap: () => _retry(context),
+        onTap: () => _retry(context, ref),
         child: Row(
           children: [
             GlyphIcon(AppGlyphs.error, size: 14, color: scheme.error),
@@ -773,7 +859,7 @@ class _FollowCard extends StatelessWidget {
 
   /// 底行：相对更新时间 + 相对上次阅读；失败时重试按钮。
   /// 需要 context 触发 cubit 单项检测：旧 _retry 是无 context 的空实现。
-  Widget _buildBottomRow(BuildContext context) {
+  Widget _buildBottomRow(BuildContext context, WidgetRef ref) {
     final c = context.calm;
     final m = context.calmMetrics;
     return Row(
@@ -816,7 +902,7 @@ class _FollowCard extends StatelessWidget {
             icon: Icons.refresh_rounded,
             size: CalmButtonSize.xs,
             variant: CalmButtonVariant.tonal,
-            onPressed: () => _retry(context),
+            onPressed: () => _retry(context, ref),
           ),
         ],
       ],
@@ -857,7 +943,7 @@ class _FollowCard extends StatelessWidget {
     return t.comicFollow.lastReadDaysAgo(days: diff.inDays);
   }
 
-  Future<void> _openDetail(BuildContext context) async {
+  Future<void> _openDetail(BuildContext context, WidgetRef ref) async {
     await context.pushRoute(
       ComicInfoRoute(
         comicId: follow.comicId,
@@ -866,13 +952,15 @@ class _FollowCard extends StatelessWidget {
       ),
     );
     if (context.mounted) {
-      await context.read<ComicFollowCubit>().refreshHistories();
+      await ref.read(comicFollowNotifierProvider.notifier).refreshHistories();
     }
   }
 
-  /// 单项重试：需要 context 拿 cubit；失败由 cubit 写回 lastCheckFailed。
-  Future<void> _retry(BuildContext context) {
-    return context.read<ComicFollowCubit>().checkUpdateForItem(follow);
+  /// 单项重试：失败状态由 notifier 写回，并按用户主动操作发出通知。
+  Future<void> _retry(BuildContext context, WidgetRef ref) {
+    return ref
+        .read(comicFollowNotifierProvider.notifier)
+        .checkUpdateForItem(follow);
   }
 
   Future<bool?> _askUnfollow(BuildContext context) {
@@ -896,73 +984,10 @@ class _FollowCard extends StatelessWidget {
     );
   }
 
-  Future<void> _removeFollow(BuildContext context) async {
-    await context.read<ComicFollowCubit>().removeFollow(
-      follow.source,
-      follow.comicId,
-    );
+  Future<void> _removeFollow(BuildContext context, WidgetRef ref) async {
+    await ref
+        .read(comicFollowNotifierProvider.notifier)
+        .removeFollow(follow.source, follow.comicId);
     showSuccessToast(t.comicFollow.unfollowed);
-  }
-}
-
-class _UnreadPill extends StatelessWidget {
-  const _UnreadPill({required this.count});
-
-  final int count;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: scheme.primary,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        t.comicFollow.newChaptersShort(diff: count),
-        style: Theme.of(context).textTheme.labelSmall
-            ?.copyWith(color: scheme.onPrimary, fontWeight: FontWeight.w700),
-      ),
-    );
-  }
-}
-
-class _RetryChip extends StatelessWidget {
-  const _RetryChip({required this.onTap});
-
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-        decoration: BoxDecoration(
-          color: scheme.errorContainer,
-          borderRadius: BorderRadius.circular(999),
-        ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            GlyphIcon(
-              AppGlyphs.refresh,
-              size: 13,
-              color: scheme.onErrorContainer,
-            ),
-            const SizedBox(width: 2),
-            Text(
-              t.comicFollow.retry,
-              style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                color: scheme.onErrorContainer,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }

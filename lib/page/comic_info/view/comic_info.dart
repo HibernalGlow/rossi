@@ -155,7 +155,7 @@ class _ComicInfoState extends State<_ComicInfo>
   String _collapsedForComic = '';
   NormalComicAllInfo? _currentInfo;
   Set<String> _readChapterIds = const {};
-  StreamSubscription<String>? _readChapterSubscription;
+  StreamSubscription<void>? _readChapterSubscription;
   bool _isCloudCollected = false;
   bool _cloudFavoriteStateOverridden = false;
   bool _isLocalCollected = false;

@@ -4,9 +4,8 @@ part of '../comic_info.dart';
 extension _ComicInfoUpstreamPart on _ComicInfoState {
   String get _readChapterComicKey => '${widget.from.trim()}:${_comicId.trim()}';
 
-  void _onReadChaptersChanged(String comicKey) {
+  void _onReadChaptersChanged(void _) {
     if (!mounted) return;
-    if (comicKey != _readChapterComicKey) return;
     _reloadReadChapters();
   }
 

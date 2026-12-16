@@ -211,7 +211,12 @@ set preparedSettingsDbPathForTests(String? path) =>
     _preparedSettingsDbPath = path;
 
 /// 获取缓存路径
+/// 仅测试用：覆盖 [getCachePath] 的返回路径，避免单测污染真实临时目录。
+String? debugCacheRootPath;
+
 Future<String> getCachePath() async {
+  final override = debugCacheRootPath?.trim() ?? '';
+  if (override.isNotEmpty) return override;
   final snap = currentFreyaRossiSnapshot;
   if (snap != null && snap.isActive && snap.cacheDir != null) {
     await _ensureDirExists(snap.cacheDir!);

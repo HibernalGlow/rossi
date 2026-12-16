@@ -1,17 +1,41 @@
 import 'dart:async';
 
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_state.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_sync.dart';
+import 'package:zephyr/page/comic_info/models/chapter_read_state.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
 import 'package:zephyr/service/comic_follow/comic_follow_service.dart';
+import 'package:zephyr/service/reader/chapter_read_mark_service.dart';
 
 export 'package:zephyr/page/comic_follow/cubit/comic_follow_state.dart';
 
 part 'comic_follow_provider.g.dart';
+
+typedef ComicFollowDetectionCallback = Future<ComicFollowDetection?> Function(
+  ComicFollow follow,
+);
+
+typedef ComicFollowUpdateCallback = Future<void> Function(
+  int updateCount, {
+  required bool userInitiated,
+});
+
+/// 追更 Riverpod 单测可以关闭构造时自动加载，避免并行 load 竞争。
+final comicFollowLoadOnCreateProvider = Provider<bool>((ref) => true);
+
+final comicFollowDetectionCallbackProvider =
+    Provider<ComicFollowDetectionCallback>(
+      (ref) => ComicFollowService.instance.detectChapter,
+    );
+
+final comicFollowUpdateCallbackProvider = Provider<ComicFollowUpdateCallback>(
+  (ref) => ComicFollowService.instance.notifyUpdate,
+);
 
 /// 全局追更状态：追更列表 + 阅读历史 + 筛选/排序。
 ///
@@ -22,7 +46,9 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
   @override
   ComicFollowState build() {
     // 构造期不直接改 state：先返回初始状态，加载放到微任务里触发。
-    unawaited(Future.microtask(loadFromDatabase));
+    if (ref.watch(comicFollowLoadOnCreateProvider)) {
+      unawaited(Future.microtask(loadFromDatabase));
+    }
     return const ComicFollowState();
   }
 
@@ -32,11 +58,14 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
     state = state.copyWith(status: ComicFollowStatus.loading);
     try {
       final data = await ComicFollowService.instance.loadActiveInWorker();
+      final chapterMarks = await ChapterReadMarkService.instance
+          .allMarksByComic();
       if (!ref.mounted) return;
       state = state.copyWith(
         status: ComicFollowStatus.success,
         items: data.follows,
         histories: data.histories,
+        chapterMarks: chapterMarks,
         revision: state.revision + 1,
       );
     } catch (e, s) {
@@ -80,8 +109,10 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
 
   Future<void> refreshHistories() async {
     final histories = await ComicFollowService.instance.listActiveHistories();
+    final chapterMarks = await ChapterReadMarkService.instance
+        .allMarksByComic();
     if (!ref.mounted) return;
-    state = state.copyWith(histories: histories);
+    state = state.copyWith(histories: histories, chapterMarks: chapterMarks);
   }
 
   Future<void> addOrUpdateFollow({
@@ -222,11 +253,30 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
   /// 清掉未读徽标。不碰 detected 数据，只是确认“我看到了当前最新”。
   Future<void> markAllAsRead() async {
     final now = DateTime.now().toUtc();
+    final marksAfter = <String, Map<String, ChapterMark>>{};
     final newItems = <ComicFollow>[];
     for (final item in state.items) {
       if (item.deleted || !state.hasUnreadUpdate(item)) {
         newItems.add(item);
         continue;
+      }
+      final marks = state.marksFor(item);
+      if (marks.isNotEmpty) {
+        final unreadChapterIds = [
+          for (final entry in marks.entries)
+            if (!entry.value.markedRead) entry.key,
+        ];
+        if (unreadChapterIds.isNotEmpty) {
+          await ChapterReadMarkService.instance.removeMarksOf(
+            item.source,
+            item.comicId,
+            unreadChapterIds,
+          );
+          marksAfter[item.uniqueKey] = {
+            for (final entry in marks.entries)
+              if (entry.value.markedRead) entry.key: entry.value,
+          };
+        }
       }
       final marked = item.copyWith(
         lastChapterCount: item.detectedChapterCount,
@@ -237,10 +287,16 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
       newItems.add(marked);
     }
     if (!ref.mounted) return;
-    state = state.copyWith(items: newItems, revision: state.revision + 1);
+    state = state.copyWith(
+      items: newItems,
+      chapterMarks: marksAfter.isEmpty
+          ? state.chapterMarks
+          : {...state.chapterMarks, ...marksAfter},
+      revision: state.revision + 1,
+    );
   }
 
-  Future<int> checkUpdates() async {
+  Future<int> checkUpdates({bool userInitiated = false}) async {
     if (state.isCheckingUpdates) {
       return 0;
     }
@@ -260,7 +316,10 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
     state = state.copyWith(isCheckingUpdates: false);
 
     if (updateCount > 0) {
-      await ComicFollowService.instance.notifyUpdate(updateCount);
+      await ref.read(comicFollowUpdateCallbackProvider)(
+        updateCount,
+        userInitiated: userInitiated,
+      );
     }
 
     return updateCount;
@@ -270,14 +329,16 @@ class ComicFollowNotifier extends _$ComicFollowNotifier {
   Future<bool> checkUpdateForItem(ComicFollow follow) async {
     final hasUpdate = await _checkSingleUpdate(follow);
     if (hasUpdate) {
-      await ComicFollowService.instance.notifyUpdate(1);
+      await ref.read(comicFollowUpdateCallbackProvider)(1, userInitiated: true);
     }
     return hasUpdate;
   }
 
   Future<bool> _checkSingleUpdate(ComicFollow follow) async {
     final wasUnread = state.hasUnreadUpdate(follow);
-    final detection = await ComicFollowService.instance.detectChapter(follow);
+    final detection = await ref.read(comicFollowDetectionCallbackProvider)(
+      follow,
+    );
     final detected = detection?.chapterCount;
     final now = DateTime.now().toUtc();
 

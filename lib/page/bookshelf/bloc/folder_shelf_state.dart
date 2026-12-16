@@ -58,6 +58,8 @@ abstract class FolderShelfState with _$FolderShelfState {
     ...currentPath.split('/').where((part) => part.isNotEmpty),
   ];
 
+  String get breadcrumbTitle => breadcrumbSegments.join(' / ');
+
   static String _modeLabel(ShelfPageMode mode) {
     return switch (mode) {
       ShelfPageMode.favorite => t.bookshelf.favorite,

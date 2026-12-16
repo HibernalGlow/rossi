@@ -47,6 +47,12 @@ class ReaderCubit extends Cubit<ReaderState> {
     emit(state.copyWith(isComicRolling: rolling));
   }
 
+  /// 上游缩放状态仍供智能图像解码与相关阅读器消费者订阅。
+  void updateIsZoomed(bool isZoomed) {
+    if (state.isZoomed == isZoomed) return;
+    emit(state.copyWith(isZoomed: isZoomed));
+  }
+
   /// 幻灯片放映状态：两个值一起写。
   ///
   /// 拆成两颗 setter 会让「在跑 / 已暂停」这对**必须同时成立**的状态中间有一瞬

@@ -63,12 +63,12 @@ class _ReaderSettingsInfoTab extends StatelessWidget {
   }
 }
 
-class _PageInfoVisibilitySection extends ConsumerWidget {
+class _PageInfoVisibilitySection extends StatelessWidget {
   const _PageInfoVisibilitySection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
     final allHidden =
         !effective.pageInfoShowPage &&
         !effective.pageInfoShowNetwork &&
@@ -83,7 +83,7 @@ class _PageInfoVisibilitySection extends ConsumerWidget {
           subtitle: t.reader.pageNumberSubtitle,
           value: effective.pageInfoShowPage,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoShowPage: value),
             );
@@ -94,7 +94,7 @@ class _PageInfoVisibilitySection extends ConsumerWidget {
           subtitle: t.reader.networkStatusSubtitle,
           value: effective.pageInfoShowNetwork,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoShowNetwork: value),
             );
@@ -105,7 +105,7 @@ class _PageInfoVisibilitySection extends ConsumerWidget {
           subtitle: t.reader.batterySubtitle,
           value: effective.pageInfoShowBattery,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoShowBattery: value),
             );
@@ -116,7 +116,7 @@ class _PageInfoVisibilitySection extends ConsumerWidget {
           subtitle: t.reader.timeSubtitle,
           value: effective.pageInfoShowTime,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoShowTime: value),
             );
@@ -132,12 +132,12 @@ class _PageInfoVisibilitySection extends ConsumerWidget {
   }
 }
 
-class _PageInfoPlacementSection extends ConsumerWidget {
+class _PageInfoPlacementSection extends StatelessWidget {
   const _PageInfoPlacementSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
     final isHorizontalCenter =
         effective.pageInfoHorizontalPosition ==
         ReaderInfoHorizontalPosition.center;
@@ -152,7 +152,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
                 effective.pageInfoVerticalPosition ==
                 ReaderInfoVerticalPosition.top,
             onTap: () {
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(
                   pageInfoVerticalPosition: ReaderInfoVerticalPosition.top,
@@ -166,7 +166,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
                 effective.pageInfoVerticalPosition ==
                 ReaderInfoVerticalPosition.bottom,
             onTap: () {
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(
                   pageInfoVerticalPosition: ReaderInfoVerticalPosition.bottom,
@@ -183,7 +183,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
             value: effective.pageInfoTopInStatusBar,
             onChanged: (value) {
               logger.d('pageInfoTopInStatusBar: $value');
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(pageInfoTopInStatusBar: value),
               );
@@ -196,7 +196,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
                 effective.pageInfoHorizontalPosition ==
                 ReaderInfoHorizontalPosition.left,
             onTap: () {
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(
                   pageInfoHorizontalPosition: ReaderInfoHorizontalPosition.left,
@@ -210,7 +210,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
                 effective.pageInfoHorizontalPosition ==
                 ReaderInfoHorizontalPosition.center,
             onTap: () {
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(
                   pageInfoHorizontalPosition:
@@ -225,7 +225,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
                 effective.pageInfoHorizontalPosition ==
                 ReaderInfoHorizontalPosition.right,
             onTap: () {
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(
                   pageInfoHorizontalPosition:
@@ -244,7 +244,7 @@ class _PageInfoPlacementSection extends ConsumerWidget {
           suffix: t.reader.pixels,
           enabled: !isHorizontalCenter,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoEdgePadding: value),
             );
@@ -257,12 +257,12 @@ class _PageInfoPlacementSection extends ConsumerWidget {
   }
 }
 
-class _PageInfoAppearanceSection extends ConsumerWidget {
+class _PageInfoAppearanceSection extends StatelessWidget {
   const _PageInfoAppearanceSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
 
     return _SettingsSection(
       title: t.reader.infoBarStyle,
@@ -275,7 +275,7 @@ class _PageInfoAppearanceSection extends ConsumerWidget {
           divisions: 80,
           suffix: t.reader.percent,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoOpacityPercent: value),
             );
@@ -289,7 +289,7 @@ class _PageInfoAppearanceSection extends ConsumerWidget {
           divisions: 10,
           suffix: t.reader.pixels,
           onChanged: (value) {
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(pageInfoFontSize: value),
             );

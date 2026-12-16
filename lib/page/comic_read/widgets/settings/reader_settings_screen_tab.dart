@@ -1,13 +1,14 @@
 part of 'reader_settings_sheet.dart';
 
-class _BottomProgressBarSection extends StatelessWidget {
+class _BottomProgressBarSection extends ConsumerWidget {
   const _BottomProgressBarSection();
 
   @override
-  Widget build(BuildContext context) {
-    final globalSettingState = context.watch<GlobalSettingCubit>().state;
-    final globalSettingCubit = context.read<GlobalSettingCubit>();
-    final readSetting = globalSettingState.readSetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readSetting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.readSetting),
+    );
+    final settings = ref.read(globalSettingNotifierProvider.notifier);
 
     return SettingsSection(
       title: t.reader.bottomProgressBar,
@@ -20,7 +21,7 @@ class _BottomProgressBarSection extends StatelessWidget {
               subtitle: t.reader.bottomProgressBarSubtitle,
               value: readSetting.showBottomProgressBar,
               onChanged: (value) {
-                globalSettingCubit.updateReadSetting(
+                settings.updateReadSetting(
                   (current) => current.copyWith(showBottomProgressBar: value),
                 );
               },
@@ -32,7 +33,7 @@ class _BottomProgressBarSection extends StatelessWidget {
                 subtitle: t.reader.bottomProgressBarGlowSubtitle,
                 value: readSetting.bottomProgressBarGlow,
                 onChanged: (value) {
-                  globalSettingCubit.updateReadSetting(
+                  settings.updateReadSetting(
                     (current) => current.copyWith(bottomProgressBarGlow: value),
                   );
                 },
@@ -45,13 +46,15 @@ class _BottomProgressBarSection extends StatelessWidget {
   }
 }
 
-class _ReaderChromeSection extends StatelessWidget {
+class _ReaderChromeSection extends ConsumerWidget {
   const _ReaderChromeSection();
 
   @override
-  Widget build(BuildContext context) {
-    final globalSettingCubit = context.read<GlobalSettingCubit>();
-    final readSetting = context.watch<GlobalSettingCubit>().state.readSetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final readSetting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.readSetting),
+    );
+    final settings = ref.read(globalSettingNotifierProvider.notifier);
 
     return SettingsSection(
       title: t.reader.chromeSection,
@@ -64,7 +67,7 @@ class _ReaderChromeSection extends StatelessWidget {
               subtitle: t.reader.thumbnailStripSubtitle,
               value: readSetting.showThumbnailStrip,
               onChanged: (value) {
-                globalSettingCubit.updateReadSetting(
+                settings.updateReadSetting(
                   (current) => current.copyWith(showThumbnailStrip: value),
                 );
               },
@@ -76,7 +79,7 @@ class _ReaderChromeSection extends StatelessWidget {
                 subtitle: t.reader.thumbnailStripOriginalAspectRatioSubtitle,
                 value: readSetting.thumbnailStripOriginalAspectRatio,
                 onChanged: (value) {
-                  globalSettingCubit.updateReadSetting(
+                  settings.updateReadSetting(
                     (current) => current.copyWith(
                       thumbnailStripOriginalAspectRatio: value,
                     ),
@@ -91,7 +94,7 @@ class _ReaderChromeSection extends StatelessWidget {
               subtitle: t.reader.transparentTopBarSubtitle,
               value: readSetting.transparentTopBar,
               onChanged: (value) {
-                globalSettingCubit.updateReadSetting(
+                settings.updateReadSetting(
                   (current) => current.copyWith(transparentTopBar: value),
                 );
               },
@@ -109,7 +112,7 @@ class _ReaderChromeSection extends StatelessWidget {
                 suffix: t.reader.percent,
                 onChanged: (value) {
                   final percent = clampReaderTopBarOpacityPercent(value);
-                  globalSettingCubit.updateReadSetting(
+                  settings.updateReadSetting(
                     (current) =>
                         current.copyWith(topBarScrimOpacityPercent: percent),
                   );
@@ -121,7 +124,7 @@ class _ReaderChromeSection extends StatelessWidget {
               subtitle: t.reader.sidePaddingSubtitle,
               value: readSetting.sidePaddingEnabled,
               onChanged: (value) {
-                globalSettingCubit.updateReadSetting(
+                settings.updateReadSetting(
                   (current) => current.copyWith(sidePaddingEnabled: value),
                 );
               },
@@ -137,7 +140,7 @@ class _ReaderChromeSection extends StatelessWidget {
                 suffix: t.reader.percent,
                 onChanged: (value) {
                   final percent = value.clamp(0, 30);
-                  globalSettingCubit.updateReadSetting(
+                  settings.updateReadSetting(
                     (current) => current.copyWith(sidePaddingPercent: percent),
                   );
                 },

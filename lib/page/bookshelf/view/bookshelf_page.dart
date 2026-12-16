@@ -16,6 +16,7 @@ import 'package:zephyr/page/bookshelf/bookshelf.dart'
     hide BookshelfFilterResult;
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_filter_panel.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_search_field.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_search_header.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
@@ -128,11 +129,12 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
       final active = await db.downloads.listActiveSources();
       if (!mounted) return;
       final plugins = context.read<PluginRegistryCubit>().state.plugins;
-      final external = active
-          .where((s) => s != 'local' && !plugins.containsKey(s))
-          .toSet()
-          .toList()
-        ..sort();
+      final external =
+          active
+              .where((s) => s != 'local' && !plugins.containsKey(s))
+              .toSet()
+              .toList()
+            ..sort();
       if (listEquals(_externalSources, external)) return;
       _externalSources = external;
       _syncSourcesFromRegistry(plugins);
@@ -145,8 +147,6 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
   @override
   Widget build(BuildContext context) {
     final isDesktop = MediaQuery.sizeOf(context).width >= 600;
-    final c = context.calm;
-    final m = context.calmMetrics;
 
     return BlocListener<PluginRegistryCubit, PluginRegistryState>(
       listenWhen: (previous, current) =>
@@ -233,7 +233,10 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
         mode: seed.mode,
         initialSort: seed.sort,
         initialSources: seed.sources,
+        initialHideFolders: seed.hideFolders,
         sourceOptions: seed.options,
+        initialHideFolderComics: seed.hideFolderComics,
+        initialGridColumns: seed.gridColumns,
       ),
     );
   }
@@ -256,6 +259,37 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     }
     return (
       mode: mode,
+      gridColumns: LocalPreferenceStore.instance.state.bookshelf.gridColumns,
+      hideFolders: switch (mode) {
+        ShelfPageMode.favorite =>
+          context
+              .read<GlobalSettingCubit>()
+              .state
+              .bookshelfSetting
+              .hideFavoriteFolders,
+        ShelfPageMode.download =>
+          context
+              .read<GlobalSettingCubit>()
+              .state
+              .bookshelfSetting
+              .hideDownloadFolders,
+        ShelfPageMode.history => false,
+      },
+      hideFolderComics: switch (mode) {
+        ShelfPageMode.favorite =>
+          context
+              .read<GlobalSettingCubit>()
+              .state
+              .bookshelfSetting
+              .hideFavoriteFolderComics,
+        ShelfPageMode.download =>
+          context
+              .read<GlobalSettingCubit>()
+              .state
+              .bookshelfSetting
+              .hideDownloadFolderComics,
+        ShelfPageMode.history => false,
+      },
       sort: switch (mode) {
         (ShelfPageMode.favorite || ShelfPageMode.download)
             when current.sort == 'vd' || current.sort == 'va' =>
@@ -484,6 +518,8 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     // cubit 在 await 之前就抓在手里：`await open()` 之后 `context` 已经跨了
     // 一次异步间隙，那时再读会踩 `use_build_context_synchronously`。
     final searchCubit = context.read<BookshelfSearchCubit>();
+    final globalSettingCubit = context.read<GlobalSettingCubit>();
+    final persistGridColumns = context.calmMetrics.isPhone;
 
     if (_isFilterOpen) return;
     setState(() => _isFilterOpen = true);
@@ -497,11 +533,33 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
     if (mounted && fromSearch && _isSearchExpanded) {
       _searchFocusNode.requestFocus();
     }
-    if (result == null) return;
+    final appliedResult = result;
+    if (appliedResult == null) return;
 
-    searchCubit.setSort(seed.mode, result.sort);
-    _maybePersistSort(seed.mode, result.sort);
-    searchCubit.setSources(seed.mode, result.sources.toList());
+    if (persistGridColumns) {
+      unawaited(
+        LocalPreferenceStore.instance.setBookshelfGridColumns(
+          appliedResult.gridColumns,
+        ),
+      );
+    }
+
+    searchCubit.setSort(seed.mode, appliedResult.sort);
+    _maybePersistSort(seed.mode, appliedResult.sort);
+    searchCubit.setSources(seed.mode, appliedResult.sources.toList());
+    globalSettingCubit.updateBookshelfSetting(
+      (setting) => switch (seed.mode) {
+        ShelfPageMode.favorite => setting.copyWith(
+          hideFavoriteFolders: appliedResult.hideFolders,
+          hideFavoriteFolderComics: appliedResult.hideFolderComics,
+        ),
+        ShelfPageMode.download => setting.copyWith(
+          hideDownloadFolders: appliedResult.hideFolders,
+          hideDownloadFolderComics: appliedResult.hideFolderComics,
+        ),
+        ShelfPageMode.history => setting,
+      },
+    );
     _triggerRefresh(goTop: true);
   }
 
@@ -604,6 +662,9 @@ class _BookshelfPageContentState extends State<_BookshelfPageContent> {
 /// 生命周期只到这一次弹出结束。
 typedef _FilterSeed = ({
   ShelfPageMode mode,
+  int gridColumns,
+  bool hideFolders,
+  bool hideFolderComics,
   String sort,
   Set<String> sources,
   List<FilterSourceOption> options,

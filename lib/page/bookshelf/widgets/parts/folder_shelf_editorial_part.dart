@@ -35,6 +35,9 @@ extension _FolderShelfEditorialPart on _FolderShelfPageContentState {
       for (final comic in comics)
         _editorialComic(comic, state, histories, type),
     ];
+    final positions = {
+      for (var i = 0; i < entries.length; i++) entries[i].key: i,
+    };
     return LibraryEditorialCanvas(
       key: _canvasKey,
       scope: 'home:${state.mode.name}',
@@ -131,41 +134,56 @@ extension _FolderShelfEditorialPart on _FolderShelfPageContentState {
           onClose: close,
         );
       },
-      wrapCard: (context, row, tile) => GestureDetector(
-        onLongPressStart: (details) {
-          if (row.source case final ComicFolder folder) {
-            _showFolderActions(
-              context,
-              folder,
-              folderPathOf(folder),
-              details.globalPosition,
-            );
-          } else {
-            _showComicActions(
-              context,
-              row.source! as ComicSimplifyEntryInfo,
-              details.globalPosition,
-            );
-          }
-        },
-        onSecondaryTapDown: (details) {
-          if (row.source case final ComicFolder folder) {
-            _showFolderActions(
-              context,
-              folder,
-              folderPathOf(folder),
-              details.globalPosition,
-            );
-          } else {
-            _showComicActions(
-              context,
-              row.source! as ComicSimplifyEntryInfo,
-              details.globalPosition,
-            );
-          }
-        },
-        child: tile,
-      ),
+      wrapCard: (context, row, tile) {
+        final id = switch (row.source) {
+          final ComicFolder folder => (folder: true, key: folderPathOf(folder)),
+          final ComicSimplifyEntryInfo comic => (
+            folder: false,
+            key: comicFavoriteKey(comic.from, comic.id),
+          ),
+          _ => throw StateError('Unexpected shelf entry ${row.key}'),
+        };
+        return _ShelfCell(
+          key: ValueKey(id),
+          id: id,
+          index: positions[row.key]!,
+          builder: (coverKey) => GestureDetector(
+            onLongPressStart: (details) {
+              if (row.source case final ComicFolder folder) {
+                _showFolderActions(
+                  context,
+                  folder,
+                  folderPathOf(folder),
+                  details.globalPosition,
+                );
+              } else {
+                _showComicActions(
+                  context,
+                  row.source! as ComicSimplifyEntryInfo,
+                  details.globalPosition,
+                );
+              }
+            },
+            onSecondaryTapDown: (details) {
+              if (row.source case final ComicFolder folder) {
+                _showFolderActions(
+                  context,
+                  folder,
+                  folderPathOf(folder),
+                  details.globalPosition,
+                );
+              } else {
+                _showComicActions(
+                  context,
+                  row.source! as ComicSimplifyEntryInfo,
+                  details.globalPosition,
+                );
+              }
+            },
+            child: tile,
+          ),
+        );
+      },
     );
   }
 

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:io';
+import 'dart:math' show max, min;
 
 import 'package:collection/collection.dart';
 import 'package:file_selector/file_selector.dart';
@@ -18,6 +19,7 @@ import 'package:zephyr/page/bookshelf/bloc/folder_shelf_bloc.dart';
 import 'package:zephyr/page/bookshelf/cubit/bookshelf_search_cubit.dart';
 import 'package:zephyr/page/bookshelf/cubit/search_status.dart';
 import 'package:zephyr/page/bookshelf/method/method.dart';
+import 'package:zephyr/page/mobile_nav_metrics.dart';
 import 'package:zephyr/page/bookshelf/method/local_comic_import.dart';
 import 'package:zephyr/page/bookshelf/method/local_comic_picker.dart';
 import 'package:zephyr/page/bookshelf/models/models.dart';
@@ -31,6 +33,7 @@ import 'package:zephyr/page/bookshelf/widgets/bookshelf_empty_view.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_grid_shimmer.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_loading_view.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
+import 'package:zephyr/page/bookshelf/widgets/shelf_drag_selection.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_floating_actions.dart';
 import 'package:zephyr/widgets/expressive/shelf_list_editor.dart';
 import 'package:zephyr/type/enum.dart';
@@ -39,23 +42,36 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/detail_columns.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
-import 'package:zephyr/page/bookshelf/model/folder_menu_definitions.dart';
-import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
+import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
+import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_canvas.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_book_details.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_legacy_focus.dart';
 import 'package:zephyr/util/comic/comic_quick_read.dart';
+import 'package:zephyr/widgets/comic_cover_transition.dart';
 
-import 'package:venire_design_system/icons.dart';
-import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_design_system/venire_design_system.dart' hide Cubic;
+import 'package:flutter/animation.dart' as animation;
 
 part 'parts/folder_shelf_content_part.dart';
 part 'parts/folder_shelf_editorial_part.dart';
 part 'parts/folder_shelf_navigation_part.dart';
+part 'shelf_motion.dart';
+
+typedef _ShelfId = ({bool folder, String key});
+
+List<_ShelfId> _shelfIds(
+  List<ComicFolder> folders,
+  List<ComicSimplifyEntryInfo> comics,
+  String Function(ComicFolder) folderPathOf,
+) => [
+  for (final folder in folders) (folder: true, key: folderPathOf(folder)),
+  for (final comic in comics)
+    (folder: false, key: comicFavoriteKey(comic.from, comic.id)),
+];
 
 class FolderShelfPage extends StatelessWidget {
   const FolderShelfPage({
@@ -74,20 +90,29 @@ class FolderShelfPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final search = context.read<BookshelfSearchCubit>().state.stateOf(mode);
-    // 只订阅本 tab 的「隐藏文件夹」：其它设置变化不应重建整个书架页。
-    final hideFolders = context.select<GlobalSettingCubit, bool>(
-      (cubit) => _hideFoldersOf(mode, cubit.state.bookshelfSetting),
-    );
+    // 仅订阅当前 tab 的两个目录显示设置。
+    final (hideFolders, hideFolderComics) = context
+        .select<GlobalSettingCubit, (bool, bool)>(
+          (cubit) => (
+            _hideFoldersOf(mode, cubit.state.bookshelfSetting),
+            _hideFolderComicsOf(mode, cubit.state.bookshelfSetting),
+          ),
+        );
     return BlocProvider(
       create: (_) => FolderShelfBloc(mode: mode)
         ..add(
-          FolderShelfLoadRequested(search: search, hideFolders: hideFolders),
+          FolderShelfLoadRequested(
+            search: search,
+            hideFolders: hideFolders,
+            hideFolderComics: hideFolderComics,
+          ),
         ),
       child: _FolderShelfPageContent(
         editorialKey: editorialKey,
         refreshSignal: refreshSignal,
         search: search,
         hideFolders: hideFolders,
+        hideFolderComics: hideFolderComics,
         isActive: isActive,
       ),
     );
@@ -103,12 +128,21 @@ bool _hideFoldersOf(ShelfPageMode mode, BookshelfSettingState setting) {
   };
 }
 
+bool _hideFolderComicsOf(ShelfPageMode mode, BookshelfSettingState setting) {
+  return switch (mode) {
+    ShelfPageMode.favorite => setting.hideFavoriteFolderComics,
+    ShelfPageMode.download => setting.hideDownloadFolderComics,
+    ShelfPageMode.history => false,
+  };
+}
+
 class _FolderShelfPageContent extends StatefulWidget {
   const _FolderShelfPageContent({
     required this.refreshSignal,
     this.editorialKey,
     required this.search,
     required this.hideFolders,
+    required this.hideFolderComics,
     required this.isActive,
   });
 
@@ -116,6 +150,7 @@ class _FolderShelfPageContent extends StatefulWidget {
   final int refreshSignal;
   final SearchStatusState search;
   final bool hideFolders;
+  final bool hideFolderComics;
   final bool isActive;
 
   @override
@@ -124,7 +159,12 @@ class _FolderShelfPageContent extends StatefulWidget {
 }
 
 class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
-    with AutomaticKeepAliveClientMixin {
+    with AutomaticKeepAliveClientMixin, TickerProviderStateMixin {
+  final _cells = <_ShelfCellState>{};
+  final _viewport = GlobalKey();
+  final _drag = GlobalKey<ShelfDragSelectionState<_ShelfId>>();
+  final _menuComic = ValueNotifier<String?>(null);
+  late final _motion = _ShelfMotion(this);
   @override
   bool get wantKeepAlive => true;
 
@@ -193,6 +233,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
         FolderShelfLoadRequested(
           search: search,
           hideFolders: widget.hideFolders,
+          hideFolderComics: widget.hideFolderComics,
         ),
       );
     });
@@ -222,6 +263,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     }
     _removeBackEntry();
+    _menuComic.dispose();
+    _motion.dispose();
     for (final controller in _scrollControllers.values) {
       controller.dispose();
     }
@@ -316,11 +359,13 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     // 隐藏文件夹是查询层行为：切换后必须重载，否则平铺列表拿不到
     // 文件夹内的漫画（单纯重过滤只能把文件夹卡片藏起来）。
     if (oldWidget.refreshSignal != widget.refreshSignal ||
-        oldWidget.hideFolders != widget.hideFolders) {
+        oldWidget.hideFolders != widget.hideFolders ||
+        oldWidget.hideFolderComics != widget.hideFolderComics) {
       context.read<FolderShelfBloc>().add(
         FolderShelfLoadRequested(
           search: widget.search,
           hideFolders: widget.hideFolders,
+          hideFolderComics: widget.hideFolderComics,
         ),
       );
     }
@@ -339,49 +384,75 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   @override
   Widget build(BuildContext context) {
     super.build(context);
-    return BlocConsumer<FolderShelfBloc, FolderShelfState>(
-      // 返回拦截 entry 与 error 提示共用 listener：error、选择模式、
-      // 路径变化都要同步 entry 的持有/释放。
+    return BlocListener<FolderShelfBloc, FolderShelfState>(
       listenWhen: (previous, current) =>
-          (current.error != null && current.error != previous.error) ||
-          current.selectionMode != previous.selectionMode ||
-          current.currentPath != previous.currentPath ||
-          current.isLoading != previous.isLoading ||
-          current.isLoadingMore != previous.isLoadingMore,
-      listener: (context, state) {
-        final error = state.error;
-        if (error != null && error.isNotEmpty) {
-          showErrorToast(error);
-        }
-        if (state.currentPath != _lastPath) {
-          _handleFolderPathChanged(state.currentPath);
-        }
-        _maybeScheduleScrollRestore(state);
-        _syncBackEntry(state);
-      },
-      builder: (context, state) {
-        return NotificationListener<ScrollNotification>(
-          onNotification: _onGridScroll,
-          child: Stack(
-            children: [
-              Positioned.fill(
-                child: Consumer(
-                  builder: (context, ref, _) {
-                    ref.watch(
-                      localPreferenceProvider.select(
-                        (state) => state.bookshelf.gridColumns,
-                      ),
-                    );
-                    return _buildBody(context);
-                  },
-                ),
+          widget.isActive &&
+          !_motion.busy &&
+          !previous.isLoadingMore &&
+          !current.isLoadingMore &&
+          !current.isLoading &&
+          current.error == null &&
+          previous.currentPath == current.currentPath &&
+          previous.search == current.search &&
+          previous.hideFolders == current.hideFolders &&
+          previous.hideFolderComics == current.hideFolderComics &&
+          previous.hideFolderComics == current.hideFolderComics &&
+          (previous.folders.length != current.folders.length ||
+              previous.comics.length != current.comics.length),
+      listener: (context, state) => unawaited(_motion.run()),
+      child: ListenableBuilder(
+        listenable: _motion,
+        builder: (context, child) =>
+            AbsorbPointer(absorbing: _motion.busy, child: child),
+        child: BlocConsumer<FolderShelfBloc, FolderShelfState>(
+          // 返回拦截 entry 与 error 提示共用 listener：error、选择模式、
+          // 路径变化都要同步 entry 的持有/释放。
+          listenWhen: (previous, current) =>
+              (current.error != null && current.error != previous.error) ||
+              current.selectionMode != previous.selectionMode ||
+              current.currentPath != previous.currentPath ||
+              current.isLoading != previous.isLoading ||
+              current.isLoadingMore != previous.isLoadingMore,
+          listener: (context, state) {
+            final error = state.error;
+            if (error != null && error.isNotEmpty) {
+              showErrorToast(error);
+            }
+            if (state.currentPath != _lastPath) {
+              _handleFolderPathChanged(state.currentPath);
+            }
+            _maybeScheduleScrollRestore(state);
+            _syncBackEntry(state);
+          },
+          builder: (context, state) {
+            return NotificationListener<ScrollNotification>(
+              onNotification: _onGridScroll,
+              child: Stack(
+                children: [
+                  Positioned.fill(
+                    child: Consumer(
+                      builder: (context, ref, _) {
+                        ref.watch(
+                          localPreferenceProvider.select(
+                            (state) => state.bookshelf.gridColumns,
+                          ),
+                        );
+                        return _buildBody(context);
+                      },
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: IgnorePointer(child: _ShelfFlights(motion: _motion)),
+                  ),
+                  // 顶部悬浮导航：选择模式下隐藏，由底部悬浮操作条接管。
+                  if (!state.selectionMode)
+                    ..._buildFloatingNav(context, state),
+                ],
               ),
-              // 顶部悬浮导航：选择模式下隐藏，由底部悬浮操作条接管。
-              if (!state.selectionMode) ..._buildFloatingNav(context, state),
-            ],
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     );
   }
 
@@ -686,7 +757,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
               child: Center(
                 widthFactor: 1,
                 child: CalmBreadcrumb(
-                  segments: state.breadcrumbTitle.split(' > '),
+                  segments: state.breadcrumbSegments,
                   onTapSegment: (index) => _jumpToBreadcrumb(state, index),
                 ),
               ),
@@ -830,6 +901,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
               prev.sortAscending != curr.sortAscending ||
               prev.selectionMode != curr.selectionMode ||
               prev.hideFolders != curr.hideFolders ||
+              prev.hideFolderComics != curr.hideFolderComics ||
               prev.currentPath != curr.currentPath,
           builder: (context, state) {
             final bookshelfSetting = context
@@ -840,7 +912,11 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             // 自定义列数只对手机生效；平板与桌面保持自适应，鸿蒙同样由
             // CalmMetrics 按目标平台与显示器短边判定。
             final phoneColumns = context.calmMetrics.isPhone
-                ? LocalPreferenceStore.instance.state.bookshelf.customGridColumns
+                ? LocalPreferenceStore
+                      .instance
+                      .state
+                      .bookshelf
+                      .customGridColumns
                 : null;
             final hideFolders = state.hideFolders;
             final keyword = _normalizeSearchText(
@@ -884,6 +960,14 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             String folderPathOf(ComicFolder f) => state.currentPath.isEmpty
                 ? '/${f.name}'
                 : '${state.currentPath}/${f.name}';
+            final ids = _shelfIds(
+              filteredFolders,
+              filteredComics,
+              folderPathOf,
+            );
+            final positions = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+            int? indexOf(Key key) =>
+                key is ValueKey<_ShelfId> ? positions[key.value] : null;
             final listPadding = EdgeInsets.fromLTRB(
               10,
               state.selectionMode ? 10 : (state.isRoot ? 10 : 64),
@@ -891,29 +975,40 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
               88,
             );
             Widget shelfItemBuilder(BuildContext context, int index) {
-              if (index < filteredFolders.length) {
-                final folder = filteredFolders[index];
-                final folderPath = folderPathOf(folder);
-                return _ShelfFolderEntry(
-                  key: ValueKey('folder-${folder.uniqueKey}'),
-                  folder: folder,
-                  folderPath: folderPath,
-                  detailed: detailed,
-                  comicCount: state.folderComicCounts[folderPath],
-                  coverInfo: state.folderCovers[folderPath],
-                  onFolderAction: (position) =>
-                      _showFolderActions(context, folder, folderPath, position),
-                );
-              }
-              final comicIndex = index - filteredFolders.length;
-              final comic = filteredComics[comicIndex];
-              return _ShelfComicEntry(
-                key: ValueKey('comic-${comic.from}:${comic.id}'),
-                info: comic,
-                type: comicType,
-                detailed: detailed,
-                onComicAction: (info, position) =>
-                    _showComicActions(context, info, position),
+              final id = ids[index];
+              return _ShelfCell(
+                key: ValueKey(id),
+                index: index,
+                id: id,
+                builder: (coverKey) {
+                  if (id.folder) {
+                    final folder = filteredFolders[index];
+                    final folderPath = id.key;
+                    return _ShelfFolderEntry(
+                      key: ValueKey('folder-${folder.uniqueKey}'),
+                      folder: folder,
+                      folderPath: folderPath,
+                      detailed: detailed,
+                      comicCount: state.folderComicCounts[folderPath],
+                      coverInfo: state.folderCovers[folderPath],
+                      onFolderAction: (position) => _showFolderActions(
+                        context,
+                        folder,
+                        folderPath,
+                        position,
+                      ),
+                    );
+                  }
+                  final comic = filteredComics[index - filteredFolders.length];
+                  return _ShelfComicEntry(
+                    key: ValueKey('comic-${comic.from}:${comic.id}'),
+                    info: comic,
+                    type: comicType,
+                    detailed: detailed,
+                    onComicAction: (info, position) =>
+                        _showComicActions(context, info, position),
+                  );
+                },
               );
             }
 
@@ -940,6 +1035,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                           columns: columns,
                           itemCount: totalCount,
                           itemBuilder: shelfItemBuilder,
+                          findItemIndexCallback: indexOf,
                         ),
                       ),
                     ],
@@ -958,6 +1054,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                     ),
                     itemCount: totalCount,
                     itemBuilder: shelfItemBuilder,
+                    findChildIndexCallback: indexOf,
                   );
             // 滚到底部附近时自动加载下一页；droppable 保证并发触发只跑一次。
             final scrollable = NotificationListener<ScrollNotification>(
@@ -974,7 +1071,36 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                 }
                 return false;
               },
-              child: shelfList,
+              child: ShelfDragSelection<_ShelfId>(
+                ids: ids,
+                selectionMode: state.selectionMode,
+                controller: _scrollControllerFor(state.currentPath),
+                selected: () {
+                  final selection = context.read<FolderShelfBloc>().state;
+                  return {
+                    for (final path in selection.selectedFolderPaths)
+                      (folder: true, key: path),
+                    for (final key in selection.selectedComicKeys)
+                      (folder: false, key: key),
+                  };
+                },
+                onChanged: (selected) => context.read<FolderShelfBloc>().add(
+                  FolderShelfSelectRange(
+                    {
+                      for (final id in selected)
+                        if (id.folder) id.key,
+                    },
+                    {
+                      for (final id in selected)
+                        if (!id.folder) id.key,
+                    },
+                  ),
+                ),
+                child: CoverThumbnailScope(
+                  images: _motion.images,
+                  child: ComicCoverSurface(key: _viewport, child: shelfList),
+                ),
+              ),
             );
             return RefreshIndicator(
               onRefresh: () async {
@@ -1055,7 +1181,11 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                             ? () => _showTargetFolderDialog(
                                 context,
                                 onConfirmed: (targets) {
-                                  bloc.add(FolderShelfMoveSelected(targets));
+                                  unawaited(
+                                    _motion.run(
+                                      FolderShelfMoveSelected(targets),
+                                    ),
+                                  );
                                 },
                               )
                             : null,
@@ -1070,7 +1200,11 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                             ? () => _showTargetFolderDialog(
                                 context,
                                 onConfirmed: (targets) {
-                                  bloc.add(FolderShelfCopySelected(targets));
+                                  unawaited(
+                                    _motion.run(
+                                      FolderShelfCopySelected(targets),
+                                    ),
+                                  );
                                 },
                               )
                             : null,
@@ -1119,7 +1253,14 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       ),
     );
     if (name != null && name.isNotEmpty && context.mounted) {
-      context.read<FolderShelfBloc>().add(FolderShelfCreateFolder(name));
+      final state = context.read<FolderShelfBloc>().state;
+      final create = FolderShelfCreateFolder(name);
+      if (state.hideFolders ||
+          (state.search?.keyword.trim().isNotEmpty ?? false)) {
+        context.read<FolderShelfBloc>().add(create);
+      } else {
+        unawaited(_motion.run(create));
+      }
     }
   }
 
@@ -1130,11 +1271,17 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     Offset position,
   ) {
     // 右键 / 长按统一走轻盈上下文菜单（自动避让屏幕边缘）。
+    _menuComic.value = null;
     unawaited(
       showCalmContextMenu<String>(
         context,
         globalPosition: position,
         entries: [
+          CalmPopupMenuEntry.item(
+            value: 'multi_select',
+            label: t.bookshelf.multiSelect,
+            icon: Icons.checklist_rounded,
+          ),
           CalmPopupMenuEntry.item(
             value: 'rename',
             label: t.common.rename,
@@ -1161,6 +1308,10 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
       ).then((value) {
         if (!context.mounted) return;
         switch (value) {
+          case 'multi_select':
+            context.read<FolderShelfBloc>().add(
+              FolderShelfToggleFolderSelection(folderPath),
+            );
           case 'rename':
             unawaited(_showRenameFolderDialog(context, folder, folderPath));
           case 'move':
@@ -1169,10 +1320,12 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
                 context,
                 selectedFolderPaths: {folderPath},
                 onConfirmed: (targets) {
-                  context.read<FolderShelfBloc>().add(
-                    FolderShelfMoveSelected(
-                      targets,
-                      sourceFolderPaths: {folderPath},
+                  unawaited(
+                    _motion.run(
+                      FolderShelfMoveSelected(
+                        targets,
+                        sourceFolderPaths: {folderPath},
+                      ),
                     ),
                   );
                 },
@@ -1308,6 +1461,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     ComicSimplifyEntryInfo info,
     Offset position,
   ) {
+    final comicKey = comicFavoriteKey(info.from, info.id);
+    _menuComic.value = comicKey;
     unawaited(
       showCalmContextMenu<String>(
         context,
@@ -1327,11 +1482,12 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
           ),
         ],
       ).then((value) {
+        if (mounted && _menuComic.value == comicKey) _menuComic.value = null;
         if (!context.mounted) return;
         switch (value) {
           case 'multi_select':
             context.read<FolderShelfBloc>().add(
-              FolderShelfToggleComicSelection('${info.from.trim()}:${info.id}'),
+              FolderShelfToggleComicSelection(comicKey),
             );
           case 'delete':
             unawaited(_confirmRemoveComic(context, info));
@@ -1469,13 +1625,21 @@ Future<void> _importExternalComic(BuildContext context) async {
       children: [
         if (!Platform.isIOS && !isOhos)
           CalmListTile(
-            leading: GlyphIcon(AppGlyphs.folder, size: dialogContext.calmMetrics.iconButtonIconSize, color: dialogContext.calm.accent),
+            leading: GlyphIcon(
+              AppGlyphs.folder,
+              size: dialogContext.calmMetrics.iconButtonIconSize,
+              color: dialogContext.calm.accent,
+            ),
             title: t.bookshelf.importExternalFolder,
             subtitle: t.bookshelf.importExternalFolderHint,
             onTap: () => Navigator.of(dialogContext).pop('folder'),
           ),
         CalmListTile(
-          leading: GlyphIcon(AppGlyphs.archive, size: dialogContext.calmMetrics.iconButtonIconSize, color: dialogContext.calm.accent),
+          leading: GlyphIcon(
+            AppGlyphs.archive,
+            size: dialogContext.calmMetrics.iconButtonIconSize,
+            color: dialogContext.calm.accent,
+          ),
           title: t.bookshelf.importExternalArchive,
           subtitle: t.bookshelf.importExternalArchiveHint,
           onTap: () => Navigator.of(dialogContext).pop('archive'),

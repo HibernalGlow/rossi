@@ -13,6 +13,7 @@ abstract class ReaderState with _$ReaderState {
     @Default(0.0) double sliderValue, // 滑块进度
     @Default(false) bool isSliderRolling, // 是否正在拖动滑块
     @Default(false) bool isComicRolling, // 漫画本身是否在滚动
+    @Default(false) bool isZoomed, // 上游智能解码与缩放状态的共享信号
     @Default(false) bool isTopHovered, // 顶栏是否悬停唤出
     @Default(false) bool isBottomHovered, // 底栏是否悬停唤出
     // 幻灯片放映的两颗状态。放这里而不是只让控制器持有：顶栏那颗播放/暂停芯片

@@ -64,7 +64,6 @@ extension _ComicReadViewPart on _ComicReadPageState {
     final seamlessEnabled = seamlessCubit.isSeamlessEnabled();
     return PageCountWidget(
       epPages: epInfo.epPages,
-      effectiveReadSetting: readSetting,
       getCurrentChapterStartSlot: seamlessEnabled
           ? () => seamlessCubit.currentChapterStartSlot
           : null,

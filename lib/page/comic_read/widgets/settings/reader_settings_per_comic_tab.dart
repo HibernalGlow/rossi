@@ -9,13 +9,17 @@ part of 'reader_settings_sheet.dart';
 /// 无覆盖进 tab 显示的即全局值，改哪个记哪个（稀疏）；
 /// 阅读模式标题右边的“跟随全局”删整行本漫设置，回到无覆盖。
 class _ReaderSettingsPerComicTab extends StatelessWidget {
+  final ValueChanged<int> changePageIndex;
   final ValueChanged<bool>? onLandscapeChanged;
+  final ValueChanged<bool>? onDoublePageModeChanged;
   final String source;
   final String comicId;
   final bool isAndroidPhone;
 
   const _ReaderSettingsPerComicTab({
+    required this.changePageIndex,
     this.onLandscapeChanged,
+    this.onDoublePageModeChanged,
     required this.source,
     required this.comicId,
     required this.isAndroidPhone,
@@ -41,7 +45,7 @@ class _ReaderSettingsPerComicTab extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 14),
-            _ReadModeSection(onLandscapeChanged: onLandscapeChanged),
+            _ReadModeSection(changePageIndex: changePageIndex, onLandscapeChanged: onLandscapeChanged, onDoublePageModeChanged: onDoublePageModeChanged),
             const SizedBox(height: 18),
             const _AutoReadSection(),
             const SizedBox(height: 18),

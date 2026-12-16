@@ -15,7 +15,7 @@ T _$identity<T>(T value) => value;
 /// @nodoc
 mixin _$ReaderState {
 
- int get currentSlot; int get totalSlots; bool get isMenuVisible; double get sliderValue; bool get isSliderRolling; bool get isComicRolling; bool get isTopHovered; bool get isBottomHovered; bool get slideshowRunning; bool get slideshowPaused;
+ int get currentSlot; int get totalSlots; bool get isMenuVisible; double get sliderValue; bool get isSliderRolling; bool get isComicRolling; bool get isZoomed; bool get isTopHovered; bool get isBottomHovered; bool get slideshowRunning; bool get slideshowPaused;
 /// Create a copy of ReaderState
 /// with the given fields replaced by the non-null parameter values.
 @JsonKey(includeFromJson: false, includeToJson: false)
@@ -27,20 +27,20 @@ $ReaderStateCopyWith<ReaderState> get copyWith => _$ReaderStateCopyWithImpl<Read
 @override
 bool operator ==(Object other) {
   final _this = this as ReaderState;
-  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReaderState&&(identical(other.currentSlot, _this.currentSlot) || other.currentSlot == _this.currentSlot)&&(identical(other.totalSlots, _this.totalSlots) || other.totalSlots == _this.totalSlots)&&(identical(other.isMenuVisible, _this.isMenuVisible) || other.isMenuVisible == _this.isMenuVisible)&&(identical(other.sliderValue, _this.sliderValue) || other.sliderValue == _this.sliderValue)&&(identical(other.isSliderRolling, _this.isSliderRolling) || other.isSliderRolling == _this.isSliderRolling)&&(identical(other.isComicRolling, _this.isComicRolling) || other.isComicRolling == _this.isComicRolling)&&(identical(other.isTopHovered, _this.isTopHovered) || other.isTopHovered == _this.isTopHovered)&&(identical(other.isBottomHovered, _this.isBottomHovered) || other.isBottomHovered == _this.isBottomHovered)&&(identical(other.slideshowRunning, _this.slideshowRunning) || other.slideshowRunning == _this.slideshowRunning)&&(identical(other.slideshowPaused, _this.slideshowPaused) || other.slideshowPaused == _this.slideshowPaused));
+  return identical(this, other) || (other.runtimeType == runtimeType&&other is ReaderState&&(identical(other.currentSlot, _this.currentSlot) || other.currentSlot == _this.currentSlot)&&(identical(other.totalSlots, _this.totalSlots) || other.totalSlots == _this.totalSlots)&&(identical(other.isMenuVisible, _this.isMenuVisible) || other.isMenuVisible == _this.isMenuVisible)&&(identical(other.sliderValue, _this.sliderValue) || other.sliderValue == _this.sliderValue)&&(identical(other.isSliderRolling, _this.isSliderRolling) || other.isSliderRolling == _this.isSliderRolling)&&(identical(other.isComicRolling, _this.isComicRolling) || other.isComicRolling == _this.isComicRolling)&&(identical(other.isZoomed, _this.isZoomed) || other.isZoomed == _this.isZoomed)&&(identical(other.isTopHovered, _this.isTopHovered) || other.isTopHovered == _this.isTopHovered)&&(identical(other.isBottomHovered, _this.isBottomHovered) || other.isBottomHovered == _this.isBottomHovered)&&(identical(other.slideshowRunning, _this.slideshowRunning) || other.slideshowRunning == _this.slideshowRunning)&&(identical(other.slideshowPaused, _this.slideshowPaused) || other.slideshowPaused == _this.slideshowPaused));
 }
 
 
 @override
 int get hashCode {
   final _this = this as ReaderState;
-  return Object.hash(runtimeType,_this.currentSlot,_this.totalSlots,_this.isMenuVisible,_this.sliderValue,_this.isSliderRolling,_this.isComicRolling,_this.isTopHovered,_this.isBottomHovered,_this.slideshowRunning,_this.slideshowPaused);
+  return Object.hash(runtimeType,_this.currentSlot,_this.totalSlots,_this.isMenuVisible,_this.sliderValue,_this.isSliderRolling,_this.isComicRolling,_this.isZoomed,_this.isTopHovered,_this.isBottomHovered,_this.slideshowRunning,_this.slideshowPaused);
 }
 
 @override
 String toString() {
   final _this = this as ReaderState;
-  return 'ReaderState(currentSlot: ${_this.currentSlot}, totalSlots: ${_this.totalSlots}, isMenuVisible: ${_this.isMenuVisible}, sliderValue: ${_this.sliderValue}, isSliderRolling: ${_this.isSliderRolling}, isComicRolling: ${_this.isComicRolling}, isTopHovered: ${_this.isTopHovered}, isBottomHovered: ${_this.isBottomHovered}, slideshowRunning: ${_this.slideshowRunning}, slideshowPaused: ${_this.slideshowPaused})';
+  return 'ReaderState(currentSlot: ${_this.currentSlot}, totalSlots: ${_this.totalSlots}, isMenuVisible: ${_this.isMenuVisible}, sliderValue: ${_this.sliderValue}, isSliderRolling: ${_this.isSliderRolling}, isComicRolling: ${_this.isComicRolling}, isZoomed: ${_this.isZoomed}, isTopHovered: ${_this.isTopHovered}, isBottomHovered: ${_this.isBottomHovered}, slideshowRunning: ${_this.slideshowRunning}, slideshowPaused: ${_this.slideshowPaused})';
 }
 
 
@@ -51,7 +51,7 @@ abstract mixin class $ReaderStateCopyWith<$Res>  {
   factory $ReaderStateCopyWith(ReaderState value, $Res Function(ReaderState) _then) = _$ReaderStateCopyWithImpl;
 @useResult
 $Res call({
- int currentSlot, int totalSlots, bool isMenuVisible, double sliderValue, bool isSliderRolling, bool isComicRolling, bool isTopHovered, bool isBottomHovered, bool slideshowRunning, bool slideshowPaused
+ int currentSlot, int totalSlots, bool isMenuVisible, double sliderValue, bool isSliderRolling, bool isComicRolling, bool isZoomed, bool isTopHovered, bool isBottomHovered, bool slideshowRunning, bool slideshowPaused
 });
 
 
@@ -68,7 +68,7 @@ class _$ReaderStateCopyWithImpl<$Res>
 
 /// Create a copy of ReaderState
 /// with the given fields replaced by the non-null parameter values.
-@pragma('vm:prefer-inline') @override $Res call({Object? currentSlot = null,Object? totalSlots = null,Object? isMenuVisible = null,Object? sliderValue = null,Object? isSliderRolling = null,Object? isComicRolling = null,Object? isTopHovered = null,Object? isBottomHovered = null,Object? slideshowRunning = null,Object? slideshowPaused = null,}) {
+@pragma('vm:prefer-inline') @override $Res call({Object? currentSlot = null,Object? totalSlots = null,Object? isMenuVisible = null,Object? sliderValue = null,Object? isSliderRolling = null,Object? isComicRolling = null,Object? isZoomed = null,Object? isTopHovered = null,Object? isBottomHovered = null,Object? slideshowRunning = null,Object? slideshowPaused = null,}) {
   return _then(ReaderState(
 currentSlot: null == currentSlot ? _self.currentSlot : currentSlot // ignore: cast_nullable_to_non_nullable
 as int,totalSlots: null == totalSlots ? _self.totalSlots : totalSlots // ignore: cast_nullable_to_non_nullable
@@ -76,6 +76,7 @@ as int,isMenuVisible: null == isMenuVisible ? _self.isMenuVisible : isMenuVisibl
 as bool,sliderValue: null == sliderValue ? _self.sliderValue : sliderValue // ignore: cast_nullable_to_non_nullable
 as double,isSliderRolling: null == isSliderRolling ? _self.isSliderRolling : isSliderRolling // ignore: cast_nullable_to_non_nullable
 as bool,isComicRolling: null == isComicRolling ? _self.isComicRolling : isComicRolling // ignore: cast_nullable_to_non_nullable
+as bool,isZoomed: null == isZoomed ? _self.isZoomed : isZoomed // ignore: cast_nullable_to_non_nullable
 as bool,isTopHovered: null == isTopHovered ? _self.isTopHovered : isTopHovered // ignore: cast_nullable_to_non_nullable
 as bool,isBottomHovered: null == isBottomHovered ? _self.isBottomHovered : isBottomHovered // ignore: cast_nullable_to_non_nullable
 as bool,slideshowRunning: null == slideshowRunning ? _self.slideshowRunning : slideshowRunning // ignore: cast_nullable_to_non_nullable
@@ -165,10 +166,10 @@ return $default(_that);case _:
 /// }
 /// ```
 
-@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)?  $default,{required TResult orElse(),}) {final _that = this;
+@optionalTypeArgs TResult maybeWhen<TResult extends Object?>(TResult Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isZoomed,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)?  $default,{required TResult orElse(),}) {final _that = this;
 switch (_that) {
 case _ReaderState() when $default != null:
-return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
+return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isZoomed,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
   return orElse();
 
 }
@@ -186,10 +187,10 @@ return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sli
 /// }
 /// ```
 
-@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)  $default,) {final _that = this;
+@optionalTypeArgs TResult when<TResult extends Object?>(TResult Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isZoomed,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)  $default,) {final _that = this;
 switch (_that) {
 case _ReaderState():
-return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
+return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isZoomed,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
   throw StateError('Unexpected subclass');
 
 }
@@ -206,10 +207,10 @@ return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sli
 /// }
 /// ```
 
-@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)?  $default,) {final _that = this;
+@optionalTypeArgs TResult? whenOrNull<TResult extends Object?>(TResult? Function( int currentSlot,  int totalSlots,  bool isMenuVisible,  double sliderValue,  bool isSliderRolling,  bool isComicRolling,  bool isZoomed,  bool isTopHovered,  bool isBottomHovered,  bool slideshowRunning,  bool slideshowPaused)?  $default,) {final _that = this;
 switch (_that) {
 case _ReaderState() when $default != null:
-return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
+return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sliderValue,_that.isSliderRolling,_that.isComicRolling,_that.isZoomed,_that.isTopHovered,_that.isBottomHovered,_that.slideshowRunning,_that.slideshowPaused);case _:
   return null;
 
 }
@@ -221,7 +222,7 @@ return $default(_that.currentSlot,_that.totalSlots,_that.isMenuVisible,_that.sli
 
 
 class _ReaderState extends ReaderState {
-  const _ReaderState({this.currentSlot = 0, this.totalSlots = 0, this.isMenuVisible = true, this.sliderValue = 0.0, this.isSliderRolling = false, this.isComicRolling = false, this.isTopHovered = false, this.isBottomHovered = false, this.slideshowRunning = false, this.slideshowPaused = false}): super._();
+  const _ReaderState({this.currentSlot = 0, this.totalSlots = 0, this.isMenuVisible = true, this.sliderValue = 0.0, this.isSliderRolling = false, this.isComicRolling = false, this.isZoomed = false, this.isTopHovered = false, this.isBottomHovered = false, this.slideshowRunning = false, this.slideshowPaused = false}): super._();
   
 
 @override@JsonKey() final  int currentSlot;
@@ -230,6 +231,7 @@ class _ReaderState extends ReaderState {
 @override@JsonKey() final  double sliderValue;
 @override@JsonKey() final  bool isSliderRolling;
 @override@JsonKey() final  bool isComicRolling;
+@override@JsonKey() final  bool isZoomed;
 @override@JsonKey() final  bool isTopHovered;
 @override@JsonKey() final  bool isBottomHovered;
 @override@JsonKey() final  bool slideshowRunning;
@@ -245,18 +247,18 @@ _$ReaderStateCopyWith<_ReaderState> get copyWith => __$ReaderStateCopyWithImpl<_
 
 @override
 bool operator ==(Object other) {
-    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReaderState&&(identical(other.currentSlot, currentSlot) || other.currentSlot == currentSlot)&&(identical(other.totalSlots, totalSlots) || other.totalSlots == totalSlots)&&(identical(other.isMenuVisible, isMenuVisible) || other.isMenuVisible == isMenuVisible)&&(identical(other.sliderValue, sliderValue) || other.sliderValue == sliderValue)&&(identical(other.isSliderRolling, isSliderRolling) || other.isSliderRolling == isSliderRolling)&&(identical(other.isComicRolling, isComicRolling) || other.isComicRolling == isComicRolling)&&(identical(other.isTopHovered, isTopHovered) || other.isTopHovered == isTopHovered)&&(identical(other.isBottomHovered, isBottomHovered) || other.isBottomHovered == isBottomHovered)&&(identical(other.slideshowRunning, slideshowRunning) || other.slideshowRunning == slideshowRunning)&&(identical(other.slideshowPaused, slideshowPaused) || other.slideshowPaused == slideshowPaused));
+    return identical(this, other) || (other.runtimeType == runtimeType&&other is _ReaderState&&(identical(other.currentSlot, currentSlot) || other.currentSlot == currentSlot)&&(identical(other.totalSlots, totalSlots) || other.totalSlots == totalSlots)&&(identical(other.isMenuVisible, isMenuVisible) || other.isMenuVisible == isMenuVisible)&&(identical(other.sliderValue, sliderValue) || other.sliderValue == sliderValue)&&(identical(other.isSliderRolling, isSliderRolling) || other.isSliderRolling == isSliderRolling)&&(identical(other.isComicRolling, isComicRolling) || other.isComicRolling == isComicRolling)&&(identical(other.isZoomed, isZoomed) || other.isZoomed == isZoomed)&&(identical(other.isTopHovered, isTopHovered) || other.isTopHovered == isTopHovered)&&(identical(other.isBottomHovered, isBottomHovered) || other.isBottomHovered == isBottomHovered)&&(identical(other.slideshowRunning, slideshowRunning) || other.slideshowRunning == slideshowRunning)&&(identical(other.slideshowPaused, slideshowPaused) || other.slideshowPaused == slideshowPaused));
 }
 
 
 @override
 int get hashCode {
-    return Object.hash(runtimeType,currentSlot,totalSlots,isMenuVisible,sliderValue,isSliderRolling,isComicRolling,isTopHovered,isBottomHovered,slideshowRunning,slideshowPaused);
+    return Object.hash(runtimeType,currentSlot,totalSlots,isMenuVisible,sliderValue,isSliderRolling,isComicRolling,isZoomed,isTopHovered,isBottomHovered,slideshowRunning,slideshowPaused);
 }
 
 @override
 String toString() {
-    return 'ReaderState(currentSlot: $currentSlot, totalSlots: $totalSlots, isMenuVisible: $isMenuVisible, sliderValue: $sliderValue, isSliderRolling: $isSliderRolling, isComicRolling: $isComicRolling, isTopHovered: $isTopHovered, isBottomHovered: $isBottomHovered, slideshowRunning: $slideshowRunning, slideshowPaused: $slideshowPaused)';
+    return 'ReaderState(currentSlot: $currentSlot, totalSlots: $totalSlots, isMenuVisible: $isMenuVisible, sliderValue: $sliderValue, isSliderRolling: $isSliderRolling, isComicRolling: $isComicRolling, isZoomed: $isZoomed, isTopHovered: $isTopHovered, isBottomHovered: $isBottomHovered, slideshowRunning: $slideshowRunning, slideshowPaused: $slideshowPaused)';
 }
 
 
@@ -267,7 +269,7 @@ abstract mixin class _$ReaderStateCopyWith<$Res> implements $ReaderStateCopyWith
   factory _$ReaderStateCopyWith(_ReaderState value, $Res Function(_ReaderState) _then) = __$ReaderStateCopyWithImpl;
 @override @useResult
 $Res call({
- int currentSlot, int totalSlots, bool isMenuVisible, double sliderValue, bool isSliderRolling, bool isComicRolling, bool isTopHovered, bool isBottomHovered, bool slideshowRunning, bool slideshowPaused
+ int currentSlot, int totalSlots, bool isMenuVisible, double sliderValue, bool isSliderRolling, bool isComicRolling, bool isZoomed, bool isTopHovered, bool isBottomHovered, bool slideshowRunning, bool slideshowPaused
 });
 
 
@@ -284,7 +286,7 @@ class __$ReaderStateCopyWithImpl<$Res>
 
 /// Create a copy of ReaderState
 /// with the given fields replaced by the non-null parameter values.
-@override @pragma('vm:prefer-inline') $Res call({Object? currentSlot = null,Object? totalSlots = null,Object? isMenuVisible = null,Object? sliderValue = null,Object? isSliderRolling = null,Object? isComicRolling = null,Object? isTopHovered = null,Object? isBottomHovered = null,Object? slideshowRunning = null,Object? slideshowPaused = null,}) {
+@override @pragma('vm:prefer-inline') $Res call({Object? currentSlot = null,Object? totalSlots = null,Object? isMenuVisible = null,Object? sliderValue = null,Object? isSliderRolling = null,Object? isComicRolling = null,Object? isZoomed = null,Object? isTopHovered = null,Object? isBottomHovered = null,Object? slideshowRunning = null,Object? slideshowPaused = null,}) {
   return _then(_ReaderState(
 currentSlot: null == currentSlot ? _self.currentSlot : currentSlot // ignore: cast_nullable_to_non_nullable
 as int,totalSlots: null == totalSlots ? _self.totalSlots : totalSlots // ignore: cast_nullable_to_non_nullable
@@ -292,6 +294,7 @@ as int,isMenuVisible: null == isMenuVisible ? _self.isMenuVisible : isMenuVisibl
 as bool,sliderValue: null == sliderValue ? _self.sliderValue : sliderValue // ignore: cast_nullable_to_non_nullable
 as double,isSliderRolling: null == isSliderRolling ? _self.isSliderRolling : isSliderRolling // ignore: cast_nullable_to_non_nullable
 as bool,isComicRolling: null == isComicRolling ? _self.isComicRolling : isComicRolling // ignore: cast_nullable_to_non_nullable
+as bool,isZoomed: null == isZoomed ? _self.isZoomed : isZoomed // ignore: cast_nullable_to_non_nullable
 as bool,isTopHovered: null == isTopHovered ? _self.isTopHovered : isTopHovered // ignore: cast_nullable_to_non_nullable
 as bool,isBottomHovered: null == isBottomHovered ? _self.isBottomHovered : isBottomHovered // ignore: cast_nullable_to_non_nullable
 as bool,slideshowRunning: null == slideshowRunning ? _self.slideshowRunning : slideshowRunning // ignore: cast_nullable_to_non_nullable

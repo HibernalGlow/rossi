@@ -10,6 +10,7 @@ import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.da
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
 import 'package:venire_design_system/icons.dart';
+
 /// 书架里的文件夹条目（CalmUI 版）。
 ///
 /// 网格态：轻盈浮空卡片（`c.surface` + `shadowSm`）拼封面 + 底部信息条，
@@ -125,7 +126,12 @@ class FolderShelfItem extends StatelessWidget {
                             Container(
                               color: isSelected ? c.accentSoft : c.surface2,
                               alignment: Alignment.center,
-                              child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: coverWidth * 0.34, color: isSelected ? c.accent : c.text3),
+                              child: GlyphIcon(
+                                AppGlyphs.folder,
+                                fill: 1.0,
+                                size: coverWidth * 0.34,
+                                color: isSelected ? c.accent : c.text3,
+                              ),
                             ),
                           // 封面模式下左上角保留小文件夹标记，避免和漫画卡片混淆。
                           if (coverInfo != null)
@@ -141,7 +147,12 @@ class FolderShelfItem extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(7),
                                   boxShadow: c.shadowSm,
                                 ),
-                                child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: m.isMobile ? 15 : 13, color: c.accent),
+                                child: GlyphIcon(
+                                  AppGlyphs.folder,
+                                  fill: 1.0,
+                                  size: m.isMobile ? 15 : 13,
+                                  color: c.accent,
+                                ),
                               ),
                             ),
                           // 选择指示器：常驻 + 缩放淡入，进入多选模式时不凭空弹出。
@@ -171,10 +182,15 @@ class FolderShelfItem extends StatelessWidget {
                                   ),
                                   child: AnimatedSwitcher(
                                     duration: const Duration(milliseconds: 180),
-                                    child: VenireAutoGlyphIcon.fromIconData(isSelected
+                                    child: VenireAutoGlyphIcon.fromIconData(
+                                      isSelected
                                           ? Icons.check_rounded
                                           : Icons
-                                                .radio_button_unchecked_rounded, key: ValueKey(isSelected), color: isSelected ? c.accentFg : c.text3, size: m.isMobile ? 20 : 17),
+                                                .radio_button_unchecked_rounded,
+                                      key: ValueKey(isSelected),
+                                      color: isSelected ? c.accentFg : c.text3,
+                                      size: m.isMobile ? 20 : 17,
+                                    ),
                                   ),
                                 ),
                               ),
@@ -275,7 +291,12 @@ class FolderShelfItem extends StatelessWidget {
                         child: coverInfo == null
                             ? ColoredBox(
                                 color: c.surface2,
-                                child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 24, color: c.accent),
+                                child: GlyphIcon(
+                                  AppGlyphs.folder,
+                                  fill: 1.0,
+                                  size: 24,
+                                  color: c.accent,
+                                ),
                               )
                             : CoverWidget(
                                 fileServer: coverInfo!.fileServer,
@@ -383,12 +404,21 @@ class FolderShelfItem extends StatelessWidget {
                                 ),
                                 child: AnimatedSwitcher(
                                   duration: const Duration(milliseconds: 160),
-                                  child: VenireAutoGlyphIcon.fromIconData(isSelected
+                                  child: VenireAutoGlyphIcon.fromIconData(
+                                    isSelected
                                         ? Icons.check_rounded
-                                        : Icons.radio_button_unchecked_rounded, key: ValueKey(isSelected), color: isSelected ? c.accentFg : c.text3, size: m.isMobile ? 20 : 18),
+                                        : Icons.radio_button_unchecked_rounded,
+                                    key: ValueKey(isSelected),
+                                    color: isSelected ? c.accentFg : c.text3,
+                                    size: m.isMobile ? 20 : 18,
+                                  ),
                                 ),
                               )
-                            : GlyphIcon(AppGlyphs.chevronForward, key: const ValueKey('arrow'), color: c.text3),
+                            : GlyphIcon(
+                                AppGlyphs.chevronForward,
+                                key: const ValueKey('arrow'),
+                                color: c.text3,
+                              ),
                       ),
                     ),
                     const SizedBox(width: 4),

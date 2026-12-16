@@ -1,3 +1,4 @@
+import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/models/chapter_read_state.dart';
@@ -30,10 +31,15 @@ abstract class ComicFollowState with _$ComicFollowState {
 
   int get updateCount => items.where(hasUnreadUpdate).length;
 
-  List<ComicFollow> get visibleItems {
+  List<ComicFollow> visibleItems([String query = '']) {
+    final keyword = normalizeSearchText(query);
     final result = items
         .where(
-          (item) => filter == ComicFollowFilter.all || hasUnreadUpdate(item),
+          (item) =>
+              (filter == ComicFollowFilter.all || hasUnreadUpdate(item)) &&
+              (keyword.isEmpty ||
+                  normalizeSearchText(item.title).contains(keyword) ||
+                  normalizeSearchText(item.creator.name).contains(keyword)),
         )
         .toList();
     result.sort(_compareItems);

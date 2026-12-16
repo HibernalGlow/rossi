@@ -129,11 +129,7 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
         final viewportHeight = constraints.maxHeight > 0
             ? constraints.maxHeight
             : screenHeight;
-        final viewportShortEdge = math.min(contentWidth, screenHeight);
-
-        final transitionStyle = ReadModeTransitionStyle.column(
-          shortEdge: viewportShortEdge,
-        );
+        const transitionStyle = ReadModeTransitionStyle.column;
 
         final listView = ListView.builder(
           padding: EdgeInsets.only(top: topPadding, bottom: bottomPadding),

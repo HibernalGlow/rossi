@@ -307,6 +307,39 @@ extension _ComicReadInitPart on _ComicReadPageState {
     return completer.future;
   }
 
+  /// 先按已知尺寸估算列模式跳转偏移，再由观察器在目标项布局后精确修正。
+  void _jumpColumnRoughOffset(int safeTarget, ReadSettingState readSetting) {
+    if (!mounted || !scrollController.hasClients) return;
+    if (safeTarget <= 0) {
+      scrollController.jumpTo(0.0);
+      return;
+    }
+
+    final imageContext = _imageSizeContext;
+    if (imageContext == null || !imageContext.mounted) return;
+    final imageSizeCubit = imageContext.read<ImageSizeCubit>();
+    final seamlessCubit = context.read<ReaderSeamlessCubit>();
+    final contentWidth = getConstrainedImageWidth(
+      containerWidth: MediaQuery.sizeOf(context).width,
+      enableSidePadding: readSetting.sidePaddingEnabled,
+      sidePaddingPercent: readSetting.sidePaddingPercent,
+    );
+    final estimatedHeight = seamlessCubit.estimateColumnHeightBeforeGlobalSlot(
+      safeTarget,
+      readSetting,
+      imageSizeCubit,
+      contentWidth,
+    );
+    if (estimatedHeight <= 0) return;
+    final newOffset = estimatedHeight + getReaderTopOffset(context);
+    scrollController.jumpTo(
+      newOffset.clamp(
+        scrollController.position.minScrollExtent,
+        scrollController.position.maxScrollExtent,
+      ),
+    );
+  }
+
   Future<void> _performPostLayoutSlotJump({
     required int safeTarget,
     required ReadSettingState readSetting,
@@ -414,7 +447,6 @@ extension _ComicReadInitPart on _ComicReadPageState {
       from: widget.from,
       comicInfo: widget.comicInfo,
       stringSelectCubit: context.read<StringSelectCubit>(),
-      readEffectiveSetting: readEffectiveSetting,
       getStoredPageIndex: () {
         final setting = readEffectiveSetting();
         final globalSlotIndex = readerCubit.state.currentSlot;

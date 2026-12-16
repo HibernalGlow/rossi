@@ -20,8 +20,9 @@ class ComicFollowCubit extends Cubit<ComicFollowState> {
   Future<void> loadFromDatabase() async {
     emit(state.copyWith(status: ComicFollowStatus.loading));
     try {
-      final items = await ComicFollowService.instance.listActiveFollows();
-      final histories = await ComicFollowService.instance.listActiveHistories();
+      final loaded = await ComicFollowService.instance.loadActiveInWorker();
+      final items = loaded.follows;
+      final histories = loaded.histories;
       final chapterMarks = await ChapterReadMarkService.instance
           .allMarksByComic();
       emit(

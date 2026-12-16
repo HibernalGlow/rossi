@@ -193,7 +193,7 @@ class DiscoverRouter {
     final title = payload['title']?.toString().trim() ?? t.oldHome.function;
     final presentation = payload['presentation']?.toString().trim() ?? 'page';
 
-    Future<void> onAction(Map<String, dynamic> action) => route(
+    Future<void> onAction(Map<String, dynamic> action, [BuildContext? _]) => route(
       context,
       action: attachSource(action, source),
       currentFrom: currentFrom,
@@ -231,8 +231,6 @@ class DiscoverRouter {
     if (!context.mounted) {
       return;
     }
-    final mediaSize = MediaQuery.sizeOf(context);
-    final dialogWidth = (mediaSize.width * 0.9).clamp(280.0, 560.0).toDouble();
 
     await showPopupPanel<void>(
       context: context,
@@ -243,7 +241,7 @@ class DiscoverRouter {
         functionId: functionId,
         title: title,
         onAction: onAction,
-        dialogWidth: dialogWidth,
+        isBottomSheet: false,
       ),
     );
   }

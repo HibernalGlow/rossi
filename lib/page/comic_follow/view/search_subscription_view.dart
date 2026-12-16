@@ -10,6 +10,7 @@ import 'package:zephyr/page/comic_follow/view/search_subscription_display.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/ui/components/calm_scroll.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/comic_entry/models/models.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
@@ -68,27 +69,32 @@ class SearchSubscriptionView extends ConsumerWidget {
     WidgetRef ref,
     SearchSubscriptionState state,
   ) {
-    return CalmControlledTabs(
-      index: state.filter.index,
+    return DefaultTabController(
       length: SearchSubscriptionFilter.values.length,
-      builder: (context, controller) => Column(
-        children: [
-          _SummaryBar(state: state),
-          _FilterRow(state: state, controller: controller),
-          Expanded(
-            child: TabBarView(
-              controller: controller,
-              physics: const NeverScrollableScrollPhysics(),
-              children: [
-                for (final filter in SearchSubscriptionFilter.values)
-                  Builder(
-                    builder: (context) =>
-                        _buildList(context, ref, state, filter),
-                  ),
-              ],
-            ),
-          ),
-        ],
+      initialIndex: state.filter.index,
+      child: Builder(
+        builder: (context) {
+          final controller = DefaultTabController.of(context);
+          return Column(
+            children: [
+              _SummaryBar(state: state),
+              _FilterRow(state: state, controller: controller),
+              Expanded(
+                child: TabBarView(
+                  controller: controller,
+                  physics: const NeverScrollableScrollPhysics(),
+                  children: [
+                    for (final filter in SearchSubscriptionFilter.values)
+                      Builder(
+                        builder: (context) =>
+                            _buildList(context, ref, state, filter),
+                      ),
+                  ],
+                ),
+              ),
+            ],
+          );
+        },
       ),
     );
   }
@@ -290,8 +296,8 @@ class _FilterRow extends ConsumerWidget {
       padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
       child: Row(
         children: [
-          CalmSegmentedTabBar<SearchSubscriptionFilter>(
-            controller: controller,
+          CalmSegmentedControl<SearchSubscriptionFilter>(
+            value: state.filter,
             options: [
               (
                 value: SearchSubscriptionFilter.all,
@@ -304,10 +310,13 @@ class _FilterRow extends ConsumerWidget {
                 icon: Icons.fiber_new_outlined,
               ),
             ],
-            onChanged: notifier.setFilter,
+            onChanged: (value) {
+              notifier.setFilter(value);
+              controller.animateTo(value.index);
+            },
           ),
           const Spacer(),
-          CalmSortMenu<SearchSubscriptionSort>(
+          CalmPopupMenuButton<SearchSubscriptionSort>(
             entries: [
               CalmPopupMenuEntry.item(
                 value: SearchSubscriptionSort.recentCheck,
@@ -326,7 +335,12 @@ class _FilterRow extends ConsumerWidget {
               ),
             ],
             onSelected: notifier.setSort,
-            label: sortLabel,
+            child: CalmButton(
+              label: sortLabel,
+              icon: Icons.sort_rounded,
+              variant: CalmButtonVariant.ghost,
+              size: CalmButtonSize.xs,
+            ),
           ),
         ],
       ),

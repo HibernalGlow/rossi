@@ -21,26 +21,43 @@ Future<FolderDraft?> showCreateFolderDialog(
   BuildContext context, {
   required Iterable<String> siblingNames,
   FolderShelfState? selection,
-}) => showCalmPanelDialog<FolderDraft>(
-  context: context,
-  builder: (_, sheet) => _FolderEditor(
-    selection: selection,
-    sheet: sheet,
-    names: siblingNames.toSet(),
-  ),
-);
+}) {
+  final editorKey = GlobalKey<_FolderEditorState>();
+  return showCalmDialog<FolderDraft>(
+    context,
+    title: t.bookshelf.newFolder,
+    icon: Icons.create_new_folder_outlined,
+    maxWidth: 520,
+    bodyBuilder: (_) => _FolderEditor(
+      key: editorKey,
+      selection: selection,
+      names: siblingNames.toSet(),
+    ),
+    actionsBuilder: (dialogContext) => [
+      CalmButton(
+        label: t.common.cancel,
+        variant: CalmButtonVariant.ghost,
+        onPressed: () => Navigator.of(dialogContext).pop(),
+      ),
+      CalmButton(
+        label: t.common.ok,
+        variant: CalmButtonVariant.primary,
+        onPressed: () => editorKey.currentState?._submit(),
+      ),
+    ],
+  );
+}
 
 class _FolderEditor extends StatefulWidget {
   const _FolderEditor({
+    super.key,
     required this.selection,
-    required this.sheet,
     required this.names,
   });
 
   final Set<String> names;
 
   final FolderShelfState? selection;
-  final bool sheet;
 
   @override
   State<_FolderEditor> createState() => _FolderEditorState();
@@ -150,13 +167,10 @@ class _FolderEditorState extends State<_FolderEditor> {
               ? 1
               : widget.selection?.folderComicCounts[item.id] ?? 0),
     );
-    void close() => Navigator.of(context).pop();
-    return CalmDialogSurface(
-      title: t.bookshelf.newFolder,
-      icon: Icons.create_new_folder_outlined,
-      isBottomSheet: widget.sheet,
-      onClose: close,
-      body: Column(
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Column(
         mainAxisSize: MainAxisSize.min,
         children: [
           ValueListenableBuilder<TextEditingValue>(
@@ -315,17 +329,6 @@ class _FolderEditorState extends State<_FolderEditor> {
           ],
         ],
       ),
-      actions: [
-        CalmButton(
-          label: t.common.cancel,
-          variant: CalmButtonVariant.ghost,
-          onPressed: close,
-        ),
-        CalmButton(
-          label: t.common.ok,
-          variant: CalmButtonVariant.primary,
-          onPressed: _submit,
-        ),
       ],
     );
   }

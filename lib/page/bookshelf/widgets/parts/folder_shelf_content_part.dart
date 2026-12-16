@@ -49,6 +49,14 @@ extension _FolderShelfContentPart on _FolderShelfPageContentState {
             );
             String folderPathOf(ComicFolder f) =>
                 '${state.isRoot ? '' : state.currentPath}/${f.name}';
+            final ids = _shelfIds(
+              filteredFolders,
+              filteredComics,
+              folderPathOf,
+            );
+            final positions = {for (var i = 0; i < ids.length; i++) ids[i]: i};
+            int? indexOf(Key key) =>
+                key is ValueKey<_ShelfId> ? positions[key.value] : null;
 
             return RefreshIndicator(
               onRefresh: () async {
@@ -58,114 +66,175 @@ extension _FolderShelfContentPart on _FolderShelfPageContentState {
               },
               child: Stack(
                 children: [
-                  _buildEditorialLibrary(
-                    context,
-                    state,
-                    filteredFolders,
-                    filteredComics,
-                    folderPathOf: folderPathOf,
-                    legacyBuilder: (context) => GridView.builder(
-                      // 悬浮物盖在列表上层：子文件夹有面包屑浮栏，留 64px 顶部滚动边距；
-                      // 根目录无顶部悬浮物，选择模式无悬浮物，均保持 10。
-                      // 右下角按钮 56px + bottom 16：底部留 88，避免挡住最后一行漫画。
-                      padding: EdgeInsets.fromLTRB(
-                        10,
-                        state.selectionMode ? 10 : (state.isRoot ? 10 : 64),
-                        10,
-                        88,
-                      ),
-                      gridDelegate: buildComicSimplifyEntryGridDelegate(),
-                      itemCount: totalCount,
-                      itemBuilder: (context, index) {
-                        if (index < filteredFolders.length) {
-                          final folder = filteredFolders[index];
-                          final folderPath = folderPathOf(folder);
-                          final isSelected = state.selectedFolderPaths.contains(
-                            folderPath,
-                          );
-                          return FolderShelfItem(
-                            key: ValueKey('folder-${folder.uniqueKey}'),
-                            folder: folder,
-                            selectionMode: state.selectionMode,
-                            isSelected: isSelected,
-                            onTap: state.selectionMode
-                                ? () => context.read<FolderShelfBloc>().add(
-                                    FolderShelfToggleFolderSelection(
-                                      folderPath,
-                                    ),
-                                  )
-                                : () => context.read<FolderShelfBloc>().add(
-                                    FolderShelfEnterFolder(folderPath),
-                                  ),
-                            onLongPress: state.selectionMode
-                                ? (details) =>
-                                      context.read<FolderShelfBloc>().add(
-                                        FolderShelfToggleFolderSelection(
-                                          folderPath,
-                                        ),
-                                      )
-                                : (details) => _showFolderActions(
-                                    context,
-                                    folder,
-                                    folderPath,
-                                    details.globalPosition,
-                                  ),
-                            onSecondaryTapDown: state.selectionMode
-                                ? null
-                                : (details) => _showFolderActions(
-                                    context,
-                                    folder,
-                                    folderPath,
-                                    details.globalPosition,
-                                  ),
-                          );
-                        }
-                        final comicIndex = index - filteredFolders.length;
-                        final comic = filteredComics[comicIndex];
-                        final comicUniqueKey =
-                            '${comic.from.trim()}:${comic.id}';
-                        final isComicSelected = state.selectedComicKeys
-                            .contains(comicUniqueKey);
-                        return ComicSimplifyEntry(
-                          key: ValueKey('comic-${comic.from}:${comic.id}'),
-                          info: comic,
-                          type: comicType,
-                          selectionMode: state.selectionMode,
-                          isSelected: isComicSelected,
-                          unread: state.unreadComicKeys.contains(
-                            comicUniqueKey,
+                  ShelfDragSelection<_ShelfId>(
+                    key: _drag,
+                    ids: ids,
+                    selectionMode: state.selectionMode,
+                    controller: _scrollControllerFor(state.currentPath),
+                    selected: () {
+                      final selection = context.read<FolderShelfBloc>().state;
+                      return {
+                        for (final path in selection.selectedFolderPaths)
+                          (folder: true, key: path),
+                        for (final key in selection.selectedComicKeys)
+                          (folder: false, key: key),
+                      };
+                    },
+                    onChanged: (selected) =>
+                        context.read<FolderShelfBloc>().add(
+                          FolderShelfSelectRange(
+                            {
+                              for (final id in selected)
+                                if (id.folder) id.key,
+                            },
+                            {
+                              for (final id in selected)
+                                if (!id.folder) id.key,
+                            },
                           ),
-                          refresh: () => context.read<FolderShelfBloc>().add(
-                            const FolderShelfLoadRequested(),
-                          ),
-                          onTapOverride: state.selectionMode
-                              ? (info) => context.read<FolderShelfBloc>().add(
-                                  FolderShelfToggleComicSelection(
-                                    '${info.from.trim()}:${info.id}',
-                                  ),
-                                )
-                              : null,
-                          onLongPressOverride: state.selectionMode
-                              ? (info, details) =>
-                                    context.read<FolderShelfBloc>().add(
-                                      FolderShelfToggleComicSelection(
-                                        '${info.from.trim()}:${info.id}',
+                        ),
+                    child: CoverThumbnailScope(
+                      images: _motion.images,
+                      child: ComicCoverSurface(
+                        key: _viewport,
+                        child: _buildEditorialLibrary(
+                          context,
+                          state,
+                          filteredFolders,
+                          filteredComics,
+                          folderPathOf: folderPathOf,
+                          legacyBuilder: (context) => GridView.builder(
+                            controller: _scrollControllerFor(state.currentPath),
+                            // 悬浮物盖在列表上层：子文件夹有面包屑浮栏，留 64px 顶部滚动边距；
+                            // 根目录无顶部悬浮物，选择模式无悬浮物，均保持 10。
+                            // 右下角按钮 56px + bottom 16：底部留 88，避免挡住最后一行漫画。
+                            padding: EdgeInsets.fromLTRB(
+                              10,
+                              state.selectionMode
+                                  ? 10
+                                  : (state.isRoot ? 10 : 64),
+                              10,
+                              88,
+                            ),
+                            gridDelegate: buildComicSimplifyEntryGridDelegate(),
+                            itemCount: totalCount,
+                            itemBuilder: (context, index) {
+                              final id = ids[index];
+                              return _ShelfCell(
+                                key: ValueKey(id),
+                                index: index,
+                                id: id,
+                                builder: (coverKey) {
+                                  if (id.folder) {
+                                    final folder = filteredFolders[index];
+                                    final folderPath = id.key;
+                                    final isSelected = state.selectedFolderPaths
+                                        .contains(folderPath);
+                                    return FolderShelfItem(
+                                      key: ValueKey(
+                                        'folder-${folder.uniqueKey}',
                                       ),
-                                    )
-                              : (info, details) => _showComicActions(
-                                  context,
-                                  info,
-                                  details.globalPosition,
-                                ),
-                          onSecondaryTapDown: state.selectionMode
-                              ? null
-                              : (info, details) => _showComicActions(
-                                  context,
-                                  info,
-                                  details.globalPosition,
-                                ),
-                        );
-                      },
+                                      folder: folder,
+                                      selectionMode: state.selectionMode,
+                                      isSelected: isSelected,
+                                      onTap: state.selectionMode
+                                          ? () => context
+                                                .read<FolderShelfBloc>()
+                                                .add(
+                                                  FolderShelfToggleFolderSelection(
+                                                    folderPath,
+                                                  ),
+                                                )
+                                          : () => context
+                                                .read<FolderShelfBloc>()
+                                                .add(
+                                                  FolderShelfEnterFolder(
+                                                    folderPath,
+                                                  ),
+                                                ),
+                                      onLongPress: state.selectionMode
+                                          ? (details) => context
+                                                .read<FolderShelfBloc>()
+                                                .add(
+                                                  FolderShelfToggleFolderSelection(
+                                                    folderPath,
+                                                  ),
+                                                )
+                                          : (details) => _showFolderActions(
+                                              context,
+                                              folder,
+                                              folderPath,
+                                              details.globalPosition,
+                                            ),
+                                      onSecondaryTapDown: state.selectionMode
+                                          ? null
+                                          : (details) => _showFolderActions(
+                                              context,
+                                              folder,
+                                              folderPath,
+                                              details.globalPosition,
+                                            ),
+                                    );
+                                  }
+                                  final comic =
+                                      filteredComics[index -
+                                          filteredFolders.length];
+                                  final comicUniqueKey =
+                                      '${comic.from.trim()}:${comic.id}';
+                                  final isComicSelected = state
+                                      .selectedComicKeys
+                                      .contains(comicUniqueKey);
+                                  return ComicSimplifyEntry(
+                                    key: ValueKey(
+                                      'comic-${comic.from}:${comic.id}',
+                                    ),
+                                    info: comic,
+                                    type: comicType,
+                                    selectionMode: state.selectionMode,
+                                    isSelected: isComicSelected,
+                                    unread: state.unreadComicKeys.contains(
+                                      comicUniqueKey,
+                                    ),
+                                    refresh: () => context
+                                        .read<FolderShelfBloc>()
+                                        .add(const FolderShelfLoadRequested()),
+                                    onTapOverride: state.selectionMode
+                                        ? (info) => context
+                                              .read<FolderShelfBloc>()
+                                              .add(
+                                                FolderShelfToggleComicSelection(
+                                                  '${info.from.trim()}:${info.id}',
+                                                ),
+                                              )
+                                        : null,
+                                    onLongPressOverride: state.selectionMode
+                                        ? (info, details) => context
+                                              .read<FolderShelfBloc>()
+                                              .add(
+                                                FolderShelfToggleComicSelection(
+                                                  '${info.from.trim()}:${info.id}',
+                                                ),
+                                              )
+                                        : (info, details) => _showComicActions(
+                                            context,
+                                            info,
+                                            details.globalPosition,
+                                          ),
+                                    onSecondaryTapDown: state.selectionMode
+                                        ? null
+                                        : (info, details) => _showComicActions(
+                                            context,
+                                            info,
+                                            details.globalPosition,
+                                          ),
+                                  );
+                                },
+                              );
+                            },
+                            findChildIndexCallback: indexOf,
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                   if (state.isLoading)
@@ -248,8 +317,10 @@ extension _FolderShelfContentPart on _FolderShelfPageContentState {
                                   ? () => _showTargetFolderDialog(
                                       context,
                                       onConfirmed: (targets) {
-                                        context.read<FolderShelfBloc>().add(
-                                          FolderShelfMoveSelected(targets),
+                                        unawaited(
+                                          _motion.run(
+                                            FolderShelfMoveSelected(targets),
+                                          ),
                                         );
                                       },
                                     )
@@ -264,8 +335,10 @@ extension _FolderShelfContentPart on _FolderShelfPageContentState {
                                   ? () => _showTargetFolderDialog(
                                       context,
                                       onConfirmed: (targets) {
-                                        context.read<FolderShelfBloc>().add(
-                                          FolderShelfCopySelected(targets),
+                                        unawaited(
+                                          _motion.run(
+                                            FolderShelfCopySelected(targets),
+                                          ),
                                         );
                                       },
                                     )

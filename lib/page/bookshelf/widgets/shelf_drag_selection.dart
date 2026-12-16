@@ -3,7 +3,12 @@ import 'dart:math' show max, min;
 
 import 'package:flutter/rendering.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/widgets/comic_cover_transition.dart';
+
+Rect? _globalBounds(BuildContext context) {
+  final renderObject = context.findRenderObject();
+  if (renderObject is! RenderBox || !renderObject.hasSize) return null;
+  return renderObject.localToGlobal(Offset.zero) & renderObject.size;
+}
 
 /// 直接命中当前网格，菜单遮在上方时也能拖选下面的卡片。
 class _DragIndex {
@@ -115,7 +120,7 @@ class ShelfDragSelectionState<T> extends State<ShelfDragSelection<T>> {
   void _extend() {
     final anchor = _anchor;
     if (anchor == null || anchor >= widget.ids.length) return;
-    final view = ComicCoverFlight.bounds(context);
+    final view = _globalBounds(context);
     if (view == null) return;
     final dy = _position.dy;
     final edge = dy < view.top + 56

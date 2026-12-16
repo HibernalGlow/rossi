@@ -1,6 +1,6 @@
 import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/ui/theme/calm_theme.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// v12 -> v13：一次性强制关闭动态取色并将主题色重置为「晴空」。
 Future<void> migrateV12ToV13(Database database) async {

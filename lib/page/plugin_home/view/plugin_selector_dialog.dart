@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart' show listEquals;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/ui/components/calm_scroll.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';

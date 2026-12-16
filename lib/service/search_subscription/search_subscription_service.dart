@@ -254,14 +254,7 @@ class SearchSubscriptionService implements SearchSubscriptionGateway {
     }
 
     try {
-      eventBus.fire(
-        ToastEvent(
-          type: ToastType.info,
-          title: title,
-          message: body,
-          duration: const Duration(seconds: 3),
-        ),
-      );
+      showInfoToast(body, title: title, duration: const Duration(seconds: 3));
     } catch (e, s) {
       logger.e('搜索订阅 Toast 发送失败', error: e, stackTrace: s);
     }
