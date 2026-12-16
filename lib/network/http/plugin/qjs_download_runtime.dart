@@ -11,7 +11,6 @@ import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/src/rust/api/qjs.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/type/pipe.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 
 final Map<String, Set<String>> _trackedRuntimesByGroup = {};
 

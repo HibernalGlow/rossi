@@ -1,18 +1,20 @@
 import 'package:flutter/foundation.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/src/rust/api/qjs.dart';
+import 'package:zephyr/plugin/plugin_runtime_bridge.dart';
 
 /// 真正发起一次插件 `init` 的派发口。
 typedef PluginInitRunner = Future<void> Function(String runtimeName);
 
-Future<void> _invokeQjsInit(String runtimeName) => qjsTaskCall(
-  runtimeName: runtimeName,
-  source: runtimeName,
-  taskGroupKey: '',
-  isOnce: false,
-  fnPath: 'init',
-  argsJson: '{}',
-);
+Future<void> _invokeQjsInit(String runtimeName) async {
+  await PluginRuntimeBridge.I.taskCall(
+    runtimeName: runtimeName,
+    source: runtimeName,
+    taskGroupKey: '',
+    isOnce: false,
+    fnPath: 'init',
+    argsJson: '{}',
+  );
+}
 
 /// 插件 `init` 的唯一登记处。
 ///
@@ -61,8 +63,9 @@ class PluginInitCoordinator {
   /// 先作废再释放：即使 drop 抛错，也不会留下「runtime 已经没了但记录说就绪」的状态。
   Future<void> resetRuntime(String runtimeName) async {
     invalidate(runtimeName);
-    if (await isQjsRuntimeInitialized(name: runtimeName)) {
-      await qjsDropRuntime(runtimeName: runtimeName);
+    final bridge = PluginRuntimeBridge.I;
+    if (await bridge.isRuntimeInitialized(name: runtimeName)) {
+      await bridge.dropRuntime(runtimeName: runtimeName);
     }
   }
 

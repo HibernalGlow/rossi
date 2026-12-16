@@ -144,6 +144,7 @@ pub fn native_buffer_put_raw_with_http_response(
     value: QjsValue,
     status_code: u16,
     body_length: u64,
+    headers_json: String,
 ) -> rquickjs::Result<u64> {
     let bytes = extract_bytes_from_js_value(value)?;
     let id = NATIVE_BUF_ID.fetch_add(1, Ordering::Relaxed);
@@ -157,6 +158,7 @@ pub fn native_buffer_put_raw_with_http_response(
             NativeBufferHttpResponse {
                 status_code,
                 body_length,
+                headers: serde_json::from_str(&headers_json).unwrap_or_default(),
             },
         ),
     );

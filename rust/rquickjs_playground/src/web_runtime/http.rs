@@ -1,6 +1,6 @@
 use ::http::Extensions;
-use std::collections::{BTreeMap, HashMap};
 use reqwest_middleware::ClientWithMiddleware;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::LazyLock;
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -171,7 +171,10 @@ fn runtime_http_config(runtime_name: &str) -> HttpClientConfig {
     {
         config.read_timeout_ms = timeout.clamp(1_000, 300_000);
     }
-    if let Some(overrides) = profile.get("hostOverrides").and_then(serde_json::Value::as_object) {
+    if let Some(overrides) = profile
+        .get("hostOverrides")
+        .and_then(serde_json::Value::as_object)
+    {
         config.host_overrides = overrides
             .iter()
             .filter_map(|(host, raw_ips)| {
@@ -182,7 +185,8 @@ fn runtime_http_config(runtime_name: &str) -> HttpClientConfig {
                     .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
                     .map(ToOwned::to_owned)
                     .collect::<Vec<_>>();
-                (!ips.is_empty()).then(|| (host.trim().trim_end_matches('.').to_ascii_lowercase(), ips))
+                (!ips.is_empty())
+                    .then(|| (host.trim().trim_end_matches('.').to_ascii_lowercase(), ips))
             })
             .collect();
     }
@@ -662,8 +666,9 @@ struct CachedHttpClient {
     client: ClientWithMiddleware,
 }
 
-static HTTP_CLIENT_CACHE: LazyLock<Mutex<HashMap<(HttpClientConfig, u64, String), CachedHttpClient>>> =
-    LazyLock::new(|| Mutex::new(HashMap::new()));
+static HTTP_CLIENT_CACHE: LazyLock<
+    Mutex<HashMap<(HttpClientConfig, u64, String), CachedHttpClient>>,
+> = LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 取（必要时重建）普通请求用的 client。
 ///
@@ -687,10 +692,13 @@ fn http_client(config: &HttpClientConfig) -> AnyResult<ClientWithMiddleware> {
     }
 
     let client = build_http_client(config)?;
-    cache.insert(key, CachedHttpClient {
-        built_at: Instant::now(),
-        client: client.clone(),
-    });
+    cache.insert(
+        key,
+        CachedHttpClient {
+            built_at: Instant::now(),
+            client: client.clone(),
+        },
+    );
     if cache.len() > 24 {
         cache.retain(|_, cached| cached.built_at.elapsed() < HTTP_CLIENT_TTL);
     }
@@ -769,14 +777,18 @@ pub fn build_http_client_ex(
     options: BuildHttpClientOptions,
 ) -> AnyResult<ClientWithMiddleware> {
     let mut builder = Client::builder()
-        .timeout(options.timeout.unwrap_or(Duration::from_millis(config.read_timeout_ms.max(1_000))))
+        .timeout(
+            options
+                .timeout
+                .unwrap_or(Duration::from_millis(config.read_timeout_ms.max(1_000))),
+        )
         // 复用连接能省掉每请求一次握手；空闲 10s 就断开，这样 Clash 切节点后
         // 最多粘 10s，不会一直走旧线路。
         .pool_max_idle_per_host(4)
         .pool_idle_timeout(Duration::from_secs(10));
-    let connect_timeout = options.connect_timeout.unwrap_or(Duration::from_millis(
-        config.connect_timeout_ms.max(1_000),
-    ));
+    let connect_timeout = options
+        .connect_timeout
+        .unwrap_or(Duration::from_millis(config.connect_timeout_ms.max(1_000)));
     builder = builder.connect_timeout(connect_timeout);
     if !options.follow_redirects.unwrap_or(true) {
         builder = builder.redirect(reqwest::redirect::Policy::none());
@@ -1101,6 +1113,14 @@ async fn http_request_inner_async(
                 NativeBufferHttpResponse {
                     status_code: status.as_u16(),
                     body_length: body_len as u64,
+                    headers: headers_map
+                        .iter()
+                        .filter_map(|(name, value)| {
+                            value
+                                .as_str()
+                                .map(|value| (name.clone(), value.to_string()))
+                        })
+                        .collect(),
                 },
             ),
         );

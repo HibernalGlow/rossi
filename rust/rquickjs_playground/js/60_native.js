@@ -23,6 +23,12 @@
     if (!(buffer instanceof ArrayBuffer)) return null;
     const statusCode = Number(buffer.__breezeHttpStatus);
     const bodyLength = Number(buffer.__breezeHttpBodyLength);
+    let headers = {};
+    try {
+      for (const [name, value] of JSON.parse(buffer.__breezeHttpHeaders || "[]")) {
+        headers[name] = headers[name] ? `${headers[name]}, ${value}` : String(value);
+      }
+    } catch (_) {}
     if (!Number.isInteger(statusCode) || statusCode < 0 || statusCode > 999) {
       return null;
     }
@@ -31,6 +37,7 @@
       bodyLength: Number.isFinite(bodyLength) && bodyLength >= 0
         ? Math.floor(bodyLength)
         : 0,
+      headers,
     };
   }
 
@@ -46,6 +53,7 @@
           arr,
           response.statusCode,
           response.bodyLength,
+          JSON.stringify(response.headers),
         );
       } catch (_) {
       }

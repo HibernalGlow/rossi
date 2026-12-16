@@ -74,9 +74,10 @@ pub use self::front_probe::probe_front_hosts;
 pub use self::fronting::{clear_front_hosts, get_front_hosts, set_front_hosts};
 pub use self::http::{
     BuildHttpClientOptions, HttpClientConfig, build_http_client, build_http_client_ex,
-    configure_http_client, configure_runtime_site_network_profile, current_http_client_config, http_promise_cancel_senders_ids,
-    http_promise_cancel_senders_len, http_request_cancel, http_request_promise,
-    is_http_requests_blocked, set_http_requests_blocked, set_worker_http_config, wrap_http_client,
+    configure_http_client, configure_runtime_site_network_profile, current_http_client_config,
+    http_promise_cancel_senders_ids, http_promise_cancel_senders_len, http_request_cancel,
+    http_request_promise, is_http_requests_blocked, set_http_requests_blocked,
+    set_worker_http_config, wrap_http_client,
 };
 pub use self::native_buffer::{
     native_buffer_clone_raw, native_buffer_clone_typed, native_buffer_free, native_buffer_put,
@@ -581,10 +582,11 @@ struct NativeBufferEntry {
     http_response: Option<NativeBufferHttpResponse>,
 }
 
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub struct NativeBufferHttpResponse {
     pub status_code: u16,
     pub body_length: u64,
+    pub headers: HashMap<String, String>,
 }
 
 #[derive(Debug, Clone, Default)]

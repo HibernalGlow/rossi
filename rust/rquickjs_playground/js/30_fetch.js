@@ -380,6 +380,10 @@
             value: this.offloadedBytes,
             enumerable: false,
           });
+          Object.defineProperty(buffer, "__breezeHttpHeaders", {
+            value: JSON.stringify(this.headers?._list || []),
+            enumerable: false,
+          });
           return buffer;
         });
       }
