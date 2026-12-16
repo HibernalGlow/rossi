@@ -1,9 +1,51 @@
 part of '../global_setting.dart';
 
+/// The process-wide settings owner exposed to the legacy Bloc compatibility
+/// layer. Standalone Cubits and embedded reader profiles remain self-contained.
+abstract interface class GlobalSettingCubitDelegate {
+  GlobalSettingCubit get cubit;
+  GlobalSettingState get state;
+  GlobalSettingState get defaults;
+
+  void addListener(void Function() listener);
+  void removeListener(void Function() listener);
+  Future<void> initBox();
+  void updateState(
+    GlobalSettingState Function(GlobalSettingState current) updates,
+  );
+  Future<void> persistAndEmit(
+    GlobalSettingState state, {
+    bool forceWrite = false,
+  });
+  Future<void> applySyncedState(GlobalSettingState state);
+  void adoptRestoredState(GlobalSettingState state);
+  Future<void> waitForSettingsWrites();
+}
+
 class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   // 构造函数，传入由 freezed 生成的默认 state
-  GlobalSettingCubit() : super(const GlobalSettingState());
-  GlobalSettingCubit._withState(super.initialState);
+  GlobalSettingCubit() : this._(const GlobalSettingState());
+  GlobalSettingCubit._withState(GlobalSettingState initialState)
+    : this._(initialState);
+
+  GlobalSettingCubit._(super.initialState, [this._delegate]) {
+    _delegate?.addListener(_onStoreChanged);
+  }
+
+  /// Legacy Bloc adapter over the Riverpod-owned process settings store.
+  GlobalSettingCubit.forStoreAdapter(
+    GlobalSettingCubitDelegate delegate,
+    GlobalSettingState initialState,
+  ) : this._(initialState, delegate);
+
+  final GlobalSettingCubitDelegate? _delegate;
+
+  void _onStoreChanged() {
+    final delegate = _delegate;
+    if (delegate != null && !isClosed && state != delegate.state) {
+      emit(delegate.state);
+    }
+  }
 
   /// Copy only the reader defaults and operation bindings, never app settings.
   /// An explicit transfer also retries a previously failed write of this value.
@@ -26,9 +68,15 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
 
   Future<void> _pendingSettingsWrite = Future<void>.value();
 
-  Future<void> waitForSettingsWrites() => _pendingSettingsWrite;
+  Future<void> waitForSettingsWrites() =>
+      _delegate?.waitForSettingsWrites() ?? _pendingSettingsWrite;
 
   Future<void> initBox() async {
+    final delegate = _delegate;
+    if (delegate != null) {
+      await delegate.initBox();
+      return;
+    }
     // 收藏 tag 的自动别名要靠 EhTagTranslation 表；不 await —— 加载失败或
     // 没加载完都只是退回「只有登记别名」，不该拖住设置的首帧。
     TagTranslation.ensureLoaded();
@@ -50,17 +98,17 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     }
   }
 
-  GlobalSettingState get defaults => _defaults;
+  GlobalSettingState get defaults => _delegate?.defaults ?? _defaults;
 
   void updateALl(GlobalSettingState state) {
-    _persistAndEmit(state);
+    unawaited(_persistAndEmit(state));
   }
 
   void updateState(
     GlobalSettingState Function(GlobalSettingState current) updates,
   ) {
     final newState = updates(state);
-    _persistAndEmit(newState);
+    unawaited(_persistAndEmit(newState));
   }
 
   void updateReadSetting(
@@ -428,13 +476,17 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     updates,
   ) {
     final newState = updates(state, defaults);
-    _persistAndEmit(newState);
+    unawaited(_persistAndEmit(newState));
   }
 
   Future<void> _persistAndEmit(
     GlobalSettingState newState, {
     bool forceWrite = false,
   }) {
+    final delegate = _delegate;
+    if (delegate != null) {
+      return delegate.persistAndEmit(newState, forceWrite: forceWrite);
+    }
     final incoming =
         newState.operationBindingSetting.bindingsJson ==
             state.operationBindingSetting.bindingsJson
@@ -471,6 +523,11 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   }
 
   Future<void> applySyncedState(GlobalSettingState value) async {
+    final delegate = _delegate;
+    if (delegate != null) {
+      await delegate.applySyncedState(value);
+      return;
+    }
     final normalized = _hydrateUpdatedAt(
       _preserveCompatibleVersion(
         migrateOperationBindingsInSettings(value, fallback: state),
@@ -495,6 +552,11 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
 
   /// 备份导入：数据库已由导入 worker 按原始 JSON 写好，这里只替换内存状态。
   void adoptRestoredState(GlobalSettingState value) {
+    final delegate = _delegate;
+    if (delegate != null) {
+      delegate.adoptRestoredState(value);
+      return;
+    }
     _applyLayoutOverflowGuard(value);
     _syncRuntimeFlags(value);
     _globalSettingState = value;
@@ -559,7 +621,7 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
 
   Future<void> _persistGlobalSetting(GlobalSettingState state) async {
     // 数据库还没打开时（启动早期、纯内存测试）只保留进程内快照。
-    if (!isDatabaseOpen) return;
+    if (databaseOrNull == null) return;
     final userSetting = await database.userSettings.get();
     if (userSetting == null) return;
     var toSave = state;
@@ -569,5 +631,12 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     }
     userSetting.globalSetting = toSave;
     await database.userSettings.put(userSetting);
+  }
+
+  @override
+  Future<void> close() async {
+    _delegate?.removeListener(_onStoreChanged);
+    await super.close();
+    if (_delegate != null) await _delegate.waitForSettingsWrites();
   }
 }
