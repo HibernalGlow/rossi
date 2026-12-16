@@ -1,73 +1,119 @@
-import 'dart:async';
-
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/client_mode/app_client_mode.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/page/setting/global/widgets.dart';
-import 'package:zephyr/provider/global_setting_provider.dart';
-import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/util/network/network_policy.dart';
-import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/icons/icons.dart';
 
 @RoutePage()
-class ContentNetworkSettingPage extends ConsumerWidget {
+class ContentNetworkSettingPage extends StatelessWidget {
   const ContentNetworkSettingPage({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final state = ref.watch(globalSettingNotifierProvider);
-    final notifier = ref.read(globalSettingNotifierProvider.notifier);
-    // 浏览器由自身管理网络：本机代理 / DoH / 内网策略在 Web 上没有意义，
-    // 只有「服务端网络」可配置。原生在纯本地模式保持原有 UI。
-    final serverBacked = AppClientModeStore.isServerMode;
+  Widget build(BuildContext context) {
+    final cubit = context.watch<GlobalSettingCubit>();
+    final state = cubit.state;
 
     return SettingPageShell(
       title: t.settings.contentAndNetwork,
       child: ListView(
         padding: kSettingPagePadding,
         children: [
-          settingSectionTitle(
-            context,
-            t.settings.content,
-            icon: Icons.filter_alt_outlined,
-          ),
-          settingCardGroup([
-            editMaskedKeywords(context),
-            editMaskedCommentKeywords(context),
-            if (state.showSearchBookmark)
-              _searchBookmarkProbePages(state, notifier),
-            _chineseConvertMode(state, notifier),
-          ]),
-          if (!isWeb) ...[
-            settingSectionTitle(
-              context,
-              serverBacked ? t.settings.clientNetwork : t.settings.network,
-              icon: Icons.wifi_outlined,
-            ),
-            if (serverBacked)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: CalmStatusBanner(
-                  title: t.settings.clientNetworkSubtitle,
-                  tone: CalmTone.info,
+          SettingSectionCard(
+            title: t.settings.content,
+            icon: AppGlyphs.sliders,
+            children: [
+              editMaskedKeywords(context),
+              editMaskedCommentKeywords(context),
+              ListTile(
+                leading: const GlyphIcon(
+                  AppGlyphs.star,
+                  color: Color(0xFFF59E0B),
                 ),
+                title: Text(t.settings.favoriteArtistManagement),
+                subtitle: Text(
+                  state.favoriteArtistSetting.artists.isEmpty
+                      ? t.settings.favoriteArtistManagementSubtitleEmpty
+                      : t.settings.favoriteArtistManagementSubtitle(
+                          count: state.favoriteArtistSetting.artists.length,
+                        ),
+                ),
+                trailing: const GlyphIcon(AppGlyphs.chevronForward),
+                onTap: () {
+                  context.pushRoute(const FavoriteArtistSettingRoute());
+                },
               ),
-            settingCardGroup([
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.highlight),
+                title: Text(t.settings.favoriteArtistHighlight),
+                subtitle: Text(t.settings.favoriteArtistHighlightSubtitle),
+                value: state.favoriteArtistSetting.highlightEnabled,
+                onChanged: (value) {
+                  cubit.toggleHighlightFavoriteArtists(value);
+                },
+              ),
+              ListTile(
+                leading: const GlyphIcon(
+                  AppGlyphs.sell,
+                  color: Color(0xFFF59E0B),
+                ),
+                title: Text(t.settings.favoriteTagManagement),
+                subtitle: Text(
+                  state.favoriteTagSetting.tags.isEmpty
+                      ? t.settings.favoriteTagManagementSubtitleEmpty
+                      : t.settings.favoriteTagManagementSubtitle(
+                          count: state.favoriteTagSetting.tags.length,
+                        ),
+                ),
+                trailing: const GlyphIcon(AppGlyphs.chevronForward),
+                onTap: () {
+                  context.pushRoute(const FavoriteTagSettingRoute());
+                },
+              ),
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.highlight),
+                title: Text(t.settings.favoriteTagHighlight),
+                subtitle: Text(t.settings.favoriteTagHighlightSubtitle),
+                value: state.favoriteTagSetting.highlightEnabled,
+                onChanged: (value) {
+                  cubit.toggleHighlightFavoriteTags(value);
+                },
+              ),
+              _chineseConvertMode(state, cubit),
+              if (state.showSearchBookmark)
+                _searchBookmarkProbePages(state, cubit),
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.shield),
+                title: Text(t.settings.fullSourceList),
+                subtitle: Text(t.settings.fullSourceListSubtitle),
+                value: state.showRestrictedSources,
+                onChanged: (value) {
+                  cubit.updateState(
+                    (current) => current.copyWith(showRestrictedSources: value),
+                  );
+                },
+              ),
+            ],
+          ),
+          SettingSectionCard(
+            title: t.settings.network,
+            icon: AppGlyphs.wifi,
+            children: [
               proxyToggle(
                 context,
-                ref,
                 enabled: state.proxySetting.enabled,
                 type: state.proxySetting.type,
                 currentProxy: state.proxySetting.address,
               ),
               settingCategoryTile(
-                icon: Icons.dns_outlined,
+                icon: AppGlyphs.router,
                 title: t.settings.doh,
                 subtitle: state.dohSetting.enabled
                     ? t.settings.dohProviderCount(
@@ -76,73 +122,34 @@ class ContentNetworkSettingPage extends ConsumerWidget {
                     : t.common.disabled,
                 onTap: () => context.pushRoute(const DohSettingRoute()),
               ),
-              settingSwitchTile(
-                icon: Icons.lan_outlined,
-                title: t.settings.blockPrivateNetwork,
-                subtitle: t.settings.blockPrivateNetworkSubtitle,
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.router),
+                title: Text(t.settings.blockPrivateNetwork),
+                subtitle: Text(t.settings.blockPrivateNetworkSubtitle),
                 value: state.blockPrivateNetwork,
                 onChanged: (value) {
-                  notifier.updateState(
+                  cubit.updateState(
                     (current) => current.copyWith(blockPrivateNetwork: value),
                   );
                   // 立刻生效：配置变更会同步到已加载的插件。
                   applyPrivateNetworkPolicy(blockPrivateNetwork: value);
                 },
               ),
-            ]),
-          ],
-          if (isWeb || serverBacked) ...[
-            settingSectionTitle(
-              context,
-              t.settings.serverNetwork,
-              icon: Icons.cloud_outlined,
-            ),
-            if (isWeb)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: CalmStatusBanner(
-                  title: t.settings.serverNetworkWebHint,
-                  tone: CalmTone.info,
-                ),
-              ),
-            const ServerNetworkSection(),
-          ],
-          settingSectionTitle(
-            context,
-            t.settings.downloadBehavior,
-            icon: Icons.download_outlined,
-          ),
-          settingCardGroup([
-            settingSwitchTile(
-              icon: Icons.download_outlined,
-              title: t.settings.retryDownloadUntilSuccess,
-              subtitle: t.settings.retryDownloadUntilSuccessSubtitle,
-              value: state.retryDownloadUntilSuccess,
-              onChanged: (value) {
-                notifier.updateState(
-                  (current) =>
-                      current.copyWith(retryDownloadUntilSuccess: value),
-                );
-              },
-            ),
-            settingSwitchTile(
-              icon: Icons.history_rounded,
-              title: t.settings.keepDownloadHistory,
-              subtitle: t.settings.keepDownloadHistorySubtitle,
-              value: state.keepDownloadHistory,
-              onChanged: (value) {
-                notifier.updateState(
-                  (current) => current.copyWith(keepDownloadHistory: value),
-                );
-                if (!value) {
-                  unawaited(
-                    DownloadQueueManager.instance.clearCompletedTasks(),
+              SettingGroup.switchTile(
+                leading: const GlyphIcon(AppGlyphs.download),
+                title: Text(t.settings.retryDownloadUntilSuccess),
+                subtitle: Text(t.settings.retryDownloadUntilSuccessSubtitle),
+                value: state.retryDownloadUntilSuccess,
+                onChanged: (value) {
+                  cubit.updateState(
+                    (current) =>
+                        current.copyWith(retryDownloadUntilSuccess: value),
                   );
-                }
-              },
-            ),
-          ]),
-          // _updateAccelerate(state, notifier),
+                },
+              ),
+            ],
+          ),
+          // _updateAccelerate(state, cubit),
           const SizedBox(height: 32),
         ],
       ),
@@ -151,7 +158,7 @@ class ContentNetworkSettingPage extends ConsumerWidget {
 
   Widget _searchBookmarkProbePages(
     GlobalSettingState state,
-    GlobalSettingNotifier notifier,
+    GlobalSettingCubit cubit,
   ) {
     const options = [0, 1, 2, 3, 5];
     final current = options.contains(state.searchBookmarkProbePages)
@@ -166,7 +173,7 @@ class ContentNetworkSettingPage extends ConsumerWidget {
         displayValue: '$current',
         items: {for (final v in options) v: '$v'},
         onChanged: (int value) {
-          notifier.updateState(
+          cubit.updateState(
             (current) => current.copyWith(searchBookmarkProbePages: value),
           );
         },
@@ -176,7 +183,7 @@ class ContentNetworkSettingPage extends ConsumerWidget {
 
   Widget _chineseConvertMode(
     GlobalSettingState state,
-    GlobalSettingNotifier notifier,
+    GlobalSettingCubit cubit,
   ) {
     final chineseConvertItems = <ChineseConvertMode, String>{
       ChineseConvertMode.off: t.settings.chineseConvertOff,
@@ -184,21 +191,35 @@ class ContentNetworkSettingPage extends ConsumerWidget {
       ChineseConvertMode.traditional: t.settings.chineseConvertTraditional,
     };
 
-    return CalmListTile(
-      leading: settingTileIcon(Icons.translate_outlined),
-      title: t.settings.chineseConvert,
-      subtitle: t.settings.chineseConvertSubtitle,
+    return ListTile(
+      leading: const GlyphIcon(AppGlyphs.translate),
+      title: Text(t.settings.chineseConvert),
+      subtitle: Text(t.settings.chineseConvertSubtitle),
       trailing: FluentDropdown<ChineseConvertMode>(
         value: state.chineseConvertMode,
         displayValue: chineseConvertItems[state.chineseConvertMode]!,
         items: chineseConvertItems,
         onChanged: (ChineseConvertMode value) {
           if (value == state.chineseConvertMode) return;
-          notifier.updateState(
+          cubit.updateState(
             (current) => current.copyWith(chineseConvertMode: value),
           );
         },
       ),
     );
   }
+
+  // Widget _updateAccelerate(GlobalSettingState state, GlobalSettingCubit cubit) {
+  //   return SettingGroup.switchTile(
+  //     leading: const GlyphIcon(AppGlyphs.rocket),
+  //     title: Text(t.settings.updateAccelerate),
+  //     subtitle: Text(t.settings.updateAccelerateSubtitle),
+  //     value: state.updateAccelerate,
+  //     onChanged: (bool value) {
+  //       cubit.updateState(
+  //         (current) => current.copyWith(updateAccelerate: value),
+  //       );
+  //     },
+  //   );
+  // }
 }

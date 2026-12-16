@@ -224,6 +224,7 @@ fn js_fetch_no_timeout(url: &str, pre_delay_ms: u64) -> Value {
 
 fn direct_config() -> HttpClientConfig {
     HttpClientConfig {
+        no_proxy: true,
         use_http_proxy: false,
         use_socks5_proxy: false,
         http_proxy: None,
@@ -232,6 +233,10 @@ fn direct_config() -> HttpClientConfig {
         allow_private_network: true,
         doh_enabled: false,
         doh_providers: Vec::new(),
+        host_overrides: Default::default(),
+        disable_sni: false,
+        connect_timeout_ms: 15_000,
+        read_timeout_ms: 30_000,
     }
 }
 
@@ -248,6 +253,7 @@ fn direct_get(url: &str, timeout_ms: u64) -> Result<Duration, String> {
                 connect_timeout: Some(Duration::from_millis(15_000)),
                 follow_redirects: None,
                 user_agent: None,
+                http1_only: false,
             },
         )
         .map_err(|e| e.to_string())?;
@@ -371,6 +377,7 @@ fn host_header_and_referer_on_cross_host_redirect() {
                 connect_timeout: Some(Duration::from_millis(5_000)),
                 follow_redirects: None,
                 user_agent: None,
+                http1_only: false,
             },
         )
         .expect("client");
@@ -952,6 +959,7 @@ fn direct_get_real(
                 connect_timeout: Some(Duration::from_millis(15_000)),
                 follow_redirects: None,
                 user_agent: None,
+                http1_only: false,
             },
         )
         .map_err(|e| e.to_string())?;

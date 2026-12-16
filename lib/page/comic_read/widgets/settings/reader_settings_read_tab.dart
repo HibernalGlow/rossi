@@ -1,35 +1,84 @@
 part of 'reader_settings_sheet.dart';
 
 class _ReaderSettingsReadTab extends StatelessWidget {
+  final ValueChanged<int> changePageIndex;
   final ValueChanged<bool>? onLandscapeChanged;
+  final ValueChanged<bool>? onDoublePageModeChanged;
   final String source;
   final String comicId;
 
   const _ReaderSettingsReadTab({
+    required this.changePageIndex,
     this.onLandscapeChanged,
+    this.onDoublePageModeChanged,
     this.source = '',
     this.comicId = '',
   });
 
   @override
   Widget build(BuildContext context) {
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final effective = context.watchTargetReadSetting();
+    final experienceActiveCount = [
+      effective.noAnimation,
+      effective.autoTrimPageMargins,
+      effective.readFilterEnabled,
+      effective.einkOptimization,
+      effective.sidePaddingEnabled,
+    ].where((enabled) => enabled).length;
+    final spacing = isCompact ? 12.0 : 16.0;
+
     return _SettingsTabContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _ReadModeSection(onLandscapeChanged: onLandscapeChanged),
-          const SizedBox(height: 18),
-          const _ThemeModeSection(),
-          const SizedBox(height: 18),
+          _ReadModeSection(
+            changePageIndex: changePageIndex,
+            onLandscapeChanged: onLandscapeChanged,
+            onDoublePageModeChanged: onDoublePageModeChanged,
+          ),
+          SizedBox(height: spacing),
+          const _ReaderReadExtras(),
+          if (context.read<GlobalSettingCubit>()
+              is! EmbeddedReaderSettingsCubit) ...[
+            SizedBox(height: spacing),
+            const _ThemeModeSection(),
+          ],
+          SizedBox(height: spacing),
           const _ReadBackgroundSection(),
-          const SizedBox(height: 18),
-          const _AutoReadSection(),
-          const SizedBox(height: 18),
-          const _PreloadSection(),
-          const SizedBox(height: 18),
-          const _ImageDecodeSection(),
-          const SizedBox(height: 18),
-          const _ReadExperienceSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.autoRead,
+              icon: AppGlyphs.motion,
+              summary: effective.autoScroll ? '已开启' : '已关闭',
+              child: const _AutoReadSection(),
+            )
+          else
+            const _AutoReadSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.preload,
+              icon: AppGlyphs.download,
+              summary:
+                  '预载 ${effective.preloadImageCount} 页 · ${effective.preloadChapterCount} 章',
+              child: const _PreloadSection(),
+            )
+          else
+            const _PreloadSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.readingExperience,
+              icon: AppGlyphs.sliders,
+              summary: experienceActiveCount > 0
+                  ? '已启用 $experienceActiveCount 项'
+                  : '默认',
+              child: const _ReadExperienceSection(),
+            )
+          else
+            const _ReadExperienceSection(),
         ],
       ),
     );
@@ -40,46 +89,44 @@ class _ReaderSettingsReadTab extends StatelessWidget {
 ///
 /// 读目标值、显示有效值（本漫 tab 无覆盖时显示的即全局值，不搞特殊状态）；
 /// 写走 scope 路由（全局 tab 写全局，本漫 tab 写 patch）。
-class _ReadModeSection extends ConsumerWidget {
+class _ReadModeSection extends StatelessWidget {
+  final ValueChanged<int> changePageIndex;
   final ValueChanged<bool>? onLandscapeChanged;
+  final ValueChanged<bool>? onDoublePageModeChanged;
 
-  const _ReadModeSection({this.onLandscapeChanged});
+  const _ReadModeSection({
+    required this.changePageIndex,
+    this.onLandscapeChanged,
+    this.onDoublePageModeChanged,
+  });
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final globalSettingNotifier = ref.read(
-      globalSettingNotifierProvider.notifier,
-    );
+  Widget build(BuildContext context) {
+    final globalSettingCubit = context.read<GlobalSettingCubit>();
     final isDesktopPlatform =
-        !kIsWeb &&
-        (BreezePlatform.isWindows ||
-            BreezePlatform.isLinux ||
-            BreezePlatform.isMacOS);
+        !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
     final isMobilePlatform =
-        !kIsWeb && (BreezePlatform.isAndroid || BreezePlatform.isIOS || isOhos);
+        !kIsWeb && (Platform.isAndroid || Platform.isIOS || isOhos);
     // 本漫 tab 读有效值：无覆盖时显示的即全局值，不搞特殊状态；
     // 点选即写覆盖（点当前高亮的值 = 再确认一次，无变化不写库）。
-    final effective = ref.watchTargetReadSetting();
+    final effective = context.watchTargetReadSetting();
     final readMode = effective.readMode;
 
     Future<void> selectReadMode(int mode) async {
       HapticFeedback.selectionClick();
-      await ref.updateEffectiveReadSetting(
+      await context.updateEffectiveReadSetting(
         effective,
         (current) => current.copyWith(readMode: mode),
       );
+      changePageIndex(0);
     }
-
-    final hasPerComicOverride =
-        ref.watch(
-          comicReadPreferenceNotifierProvider.select((state) => state.override),
-        ) !=
-        null;
 
     return _SettingsSection(
       title: t.reader.readingMode,
       // 本漫 tab 有覆盖时标题右边挂“跟随全局”：删整行本漫设置，回到全局值。
-      trailing: !context.isEditingPerComic || !hasPerComicOverride
+      trailing:
+          !context.isEditingPerComic ||
+              context.watch<ComicReadPreferenceCubit>().state.override == null
           ? null
           : CalmButton(
               label: t.reader.perComicFollowGlobal,
@@ -88,9 +135,8 @@ class _ReadModeSection extends ConsumerWidget {
               icon: Icons.restart_alt_rounded,
               onPressed: () async {
                 HapticFeedback.selectionClick();
-                await ref
-                    .read(comicReadPreferenceNotifierProvider.notifier)
-                    .clearOverride();
+                await context.read<ComicReadPreferenceCubit>().clearOverride();
+                changePageIndex(0);
               },
             ),
       children: [
@@ -120,7 +166,7 @@ class _ReadModeSection extends ConsumerWidget {
             subtitle: t.reader.landscapeReaderSubtitle,
             value: effective.landscapeReader,
             onChanged: (value) {
-              globalSettingNotifier.updateReadSetting(
+              globalSettingCubit.updateReadSetting(
                 (current) => current.copyWith(landscapeReader: value),
               );
               onLandscapeChanged!(value);
@@ -132,7 +178,7 @@ class _ReadModeSection extends ConsumerWidget {
             subtitle: t.reader.showStatusBarSubtitle,
             value: effective.showStatusBar,
             onChanged: (value) {
-              globalSettingNotifier.updateReadSetting(
+              globalSettingCubit.updateReadSetting(
                 (current) => current.copyWith(showStatusBar: value),
               );
             },
@@ -143,10 +189,15 @@ class _ReadModeSection extends ConsumerWidget {
           value: effective.doublePageMode,
           onChanged: (value) async {
             HapticFeedback.selectionClick();
-            await ref.updateEffectiveReadSetting(
+            await context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(doublePageMode: value),
             );
+            if (onDoublePageModeChanged != null) {
+              onDoublePageModeChanged!(value);
+            } else {
+              changePageIndex(0);
+            }
           },
         ),
         if (isMobilePlatform && !context.isEditingPerComic)
@@ -156,7 +207,7 @@ class _ReadModeSection extends ConsumerWidget {
             value: effective.autoDoublePageInLandscape,
             onChanged: (value) {
               HapticFeedback.selectionClick();
-              globalSettingNotifier.updateReadSetting(
+              globalSettingCubit.updateReadSetting(
                 (current) => current.copyWith(autoDoublePageInLandscape: value),
               );
             },
@@ -166,12 +217,13 @@ class _ReadModeSection extends ConsumerWidget {
             title: t.reader.doublePageSeamless,
             subtitle: t.reader.doublePageSeamlessSubtitle,
             value: effective.doublePageSeamless,
-            onChanged: (value) async {
+            onChanged: (value) {
               HapticFeedback.selectionClick();
-              await ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(doublePageSeamless: value),
               );
+              changePageIndex(0);
             },
           ),
         if (effective.doublePageMode)
@@ -179,12 +231,13 @@ class _ReadModeSection extends ConsumerWidget {
             title: t.reader.doublePageLeadingBlank,
             subtitle: t.reader.doublePageLeadingBlankSubtitle,
             value: effective.doublePageLeadingBlank,
-            onChanged: (value) async {
+            onChanged: (value) {
               HapticFeedback.selectionClick();
-              await ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(doublePageLeadingBlank: value),
               );
+              changePageIndex(0);
             },
           ),
       ],
@@ -192,15 +245,13 @@ class _ReadModeSection extends ConsumerWidget {
   }
 }
 
-class _ThemeModeSection extends ConsumerWidget {
+class _ThemeModeSection extends StatelessWidget {
   const _ThemeModeSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final globalSettingState = ref.watch(globalSettingNotifierProvider);
-    final globalSettingNotifier = ref.read(
-      globalSettingNotifierProvider.notifier,
-    );
+  Widget build(BuildContext context) {
+    final globalSettingState = context.watch<GlobalSettingCubit>().state;
+    final globalSettingCubit = context.read<GlobalSettingCubit>();
 
     return _SettingsSection(
       title: t.reader.themeMode,
@@ -213,7 +264,7 @@ class _ThemeModeSection extends ConsumerWidget {
               if (globalSettingState.themeMode == ThemeMode.light) {
                 return;
               }
-              globalSettingNotifier.updateState(
+              globalSettingCubit.updateState(
                 (current) => current.copyWith(themeMode: ThemeMode.light),
               );
             },
@@ -225,7 +276,7 @@ class _ThemeModeSection extends ConsumerWidget {
               if (globalSettingState.themeMode == ThemeMode.dark) {
                 return;
               }
-              globalSettingNotifier.updateState(
+              globalSettingCubit.updateState(
                 (current) => current.copyWith(themeMode: ThemeMode.dark),
               );
             },
@@ -237,7 +288,7 @@ class _ThemeModeSection extends ConsumerWidget {
               if (globalSettingState.themeMode == ThemeMode.system) {
                 return;
               }
-              globalSettingNotifier.updateState(
+              globalSettingCubit.updateState(
                 (current) => current.copyWith(themeMode: ThemeMode.system),
               );
             },
@@ -248,12 +299,12 @@ class _ThemeModeSection extends ConsumerWidget {
   }
 }
 
-class _AutoReadSection extends ConsumerWidget {
+class _AutoReadSection extends StatelessWidget {
   const _AutoReadSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
 
     return _SettingsSection(
       title: t.reader.autoRead,
@@ -264,7 +315,7 @@ class _AutoReadSection extends ConsumerWidget {
           value: effective.autoScroll,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(autoScroll: value),
             );
@@ -277,7 +328,7 @@ class _AutoReadSection extends ConsumerWidget {
             value: effective.autoScrollHidePauseButton,
             onChanged: (value) {
               HapticFeedback.selectionClick();
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(autoScrollHidePauseButton: value),
               );
@@ -290,7 +341,7 @@ class _AutoReadSection extends ConsumerWidget {
             value: effective.autoScrollSmooth,
             onChanged: (value) {
               HapticFeedback.selectionClick();
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(autoScrollSmooth: value),
               );
@@ -307,7 +358,7 @@ class _AutoReadSection extends ConsumerWidget {
             onChanged: (value) {
               final percent = value.clamp(10, 100);
               HapticFeedback.selectionClick();
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) =>
                     current.copyWith(autoScrollColumnDistancePercent: percent),
@@ -325,7 +376,7 @@ class _AutoReadSection extends ConsumerWidget {
             onChanged: (value) {
               final intervalMs = value.clamp(300, 5000);
               HapticFeedback.selectionClick();
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) =>
                     current.copyWith(autoScrollColumnIntervalMs: intervalMs),
@@ -343,7 +394,7 @@ class _AutoReadSection extends ConsumerWidget {
             onChanged: (value) {
               final intervalMs = value.clamp(800, 10000);
               HapticFeedback.selectionClick();
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) =>
                     current.copyWith(autoScrollPageIntervalMs: intervalMs),
@@ -355,12 +406,12 @@ class _AutoReadSection extends ConsumerWidget {
   }
 }
 
-class _PreloadSection extends ConsumerWidget {
+class _PreloadSection extends StatelessWidget {
   const _PreloadSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
 
     return _SettingsSection(
       title: t.reader.preload,
@@ -372,7 +423,7 @@ class _PreloadSection extends ConsumerWidget {
           values: List<int>.generate(9, (index) => index + 2),
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(preloadImageCount: value),
             );
@@ -385,7 +436,7 @@ class _PreloadSection extends ConsumerWidget {
           values: List<int>.generate(3, (index) => index + 1),
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(preloadChapterCount: value),
             );
@@ -396,69 +447,17 @@ class _PreloadSection extends ConsumerWidget {
   }
 }
 
-class _ImageDecodeSection extends ConsumerWidget {
-  const _ImageDecodeSection();
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
-
-    Future<void> selectDecodeMode(ReaderImageDecodeMode mode) async {
-      if (effective.imageDecodeMode == mode) return;
-      HapticFeedback.selectionClick();
-      await ref.updateEffectiveReadSetting(
-        effective,
-        (current) => current.copyWith(imageDecodeMode: mode),
-      );
-    }
-
-    return _SettingsSection(
-      title: t.reader.imageDecodeMode,
-      children: [
-        _SettingsChipRow([
-          _SettingsChoiceChip(
-            title: t.reader.imageDecodeSmart,
-            selected: effective.imageDecodeMode == ReaderImageDecodeMode.smart,
-            onTap: () => selectDecodeMode(ReaderImageDecodeMode.smart),
-          ),
-          _SettingsChoiceChip(
-            title: t.reader.imageDecodeScreen,
-            selected:
-                effective.imageDecodeMode == ReaderImageDecodeMode.screenFit,
-            onTap: () => selectDecodeMode(ReaderImageDecodeMode.screenFit),
-          ),
-          _SettingsChoiceChip(
-            title: t.reader.imageDecodeOriginal,
-            selected:
-                effective.imageDecodeMode == ReaderImageDecodeMode.original,
-            onTap: () => selectDecodeMode(ReaderImageDecodeMode.original),
-          ),
-        ]),
-        _SettingsNoticeCard(
-          text: switch (effective.imageDecodeMode) {
-            ReaderImageDecodeMode.smart => t.reader.imageDecodeSmartSubtitle,
-            ReaderImageDecodeMode.screenFit =>
-              t.reader.imageDecodeScreenSubtitle,
-            ReaderImageDecodeMode.original =>
-              t.reader.imageDecodeOriginalSubtitle,
-          },
-        ),
-      ],
-    );
-  }
-}
-
-class _ReadBackgroundSection extends ConsumerWidget {
+class _ReadBackgroundSection extends StatelessWidget {
   const _ReadBackgroundSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
 
     Future<void> selectBackground(ReaderBackgroundMode mode) async {
       if (effective.readerBackgroundMode == mode) return;
       HapticFeedback.selectionClick();
-      await ref.updateEffectiveReadSetting(
+      await context.updateEffectiveReadSetting(
         effective,
         (current) => current.copyWith(readerBackgroundMode: mode),
       );
@@ -493,17 +492,18 @@ class _ReadBackgroundSection extends ConsumerWidget {
             onTap: () => selectBackground(ReaderBackgroundMode.grey),
           ),
         ]),
+        const _ReaderAmbientSettings(),
       ],
     );
   }
 }
 
-class _ReadExperienceSection extends ConsumerWidget {
+class _ReadExperienceSection extends StatelessWidget {
   const _ReadExperienceSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final effective = ref.watchTargetReadSetting();
+  Widget build(BuildContext context) {
+    final effective = context.watchTargetReadSetting();
 
     return _SettingsSection(
       title: t.reader.readingExperience,
@@ -514,31 +514,45 @@ class _ReadExperienceSection extends ConsumerWidget {
           value: effective.noAnimation,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(noAnimation: value),
             );
           },
         ),
         _SettingsSwitchTile(
-          title: t.reader.showChapterTransitionCard,
-          subtitle: t.reader.showChapterTransitionCardSubtitle,
-          value: effective.showChapterTransitionCard,
+          title: t.reader.autoTrimMargins,
+          subtitle: t.reader.autoTrimMarginsSubtitle,
+          value: effective.autoTrimPageMargins,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
-              (current) => current.copyWith(showChapterTransitionCard: value),
+              (current) => current.copyWith(autoTrimPageMargins: value),
             );
           },
         ),
+        if (effective.readMode != 0)
+          ReaderKeyboardRepeatSettings(
+            pagesPerSecond: effective.keyboardPageTurnPagesPerSecond,
+            holdDelayMs: effective.keyboardPageTurnHoldDelayMs,
+            onSpeedChanged: (value) => context.updateEffectiveReadSetting(
+              effective,
+              (current) =>
+                  current.copyWith(keyboardPageTurnPagesPerSecond: value),
+            ),
+            onDelayChanged: (value) => context.updateEffectiveReadSetting(
+              effective,
+              (current) => current.copyWith(keyboardPageTurnHoldDelayMs: value),
+            ),
+          ),
         _SettingsSwitchTile(
           title: t.reader.readFilter,
           subtitle: t.reader.readFilterSubtitle,
           value: effective.readFilterEnabled,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(readFilterEnabled: value),
             );
@@ -554,7 +568,7 @@ class _ReadExperienceSection extends ConsumerWidget {
             suffix: t.reader.percent,
             onChanged: (value) {
               final percent = value.clamp(0, 100);
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) =>
                     current.copyWith(readFilterOpacityPercent: percent),
@@ -567,7 +581,7 @@ class _ReadExperienceSection extends ConsumerWidget {
           value: effective.einkOptimization,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(einkOptimization: value),
             );
@@ -583,7 +597,7 @@ class _ReadExperienceSection extends ConsumerWidget {
             suffix: t.reader.milliseconds,
             onChanged: (value) {
               final delayMs = value.clamp(50, 500);
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(einkDelayMs: delayMs),
               );
@@ -595,7 +609,7 @@ class _ReadExperienceSection extends ConsumerWidget {
           value: effective.sidePaddingEnabled,
           onChanged: (value) {
             HapticFeedback.selectionClick();
-            ref.updateEffectiveReadSetting(
+            context.updateEffectiveReadSetting(
               effective,
               (current) => current.copyWith(sidePaddingEnabled: value),
             );
@@ -611,7 +625,7 @@ class _ReadExperienceSection extends ConsumerWidget {
             suffix: t.reader.percent,
             onChanged: (value) {
               final percent = value.clamp(0, 30);
-              ref.updateEffectiveReadSetting(
+              context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(sidePaddingPercent: percent),
               );

@@ -21,7 +21,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     if (!widget.embeddedInVenire) {
       if (Platform.isWindows || Platform.isMacOS || Platform.isLinux) {
         _attachWindowEvents();
-        WindowLogic.initWindow(context);
+        WindowLogic.initWindow();
       }
       initSystemTray(
         onShowWindow: showMainWindow,
@@ -88,11 +88,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
     switch (event) {
       case WindowResizedEvent():
       case WindowMovedEvent():
-        WindowLogic.saveWindowState(context);
+        WindowLogic.saveWindowState();
       // 最大化/还原（含从最小化恢复）都会影响保存的尺寸，立即落盘。
       case WindowMaximizedEvent():
       case WindowRestoredEvent():
-        WindowLogic.saveWindowStateImmediately(context);
+        WindowLogic.saveWindowStateImmediately();
       case WindowFocusedEvent():
         if (mounted) setState(() {});
       // 关闭请求一律先拦下，由 _handleCloseRequest 决定隐藏还是退出。
@@ -110,14 +110,14 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
   Future<AppExitResponse> didRequestAppExit() async {
     if (!widget.embeddedInVenire &&
         (Platform.isWindows || Platform.isMacOS || Platform.isLinux)) {
-      await WindowLogic.saveWindowStateImmediately(context);
+      await WindowLogic.saveWindowStateImmediately();
     }
     return AppExitResponse.exit;
   }
 
   /// 立即隐藏窗口再退出，让用户感知不到 Dart VM 清理的延迟
   Future<void> _forceExit() async {
-    await WindowLogic.saveWindowStateImmediately(context);
+    await WindowLogic.saveWindowStateImmediately();
     // 先隐藏窗口（同步 FFI 调用，零延迟），再强杀进程，
     // 让用户感知不到 Dart VM 回收的延迟。
     mainWindow?.hide();
@@ -208,7 +208,7 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
 
   /// 隐藏窗口到任务栏托盘，不退出程序
   Future<void> _hideWindow() async {
-    await WindowLogic.saveWindowStateImmediately(context);
+    await WindowLogic.saveWindowStateImmediately();
     mainWindow?.hide();
   }
 
@@ -305,7 +305,11 @@ class _MyAppState extends State<MyApp> with WidgetsBindingObserver {
               return MaterialApp.router(
                 debugShowCheckedModeBanner: false,
                 routerConfig: appRouter.config(
-                  navigatorObservers: () => [AutoRouteObserver()],
+                  // 深层跳转 / 跨层退栈时吊销封面返程飞行，避免飞回已失效的位置。
+                  navigatorObservers: () => [
+                    AutoRouteObserver(),
+                    ComicCoverFlightObserver(),
+                  ],
                 ),
                 scrollBehavior: AppScrollBehavior(
                   showScrollbar: globalSettingState.effectiveShowScrollbar,

@@ -5,7 +5,7 @@ import 'package:zephyr/page/bookshelf/bloc/folder_shelf_state.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_item.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_drag_selection.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 

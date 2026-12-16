@@ -4,6 +4,8 @@ import 'package:zephyr/main.dart';
 
 import 'package:zephyr/debug/memory/memory_monitor.dart';
 
+import 'package:venire_design_system/venire_design_system.dart' show VenireDivider;
+
 class MemoryMonitorWidget extends StatefulWidget {
   final Widget child;
   final bool showOverlay;
@@ -111,7 +113,7 @@ class _MemoryMonitorWidgetState extends State<MemoryMonitorWidget> {
 
             // 展开显示详细信息
             if (_isExpanded) ...[
-              const Divider(color: Colors.grey, height: 8),
+              const VenireDivider(color: Colors.grey, height: 8),
               Text(
                 'Capacity: ${MemoryInfoExtension.formatBytes(info.dartHeapCapacity)}',
                 style: const TextStyle(

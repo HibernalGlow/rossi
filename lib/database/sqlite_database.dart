@@ -13,6 +13,7 @@ import 'package:zephyr/database/repositories/download_task_repository.dart';
 import 'package:zephyr/database/repositories/legacy_comic_repository.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/database/repositories/reader_repository.dart';
+import 'package:zephyr/database/repositories/comic_chapter_read_mark_repository.dart';
 import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
@@ -71,12 +72,16 @@ class SqliteDatabase implements SqlDatabase {
     required String path,
     required String legacyObjectBoxDir,
     bool archiveLegacyData = false,
+    String storageMode = 'private_pending_freya',
+    String? freyaRoot,
   }) async {
     return SqliteDatabase._(
       await openAppDatabase(
         path: path,
         legacyObjectBoxDir: legacyObjectBoxDir,
         archiveLegacyData: archiveLegacyData,
+        storageMode: storageMode,
+        freyaRoot: freyaRoot,
       ),
     );
   }
@@ -117,6 +122,10 @@ class SqliteDatabase implements SqlDatabase {
   @override
   late final ComicReadChapterRepository readChapters =
       SqliteComicReadChapterRepository(_db);
+
+  @override
+  late final ComicChapterReadMarkRepository chapterReadMarks =
+      SqliteComicChapterReadMarkRepository(_db);
 
   @override
   late final SearchBookmarkRepository bookmarks =

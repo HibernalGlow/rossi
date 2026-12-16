@@ -19,6 +19,8 @@ Future<Database> openDatabase({
   required String path,
   required String legacyObjectBoxDir,
   bool archiveLegacyData = false,
+  String storageMode = 'private_pending_freya',
+  String? freyaRoot,
   AppClientMode? mode,
 }) {
   return RemoteDatabase.open();

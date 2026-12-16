@@ -13,7 +13,7 @@ import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/download/download_battery_hint.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 /// 从未完成任务表构建「章节 key -> 任务快照」。

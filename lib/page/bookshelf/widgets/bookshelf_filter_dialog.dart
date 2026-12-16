@@ -1,9 +1,9 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/provider/local_preference_provider.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 书架筛选弹窗的返回值。
 class BookshelfFilterResult {
@@ -11,14 +11,12 @@ class BookshelfFilterResult {
     required this.sort,
     required Set<String> sources,
     required this.hideFolders,
-    this.hideFolderComics = false,
     this.gridColumns = 0,
   }) : sources = Set<String>.from(sources);
 
   final String sort;
   final Set<String> sources;
   final bool hideFolders;
-  final bool hideFolderComics;
 
   /// 手机书架每行封面数；0 表示自适应。平板与桌面始终为 0。
   final int gridColumns;
@@ -49,7 +47,6 @@ Future<BookshelfFilterResult?> showBookshelfFilterSheet(
   required List<String> availableSources,
   required List<BookshelfFilterSourceOption> sourceOptions,
   required bool initialHideFolders,
-  bool initialHideFolderComics = false,
   int initialGridColumns = 0,
 }) {
   // availableSources 为空表示调用方不做限制，退回可勾选列表，
@@ -69,8 +66,7 @@ Future<BookshelfFilterResult?> showBookshelfFilterSheet(
       sort: initialSort,
       // 与有效源取交集：外部传入的已禁用/已卸载 ID 不能参与计数与返回值。
       sources: initialSources.where(availableSourceSet.contains).toSet(),
-      hideFolders: initialHideFolders || initialHideFolderComics,
-      hideFolderComics: initialHideFolderComics,
+      hideFolders: initialHideFolders,
       availableSources: availableSourceSet,
       // 历史没有文件夹体系，也没有按观看时间排序。
       supportsFolders: mode != ShelfPageMode.history,
@@ -125,7 +121,6 @@ class _FilterDraft {
     required this.sort,
     required Set<String> sources,
     required this.hideFolders,
-    required this.hideFolderComics,
     required this.availableSources,
     required this.supportsFolders,
     required this.gridColumns,
@@ -137,7 +132,6 @@ class _FilterDraft {
   final String sort;
   final Set<String> sources;
   final bool hideFolders;
-  final bool hideFolderComics;
   final Set<String> availableSources;
   final bool supportsFolders;
 
@@ -154,7 +148,7 @@ class _FilterDraft {
 
   bool get isDirtyFromDefault =>
       sort != defaultSort ||
-      (supportsFolders && (hideFolders || hideFolderComics)) ||
+      (supportsFolders && hideFolders) ||
       (supportsGridColumns && gridColumns != 0) ||
       (availableSources.isNotEmpty &&
           !_hasSameSources(sources, availableSources));
@@ -163,14 +157,12 @@ class _FilterDraft {
     String? sort,
     Set<String>? sources,
     bool? hideFolders,
-    bool? hideFolderComics,
     int? gridColumns,
   }) {
     return _FilterDraft(
       sort: sort ?? this.sort,
       sources: sources ?? this.sources,
       hideFolders: hideFolders ?? this.hideFolders,
-      hideFolderComics: hideFolderComics ?? this.hideFolderComics,
       availableSources: availableSources,
       supportsFolders: supportsFolders,
       gridColumns: gridColumns ?? this.gridColumns,
@@ -181,7 +173,6 @@ class _FilterDraft {
   _FilterDraft resetToDefault() => copyWith(
     sort: defaultSort,
     hideFolders: false,
-    hideFolderComics: false,
     gridColumns: 0,
     sources: availableSources,
   );
@@ -189,8 +180,7 @@ class _FilterDraft {
   BookshelfFilterResult toResult() => BookshelfFilterResult(
     sort: sort,
     sources: sources,
-    hideFolders: hideFolders || hideFolderComics,
-    hideFolderComics: hideFolderComics,
+    hideFolders: hideFolders,
     gridColumns: supportsGridColumns ? gridColumns : 0,
   );
 
@@ -215,18 +205,7 @@ class _BookshelfFilterBody extends StatelessWidget {
 
   void _setHideFolders(bool value) {
     HapticFeedback.selectionClick();
-    draft.value = draft.value.copyWith(
-      hideFolders: value,
-      hideFolderComics: value ? draft.value.hideFolderComics : false,
-    );
-  }
-
-  void _setHideFolderComics(bool value) {
-    HapticFeedback.selectionClick();
-    draft.value = draft.value.copyWith(
-      hideFolders: value ? true : draft.value.hideFolders,
-      hideFolderComics: value,
-    );
+    draft.value = draft.value.copyWith(hideFolders: value);
   }
 
   void _setGridColumns(int value) {
@@ -270,21 +249,7 @@ class _BookshelfFilterBody extends StatelessWidget {
               const SizedBox(height: 18),
               CalmSectionHeader(title: t.bookshelf.display),
               const SizedBox(height: 8),
-              _buildDisplaySwitchRow(
-                context,
-                label: t.bookshelf.hideFolders,
-                value: value.hideFolders,
-                onChanged: _setHideFolders,
-              ),
-              if (value.hideFolders) ...[
-                const SizedBox(height: 8),
-                _buildDisplaySwitchRow(
-                  context,
-                  label: t.bookshelf.hideFolderComics,
-                  value: value.hideFolderComics,
-                  onChanged: _setHideFolderComics,
-                ),
-              ],
+              _buildHideFolders(context, value),
             ],
             if (value.supportsGridColumns) ...[
               const SizedBox(height: 18),
@@ -347,12 +312,7 @@ class _BookshelfFilterBody extends StatelessWidget {
     );
   }
 
-  Widget _buildDisplaySwitchRow(
-    BuildContext context, {
-    required String label,
-    required bool value,
-    required ValueChanged<bool> onChanged,
-  }) {
+  Widget _buildHideFolders(BuildContext context, _FilterDraft value) {
     final c = context.calm;
     final m = context.calmMetrics;
     return Container(
@@ -365,7 +325,7 @@ class _BookshelfFilterBody extends StatelessWidget {
         children: [
           Expanded(
             child: Text(
-              label,
+              t.bookshelf.hideFolders,
               maxLines: 2,
               overflow: TextOverflow.ellipsis,
               textHeightBehavior: kCalmTextHeightBehavior,
@@ -380,7 +340,7 @@ class _BookshelfFilterBody extends StatelessWidget {
             ),
           ),
           const SizedBox(width: 10),
-          CalmSwitch(value: value, onChanged: onChanged),
+          CalmSwitch(value: value.hideFolders, onChanged: _setHideFolders),
         ],
       ),
     );

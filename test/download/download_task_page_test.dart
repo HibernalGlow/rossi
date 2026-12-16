@@ -7,7 +7,7 @@ import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/donwload_task/view/download_task.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';

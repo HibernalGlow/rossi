@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 本地列表使用与书架相同的原位搜索框，关闭时恢复原筛选与排序。
 class SearchableListScaffold extends StatefulWidget {

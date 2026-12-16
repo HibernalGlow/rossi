@@ -7,7 +7,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search_result/widgets/search_subscription_reminder_dialog.dart';
 import 'package:zephyr/provider/local_preference_provider.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 首次订阅必须等满 5 秒；中途关掉不能记住「已完成」。
 void main() {

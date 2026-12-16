@@ -1,60 +1,29 @@
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/ui/ui.dart';
-import 'package:zephyr/util/text/chinese_convert.dart';
+import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
-import 'package:zephyr/widgets/comic_simplify_entry/favorite_badge.dart';
 
-/// 漫画封面卡片统一圆角：轻盈柔和，与 CalmCard 的 14/18 同族。
-const double kComicCardBorderRadius = 10.0;
+import 'package:zephyr/widgets/comic_simplify_entry/comic_cover_surface.dart';
 
-/// 漫画与文件夹列表卡片统一投影：
-/// - 浅色模式下比全局 `shadowSm` 更清晰可辨，模糊半径收敛在行距范围内；
-/// - 深色模式下提升暗部投影浓度，避免与深色底融为一体；
-/// - 选中态增强浮起层级。
-List<BoxShadow> buildComicCardShadow(
-  BuildContext context, {
-  bool selected = false,
-}) {
-  final c = context.calm;
-  final isDark = Theme.of(context).brightness == Brightness.dark;
-  if (selected) {
-    return [
-      BoxShadow(
-        color: c.shadowColor.withValues(alpha: isDark ? 0.42 : 0.16),
-        blurRadius: 14,
-        offset: const Offset(0, 5),
-      ),
-      BoxShadow(
-        color: c.shadowColor.withValues(alpha: isDark ? 0.24 : 0.07),
-        blurRadius: 4,
-        offset: const Offset(0, 1),
-      ),
-    ];
-  }
-  return [
-    BoxShadow(
-      color: c.shadowColor.withValues(alpha: isDark ? 0.32 : 0.10),
-      blurRadius: 10,
-      offset: const Offset(0, 3),
-    ),
-    BoxShadow(
-      color: c.shadowColor.withValues(alpha: isDark ? 0.18 : 0.05),
-      blurRadius: 3,
-      offset: const Offset(0, 1),
-    ),
-  ];
-}
+import 'package:venire_design_system/icons.dart';
+export 'package:zephyr/widgets/comic_simplify_entry/favorite_artist_badge.dart';
+export 'package:zephyr/widgets/comic_simplify_entry/comic_cover_surface.dart'
+    show kComicCardBorderRadius;
 
 class ComicFixedSizeHorizontalList extends StatelessWidget {
   final List<ComicSimplifyEntryInfo> entries;
@@ -63,6 +32,18 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
   final bool roundedCorner; // 是否有圆角
   final bool useRandomImageKey;
 
+  /// 封面左上角是否显示语言 / 汉化角标。默认开。
+  ///
+  /// 这是**页面级**开关；用户的**总开关**在「设置 → 书架 → 卡片角标」，
+  /// 两者是「与」的关系（见 [ComicCardBadgePolicy]）。
+  final bool showTranslationBadge;
+
+  /// 封面右上角是否显示下载角标。默认开。语义同 [showTranslationBadge]。
+  final bool showDownloadAction;
+
+  /// 封面正中是否显示「直接阅读」按钮。默认开。语义同 [showTranslationBadge]。
+  final bool showReadAction;
+
   const ComicFixedSizeHorizontalList({
     super.key,
     required this.entries,
@@ -70,6 +51,9 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
     this.itemWidth = 200, // 固定宽度，不随窗口宽高比变化
     this.roundedCorner = true,
     this.useRandomImageKey = false,
+    this.showTranslationBadge = true,
+    this.showDownloadAction = true,
+    this.showReadAction = true,
   });
 
   @override
@@ -82,11 +66,10 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
     // MediaQuery.orientation 随宽高比切换而导致高度跳变
     final double itemHeight = itemWidth / 0.75;
 
-    // 预留垂直阴影空间，避免横向 ListView 默认裁切上下投影。
+    // 最外层需要限制高度，否则横向 ListView 会报错
     return SizedBox(
-      height: itemHeight + 14,
+      height: itemHeight,
       child: ListView.builder(
-        padding: const EdgeInsets.fromLTRB(4, 4, 4, 10),
         scrollDirection: Axis.horizontal,
         itemCount: entries.length,
         itemBuilder: (context, index) {
@@ -97,25 +80,22 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
             return const SizedBox.shrink();
           }
 
-          return Builder(
-            builder: (cardContext) => Padding(
-              padding: EdgeInsets.only(right: spacing),
-              child: GestureDetector(
-                behavior: HitTestBehavior.opaque,
-                onTap: () => _navigateToComicInfo(cardContext, info),
-                child: SizedBox(
-                  width: itemWidth,
-                  height: itemHeight,
-                  child: _buildCoverWithTitle(
-                    info,
-                    itemWidth,
-                    itemHeight,
-                    useRandomImageKey
-                        ? ValueKey('cover-${const Uuid().v4()}')
-                        : ValueKey(
-                            'cover-${info.from}:${info.id}:${info.path}',
-                          ),
-                  ),
+          return Padding(
+            padding: EdgeInsets.only(right: spacing),
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => _navigateToComicInfo(context, info),
+              child: SizedBox(
+                width: itemWidth,
+                height: itemHeight,
+                child: _buildCoverWithTitle(
+                  context,
+                  info,
+                  itemWidth,
+                  itemHeight,
+                  useRandomImageKey
+                      ? ValueKey('cover-${const Uuid().v4()}')
+                      : ValueKey('cover-${info.from}:${info.id}:${info.path}'),
                 ),
               ),
             ),
@@ -126,43 +106,56 @@ class ComicFixedSizeHorizontalList extends StatelessWidget {
   }
 
   Widget _buildCoverWithTitle(
+    BuildContext context,
     ComicSimplifyEntryInfo info,
     double width,
     double height,
     Key coverKey,
-  ) {
-    return CoverWidget(
-      showCardFrame: true,
-      key: coverKey,
-      fileServer: info.fileServer,
-      path: info.path,
-      id: info.id,
-      pictureType: info.pictureType,
-      from: info.from,
-      roundedCorner: roundedCorner,
-      width: width,
-      height: height,
-      foreground: Stack(
-        children: [
-          _CoverCaption(title: info.title),
-          Positioned(
-            left: 6,
-            top: 6,
-            child: ComicFavoriteBadge(from: info.from, comicId: info.id),
-          ),
-        ],
-      ),
-    );
-  }
+  ) => ComicCoverSurface(
+    info: info,
+    width: width,
+    height: height,
+    roundedCorner: roundedCorner,
+    showDownloadAction: showDownloadAction,
+    showTranslationBadge: showTranslationBadge,
+    showReadAction: showReadAction,
+    coverKey: coverKey,
+  );
 
   // 点击跳转逻辑 (需要把当前的 info 传进来)
   void _navigateToComicInfo(BuildContext context, ComicSimplifyEntryInfo info) {
     final pluginId = (info.source.trim().isNotEmpty ? info.source : info.from)
         .trim();
     if (pluginId.isEmpty) return;
+    if (isLocalComicSource(pluginId, info.id)) {
+      context.pushRoute(
+        ComicReadRoute(
+          comicId: info.id,
+          order: 0,
+          from: 'local',
+          epsNumber: 1,
+          type: ComicEntryType.history,
+          comicInfo: info.id,
+          stringSelectCubit: StringSelectCubit(),
+        ),
+      );
+      return;
+    }
+    // 发现页的标签体系里：详情开成**一条标签**，而不是压住标签条的一页。
+    // 其余场合（书架、收藏、历史……）`maybeOf` 返回 null，行为逐字不变。
+    final tabs = DiscoverTabScope.maybeOf(context);
+    if (tabs != null) {
+      tabs.openComicInfo(
+        comicId: info.id,
+        from: pluginId,
+        title: info.title,
+        coverUrl: info.fileServer,
+        coverPath: info.path,
+      );
+      return;
+    }
     context.pushRoute(
       ComicInfoRoute(
-        coverFlight: CoverWidget.flightFrom(context, title: info.title),
         comicId: info.id,
         type: ComicEntryType.normal,
         from: pluginId,
@@ -192,15 +185,30 @@ class ComicSimplifyEntry extends StatelessWidget {
   final bool dimmed;
   final bool topPadding;
   final bool roundedCorner;
+
+  /// 封面右上角是否显示下载角标。默认开：看到喜欢的可以直接下载，
+  /// 不用先点进详情页。本地漫画与多选模式会自动隐藏（见 `_buildCoverWithTitle`）。
+  final bool showDownloadAction;
+
+  /// 封面左上角是否显示语言 / 汉化角标。默认开。
+  ///
+  /// 判定只吃插件给的标签与标题（`ComicSimplifyEntryInfo.tags`），
+  /// 所以插件没给语言线索时**本来就不会显示**（不是坏了）。
+  final bool showTranslationBadge;
+
+  /// 封面正中是否显示「直接阅读」按钮。默认开：下载过 / 本地有的书，
+  /// 点封面进详情页只是多一步。多选模式下自动隐藏（同 [showDownloadAction] 的让位规矩）。
+  final bool showReadAction;
+
+  /// 这本书是否「已下载但还没读过」，决定封面右上角那颗未读圆点。
+  ///
+  /// 由调用方批量算好再传进来（见 `FolderShelfState.unreadComicKeys`）：
+  /// 卡片自己查库的话，一屏几十张卡就是几十次查询。
+  final bool unread;
+  final bool showTitle;
   final String? collectionTargetId;
   final String? collectionTargetName;
   final bool detailed;
-
-  /// 一键下载入口（目前只给收藏页用）。
-  ///
-  /// 单本下载要选章节 + 选目标文件夹，卡片上只留一个轻量触发点，
-  /// 真正的流程由调用方在收藏页内完成，不跳详情页。
-  final VoidCallback? onDownload;
 
   const ComicSimplifyEntry({
     super.key,
@@ -217,11 +225,19 @@ class ComicSimplifyEntry extends StatelessWidget {
     this.dimmed = false,
     this.topPadding = true,
     this.roundedCorner = true,
+    this.showDownloadAction = true,
+    this.showTranslationBadge = true,
+    this.showReadAction = true,
+    this.unread = false,
+    this.showTitle = true,
+    // 上游详情行（web 风横排）开关：true 时渲染为横排详情样式。
     this.detailed = false,
     this.collectionTargetId,
     this.collectionTargetName,
-    this.onDownload,
   });
+
+  /// 展墙等呈现层复用原卡片的来源判断、发现页签与合集目标导航。
+  void openDetails(BuildContext context) => _navigateToComicInfo(context);
 
   @override
   Widget build(BuildContext context) {
@@ -231,6 +247,8 @@ class ComicSimplifyEntry extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
+        final width = constraints.maxWidth;
+
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
@@ -282,8 +300,6 @@ class ComicSimplifyEntry extends StatelessWidget {
         isSelected: isSelected,
         selectionMode: selectionMode,
         isHighlighted: isHighlighted,
-        showFavoriteBadge: type != ComicEntryType.favorite,
-        onDownload: selectionMode ? null : onDownload,
       ),
     );
   }
@@ -293,49 +309,124 @@ class ComicSimplifyEntry extends StatelessWidget {
     double width,
     double height,
   ) {
+    final c = context.calm;
+    final m = context.calmMetrics;
+    final circular = roundedCorner ? kComicCardBorderRadius : 0.0;
     final selected = (isSelected && selectionMode) || isHighlighted;
     final badgeVisible = selectionMode || isHighlighted;
-    return CoverWidget(
-      showCardFrame: true,
-      selected: selected,
-      fileServer: info.fileServer,
-      path: info.path,
-      id: info.id,
-      pictureType: info.pictureType,
-      from: info.from,
-      width: width,
-      height: height,
-      roundedCorner: roundedCorner,
-      foreground: Stack(
-        children: [
-          // 游标揭示时压暗非锚点封面，让锚点一眼可见。
-          if (dimmed)
-            Positioned.fill(
-              child: IgnorePointer(
-                child: AnimatedContainer(
-                  duration: const Duration(milliseconds: 200),
-                  color: Colors.black.withValues(alpha: 0.45),
+    final titleText = info.title.let(convertChineseForDisplay);
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(circular),
+      // 选中边框常驻（透明/主色切换）+ 隐式动画：进入多选模式时边框层
+      // 本来就存在，只是颜色从透明变过来，不会出现整表同时弹边框的闪。
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        curve: Curves.easeOutCubic,
+        foregroundDecoration: BoxDecoration(
+          border: Border.all(
+            color: selected ? c.accent : Colors.transparent,
+            width: 3,
+          ),
+          borderRadius: BorderRadius.circular(circular),
+        ),
+        child: Stack(
+          children: [
+            CoverWidget(
+              fileServer: info.fileServer,
+              path: info.path,
+              id: info.id,
+              pictureType: info.pictureType,
+              from: info.from,
+              width: width,
+              height: height,
+            ),
+            // 游标揭示时压暗非锚点封面，让锚点一眼可见。
+            if (dimmed)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 200),
+                    color: Colors.black.withValues(alpha: 0.45),
+                  ),
+                ),
+              ),
+            Positioned(
+              left: 0,
+              right: 0,
+              bottom: 0,
+              child: Container(
+                decoration: BoxDecoration(
+                  // 底部标题遮罩：平滑克制，不把整张封面压成黑块。
+                  gradient: LinearGradient(
+                    colors: [
+                      Colors.transparent,
+                      Colors.black.withValues(alpha: 0.62),
+                    ],
+                    begin: Alignment.topCenter,
+                    end: Alignment.bottomCenter,
+                    stops: const [0.0, 0.85],
+                  ),
+                  borderRadius: BorderRadius.only(
+                    bottomLeft: Radius.circular(circular),
+                    bottomRight: Radius.circular(circular),
+                  ),
+                ),
+                padding: const EdgeInsets.fromLTRB(6.0, 22.0, 6.0, 6.0),
+                child: Text(
+                  titleText,
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: m.caption,
+                    fontWeight: FontWeight.w500,
+                    height: 1.3,
+                    shadows: const [
+                      Shadow(
+                        offset: Offset(0, 1),
+                        blurRadius: 2,
+                        color: Color(0x80000000),
+                      ),
+                    ],
+                  ),
+                  maxLines: 3, // 最多显示3行
+                  overflow: TextOverflow.ellipsis, // 超出部分显示省略号
+                  textAlign:
+                      TextAlign.start, // 文字对齐方式，也可以用 TextAlign.center 居中显示
                 ),
               ),
             ),
-          _CoverCaption(title: info.title),
-          // 徽章常驻，用缩放+淡出控制显隐：进入多选模式时所有徽章
-          // 同时淡入，比凭空 if 出来少一次整表闪。
-          Positioned(
-            top: 8,
-            right: 8,
-            child: CalmSelectionBadge(
-              visible: badgeVisible,
-              selected: selected,
-            ),
-          ),
-          if (type != ComicEntryType.favorite)
-            Positioned(
-              left: 6,
-              top: 6,
-              child: ComicFavoriteBadge(from: info.from, comicId: info.id),
-            ),
-        ],
+            // 仅在多选或书签高亮时挂载选中徽章，避免日常浏览每张封面卡片常驻 4 个隐式动画控制器。
+            if (selectionMode || isHighlighted)
+              Positioned(
+                top: 8,
+                right: 8,
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 160),
+                  curve: Curves.easeOutCubic,
+                  width: 30,
+                  height: 30,
+                  decoration: BoxDecoration(
+                    color: isSelected || isHighlighted
+                        ? c.accent
+                        : Colors.white,
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white, width: 2.5),
+                    boxShadow: const [
+                      BoxShadow(
+                        color: Colors.black87,
+                        blurRadius: 6,
+                        offset: Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: VenireAutoGlyphIcon.fromIconData(isSelected || isHighlighted
+                        ? Icons.check
+                        : Icons.radio_button_unchecked, color: isSelected || isHighlighted
+                        ? Colors.white
+                        : Colors.black54, size: 20),
+                ),
+              ),
+          ],
+        ),
       ),
     );
   }
@@ -344,9 +435,49 @@ class ComicSimplifyEntry extends StatelessWidget {
     final pluginId = (info.source.trim().isNotEmpty ? info.source : info.from)
         .trim();
     if (pluginId.isEmpty) return;
+
+    // 本地来源必须绕开详情页 —— 与上方 [ComicFixedSizeHorizontalList] 的同名方法、
+    // 以及 [ComicEntryWidget] 的分支保持一致。
+    //
+    // 本地漫画的 `source` 是 `local`、`id` 是文件路径，它**没有插件**。送进
+    // [ComicInfoRoute] 会被详情页当成「插件 id = local」去问 qjs 运行时，
+    // 得到 `plugin_not_found:local`；这在界面上只会显示成一句「加载失败，请重试。」
+    // （历史上还会被错误处理改写成一句类型转换错误）。本地漫画直接进阅读器。
+    if (isLocalComicSource(pluginId, info.id)) {
+      context.pushRoute(
+        ComicReadRoute(
+          comicId: info.id,
+          order: 0,
+          from: 'local',
+          epsNumber: 1,
+          type: type == ComicEntryType.normal
+              ? ComicEntryType.normal
+              : ComicEntryType.history,
+          comicInfo: info.id,
+          stringSelectCubit: StringSelectCubit(),
+        ),
+      );
+      return;
+    }
+
+    // 发现页的标签体系里：详情开成**一条标签**（收藏目标一并带过去，
+    // 详情页那颗「收进合集」的按钮才不会失联）。
+    final tabs = DiscoverTabScope.maybeOf(context);
+    if (tabs != null) {
+      tabs.openComicInfo(
+        comicId: info.id,
+        from: pluginId,
+        title: info.title,
+        coverUrl: info.fileServer,
+        coverPath: info.path,
+        collectionTargetId: collectionTargetId,
+        collectionTargetName: collectionTargetName,
+      );
+      return;
+    }
+
     context.pushRoute(
       ComicInfoRoute(
-        coverFlight: CoverWidget.flightFrom(context, title: info.title),
         comicId: info.id,
         type: type,
         from: pluginId,
@@ -362,34 +493,27 @@ class ComicSimplifyEntry extends StatelessWidget {
       return;
     }
 
-    final confirmed = await showCalmDialog<bool>(
-      context,
-      title: title,
-      icon: Icons.delete_outline_rounded,
-      tone: CalmTone.danger,
-      bodyBuilder: (dialogContext) => Text(
-        content,
-        style: TextStyle(
-          fontSize: dialogContext.calmMetrics.body,
-          color: dialogContext.calm.text2,
-          height: 1.5,
-        ),
+    return showPopupPanel(
+      context: context,
+      presentation: PopupPresentation.modal,
+      builder: (context) => PopupPanel(
+        title: Text(title),
+        content: Text(content),
+        actions: [
+          TextButton(
+            onPressed: () => context.pop(),
+            child: Text(t.common.cancel),
+          ),
+          TextButton(
+            onPressed: () {
+              context.router.pop();
+              _handleDeleteAction(context);
+            },
+            child: Text(t.common.confirm),
+          ),
+        ],
       ),
-      actionsBuilder: (dialogContext) => [
-        CalmButton(
-          label: t.common.cancel,
-          variant: CalmButtonVariant.ghost,
-          onPressed: () => Navigator.of(dialogContext).pop(false),
-        ),
-        CalmButton(
-          label: t.common.confirm,
-          variant: CalmButtonVariant.danger,
-          onPressed: () => Navigator.of(dialogContext).pop(true),
-        ),
-      ],
     );
-    if (confirmed != true || !context.mounted) return;
-    await _handleDeleteAction(context);
   }
 
   (String, String) _getDialogContent() {
@@ -473,54 +597,6 @@ class ComicSimplifyEntry extends StatelessWidget {
   }
 }
 
-/// 原卡片和转场共用标题渐变；圆角由封面统一裁切。
-class _CoverCaption extends StatelessWidget {
-  const _CoverCaption({required this.title});
-
-  final String title;
-
-  @override
-  Widget build(BuildContext context) {
-    return Positioned(
-      left: 0,
-      right: 0,
-      bottom: 0,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          gradient: LinearGradient(
-            colors: [Colors.transparent, Colors.black.withValues(alpha: .62)],
-            begin: Alignment.topCenter,
-            end: Alignment.bottomCenter,
-            stops: const [0, .85],
-          ),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(6, 22, 6, 6),
-          child: Text(
-            convertChineseForDisplay(title),
-            maxLines: 3,
-            overflow: TextOverflow.ellipsis,
-            textAlign: TextAlign.start,
-            style: TextStyle(
-              color: Colors.white,
-              fontSize: context.calmMetrics.caption,
-              fontWeight: FontWeight.w500,
-              height: 1.3,
-              shadows: const [
-                Shadow(
-                  offset: Offset(0, 1),
-                  blurRadius: 2,
-                  color: Color(0x80000000),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
 class _DetailedRowBody extends StatelessWidget {
   const _DetailedRowBody({
     required this.info,
@@ -528,8 +604,6 @@ class _DetailedRowBody extends StatelessWidget {
     required this.isSelected,
     required this.selectionMode,
     this.isHighlighted = false,
-    this.showFavoriteBadge = true,
-    this.onDownload,
   });
 
   final ComicSimplifyEntryInfo info;
@@ -537,8 +611,6 @@ class _DetailedRowBody extends StatelessWidget {
   final bool isSelected;
   final bool selectionMode;
   final bool isHighlighted;
-  final bool showFavoriteBadge;
-  final VoidCallback? onDownload;
 
   @override
   Widget build(BuildContext context) {
@@ -562,14 +634,15 @@ class _DetailedRowBody extends StatelessWidget {
           decoration: BoxDecoration(
             color: c.surface,
             borderRadius: BorderRadius.circular(14),
-            boxShadow: buildComicCardShadow(context, selected: selected),
+            boxShadow: c.shadowSm,
           ),
-          // 选中边框常驻（浅边/主色切换）+ 隐式动画：进入多选模式时
-          // 边框层本来就存在，不会闪；同时与详情模式文件夹保持统一卡片轮廓。
+          // 选中边框常驻（透明/主色切换）+ 隐式动画：进入多选模式时
+          // 边框层本来就存在，只是颜色从透明变过来，不闪。
+          // 书签揭示的高亮走同一层（网格模式同逻辑）。
           foregroundDecoration: BoxDecoration(
             border: Border.all(
-              color: selected ? c.accent : c.border,
-              width: selected ? 2 : 1,
+              color: selected ? c.accent : Colors.transparent,
+              width: 2,
             ),
             borderRadius: BorderRadius.circular(14),
           ),
@@ -585,22 +658,9 @@ class _DetailedRowBody extends StatelessWidget {
                   id: info.id,
                   pictureType: info.pictureType,
                   from: info.from,
-                  cornerRadius: 8,
+                  roundedCorner: false,
                   width: 114,
                   height: 153,
-                  foreground: Stack(
-                    children: [
-                      Positioned(
-                        left: 6,
-                        top: 6,
-                        child: ComicFavoriteBadge(
-                          from: info.from,
-                          comicId: info.id,
-                          visible: showFavoriteBadge,
-                        ),
-                      ),
-                    ],
-                  ),
                 ),
               ),
               const SizedBox(width: 10),
@@ -645,14 +705,6 @@ class _DetailedRowBody extends StatelessWidget {
                   ],
                 ),
               ),
-              if (onDownload != null) ...[
-                const SizedBox(width: 6),
-                CalmIconButton(
-                  icon: Icons.download_outlined,
-                  tooltip: t.download.downloadChapters,
-                  onPressed: onDownload,
-                ),
-              ],
             ],
           ),
         ),

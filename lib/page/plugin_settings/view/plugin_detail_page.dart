@@ -14,6 +14,7 @@ import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/main.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 新插件详情页（CalmUI 版）：简介 + 作者 + md 长文 + 主页入口。
 /// 长文按需调 `getPluginDetail` 获取，不在列表/设置页预取。
 @RoutePage()
@@ -204,11 +205,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
                     placeholder: Container(
                       color: c.surface2,
                       alignment: Alignment.center,
-                      child: Icon(
-                        Icons.extension_outlined,
-                        size: m.isMobile ? 34 : 30,
-                        color: c.text3,
-                      ),
+                      child: GlyphIcon(AppGlyphs.puzzle, size: m.isMobile ? 34 : 30, color: c.text3),
                     ),
                   ),
                 ),
@@ -415,7 +412,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
           borderRadius: BorderRadius.circular(12),
         ),
         alignment: Alignment.center,
-        child: Icon(Icons.person_outline_rounded, size: 20, color: c.text3),
+        child: GlyphIcon(AppGlyphs.account, size: 20, color: c.text3),
       );
     }
     return ClipRRect(
@@ -428,7 +425,7 @@ class _PluginDetailPageState extends ConsumerState<PluginDetailPage> {
           placeholder: Container(
             color: c.surface2,
             alignment: Alignment.center,
-            child: Icon(Icons.person_outline_rounded, size: 20, color: c.text3),
+            child: GlyphIcon(AppGlyphs.account, size: 20, color: c.text3),
           ),
         ),
       ),

@@ -71,14 +71,19 @@ pub async fn qjs_task_call(
     fn_path: String,
     args_json: String,
 ) -> std::result::Result<QjsCallResult, QjsCallFailure> {
+    let (args_json, network_profile) = take_site_network_profile(args_json);
+    rquickjs_playground::configure_runtime_site_network_profile(
+        &runtime_name,
+        network_profile,
+    );
     let result = crate::qjs::qjs_task_call(
-        runtime_name,
+        runtime_name.clone(),
         task_group_key,
         is_once,
         bundle_js,
         bundle_url,
         fn_path,
-        args_json,
+        args_json.clone(),
     )
     .await;
     match result {
@@ -88,6 +93,17 @@ pub async fn qjs_task_call(
             message: error.to_string(),
         }),
     }
+}
+
+fn take_site_network_profile(args_json: String) -> (String, Option<serde_json::Value>) {
+    let Ok(mut args) = serde_json::from_str::<serde_json::Value>(&args_json) else {
+        return (args_json, None);
+    };
+    let profile = args
+        .as_object_mut()
+        .and_then(|object| object.remove("__ptiloSiteNetworkProfile"));
+    let clean_args = serde_json::to_string(&args).unwrap_or(args_json);
+    (clean_args, profile.filter(|value| !value.is_null()))
 }
 
 /// 调用插件图片函数，并以 CBOR 返回 Rust reqwest 采集的 HTTP 结果信息。

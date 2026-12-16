@@ -4,228 +4,322 @@ import 'dart:ui';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:scrollview_observer/scrollview_observer.dart';
-import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/provider/comic_read_preference_provider.dart';
-import 'package:zephyr/main.dart';
-import 'package:zephyr/page/comic_read/cubit/image_size_cubit.dart';
+import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
+import 'package:zephyr/page/comic_read/widgets/chrome/reader_page_overview_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/service/reader/reader_thumbnail_service.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
+import 'package:zephyr/widgets/common_popup.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 
-class SliderWidget extends ConsumerStatefulWidget {
-  final ListObserverController observerController;
-  final PageController pageController;
+class SliderWidget extends StatefulWidget {
   final int Function()? getCurrentChapterSlotCount;
   final int Function(int globalSlot)? mapGlobalToLocalSlot;
   final int Function(int localSlot)? mapLocalToGlobalSlot;
   final bool Function(int globalSlot)? isTransitionSlot;
   final String transitionLabel;
-  final double Function(BuildContext context, int globalSlot)?
-  estimateColumnOffset;
+
+  /// 提交跳页的唯一出口 —— 必须走阅读页那份带「跳完回读、没落地补一跳」的实现，
+  /// 滑块自己 `jumpToPage` 会静默不落地（见 `didLandOnSlot`）。
+  final ValueChanged<int>? onJumpToSlot;
+
+  /// 嵌入底部缩略图/进度组合面板时，复用父级材质和圆角。
+  final bool embedded;
 
   const SliderWidget({
     super.key,
-    required this.observerController,
-    required this.pageController,
     this.getCurrentChapterSlotCount,
     this.mapGlobalToLocalSlot,
     this.mapLocalToGlobalSlot,
     this.isTransitionSlot,
     this.transitionLabel = '',
-    this.estimateColumnOffset,
+    this.onJumpToSlot,
+    this.embedded = false,
   });
 
   @override
-  ConsumerState<SliderWidget> createState() => _SliderWidgetState();
+  State<SliderWidget> createState() => _SliderWidgetState();
 }
 
-class _SliderWidgetState extends ConsumerState<SliderWidget> {
-  Timer? _sliderIsRollingTimer; // 用来控制滚动隐藏组件的操作
+class _SliderWidgetState extends State<SliderWidget> {
+  // 悬浮层的收起与跳页是两个互不相干的动作，必须各自一个 Timer：合成一个字段时，
+  // 鼠标在轨道上移动会 cancel 掉「待跳页」那个 Timer，于是滑块动了、页面永远不跳。
+  Timer? _overlayHideTimer; // 悬停提示的延时收起
+  Timer? _jumpTimer; // 拖动防抖后提交跳页
   Timer? _comicRollingTimer; // 漫画本身是否在滚动
-  Timer? _secondCorrectionTimer; // 滑块跳转后延迟二次校正
-  OverlayEntry? _overlayEntry; // 用于存储 OverlayEntry
+  OverlayEntry? _overlayEntry;
+  String _previewMessage = '';
+  int? _previewSlot;
+  bool _previewVisible = false;
+  double? _previewGlobalX;
   int? _lastHapticStep;
+  int? _pendingJumpSlot;
+
+  void _commitJump(ReaderCubit cubit, int targetGlobalSlot) {
+    _jumpTimer?.cancel();
+    _pendingJumpSlot = null;
+    final commit = widget.onJumpToSlot;
+    if (commit != null) {
+      commit(targetGlobalSlot);
+    } else {
+      unawaited(ReaderSessionCoordinator.instance.jumpTo(targetGlobalSlot));
+    }
+    _comicRollingTimer?.cancel();
+    _comicRollingTimer = Timer(const Duration(milliseconds: 300), () {
+      cubit.updateSliderRolling(false);
+      cubit.updateIsComicRolling(false);
+      _hidePreview();
+    });
+  }
 
   @override
   void dispose() {
-    _sliderIsRollingTimer?.cancel();
+    _overlayHideTimer?.cancel();
+    _jumpTimer?.cancel();
     _comicRollingTimer?.cancel();
-    _secondCorrectionTimer?.cancel();
     _overlayEntry?.remove();
     super.dispose();
   }
 
   @override
   Widget build(BuildContext context) {
-    final c = context.calm;
-    return Expanded(
-      child: ClipRRect(
-        borderRadius: BorderRadius.circular(24),
-        child: BackdropFilter(
-          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-          child: Container(
-            height: 52,
-            padding: const EdgeInsets.symmetric(horizontal: 10),
-            decoration: BoxDecoration(
-              color: c.surface.withValues(alpha: 0.94),
-              borderRadius: BorderRadius.circular(24),
-              border: Border.all(color: c.border),
-              boxShadow: c.shadowMd,
+    final isCompactMobile = MediaQuery.sizeOf(context).width < 600;
+    final barHeight = isCompactMobile ? 46.0 : 52.0;
+    final content = Container(
+      height: barHeight,
+      padding: const EdgeInsets.symmetric(horizontal: 10),
+      child: _SliderContents(
+        configuration: widget,
+        owner: this,
+        compact: isCompactMobile,
+      ),
+    );
+
+    // 与缩略图同处一张面板时复用父级材质。
+    if (widget.embedded) return Expanded(child: content);
+
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      final c = context.calm;
+      return Expanded(
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(24),
+          child: BackdropFilter(
+            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+            child: Container(
+              height: barHeight,
+              padding: const EdgeInsets.symmetric(horizontal: 10),
+              decoration: BoxDecoration(
+                color: c.surface.withValues(alpha: 0.94),
+                borderRadius: BorderRadius.circular(24),
+                border: Border.all(color: c.border),
+                boxShadow: c.shadowMd,
+              ),
+              child: _SliderContents(
+                configuration: widget,
+                owner: this,
+                compact: isCompactMobile,
+              ),
             ),
-            child: _SliderContents(configuration: widget, owner: this),
           ),
         ),
+      );
+    }
+
+    return Expanded(
+      // 独立进度面板使用主题的 Expressive 实色表面。
+      child: Material(
+        key: const ValueKey('reader-progress-surface'),
+        color: context.theme.colorScheme.surfaceContainerLow,
+        elevation: 3,
+        borderRadius: BorderRadius.circular(28),
+        clipBehavior: Clip.antiAlias,
+        child: content,
       ),
     );
   }
 
-  void _showOverlayToast(String message) {
-    final isNumeric = int.tryParse(message) != null;
-    final fontSize = isNumeric ? 60.0 : 34.0;
-    final c = context.calm;
-    final baseStyle =
-        Theme.of(context).textTheme.bodyMedium ?? const TextStyle();
-    final textScaler = MediaQuery.textScalerOf(context);
-    // 移除之前的 Overlay
-    _overlayEntry?.remove();
-
-    // 创建新的 OverlayEntry
-    _overlayEntry = OverlayEntry(
-      builder: (context) {
-        return Stack(
-          children: [
-            Center(
-              child: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 40.0,
-                  vertical: 20.0,
-                ),
-                decoration: BoxDecoration(
-                  color: c.surface.withValues(alpha: 0.92),
-                  borderRadius: BorderRadius.circular(16),
-                  border: Border.all(color: c.border),
-                  boxShadow: c.shadowMd,
-                ),
-                // OverlayEntry 挂在 Navigator 的 Overlay 上，没有 Material 祖先，
-                // Text 会继承 MaterialApp 的兜底样式（monospace + 黄色双下划线）。
-                // RichText 不读取 DefaultTextStyle，这里显式沿用主题字体。
-                child: RichText(
-                  text: TextSpan(
-                    text: message,
-                    style: TextStyle(
-                      fontFamily: baseStyle.fontFamily,
-                      fontFamilyFallback: baseStyle.fontFamilyFallback,
-                      fontSize: fontSize,
-                      fontWeight: FontWeight.w600,
-                      color: c.text,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                  textScaler: textScaler,
-                  strutStyle: calmStrut(fontSize),
-                  textHeightBehavior: kCalmTextHeightBehavior,
-                ),
-              ),
-            ),
-          ],
-        );
-      },
-    );
-
-    // 插入 Overlay
+  void _showOverlayToast(
+    String message, {
+    int? slotIndex,
+    double? globalX,
+  }) {
+    _previewMessage = message;
+    _previewSlot = slotIndex;
+    if (globalX != null) _previewGlobalX = globalX;
+    _previewVisible = true;
+    if (_overlayEntry != null) {
+      // 悬停/拖动只更新内容，保留正在进行的托盘入场和物理速度。
+      _overlayEntry!.markNeedsBuild();
+      return;
+    }
+    _overlayEntry = OverlayEntry(builder: _buildPreviewOverlay);
     Overlay.of(context).insert(_overlayEntry!);
   }
 
-  void _jumpColumnWithOffsetThenCorrection(
-    int targetGlobalSlot,
-    ReadSettingState readSetting,
-  ) {
-    widget.observerController.clearScrollIndexCache();
-    var jumpedByOffset = false;
-    final scrollController = widget.observerController.controller;
-    if (scrollController != null && scrollController.hasClients) {
-      try {
-        final double roughOffset;
-        final estimate = widget.estimateColumnOffset;
-        if (estimate != null) {
-          roughOffset = estimate(context, targetGlobalSlot);
-        } else {
-          final viewportWidth = MediaQuery.sizeOf(context).width;
-          final contentWidth = getConstrainedImageWidth(
-            containerWidth: viewportWidth,
-            enableSidePadding: readSetting.sidePaddingEnabled,
-            sidePaddingPercent: readSetting.sidePaddingPercent,
-          );
-          roughOffset = getOffset(
-            context,
-            targetGlobalSlot,
-            imageWidth: contentWidth,
-          );
-        }
-        final maxScrollExtent = scrollController.position.maxScrollExtent;
-        scrollController.jumpTo(roughOffset.clamp(0.0, maxScrollExtent));
-        jumpedByOffset = true;
-      } catch (e) {
-        logger.e(e);
-      }
-    }
-
-    if (!jumpedByOffset) {
-      _jumpColumnWithSecondCorrection(targetGlobalSlot);
-      return;
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      _jumpColumnWithSecondCorrection(targetGlobalSlot);
-    });
+  void _hidePreview() {
+    if (_overlayEntry == null) return;
+    _previewVisible = false;
+    _overlayEntry!.markNeedsBuild();
   }
 
-  void _jumpColumnWithSecondCorrection(int targetGlobalSlot) {
-    void jumpNow() {
-      widget.observerController.jumpTo(
-        index: targetGlobalSlot,
-        offset: (offset) => getReaderTopOffset(context),
-      );
-    }
+  void _removeHiddenPreview() {
+    if (_previewVisible || !mounted) return;
+    _overlayEntry?.remove();
+    _overlayEntry?.dispose();
+    _overlayEntry = null;
+  }
 
-    jumpNow();
-    _secondCorrectionTimer?.cancel();
-    _secondCorrectionTimer = Timer(const Duration(milliseconds: 260), () {
-      if (!mounted) return;
-      final readMode = ref.readEffectiveReadMode();
-      if (readMode != 0) return;
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (!mounted) return;
-        try {
-          jumpNow();
-        } catch (e) {
-          logger.e(e);
-        }
-      });
-    });
+  Widget _buildPreviewOverlay(BuildContext overlayContext) {
+    final coordinator = ReaderSessionCoordinator.instance;
+    final slot = _previewSlot;
+    final thumbnail = slot != null && coordinator.hasActiveSession;
+    final size = thumbnail ? const Size(104, 148) : const Size(280, 128);
+    final overlayBox =
+        Overlay.of(context).context.findRenderObject()! as RenderBox;
+    final sourceBox = context.findRenderObject()! as RenderBox;
+    final sourceCenter = overlayBox.globalToLocal(
+      sourceBox.localToGlobal(sourceBox.size.center(Offset.zero)),
+    );
+    final desiredCenterX = _previewGlobalX != null
+        ? overlayBox.globalToLocal(Offset(_previewGlobalX!, 0)).dx
+        : sourceCenter.dx;
+    final maxLeft = (overlayBox.size.width - size.width - 12).clamp(
+      12.0,
+      double.infinity,
+    );
+    final left = (desiredCenterX - size.width / 2).clamp(12.0, maxLeft);
+    final bottom = 88.0 + overlayContext.bottomSafeHeight;
+    final previewOrigin = Offset(
+      left,
+      overlayBox.size.height - bottom - size.height,
+    );
+    final source = Offset(desiredCenterX, sourceCenter.dy);
+    final setting = context.read<GlobalSettingCubit>().state;
+    final reduced =
+        setting.readSetting.noAnimation ||
+        setting.eInkSetting.enabled ||
+        MediaQuery.disableAnimationsOf(context);
+    // 预览要的是「这一格显示的那一页」，所以按显示顺序取，不是按页表下标取
+    // （开了页面排序之后两者不等价）。
+    final ordered = coordinator.orderedDocs;
+    final doc = thumbnail && slot < ordered.length ? ordered[slot] : null;
+    return Positioned(
+      bottom: bottom,
+      left: left,
+      child: IgnorePointer(
+        child: MediaQuery(
+            data: MediaQuery.of(overlayContext)
+                .copyWith(disableAnimations: reduced),
+            child: CommonPopupOverlayMotion(
+              size: size,
+              anchor: Rect.fromCenter(
+                center: source - previewOrigin,
+                width: 48,
+                height: 24,
+              ),
+              visible: _previewVisible,
+              onDismissed: _removeHiddenPreview,
+              child: Material(
+                color: overlayContext.theme.colorScheme.surfaceContainerHigh,
+                elevation: 3,
+                borderRadius: BorderRadius.circular(24),
+                clipBehavior: Clip.antiAlias,
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: thumbnail
+                      ? Column(
+                          children: [
+                            Expanded(
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(18),
+                                child: ReaderThumbnailWidget(
+                                  index: slot,
+                                  doc: doc,
+                                  localSource: coordinator.localSource,
+                                  comicId: coordinator.comicId ?? '',
+                                  from: coordinator.from ?? '',
+                                  fit: BoxFit.cover,
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Text(
+                              _previewMessage.startsWith('#') ||
+                                      _previewMessage.contains(
+                                        t.reader.chapterShort,
+                                      )
+                                  ? _previewMessage
+                                  : '第 $_previewMessage 页',
+                              style: overlayContext.theme.textTheme.labelSmall
+                                  ?.copyWith(
+                                    color: overlayContext
+                                        .theme
+                                        .colorScheme
+                                        .primary,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                            ),
+                          ],
+                        )
+                      : Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 16,
+                              ),
+                              child: Text(
+                                _previewMessage,
+                                style: TextStyle(
+                                  fontSize:
+                                      int.tryParse(_previewMessage) != null
+                                      ? 60
+                                      : 34,
+                                  color: overlayContext
+                                      .theme
+                                      .colorScheme
+                                      .onSurface,
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                ),
+              ),
+            ),
+          ),
+      ),
+    );
   }
 }
 
-class _SliderContents extends ConsumerWidget {
-  const _SliderContents({required this.configuration, required this.owner});
+class _SliderContents extends StatelessWidget {
+  const _SliderContents({
+    required this.configuration,
+    required this.owner,
+    this.compact = false,
+  });
 
   final SliderWidget configuration;
   final _SliderWidgetState owner;
+  final bool compact;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.calm;
+  Widget build(BuildContext context) {
     final cubit = context.read<ReaderCubit>();
     final totalSlots = context.select(
       (ReaderCubit cubit) => cubit.state.totalSlots,
     );
     // 只订阅有效 readMode：RTL 翻转只跟它有关，需同时监听全局与本漫覆盖。
-    final effectiveReadMode = ref.watchEffectiveReadMode();
+    final effectiveReadMode = context.watchEffectiveReadMode();
     final isRtl = isReverseRowReadMode(effectiveReadMode);
     final sliderValue = context.select(
       (ReaderCubit cubit) => cubit.state.sliderValue,
@@ -249,7 +343,7 @@ class _SliderContents extends ConsumerWidget {
       localMaxValue,
     );
 
-    final effective = ref.watchEffectiveReadSetting();
+    final effective = context.watchEffectiveReadSetting();
     final doublePageMode = effective.doublePageMode;
     final doublePageLeadingBlank = effective.doublePageLeadingBlank;
     final insertLeadingBlank = doublePageMode && doublePageLeadingBlank;
@@ -275,123 +369,275 @@ class _SliderContents extends ConsumerWidget {
       });
     }
 
+    final scheme = context.theme.colorScheme;
+    final isCalm = ExpressiveThemeController.instance.isCalmTheme;
+    final totalDivisions = localMaxValue > 0 ? localMaxValue.toInt() : 0;
+    // 页数很多时自动抽稀可见刻度点（约 32 个），避免点挤成实线；divisions 仍保持逐页精确。
+    final dotStride = totalDivisions <= 36
+        ? 1
+        : (totalDivisions / 32).ceil();
+
     // 从右到左阅读时反转滑杆：起始页落在右侧，拖动方向与翻页方向一致。
-    final slider = Slider(
-      value: safeSliderValue,
-      min: 0,
-      max: localMaxValue,
-      divisions: localMaxValue > 0 ? localMaxValue.toInt() : null,
-      label: sliderLabelText,
-      onChangeStart: (value) {
-        owner._lastHapticStep = value.round();
-      },
-      onChanged: (double newValue) {
-        final clampedLocalValue = newValue.clamp(0.0, localMaxValue);
-        final currentStep = clampedLocalValue.round();
-        final targetGlobalSlot =
-            configuration.mapLocalToGlobalSlot?.call(currentStep) ??
-            currentStep;
-        final targetGlobalValue = targetGlobalSlot.toDouble();
-        if (owner._lastHapticStep != currentStep) {
-          HapticFeedback.selectionClick();
-          owner._lastHapticStep = currentStep;
-        }
-        if (sliderValue != targetGlobalValue) {
-          cubit.updateSliderChanged(targetGlobalValue);
-        }
-        cubit.updateIsComicRolling(true);
-        owner._sliderIsRollingTimer?.cancel();
-        final displayPage = getDisplayPageNumber(
-          slotIndex: currentStep,
-          enableDoublePage: doublePageMode,
-          insertLeadingBlank: insertLeadingBlank,
-        );
-        final toastMessage =
-            configuration.isTransitionSlot?.call(targetGlobalSlot) ?? false
-            ? effectiveTransitionLabel
-            : displayPage.toString();
-        owner._showOverlayToast(toastMessage);
-        owner._sliderIsRollingTimer = Timer(
-          const Duration(milliseconds: 300),
-          () {
-            cubit.updateSliderRolling(true);
-            cubit.updateIsComicRolling(true);
-            owner._comicRollingTimer = Timer(
-              const Duration(milliseconds: 350),
-              () {
-                cubit.updateSliderRolling(false);
-                cubit.updateIsComicRolling(false);
-                owner._overlayEntry?.remove();
-                owner._overlayEntry = null;
-              },
-            );
-            final effectiveReadSetting = ref.readEffectiveReadSetting();
-            try {
-              if (effectiveReadSetting.readMode == 0) {
-                owner._jumpColumnWithOffsetThenCorrection(
-                  targetGlobalSlot,
-                  effectiveReadSetting,
-                );
-              } else {
-                configuration.pageController.jumpToPage(targetGlobalSlot);
-              }
-            } catch (e) {
-              logger.e(e);
-            }
-          },
-        );
-      },
-      onChangeEnd: (_) {
-        owner._lastHapticStep = null;
-      },
-    );
-    return SliderTheme(
+    final track = SliderTheme(
       data: SliderTheme.of(context).copyWith(
-        trackHeight: 6,
-        thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
-        activeTrackColor: c.accent,
-        inactiveTrackColor: c.surface2,
-        thumbColor: c.accent,
-        overlayColor: c.accentSoft,
-        valueIndicatorColor: c.surface,
-        valueIndicatorTextStyle: TextStyle(
-          color: c.text,
-          fontWeight: FontWeight.w600,
-          fontFeatures: const [FontFeature.tabularFigures()],
+        trackHeight: compact ? 10 : 12,
+        thumbShape: const HandleThumbShape(),
+        thumbSize: WidgetStatePropertyAll(
+          compact ? const Size(4, 24) : const Size(4, 30),
         ),
+        trackShape: const GappedSliderTrackShape(),
+        trackGap: 4,
+        tickMarkShape: _ReaderSteppedTickMarkShape(
+          radius: compact ? 1.8 : 2.1,
+          stride: dotStride,
+        ),
+        activeTickMarkColor: isCalm
+            ? Colors.white.withValues(alpha: 0.72)
+            : scheme.onPrimary.withValues(alpha: 0.72),
+        inactiveTickMarkColor: isCalm
+            ? context.calm.text.withValues(alpha: 0.45)
+            : scheme.onSecondaryContainer.withValues(alpha: 0.5),
+        overlayShape: const RoundSliderOverlayShape(overlayRadius: 14),
+        activeTrackColor: isCalm ? context.calm.accent : scheme.primary,
+        inactiveTrackColor: isCalm
+            ? context.calm.surface2
+            : scheme.secondaryContainer,
+        thumbColor: isCalm ? context.calm.accent : scheme.primary,
+        overlayColor: isCalm
+            ? context.calm.accentSoft
+            : scheme.primary.withValues(alpha: 0.16),
         showValueIndicator: ShowValueIndicator.never,
       ),
-      child: isRtl
-          ? Directionality(textDirection: TextDirection.rtl, child: slider)
-          : slider,
+      child: LayoutBuilder(
+        builder: (context, constraints) {
+          double? globalXForStep(int step) {
+            if (localMaxValue <= 0 || constraints.maxWidth <= 0) return null;
+            final box = context.findRenderObject();
+            if (box is! RenderBox) return null;
+            final ratio = (step / localMaxValue).clamp(0.0, 1.0);
+            final visualRatio = isRtl ? 1.0 - ratio : ratio;
+            const horizontalInset = 14.0;
+            final usableWidth = (constraints.maxWidth - horizontalInset * 2)
+                .clamp(1.0, double.infinity);
+            final localX = horizontalInset + visualRatio * usableWidth;
+            return box.localToGlobal(Offset(localX, 0)).dx;
+          }
+
+          return MouseRegion(
+            onHover: (event) {
+              if (localMaxValue <= 0 || constraints.maxWidth <= 0) return;
+              final rawPercent = (event.localPosition.dx / constraints.maxWidth)
+                  .clamp(0.0, 1.0);
+              // 镜像之后物理左端对应的是**最大**那一页 —— 悬停取页要按方向翻一次。
+              final percent = isRtl ? 1.0 - rawPercent : rawPercent;
+              final hoverStep = (percent * localMaxValue).round();
+              final targetGlobalSlot =
+                  configuration.mapLocalToGlobalSlot?.call(hoverStep) ??
+                  hoverStep;
+              final displayPage = getDisplayPageNumber(
+                slotIndex: hoverStep,
+                enableDoublePage: doublePageMode,
+                insertLeadingBlank: insertLeadingBlank,
+              );
+              final toastMessage =
+                  configuration.isTransitionSlot?.call(targetGlobalSlot) ??
+                      false
+                  ? effectiveTransitionLabel
+                  : displayPage.toString();
+              owner._showOverlayToast(
+                toastMessage,
+                slotIndex: targetGlobalSlot,
+                globalX: event.position.dx,
+              );
+              owner._overlayHideTimer?.cancel();
+              owner._overlayHideTimer = Timer(
+                const Duration(milliseconds: 1400),
+                () {
+                  owner._hidePreview();
+                },
+              );
+            },
+            onExit: (_) {
+              owner._overlayHideTimer?.cancel();
+              owner._hidePreview();
+            },
+            // 镜像轨道与命中：Slider 自己认 Directionality（轨道从哪头填、拖拽
+            // 坐标怎么换算都在内部反好），所以这里只换方向，不动 value。
+            child: Directionality(
+              textDirection: isRtl ? TextDirection.rtl : TextDirection.ltr,
+              child: Slider(
+                value: safeSliderValue,
+                min: 0,
+                max: localMaxValue,
+                divisions: localMaxValue > 0 ? localMaxValue.toInt() : null,
+                label: sliderLabelText,
+                onChangeStart: (value) {
+                  owner._lastHapticStep = value.round();
+                },
+                onChanged: (double newValue) {
+                  final clampedLocalValue = newValue.clamp(0.0, localMaxValue);
+                  final currentStep = clampedLocalValue.round();
+                  final targetGlobalSlot =
+                      configuration.mapLocalToGlobalSlot?.call(currentStep) ??
+                      currentStep;
+                  final targetGlobalValue = targetGlobalSlot.toDouble();
+                  final isTransition =
+                      configuration.isTransitionSlot?.call(targetGlobalSlot) ??
+                      false;
+                  if (owner._lastHapticStep != currentStep) {
+                    if (isTransition) {
+                      HapticFeedback.mediumImpact();
+                    } else {
+                      HapticFeedback.selectionClick();
+                    }
+                    owner._lastHapticStep = currentStep;
+                  }
+
+                  if (sliderValue != targetGlobalValue) {
+                    cubit.updateSliderChanged(targetGlobalValue);
+                  }
+
+                  // 拖动标记要在第一次 onChanged 就立起来：等防抖 Timer 里才置位的话，
+                  // 中间这 300ms 里 onPageChanged 会把滑块拽回画面当前那一页。
+                  cubit.updateSliderRolling(true);
+                  cubit.updateIsComicRolling(true);
+                  owner._jumpTimer?.cancel();
+
+                  final displayPage = getDisplayPageNumber(
+                    slotIndex: currentStep,
+                    enableDoublePage: doublePageMode,
+                    insertLeadingBlank: insertLeadingBlank,
+                  );
+                  final toastMessage = isTransition
+                      ? effectiveTransitionLabel
+                      : displayPage.toString();
+                  owner._showOverlayToast(
+                    toastMessage,
+                    slotIndex: targetGlobalSlot,
+                    globalX: globalXForStep(currentStep),
+                  );
+
+                  owner._pendingJumpSlot = targetGlobalSlot;
+                  owner._jumpTimer = Timer(
+                    const Duration(milliseconds: 260),
+                    () => owner._commitJump(cubit, targetGlobalSlot),
+                  );
+                },
+                onChangeEnd: (_) {
+                  owner._lastHapticStep = null;
+                  final pending = owner._pendingJumpSlot;
+                  if (pending != null) {
+                    owner._commitJump(cubit, pending);
+                  }
+                },
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    return Row(
+      children: [
+        Expanded(child: track),
+        const SizedBox(width: 8),
+        Tooltip(
+          message: '全部页面 · 点击快速跳转',
+          child: Material(
+            key: const ValueKey('reader-progress-count'),
+            color: scheme.secondaryContainer,
+            shape: RoundedSuperellipseBorder(
+              borderRadius: BorderRadius.circular(18),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: () {
+                HapticFeedback.selectionClick();
+                showReaderPageOverviewSheet(
+                  context,
+                  onJumpToSlot: configuration.onJumpToSlot,
+                );
+              },
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 118, minHeight: 34),
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      GlyphIcon(
+                        AppGlyphs.gridPlus,
+                        size: 14,
+                        color: scheme.onSecondaryContainer,
+                      ),
+                      const SizedBox(width: 5),
+                      Flexible(
+                        child: Text(
+                          '$sliderLabelText / $currentChapterSlotCount',
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: context.theme.textTheme.labelMedium?.copyWith(
+                            color: scheme.onSecondaryContainer,
+                            fontWeight: FontWeight.w600,
+                            fontFeatures: const [FontFeature.tabularFigures()],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
 
-double getOffset(BuildContext context, int index, {double? imageWidth}) {
-  final sizeCubit = context.read<ImageSizeCubit>();
+/// 离散分段圆点刻度绘制器：逐页显示清晰圆点，页数很多时按步长抽稀并始终保留首尾点。
+class _ReaderSteppedTickMarkShape extends SliderTickMarkShape {
+  const _ReaderSteppedTickMarkShape({required this.radius, this.stride = 1});
 
-  final targetListIndex = index;
+  final double radius;
+  final int stride;
 
-  double targetItemStartY = 0;
-  for (int i = 0; i < targetListIndex; i++) {
-    final cachedSize = sizeCubit.state.getSizeValue(i);
-    if (imageWidth != null &&
-        cachedSize.width > 0 &&
-        cachedSize.height > 0 &&
-        (cachedSize.width - imageWidth).abs() >= 0.1) {
-      final aspectRatio = cachedSize.height / cachedSize.width;
-      targetItemStartY += imageWidth * aspectRatio;
-    } else {
-      targetItemStartY += cachedSize.height;
+  @override
+  Size getPreferredSize({
+    required SliderThemeData sliderTheme,
+    required bool isEnabled,
+  }) => Size.fromRadius(radius);
+
+  @override
+  void paint(
+    PaintingContext context,
+    Offset center, {
+    required RenderBox parentBox,
+    required SliderThemeData sliderTheme,
+    required Animation<double> enableAnimation,
+    required TextDirection textDirection,
+    required Offset thumbCenter,
+    required bool isEnabled,
+  }) {
+    // 避免圆点与手柄直接重叠产生视觉噪点。
+    if ((center.dx - thumbCenter.dx).abs() < 8.0) return;
+    if (stride > 1) {
+      final trackWidth = (parentBox.size.width - 28.0).clamp(1.0, double.infinity);
+      final approxSlot = ((center.dx - 14.0) / trackWidth * 1000).round();
+      final stepBucket = (1000 / 32).round();
+      final nearEdge = center.dx < 20.0 || center.dx > parentBox.size.width - 20.0;
+      if (!nearEdge && (approxSlot % stepBucket).abs() > 14) return;
     }
+    final isActive = switch (textDirection) {
+      TextDirection.ltr => center.dx < thumbCenter.dx,
+      TextDirection.rtl => center.dx > thumbCenter.dx,
+    };
+    final color = isActive
+        ? sliderTheme.activeTickMarkColor
+        : sliderTheme.inactiveTickMarkColor;
+    if (color == null) return;
+    context.canvas.drawCircle(center, radius, Paint()..color = color);
   }
-
-  double finalOffset = targetItemStartY - context.statusBarHeight;
-  if (finalOffset < 0) {
-    finalOffset = 0;
-  }
-
-  return finalOffset;
 }

@@ -149,6 +149,33 @@ pub fn get_first_by_comic_id(handle: i64, comic_id: &str) -> Result<Option<Value
     )
 }
 
+/// 图片读取只核对当前下载的路径，不读取整本的元数据。
+pub fn get_active_storage_root(handle: i64, unique_key: &str) -> Result<Option<String>> {
+    Ok(repos::rows(
+        handle,
+        "SELECT \"storageRoot\" FROM \"UnifiedComicDownload\" \
+         WHERE \"uniqueKey\"=? AND \"deleted\"=0 LIMIT 1",
+        &[Value::from(unique_key)],
+    )?
+    .first()
+    .map(|row| repos::column_text(row, "storageRoot")))
+}
+
+/// 列出所有仍有未删除下载记录的来源标识（包含 Ptilo 等外部来源）。
+pub fn list_active_sources(handle: i64) -> Result<Vec<String>> {
+    let rows = repos::rows(
+        handle,
+        "SELECT DISTINCT \"source\" FROM \"UnifiedComicDownload\" \
+         WHERE \"deleted\"=0 AND \"source\"!=''",
+        &[],
+    )?;
+    Ok(rows
+        .iter()
+        .map(|row| repos::column_text(row, "source").trim().to_string())
+        .filter(|source| !source.is_empty())
+        .collect())
+}
+
 pub fn get_all(handle: i64) -> Result<Vec<Value>> {
     repos::get_all(handle, &SPEC)
 }

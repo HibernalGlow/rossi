@@ -4,24 +4,17 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:riverpod_annotation/riverpod_annotation.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/config/global/setting_updated_at.dart';
-import 'package:zephyr/i18n/i18n_helper.dart';
-import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/main.dart';
-import 'package:zephyr/network/server/server_endpoint.dart';
-import 'package:zephyr/ui/theme/calm_theme.dart';
 
 part 'global_setting_provider.g.dart';
 
 /// 全局设置：`GlobalSettingState` 的唯一读写入口。
 ///
-/// - 存储：SQLite `user_settings.global_setting`（JSON）。
-/// - 镜像：每次变更都同步写回 [globalSetting] 进程级快照，供路由构建器、
-///   同步服务等拿不到 `WidgetRef` 的地方直读。
-/// - 访问：启动期 [ensureLoaded] 一次；UI 订阅
-///   [globalSettingNotifierProvider]，服务层直接用 [instance]。
+/// Rossi 侧沿用 [GlobalSettingCubit] 承载扩展方法与嵌入式阅读配置；本类把它
+/// 桥接给上游的 Riverpod 消费者，保证两条访问路径读写同一份状态。
 class GlobalSettingStore {
-  GlobalSettingStore._();
+  GlobalSettingStore._() {
+    _cubitSubscription = cubit.stream.listen((_) => _notify());
+  }
 
   static GlobalSettingStore? _instance;
 
@@ -44,25 +37,21 @@ class GlobalSettingStore {
     if (store != null) {
       store._disposed = true;
       store._listeners.clear();
+      unawaited(store._cubitSubscription.cancel());
+      unawaited(store.cubit.close());
     }
     updateGlobalSettingSnapshot(const GlobalSettingState());
   }
 
-  /// 当前状态直接读进程级快照，保证 UI 与无 `WidgetRef` 的调用方看到同一份。
-  GlobalSettingState get state => globalSetting;
-
-  /// freezed 里声明的默认值；[seedColor] 的默认值来自 CalmSeed，单独补齐。
-  GlobalSettingState get defaults =>
-      _defaults.copyWith(seedColor: _defaultSeedColor);
-
-  static const GlobalSettingState _defaults = GlobalSettingState();
-  // CalmSeed.sky.swatch 是 enum 字段，不能直接放进 const 构造函数默认值里，单独处理
-  late final Color _defaultSeedColor = CalmSeed.sky.swatch;
-
+  final GlobalSettingCubit cubit = GlobalSettingCubit();
+  late final StreamSubscription<GlobalSettingState> _cubitSubscription;
   final Set<VoidCallback> _listeners = <VoidCallback>{};
   bool _disposed = false;
-
   Future<void>? _loading;
+
+  GlobalSettingState get state => cubit.state;
+
+  GlobalSettingState get defaults => cubit.defaults;
 
   void addListener(VoidCallback listener) {
     if (_disposed) return;
@@ -83,130 +72,52 @@ class GlobalSettingStore {
   /// 幂等加载；并发调用共享同一次读取。
   Future<void> load() => _loading ??= initBox();
 
-  Future<void> initBox() async {
-    final userSetting = await database.userSettings.getOrCreate();
-    final persisted = _hydrateUpdatedAt(userSetting.globalSetting);
-    _syncRuntimeFlags(persisted);
-    updateGlobalSettingSnapshot(persisted);
-    _notify();
-    if (!mapEquals(
-      persisted.settingUpdatedAt,
-      userSetting.globalSetting.settingUpdatedAt,
-    )) {
-      unawaited(_persistGlobalSetting(persisted));
-    }
-  }
+  Future<void> initBox() => cubit.initBox();
 
-  void updateALl(GlobalSettingState state) {
-    _persistAndEmit(state);
-  }
+  void updateALl(GlobalSettingState state) => cubit.updateALl(state);
 
   void updateState(
     GlobalSettingState Function(GlobalSettingState current) updates,
-  ) {
-    final newState = updates(state);
-    _persistAndEmit(newState);
-  }
+  ) => cubit.updateState(updates);
 
   void updateReadSetting(
     ReadSettingState Function(ReadSettingState current) updates,
-  ) {
-    updateState(
-      (current) => current.copyWith(readSetting: updates(current.readSetting)),
-    );
-  }
+  ) => cubit.updateReadSetting(updates);
 
   void updateSyncSetting(
     SyncSettingState Function(SyncSettingState current) updates,
-  ) {
-    updateState(
-      (current) => current.copyWith(syncSetting: updates(current.syncSetting)),
-    );
-  }
+  ) => cubit.updateSyncSetting(updates);
 
   void updateCacheSetting(
     CacheSettingState Function(CacheSettingState current) updates,
-  ) {
-    updateState(
-      (current) =>
-          current.copyWith(cacheSetting: updates(current.cacheSetting)),
-    );
-  }
+  ) => cubit.updateCacheSetting(updates);
 
   void updateBookshelfSetting(
     BookshelfSettingState Function(BookshelfSettingState current) updates,
-  ) {
-    updateState(
-      (current) =>
-          current.copyWith(bookshelfSetting: updates(current.bookshelfSetting)),
-    );
-  }
+  ) => cubit.updateBookshelfSetting(updates);
 
   void updateEInkSetting(
     EInkSettingState Function(EInkSettingState current) updates,
-  ) {
-    updateState(
-      (current) => current.copyWith(eInkSetting: updates(current.eInkSetting)),
-    );
-  }
+  ) => cubit.updateEInkSetting(updates);
 
   void updateComicDetailSetting(
     ComicDetailSettingState Function(ComicDetailSettingState current) updates,
-  ) {
-    updateState(
-      (current) => current.copyWith(
-        comicDetailSetting: updates(current.comicDetailSetting),
-      ),
-    );
-  }
+  ) => cubit.updateComicDetailSetting(updates);
 
-  /// 设置远程下载服务地址。
-  ///
-  /// 写入前统一规范化（补协议、去尾部斜杠）；无法解析的输入存空串，
-  /// 等同于「未配置服务器」。
-  void updateServerUrl(String value) {
-    final normalized = normalizeServerUrl(value);
-    updateState((current) => current.copyWith(serverUrl: normalized));
-  }
+  void updateServerUrl(String value) => cubit.updateServerUrl(value);
 
-  /// 设置下载落盘目标（本地 / 服务器）。
-  void updateDownloadTargetMode(DownloadTargetMode mode) {
-    updateState((current) => current.copyWith(downloadTargetMode: mode));
-  }
+  void updateDownloadTargetMode(DownloadTargetMode mode) =>
+      cubit.updateDownloadTargetMode(mode);
 
-  /// 设置应用显示语言。
-  ///
-  /// [locale] 为目标 Flutter Locale；[followsSystem] 为 true 时表示跟随系统。
-  /// 该方法会自动持久化、切换 slang 当前 locale，并同步 Rust 侧错误消息语言。
-  /// 如果 [locale] 无法匹配到已支持的语言，则回退到英文。
-  Future<void> setLocale(Locale locale, {bool followsSystem = false}) async {
-    final appLocale = I18nHelper.toAppLocale(locale) ?? AppLocale.enUs;
+  Future<void> setLocale(Locale locale, {bool followsSystem = false}) =>
+      cubit.setLocale(locale, followsSystem: followsSystem);
 
-    await LocaleSettings.setLocale(appLocale);
-    I18nHelper.setRustErrorLanguage(appLocale);
-
-    updateState(
-      (current) => current.copyWith(
-        locale: I18nHelper.toFlutterLocale(appLocale),
-        localeFollowsSystem: followsSystem,
-      ),
-    );
-  }
-
-  /// 根据系统 locale 设置应用语言。
-  /// 无法匹配时由 [setLocale] 自动回退到英文。
-  Future<void> setSystemLocale(Locale systemLocale) async {
-    await setLocale(systemLocale, followsSystem: true);
-  }
+  Future<void> setSystemLocale(Locale systemLocale) =>
+      cubit.setSystemLocale(systemLocale);
 
   void updateWebDavSetting(
     WebDavSettingState Function(WebDavSettingState current) updates,
-  ) {
-    updateSyncSetting(
-      (current) =>
-          current.copyWith(webdavSetting: updates(current.webdavSetting)),
-    );
-  }
+  ) => cubit.updateWebDavSetting(updates);
 
   void resetState(
     GlobalSettingState Function(
@@ -214,110 +125,13 @@ class GlobalSettingStore {
       GlobalSettingState defaults,
     )
     updates,
-  ) {
-    final newState = updates(state, defaults);
-    _persistAndEmit(newState);
-  }
+  ) => cubit.resetState(updates);
 
-  void _persistAndEmit(GlobalSettingState newState) {
-    final normalizedState = _preserveCompatibleVersion(newState, state);
-    _syncRuntimeFlags(normalizedState);
-    if (_withoutSyncMetadata(normalizedState) == _withoutSyncMetadata(state)) {
-      return;
-    }
+  Future<void> applySyncedState(GlobalSettingState value) =>
+      cubit.applySyncedState(value);
 
-    final nowMs = DateTime.now().toUtc().millisecondsSinceEpoch;
-    final updatedTimestamps = updateSettingUpdatedAt(
-      previous: state.toJson(),
-      next: normalizedState.toJson(),
-      current: state.settingUpdatedAt,
-      now: nowMs,
-    );
-    final persistedState = normalizedState.copyWith(
-      settingUpdatedAt: hydrateSettingUpdatedAt(
-        stateJson: normalizedState.toJson(),
-        current: updatedTimestamps,
-        baseline: normalizedState.syncSetting.settingsSyncTime,
-      ),
-      syncSetting: normalizedState.syncSetting.copyWith(
-        settingsSyncTime: nowMs,
-      ),
-    );
-    _updateDataBase(persistedState);
-    _notify();
-  }
-
-  void applySyncedState(GlobalSettingState value) {
-    final normalized = _hydrateUpdatedAt(
-      _preserveCompatibleVersion(value, state),
-    );
-    _syncRuntimeFlags(normalized);
-    _updateDataBase(normalized);
-    _notify();
-  }
-
-  /// 备份导入：数据库已由导入 worker 按原始 JSON 写好，这里只替换内存状态。
-  void adoptRestoredState(GlobalSettingState value) {
-    _syncRuntimeFlags(value);
-    updateGlobalSettingSnapshot(value);
-    _notify();
-  }
-
-  GlobalSettingState _hydrateUpdatedAt(GlobalSettingState value) {
-    final hydrated = hydrateSettingUpdatedAt(
-      stateJson: value.toJson(),
-      current: value.settingUpdatedAt,
-      baseline: value.syncSetting.settingsSyncTime,
-    );
-    if (mapEquals(hydrated, value.settingUpdatedAt)) {
-      return value;
-    }
-    return value.copyWith(settingUpdatedAt: hydrated);
-  }
-
-  void _syncRuntimeFlags(GlobalSettingState value) {
-    eInkInstantRoutes = value.eInkSetting.shouldRemoveRouteTransition;
-  }
-
-  GlobalSettingState _preserveCompatibleVersion(
-    GlobalSettingState incoming,
-    GlobalSettingState fallback,
-  ) {
-    if (incoming.compatibleVersion.trim().isNotEmpty) {
-      return incoming;
-    }
-    final preserved = fallback.compatibleVersion.trim();
-    if (preserved.isEmpty) {
-      return incoming;
-    }
-    return incoming.copyWith(compatibleVersion: preserved);
-  }
-
-  GlobalSettingState _withoutSyncMetadata(GlobalSettingState value) {
-    return value.copyWith(
-      settingUpdatedAt: const <String, int>{},
-      syncSetting: value.syncSetting.copyWith(settingsSyncTime: 0),
-    );
-  }
-
-  void _updateDataBase(GlobalSettingState state) {
-    updateGlobalSettingSnapshot(state);
-    unawaited(_persistGlobalSetting(state));
-  }
-
-  Future<void> _persistGlobalSetting(GlobalSettingState state) async {
-    // 数据库还没打开时（启动早期、纯内存测试）只保留进程内快照。
-    if (!isDatabaseOpen) return;
-    final userSetting = await database.userSettings.get();
-    if (userSetting == null) return;
-    var toSave = state;
-    final existingVersion = userSetting.globalSetting.compatibleVersion.trim();
-    if (toSave.compatibleVersion.trim().isEmpty && existingVersion.isNotEmpty) {
-      toSave = toSave.copyWith(compatibleVersion: existingVersion);
-    }
-    userSetting.globalSetting = toSave;
-    await database.userSettings.put(userSetting);
-  }
+  void adoptRestoredState(GlobalSettingState value) =>
+      cubit.adoptRestoredState(value);
 }
 
 /// 全局设置的 Riverpod Notifier，同步镜像 [GlobalSettingStore] 状态。

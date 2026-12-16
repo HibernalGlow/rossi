@@ -770,24 +770,54 @@ fn message_ips(message: &Message, kind: IpKind) -> DohIps {
 /// reqwest 的自定义解析器：先 DoH，全失败回落系统解析。
 #[derive(Clone)]
 pub(crate) struct DohResolver {
-    plan: Arc<DohPlan>,
+    plan: Option<Arc<DohPlan>>,
+    host_overrides: Arc<HashMap<String, Vec<SocketAddr>>>,
 }
 
 impl DohResolver {
     /// 按配置构建解析器；未开启或没有可用端点时返回 `None`。
     pub(crate) fn from_config(config: &HttpClientConfig) -> Option<Self> {
-        DohPlan::from_config(config).map(|plan| Self {
-            plan: Arc::new(plan),
+        let host_overrides = config
+            .host_overrides
+            .iter()
+            .filter_map(|(host, ips)| {
+                let addresses = ips
+                    .iter()
+                    .filter_map(|ip| ip.parse::<IpAddr>().ok())
+                    .map(|ip| SocketAddr::new(ip, 0))
+                    .collect::<Vec<_>>();
+                (!addresses.is_empty()).then(|| {
+                    (
+                        host.trim().trim_end_matches('.').to_ascii_lowercase(),
+                        addresses,
+                    )
+                })
+            })
+            .collect::<HashMap<_, _>>();
+        let plan = DohPlan::from_config(config).map(Arc::new);
+        if plan.is_none() && host_overrides.is_empty() {
+            return None;
+        }
+        Some(Self {
+            plan,
+            host_overrides: Arc::new(host_overrides),
         })
     }
 }
 
 impl Resolve for DohResolver {
     fn resolve(&self, name: DnsName) -> Resolving {
-        let host = name.as_str().to_string();
+        let host = name.as_str().trim_end_matches('.').to_ascii_lowercase();
         let plan = self.plan.clone();
+        let host_overrides = self.host_overrides.clone();
         Box::pin(async move {
-            if let Some(found) = resolve_ips(&plan, &host).await {
+            if let Some(ips) = host_overrides.get(&host) {
+                let addrs = ips.clone();
+                return Ok(Box::new(addrs.into_iter()) as Addrs);
+            }
+            if let Some(plan) = plan.as_ref()
+                && let Some(found) = resolve_ips(plan, &host).await
+            {
                 let addrs: Vec<SocketAddr> = found
                     .ips
                     .into_iter()

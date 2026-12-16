@@ -87,7 +87,7 @@ void main() {
   });
 
   test('阅读器就绪时把当前章节写入已读', () async {
-    final service = ReaderHistoryService.instance;
+    final service = ReaderHistoryService();
     await service.loadHistory(
       source: 'src',
       comicId: 'c9',
@@ -113,7 +113,7 @@ void main() {
     );
     service.markLoaded();
     service.markCurrentChapterRead();
-    service.stop();
+    await service.stop();
 
     Set<String> ids = const {};
     for (var i = 0; i < 40 && ids.isEmpty; i++) {
@@ -127,7 +127,7 @@ void main() {
   });
 
   test('周期保存直接写入历史', () async {
-    final service = ReaderHistoryService.instance;
+    final service = ReaderHistoryService();
     await service.loadHistory(
       source: 'src',
       comicId: 'c10',
@@ -162,7 +162,7 @@ void main() {
       expect(history, isNotNull);
       expect(history?.pageIndex, 4);
     } finally {
-      service.stop();
+      await service.stop();
     }
   });
 }

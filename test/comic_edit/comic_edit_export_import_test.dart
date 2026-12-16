@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:io';
 
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/model/comic_info_meta.dart';
@@ -126,19 +127,38 @@ Future<void> _writeAsset({
 }
 
 void main() {
+  // 导出成功会走 NotifyGateway 弹提示，它要拿 `WidgetsBinding.instance`。
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   late Directory downloadRoot;
+  late Directory cacheRoot;
 
   setUpAll(() async {
     await initRustLib(silent: true);
     await TestDatabaseHelper.setUpTestDatabase();
+    // Rossi 的「导出包含封面图」默认关，这条往返用例要验封面，所以显式打开；
+    // 关掉时两种导出都不带封面那档由设置页自测覆盖。
+    final userSetting = await database.userSettings.getOrCreate();
+    userSetting.globalSetting = userSetting.globalSetting.copyWith(
+      exportIncludeCover: true,
+    );
+    await database.userSettings.put(userSetting);
     downloadRoot = await Directory.systemTemp.createTemp(
       'breeze_edit_roundtrip_',
     );
+    cacheRoot = await Directory.systemTemp.createTemp('breeze_edit_cache_');
     debugDownloadRootPath = downloadRoot.path;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, (_) async => cacheRoot.path);
   });
 
   tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, null);
     debugDownloadRootPath = null;
+    if (await cacheRoot.exists()) {
+      await cacheRoot.delete(recursive: true);
+    }
     if (await downloadRoot.exists()) {
       await downloadRoot.delete(recursive: true);
     }
@@ -178,12 +198,12 @@ void main() {
         orderedChapterIds: <String>['local:empty', 'ch1', 'local:manual'],
       );
 
-      final exportedDir = await exportComic(
+      final exportedDir = (await exportComic(
         'c1',
         ExportType.folder,
         'test',
         path: exportRoot.path,
-      );
+      )).path;
       expect(await Directory(exportedDir).exists(), isTrue);
 
       await database.downloads.removeAll();
@@ -232,12 +252,12 @@ void main() {
       'breeze_clean_import_',
     );
     try {
-      final exportedDir = await exportComic(
+      final exportedDir = (await exportComic(
         'c1',
         ExportType.folder,
         'test',
         path: exportRoot.path,
-      );
+      )).path;
 
       // 模拟从其他设备导入：本地下载目录里没有任何已有文件。
       if (await downloadRoot.exists()) {

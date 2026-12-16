@@ -360,6 +360,25 @@ class SqliteUnifiedComicDownloadRepository
       rust.dbDownloadsListKeysBySource(handle: db.activeHandle, source: source);
 
   @override
+  Future<String?> getActiveStorageRoot(String uniqueKey) =>
+      rust.dbDownloadsGetActiveStorageRoot(
+        handle: db.activeHandle,
+        uniqueKey: uniqueKey,
+      );
+
+  @override
+  Future<List<String>> listActiveSources() =>
+      rust.dbDownloadsListActiveSources(handle: db.activeHandle);
+
+  @override
+  Stream<bool> watchExists(String uniqueKey) async* {
+    yield (await getByKey(uniqueKey)) != null;
+    yield* db.changes
+        .where((tables) => tables.contains(table))
+        .asyncMap((_) async => (await getByKey(uniqueKey)) != null);
+  }
+
+  @override
   Future<List<UnifiedComicDownload>> listActive() async => decodeRecordsJson(
     await rust.dbDownloadsListActive(handle: db.activeHandle),
     UnifiedComicDownload.fromJson,

@@ -42,9 +42,22 @@ final Map<String, String> _displayConvertCache = {};
 /// 按全局设置转换漫画文本用于显示;关闭时原样返回。
 /// 与 t2s 的区别:t2s 固定转简体(用于搜索/屏蔽词的繁简无关匹配),
 /// 本函数受用户「简繁转换」开关控制,仅作用于显示层。
-String convertChineseForDisplay(String text) {
-  final mode = globalSetting.chineseConvertMode;
-  if (mode == ChineseConvertMode.off || text.isEmpty) return text;
+/// 上游 d9b9bfc34 起带结果缓存,避免长列表每帧重复过 opencc;
+/// [mode] 可由已订阅设置的 Widget 传入,省掉每段文本的重复读库,
+/// 不传则现读全局设置。缓存键含模式名,切模式不会串台。
+String convertChineseForDisplay(String text, {ChineseConvertMode? mode}) {
+  if (text.isEmpty) return text;
+  if (mode == null) {
+    try {
+      mode = globalSetting.chineseConvertMode;
+    } catch (_) {
+      // 这个函数挂在 build 链路上（卡片标题、胶囊标签都会调），而设置读的是
+      // ObjectBox：数据库还没打开（启动早期、组件预览、单测）时不该让整排
+      // 组件跟着抛。拿不到设置就按「关闭」处理，显示的仍是原文。
+      return text;
+    }
+  }
+  if (mode == ChineseConvertMode.off) return text;
   final key = '${mode.name}|$text';
   final cached = _displayConvertCache[key];
   if (cached != null) return cached;

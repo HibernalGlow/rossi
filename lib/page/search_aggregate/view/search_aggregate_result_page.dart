@@ -1,25 +1,29 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:uuid/uuid.dart';
-import 'package:zephyr/widgets/comic_cover_transition.dart';
-import 'package:zephyr/provider/global_setting_provider.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/plugin/local_comic_plugin.dart';
+import 'package:zephyr/plugin/source_visibility.dart';
+import 'package:zephyr/plugin/source_visibility_policy.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
+import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search/widget/source_select_dialog.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_mapper.dart';
 
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search_aggregate/cubit/search_aggregate_cubit.dart';
+import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
+
+import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
 class SearchAggregateResultPage extends StatelessWidget
@@ -37,38 +41,40 @@ class SearchAggregateResultPage extends StatelessWidget
 
   @override
   Widget wrappedRoute(BuildContext context) {
-    return Consumer(
-      builder: (context, ref, _) {
-        final registry = ref.watch(pluginRegistryProvider);
-        final visiblePlugins = PluginRegistryService.I.sortPlugins(
-          registry.plugins.values.where(
-            (state) => state.isActive && !isLocalComicPluginId(state.uuid),
-          ),
-        );
-        final visibleIds = {for (final plugin in visiblePlugins) plugin.uuid};
-        final initial = selectedSources.isNotEmpty
-            ? {
-                for (final entry in selectedSources.entries)
-                  if (visibleIds.contains(entry.key)) entry.key: entry.value,
-              }
-            : {for (final plugin in visiblePlugins) plugin.uuid: true};
-        return MultiBlocProvider(
-          providers: [
-            searchCubit != null
-                ? BlocProvider.value(value: searchCubit!)
-                : BlocProvider(
-                    create: (_) => SearchCubit(searchEvent.searchStates),
-                  ),
-            BlocProvider(
-              create: (_) => AggregateSearchCubit(
-                searchEvent,
-                initialSelectedSources: initial,
-              )..search(),
-            ),
-          ],
-          child: this,
-        );
-      },
+    final registry = context.read<PluginRegistryCubit>().state;
+    final showRestricted = context
+        .read<GlobalSettingCubit>()
+        .state
+        .showRestrictedSources;
+    final visiblePlugins = PluginRegistryService.I.sortPlugins(
+      filterRestrictedPlugins(
+        registry.plugins.values.where((state) => !state.isDeleted),
+        showRestricted: showRestricted,
+      ),
+    );
+    final visibleIds = {for (final plugin in visiblePlugins) plugin.uuid};
+    final initial = selectedSources.isNotEmpty
+        ? {
+            for (final entry in selectedSources.entries)
+              if (showRestricted ||
+                  !SourceVisibilityPolicy.isRestricted(uuid: entry.key))
+                entry.key: entry.value,
+          }
+        : {for (final plugin in visiblePlugins) plugin.uuid: plugin.isEnabled};
+    return MultiBlocProvider(
+      providers: [
+        searchCubit != null
+            ? BlocProvider.value(value: searchCubit!)
+            : BlocProvider(
+                create: (_) => SearchCubit(searchEvent.searchStates),
+              ),
+        BlocProvider(
+          create: (_) =>
+              AggregateSearchCubit(searchEvent, initialSelectedSources: initial)
+                ..search(),
+        ),
+      ],
+      child: this,
     );
   }
 
@@ -78,18 +84,18 @@ class SearchAggregateResultPage extends StatelessWidget
   }
 }
 
-class _SearchAggregateResultPage extends ConsumerStatefulWidget {
+class _SearchAggregateResultPage extends StatefulWidget {
   const _SearchAggregateResultPage({required this.searchEvent});
 
   final SearchEvent searchEvent;
 
   @override
-  ConsumerState<_SearchAggregateResultPage> createState() =>
+  State<_SearchAggregateResultPage> createState() =>
       _SearchAggregateResultPageState();
 }
 
 class _SearchAggregateResultPageState
-    extends ConsumerState<_SearchAggregateResultPage> {
+    extends State<_SearchAggregateResultPage> {
   @override
   void initState() {
     super.initState();
@@ -99,24 +105,23 @@ class _SearchAggregateResultPageState
         return;
       }
       final historyItem = _buildHistoryItem(widget.searchEvent);
-      final settingNotifier = ref.read(globalSettingNotifierProvider.notifier);
-      final history = settingNotifier.currentState.searchHistory.toList();
-      history
-        ..remove(historyItem)
-        ..insert(0, historyItem);
-      await Future.delayed(const Duration(milliseconds: 200));
-      if (!mounted) {
-        return;
-      }
-      settingNotifier.updateState(
-        (current) =>
-            current.copyWith(searchHistory: history.take(200).toList()),
-      );
+      final settingCubit = context.read<GlobalSettingCubit>();
+      await PluginSearchHistoryStore(
+        settingCubit,
+        historyItem.source,
+      ).record(historyItem.keyword);
     });
   }
 
-  String _buildHistoryItem(SearchEvent event) {
-    return event.searchStates.searchKeyword.trim();
+  SearchHistoryEntry _buildHistoryItem(SearchEvent event) {
+    // 聚合搜索跨全部插件，不隶属某一个插件，所以固定记成聚合哨兵。
+    // 这里**不能**读 `searchStates.from`：发现页开聚合搜索时它被塞成了
+    // 「当前聚焦的那个插件」（`discover_page.dart:107`），照抄会把一次跨全站的
+    // 搜索挂到单个图源名下。
+    return SearchHistoryEntry(
+      keyword: event.searchStates.searchKeyword.trim(),
+      source: kAggregateSearchSource,
+    );
   }
 
   @override
@@ -135,14 +140,35 @@ class _SearchAggregateResultPageState
         title: _SearchBarTrigger(searchEvent: widget.searchEvent),
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(1),
-          child: Divider(height: 1, thickness: 1, color: c.border),
+          child: VenireDivider(height: 1, thickness: 1, color: c.border),
         ),
       ),
       body: Column(
         children: [
           const _FilterChipsRow(),
           Expanded(
-            child: BlocBuilder<AggregateSearchCubit, AggregateSearchState>(
+            child: BlocConsumer<AggregateSearchCubit, AggregateSearchState>(
+              listener: (context, state) {
+                if (state.results.isNotEmpty) {
+                  for (final items in state.results.values) {
+                    if (items.isNotEmpty) {
+                      final list = mapToUnifiedComicSimplifyEntryInfoList(
+                        items,
+                      );
+                      final first = list.firstOrNull;
+                      if (first != null && first.fileServer.isNotEmpty) {
+                        DiscoverTabScope.maybeOf(context)?.reportFirstCover(
+                          url: first.fileServer,
+                          path: first.path,
+                          from: first.from,
+                          cartoonId: first.id,
+                        );
+                        break;
+                      }
+                    }
+                  }
+                }
+              },
               builder: (context, state) {
                 final hasAnyResponse =
                     state.results.isNotEmpty || state.errors.isNotEmpty;
@@ -169,13 +195,13 @@ class _SearchAggregateResultPageState
   }
 }
 
-class _SearchBarTrigger extends ConsumerWidget {
+class _SearchBarTrigger extends StatelessWidget {
   const _SearchBarTrigger({required this.searchEvent});
 
   final SearchEvent searchEvent;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.only(left: 10, right: 10),
       child: Row(
@@ -190,6 +216,10 @@ class _SearchBarTrigger extends ConsumerWidget {
           Expanded(
             child: SearchQueryField(
               query: searchEvent.searchStates.searchKeyword,
+              history: PluginSearchHistoryStore(
+                context.read<GlobalSettingCubit>(),
+                kAggregateSearchSource,
+              ),
               hintText: t.search.searchHint,
               semanticLabel: t.search.title,
               onTap: () => _openSearchPage(context),
@@ -199,7 +229,7 @@ class _SearchBarTrigger extends ConsumerWidget {
           CalmIconButton(
             icon: Icons.tune_rounded,
             tooltip: t.search.selectSourceTooltip,
-            onPressed: () => _showSourceDialog(context, ref),
+            onPressed: () => _showSourceDialog(context),
           ),
         ],
       ),
@@ -207,6 +237,17 @@ class _SearchBarTrigger extends ConsumerWidget {
   }
 
   void _openSearchPage(BuildContext context) {
+    // 在发现页的标签里：根栈上只有导航栏，「弹回去」与「换一页」两件事都不成立，
+    // 所以开一条搜索标签。
+    final tabs = DiscoverTabScope.maybeOf(context);
+    if (tabs != null) {
+      tabs.openSearchInput(
+        context.read<SearchCubit>().state,
+        aggregateMode: true,
+      );
+      return;
+    }
+
     final stack = context.router.stack;
     if (stack.length > 1 && stack[stack.length - 2].name == SearchRoute.name) {
       context.maybePop();
@@ -222,13 +263,9 @@ class _SearchBarTrigger extends ConsumerWidget {
     );
   }
 
-  Future<void> _showSourceDialog(BuildContext context, WidgetRef ref) async {
+  Future<void> _showSourceDialog(BuildContext context) async {
     final cubit = context.read<AggregateSearchCubit>();
-    final options = _sourceOptions(
-      context,
-      ref,
-      cubit.state.selectedSources.keys,
-    );
+    final options = _sourceOptions(context, cubit.state.selectedSources.keys);
     final selected = await showSourceSelectDialog(
       context,
       initial: cubit.state.selectedSources,
@@ -241,13 +278,16 @@ class _SearchBarTrigger extends ConsumerWidget {
 
   List<({String pluginId, String title})> _sourceOptions(
     BuildContext context,
-    WidgetRef ref,
     Iterable<String> selectedKeys,
   ) {
-    final registry = ref.read(pluginRegistryProvider);
+    final registry = context.read<PluginRegistryCubit>().state;
     final ordered = PluginRegistryService.I.sortPlugins(
-      registry.plugins.values.where(
-        (state) => state.isActive && !isLocalComicPluginId(state.uuid),
+      filterRestrictedPlugins(
+        registry.plugins.values.where((state) => !state.isDeleted),
+        showRestricted: context
+            .read<GlobalSettingCubit>()
+            .state
+            .showRestrictedSources,
       ),
     );
     final selectedSet = selectedKeys.toSet();
@@ -304,26 +344,29 @@ class _FilterChipsRow extends StatelessWidget {
   }
 }
 
-class _ResultList extends ConsumerWidget {
+class _ResultList extends StatelessWidget {
   const _ResultList({required this.searchEvent, required this.state});
 
   final SearchEvent searchEvent;
   final AggregateSearchState state;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final c = context.calm;
     final m = context.calmMetrics;
     final children = <Widget>[];
-    final registry = ref.watch(pluginRegistryProvider);
+    final registry = context.watch<PluginRegistryCubit>().state;
     final selectedIds = state.selectedSources.keys.toSet();
     final pluginIds = PluginRegistryService.I
         .sortPlugins(
-          registry.plugins.values.where(
-            (plugin) =>
-                selectedIds.contains(plugin.uuid) &&
-                plugin.isActive &&
-                !isLocalComicPluginId(plugin.uuid),
+          filterRestrictedPlugins(
+            registry.plugins.values.where(
+              (plugin) => selectedIds.contains(plugin.uuid),
+            ),
+            showRestricted: context
+                .watch<GlobalSettingCubit>()
+                .state
+                .showRestrictedSources,
           ),
         )
         .map((plugin) => plugin.uuid)
@@ -355,7 +398,7 @@ class _ResultList extends ConsumerWidget {
                   behavior: HitTestBehavior.opaque,
                   onTap: () => _openSourceSearch(context, pluginId),
                   child: CalmSectionHeader(
-                    title: _sourceTitle(ref, pluginId),
+                    title: _sourceTitle(context, pluginId),
                     countText: t.search.resultCount(count: items.length),
                     actionLabel: t.common.more,
                     onActionTap: () => _openSourceSearch(context, pluginId),
@@ -386,7 +429,7 @@ class _ResultList extends ConsumerWidget {
               children: [
                 CalmStatusBanner(
                   title: t.search.loadFailedForSource(
-                    source: _sourceTitle(ref, pluginId),
+                    source: _sourceTitle(context, pluginId),
                   ),
                   tone: CalmTone.danger,
                   trailing: refreshing
@@ -429,16 +472,12 @@ class _ResultList extends ConsumerWidget {
       );
     }
 
-    return ComicCoverSurface(
-      child: ListView(children: children).withWindowsWheel(),
-    );
+    return ListView(children: children);
   }
 
-  String _sourceTitle(WidgetRef ref, String pluginId) {
-    return ref.watch(
-      pluginRegistryProvider.select(
-        (registry) => registry.pluginName(pluginId),
-      ),
+  String _sourceTitle(BuildContext context, String pluginId) {
+    return context.select<PluginRegistryCubit, String>(
+      (cubit) => cubit.state.pluginName(pluginId),
     );
   }
 

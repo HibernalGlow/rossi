@@ -123,6 +123,12 @@ abstract interface class UnifiedComicDownloadRepository {
   /// 按来源取 uniqueKey（删除插件清理用，只读键不解码整行）。
   Future<List<String>> listKeysBySource(String source);
 
+  /// 只核对当前下载的路径，不读取整本的元数据。
+  Future<String?> getActiveStorageRoot(String uniqueKey);
+
+  /// 列出所有仍有未删除下载记录的来源标识（包含 Ptilo 等外部来源）。
+  Future<List<String>> listActiveSources();
+
   Future<List<UnifiedComicDownload>> listActive();
 
   Future<int> count();
@@ -134,4 +140,7 @@ abstract interface class UnifiedComicDownloadRepository {
   Future<int> removeById(int id);
 
   Future<int> removeAll();
+
+  /// 监听某个下载记录是否存在。
+  Stream<bool> watchExists(String uniqueKey);
 }

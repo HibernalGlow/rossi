@@ -10,6 +10,7 @@ import 'package:zephyr/object_box/model_json_codec.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 
 part 'model.g.dart';
+part 'parts/model_comic_read_preference_part.dart';
 
 // SQLite 只把 JSON 列当 TEXT 存，模型侧不再需要为了 2048 长度限制把结构压成
 // 字符串：cover/creator/titleMeta/metadata 等字段用 [ComicImage]/[Creator]/
@@ -1090,6 +1091,93 @@ class ComicFollow {
   }
 }
 
+/// 章节阅读标记：用户**人为**标的已读/未读，一行一章。
+///
+/// 与 [UnifiedComicHistory] 是两套独立事实，互不覆盖：
+/// - `UnifiedComicHistory.chapterOrder/pageIndex` = 实际读到哪里（阅读器唯一写入方）
+/// - 本表 = 用户手动判决（标记已读/未读），不产生阅读进度，也不动书签
+///
+/// 没有行 = 没标过 = 沿用「读到过」的推断；所以 `markedRead=false` 有意义
+/// （它能把推断成已读的章显式拉回未读），不要用删行来表达未读。
+/// `deleted` 是给同步用的墓碑，不参与本地判断。
+@JsonSerializable()
+class ComicChapterReadMark {
+  int id;
+
+  /// `'$source:$comicId:$chapterId'`，与历史表同一套拼法；只做唯一约束与
+  /// 同步合并键，任何地方都不要反向切分它。
+  String uniqueKey;
+
+  String source;
+  String comicId;
+  String chapterId;
+
+  /// 标记时的章节序号（1 基）。追更统计要在不加载章节列表的情况下算修正量，
+  /// 所以把序号一起存下来；章节换 id 时以 [chapterId] 为准，这个值只作统计近似。
+  int chapterOrder;
+
+  /// true=人为标已读，false=人为标未读。
+  bool markedRead;
+
+  /// 标记与撤销都推进它；不再另存一个「打标时间」—— 一行只在改判决时写入，
+  /// 两个时间戳恒等，留着的代价是这张表要整表进同步快照（按章计数，
+  /// 是全库第一张章节级的表）。
+  DateTime updatedAt;
+
+  bool deleted;
+
+  int schemaVersion;
+
+  ComicChapterReadMark({
+    this.id = 0,
+    required this.uniqueKey,
+    required this.source,
+    required this.comicId,
+    required this.chapterId,
+    required this.chapterOrder,
+    required this.markedRead,
+    required this.updatedAt,
+    required this.deleted,
+    this.schemaVersion = 1,
+  });
+
+  ComicChapterReadMark copyWith({
+    int? id,
+    String? uniqueKey,
+    String? source,
+    String? comicId,
+    String? chapterId,
+    int? chapterOrder,
+    bool? markedRead,
+    DateTime? updatedAt,
+    bool? deleted,
+    int? schemaVersion,
+  }) {
+    return ComicChapterReadMark(
+      id: id ?? this.id,
+      uniqueKey: uniqueKey ?? this.uniqueKey,
+      source: source ?? this.source,
+      comicId: comicId ?? this.comicId,
+      chapterId: chapterId ?? this.chapterId,
+      chapterOrder: chapterOrder ?? this.chapterOrder,
+      markedRead: markedRead ?? this.markedRead,
+      updatedAt: updatedAt ?? this.updatedAt,
+      deleted: deleted ?? this.deleted,
+      schemaVersion: schemaVersion ?? this.schemaVersion,
+    );
+  }
+
+  Map<String, dynamic> toJson() => _$ComicChapterReadMarkToJson(this);
+
+  factory ComicChapterReadMark.fromJson(Map<String, dynamic> json) =>
+      _$ComicChapterReadMarkFromJson(json);
+
+  @override
+  String toString() {
+    return jsonEncode(toJson());
+  }
+}
+
 /// 漫画文件夹/链接类型：收藏、历史、下载
 enum ComicFolderType { favorite, history, download }
 
@@ -1239,138 +1327,6 @@ class ComicLink {
       'updatedAt': 0,
     }),
   );
-
-  @override
-  String toString() {
-    return jsonEncode(toJson());
-  }
-}
-
-/// 单本漫画独立阅读设置（稀疏 patch，与全局共用一套 JSON 结构）。
-///
-/// [overrides] 只存用户显式改过的键（如 `{"readMode":2}`），键名与
-/// `ReadSettingState.toJson()` 对齐；没有 key = 没设置 = 跟随全局。
-/// 有记录且 [deleted] 为 false 表示启用了本漫特定设置；
-/// 删除时清空 patch 并立 [deleted] 墓碑，靠 LWW 同步到其它设备。
-/// 合并规则：unix 时间戳（[updatedAt]）更大的保留，与收藏/历史同一套 LWW。
-@JsonSerializable()
-class ComicReadPreference {
-  int id;
-
-  /// 复合唯一键：`$source:$comicId`，与历史/收藏保持一致。
-  String uniqueKey;
-
-  String source;
-  String comicId;
-
-  /// 本漫独立设置：与全局共用一套 `ReadSettingState` 结构。
-  ///
-  /// 列里只存用户显式改过的键（稀疏，如 `{"readMode":2}`）；
-  /// 返回 null 表示没有覆盖 = 跟随全局（含墓碑行）。
-  @JsonKey(
-    name: 'overridesJson',
-    fromJson: jsonObjectFromField,
-    toJson: jsonObjectToField,
-  )
-  Map<String, dynamic> overrides;
-
-  /// v12 前的单字段存储，已被 [overrides] 取代。
-  ///
-  /// 保留该列仅用于 v11→v12 存量迁移读取，读写一律走 [overrides]；
-  /// 存量转完后的版本可删除此列。
-  @Deprecated('由 overrides 取代，仅迁移读取使用')
-  @JsonKey(includeToJson: false)
-  int readMode;
-
-  DateTime updatedAt;
-
-  bool deleted;
-
-  ComicReadPreference({
-    this.id = 0,
-    required this.uniqueKey,
-    required this.source,
-    required this.comicId,
-    this.overrides = const <String, dynamic>{},
-    @Deprecated('由 overrides 取代，仅迁移读取使用') this.readMode = 0,
-    required this.updatedAt,
-    this.deleted = false,
-  });
-
-  /// 本漫独立设置：与全局共用一套 `ReadSettingState` 结构。
-  ///
-  /// 列里只存用户显式改过的键（稀疏，如 `{"readMode":2}`）；
-  /// 返回 null 表示没有覆盖 = 跟随全局（含墓碑行）。
-  /// record 的 `keys` 是精确的 key 集合：“有没有设置”看它，不看值。
-  /// 脏数据兜底：解析失败返回 null。
-  @JsonKey(includeFromJson: false, includeToJson: false)
-  ({ReadSettingState setting, Set<String> keys})? get overrideSetting {
-    if (deleted) return null;
-    final patch = _readOverridePatch();
-    if (patch.isEmpty) return null;
-    try {
-      return (
-        setting: ReadSettingState.fromJson(patch),
-        keys: patch.keys.toSet(),
-      );
-    } catch (_) {
-      return null;
-    }
-  }
-
-  /// 用 [updated] 相对 [current] 的变化更新本列，返回实际变化的 key。
-  ///
-  /// [includeKeys] 强制记录的键（即使值没变，如首次快照 readMode）。
-  /// 只改列内容，不碰 `updatedAt`，落盘由调用方 `box.put`。
-  Set<String> applyChanges(
-    ReadSettingState current,
-    ReadSettingState updated, {
-    Set<String> includeKeys = const {},
-  }) {
-    final before = current.toJson();
-    final after = updated.toJson();
-    final delta = <String, dynamic>{};
-    for (final key in after.keys) {
-      if (before[key] != after[key]) delta[key] = after[key];
-    }
-    for (final key in includeKeys) {
-      if (after.containsKey(key)) delta[key] = after[key];
-    }
-    if (delta.isEmpty) return const {};
-    final patch = Map<String, dynamic>.of(_readOverridePatch())
-      ..addAll(_sanitizeOverridePatch(delta));
-    overrides = patch;
-    return delta.keys.toSet();
-  }
-
-  /// 解析并清洗后的 patch（内部用）。
-  Map<String, dynamic> _readOverridePatch() =>
-      _sanitizeOverridePatch(overrides);
-
-  Map<String, dynamic> toJson() => _$ComicReadPreferenceToJson(this);
-
-  /// 兼容 v11 及更早：老数据只有 `readMode` 整列，转成 `{"readMode":x}` patch。
-  /// 缺 `readMode` 时（新版备份/同步）补 0，生成的 `fromJson` 才能安全解析。
-  factory ComicReadPreference.fromJson(Map<String, dynamic> json) {
-    json = Map.of(
-      _withModelDefaults(json, const <String, Object?>{
-        'id': 0,
-        'uniqueKey': '',
-        'source': '',
-        'comicId': '',
-        'readMode': 0,
-        'updatedAt': _epochIso,
-        'deleted': false,
-      }),
-    );
-    if (!json.containsKey('overridesJson') && json['readMode'] is num) {
-      json['overridesJson'] = jsonEncode({
-        'readMode': (json['readMode'] as num).toInt().clamp(0, 2),
-      });
-    }
-    json['overridesJson'] ??= '{}';
-    return _$ComicReadPreferenceFromJson(json);
-  }
 
   @override
   String toString() {
@@ -1754,33 +1710,3 @@ String comicReadChapterUniqueKey(
 ) {
   return '${source.trim()}:${comicId.trim()}:${chapterId.trim()}';
 }
-
-/// 只保留 `ReadSettingState` 认识的 key，脏 key（旧版本残留/手改）直接丢弃。
-///
-/// 白名单与类型都从 `ReadSettingState` 自身派生：以后加字段零改动，
-/// 类型按默认值的运行时类型校验（`readMode` 额外钳到 0~2）。
-Map<String, dynamic> sanitizeReadSettingPatch(Map<String, dynamic> patch) {
-  if (patch.isEmpty) return const {};
-  final defaults = const ReadSettingState().toJson();
-  final clean = <String, dynamic>{};
-  for (final entry in patch.entries) {
-    final key = entry.key;
-    if (!defaults.containsKey(key)) continue;
-    final value = entry.value;
-    final fallback = defaults[key];
-    if (fallback is bool && value is bool) {
-      clean[key] = value;
-    } else if (fallback is int && value is num) {
-      clean[key] = key == 'readMode'
-          ? value.toInt().clamp(0, 2)
-          : value.toInt();
-    } else if (fallback is String && value is String) {
-      clean[key] = value;
-    }
-  }
-  return clean;
-}
-
-/// Entity 内部复用（同库私有）：与 [sanitizeReadSettingPatch] 同一实现。
-Map<String, dynamic> _sanitizeOverridePatch(Map<String, dynamic> patch) =>
-    sanitizeReadSettingPatch(patch);

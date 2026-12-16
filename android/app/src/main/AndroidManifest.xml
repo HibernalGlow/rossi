@@ -1,5 +1,5 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
-    xmlns:tools="http://schemas.android.com/tools" package="com.zephyr.breeze">
+    xmlns:tools="http://schemas.android.com/tools" package="com.hibernalglow.rossi">
     <!-- 网络权限 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <!-- 通知权限 -->
@@ -33,9 +33,14 @@
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <!-- 振动权限 -->
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Freya 共享存储：仅同签名应用（Venire）可访问 -->
+    <permission
+        android:name="com.hibernalglow.freya.permission.SHARED_STORE"
+        android:protectionLevel="signature" />
+    <uses-permission android:name="com.hibernalglow.freya.permission.SHARED_STORE" />
 
     <application
-        android:label="Breeze"
+        android:label="Rossi"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:enableOnBackInvokedCallback="false">
@@ -60,11 +65,38 @@
                 android:name="io.flutter.embedding.android.NormalTheme"
                 android:resource="@style/NormalTheme"
             />
+        </activity>
+
+        <!-- 系统图标（启动器）运行时切换：两个 alias 各自带 MAIN/LAUNCHER，
+             MainActivity 本身保留 exported 但不再直接声明 LAUNCHER。
+             应用内切换时由 MainActivity 的 app_icon MethodChannel 先启用目标
+             alias、再禁用旧 alias（都带 DONT_KILL_APP），避免出现「两个图标都
+             没有」或「两个图标都在」的中间态。默认启用小狼。 -->
+        <activity-alias
+            android:name=".MainActivityWolf"
+            android:enabled="true"
+            android:exported="true"
+            android:label="Rossi"
+            android:icon="@mipmap/ic_launcher"
+            android:targetActivity=".MainActivity">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
-        </activity>
+        </activity-alias>
+
+        <activity-alias
+            android:name=".MainActivityExpressive"
+            android:enabled="false"
+            android:exported="true"
+            android:label="Rossi"
+            android:icon="@mipmap/ic_launcher_expressive"
+            android:targetActivity=".MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity-alias>
 
         <receiver android:exported="false"
             android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
@@ -92,6 +124,13 @@
             android:exported="false"
             android:stopWithTask="false"
             android:foregroundServiceType="dataSync"> </service>
+
+        <!-- Freya 共享 prefs/secrets；call() 内另行校验权限 -->
+        <provider
+            android:name=".FreyaStoreProvider"
+            android:authorities="com.hibernalglow.rossi.freya_store"
+            android:exported="true"
+            android:permission="com.hibernalglow.freya.permission.SHARED_STORE" />
 
         <!-- Don't delete the meta-data below.
              This is used by the Flutter tool to generate GeneratedPluginRegistrant.java -->

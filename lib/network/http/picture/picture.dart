@@ -4,23 +4,40 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as file_path;
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
+import 'package:zephyr/network/http/picture/picture_inflight.dart';
+import 'package:zephyr/network/http/picture/external_picture_file.dart';
+import 'package:zephyr/service/download/external_comic_download.dart';
+import 'package:zephyr/network/http/picture/picture_result.dart';
+import 'package:zephyr/network/http/picture/picture_upscale_guard.dart';
 import 'package:zephyr/network/http/plugin/qjs_image_runtime.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
+import 'package:zephyr/reader/page_animation.dart';
+import 'package:zephyr/video/model/video_media_kind.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
+import 'package:zephyr/service/download/managed_download_paths.dart';
+import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
+import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/type/pipe.dart';
+import 'package:zephyr/service/download/download_queue_manager.dart';
+import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
 import 'package:zephyr/src/rust/decode/decode.dart';
-import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 
 export 'package:zephyr/service/download/download_asset_store.dart'
     show normalizeStoredAssetPath;
+
+// 结果与异常类型已拆到独立文件，这里重导出以保持原有 import 路径可用。
+export 'package:zephyr/network/http/picture/picture_result.dart';
 
 const _kQjsRuntimeCancelled = '__QJS_RUNTIME_CANCELLED__';
 const _kDownloadTaskCancelled = '__DOWNLOAD_TASK_CANCELLED__';
@@ -115,7 +132,7 @@ Future<String> getCachePicture({
   required String from,
   String url = '',
   String path = '',
-  String cartoonId = '1',
+  String cartoonId = '',
   String chapterId = '',
   String storageChapterId = '',
   PictureType pictureType = PictureType.page,
@@ -124,22 +141,63 @@ Future<String> getCachePicture({
   bool applyRealSr = true,
   bool usePlugin = true,
 }) async {
+  // 本地分支是早返回：位置在网络下载、缓存复用与**所有超分调用之前**。
+  // 判据见 `isLocalPictureRequest` —— 网络 URL 在这里必须为假，
+  // 否则页面既拿不到图（返回哨兵串 '404'），也到不了超分段。
+  if (isLocalPictureRequest(
+    from: from,
+    cartoonId: cartoonId,
+    url: url,
+    extern: extern,
+  )) {
+    final directPath = path.trim();
+    if (directPath.isNotEmpty && File(directPath).existsSync()) {
+      return directPath;
+    }
+    final directUrl = url.trim();
+    if (directUrl.isNotEmpty &&
+        File(directUrl).existsSync() &&
+        !directUrl.endsWith('.zip') &&
+        !directUrl.endsWith('.cbz') &&
+        !directUrl.endsWith('.rar') &&
+        !directUrl.endsWith('.cbr') &&
+        !directUrl.endsWith('.7z') &&
+        !directUrl.endsWith('.tar')) {
+      return directUrl;
+    }
+    final localTarget = cartoonId.isNotEmpty
+        ? cartoonId
+        : (url.isNotEmpty ? url : path);
+    if (localTarget.isNotEmpty) {
+      final cover = await ensureLocalComicCover(localTarget);
+      if (cover != null && File(cover).existsSync()) {
+        return cover;
+      }
+    }
+    return '404';
+  }
+
   final resolvedFrom = normalizePluginId(from);
   if (resolvedFrom.isEmpty) {
     throw StateError('getCachePicture missing pluginId');
   }
+  // Web：浏览器没有本地文件系统，也没有本地 QJS / FRB 解码能力。图片统一交给
+  // `breeze-server` 的插件图片代理端点（服务端执行插件、带请求头、按需反混淆），
+  // 这里只返回 HTTP URL，由 `NetworkImage` 直接渲染。
+  if (isWeb) {
+    return _webPictureSource(from: resolvedFrom, url: url);
+  }
+  // 超分的书级开关按**这本书**判（`插件id:漫画id`，与下载记录 uniqueKey 同形）：
+  // 在阅读器里关掉一本书的超分，不该把别的书一起关掉。
+  final String? srBookKey = RealSrBookScope.keyFor(
+    from: resolvedFrom,
+    comicId: cartoonId,
+  );
   if (url.contains("nopic-Male.gif")) return "nopic-Male.gif";
 
   final directPath = path.trim();
   if (directPath.isEmpty) {
     return '404';
-  }
-
-  // Web：浏览器没有本地文件系统，也没有本地 QJS / FRB 解码能力。图片统一交给
-  // `breeze-server` 的插件图片代理端点（服务端执行插件、带请求头、按需反混淆），
-  // 这里只返回 HTTP URL，由 `NetworkImage` 直接渲染（见 `util/io/local_image.dart`）。
-  if (isWeb) {
-    return _webPictureSource(from: resolvedFrom, url: url);
   }
 
   final assetStore = DownloadAssetStore(
@@ -153,43 +211,49 @@ Future<String> getCachePicture({
   final existingDownload = await assetStore.findExistingDownload();
 
   if (existingDownload != null) {
-    try {
-      // 超分 + WebP 转换统一封装，内部会判断分辨率并保留原文件名。
-      if (pictureType == PictureType.page && applyRealSr) {
-        await RealSrSuperResolution.upscaleAndConvertToWebp(
-          existingDownload.path,
-        );
-      }
-      return existingDownload.path;
-    } catch (e) {
-      logger.w(
-        'getCachePicture: 已存在下载文件不可访问，准备继续查找新缓存/网络: ${existingDownload.path}',
-        error: e,
-      );
+    // 超分 + WebP 转换统一封装，内部会判断分辨率并保留原文件名。
+    // **不阻塞显示**：一页超分实测 6–22 s（预取还会同时排十几页），等到它
+    // 完成才交图就是「加载不出来」；超分落定后由 `UpscaledImageCache` 通知换图。
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(existingDownload.path) &&
+        !isVideoName(existingDownload.path)) {
+      unawaited(upscaleInBackground(existingDownload.path, bookKey: srBookKey));
     }
+    return existingDownload.path;
   }
 
   final existingCache = await assetStore.findCanonicalCache();
   if (existingCache != null) {
-    try {
-      if (pictureType == PictureType.page && applyRealSr) {
-        await RealSrSuperResolution.upscaleAndConvertToWebp(existingCache.path);
-      }
-      return existingCache.path;
-    } catch (e) {
-      logger.w(
-        'getCachePicture: 缓存文件存在但无法访问，删除并重新下载: ${existingCache.path}',
-        error: e,
-      );
-      try {
-        await File(existingCache.path).delete();
-      } catch (deleteError) {
-        logger.e(
-          'getCachePicture: 删除损坏缓存文件失败: ${existingCache.path}',
-          error: deleteError,
-        );
-      }
+    // 这里以前会在超分抛异常时把缓存删掉重下：文件本身是好的，删了只会让这张图
+    // 每一轮都重新下载、再撞同一个超分失败，永远出不来。现在超分不在显示路径上等。
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(existingCache.path) &&
+        !isVideoName(existingCache.path)) {
+      unawaited(upscaleInBackground(existingCache.path, bookKey: srBookKey));
     }
+    return existingCache.path;
+  }
+
+  // Breeze is read-only: never pass the upstream file to processing or migration.
+  final breezeDownload = await assetStore.findBreezeReadOnlyDownload();
+  if (breezeDownload != null) return breezeDownload;
+
+  if (ExternalReaderMediaResolver.isExternal(resolvedFrom, cartoonId)) {
+    final file = await ExternalPictureFile.resolve(store: assetStore, url: url);
+    if (file == '404') return file;
+    // The external queue promotes this same file through ExternalPictureFile.
+    // The reader only renders it; it must not also write to the download root.
+    if (pictureType == PictureType.page &&
+        applyRealSr &&
+        !animatedByExtensionName(url) &&
+        !animatedByExtensionName(file) &&
+        !isVideoName(url) &&
+        !isVideoName(file)) {
+      unawaited(upscaleInBackground(file, bookKey: srBookKey));
+    }
+    return file;
   }
 
   final newCacheFilePath = await assetStore.canonicalCachePath();
@@ -268,9 +332,15 @@ Future<String> getCachePicture({
     );
     // 验证文件已成功保存
     if (await File(newCacheFilePath).exists()) {
-      if (pictureType == PictureType.page && applyRealSr) {
-        await RealSrSuperResolution.upscaleAndConvertToWebp(newCacheFilePath);
-      }
+      _upscaleInBackgroundThenSyncToDownload(
+        sourcePath: newCacheFilePath,
+        bookKey: srBookKey,
+        applyRealSr: pictureType == PictureType.page && applyRealSr,
+        assetStore: assetStore,
+        pictureType: pictureType,
+        from: resolvedFrom,
+        cartoonId: cartoonId,
+      );
       return newCacheFilePath;
     } else {
       throw Exception('图片保存失败');
@@ -283,20 +353,90 @@ Future<String> getCachePicture({
   // 验证文件已成功保存
   if (await File(newCacheFilePath).exists() &&
       await File(newCacheFilePath).length() > 0) {
-    // 超分 + WebP 转换统一封装，内部会判断分辨率并保留原文件名
-    if (pictureType == PictureType.page && applyRealSr) {
-      await RealSrSuperResolution.upscaleAndConvertToWebp(newCacheFilePath);
-    }
+    // 超分 + WebP 转换统一封装，内部会判断分辨率并保留原文件名；
+    // 这里也不阻塞显示，超分落定后再同步进下载目录。
+    _upscaleInBackgroundThenSyncToDownload(
+      sourcePath: newCacheFilePath,
+      bookKey: srBookKey,
+      applyRealSr: pictureType == PictureType.page && applyRealSr,
+      assetStore: assetStore,
+      pictureType: pictureType,
+      from: resolvedFrom,
+      cartoonId: cartoonId,
+    );
     return newCacheFilePath;
   } else {
     throw Exception('图片保存失败');
   }
 }
 
+/// 显示路径拿到图后的收尾：超分**后台跑**，落定后再同步进下载目录
+/// （`readWhileDownloading` 开着且有下载任务时）。
+///
+/// 顺序是「先超分、后复制」：反过来的话下载目录会永远停在未超分那一版，
+/// 而下载 worker 对已存在的页直接判 `existing`，不会补超分。
+void _upscaleInBackgroundThenSyncToDownload({
+  required String sourcePath,
+  required String? bookKey,
+  required bool applyRealSr,
+  required DownloadAssetStore assetStore,
+  required PictureType pictureType,
+  required String from,
+  required String cartoonId,
+}) {
+  Future<void> syncToDownload() => _syncToDownloadDirectoryIfEnabled(
+    assetStore: assetStore,
+    sourcePath: sourcePath,
+    pictureType: pictureType,
+    from: from,
+    cartoonId: cartoonId,
+  );
+
+  if (!applyRealSr) {
+    unawaited(syncToDownload());
+    return;
+  }
+  unawaited(
+    upscaleInBackground(
+      sourcePath,
+      bookKey: bookKey,
+    ).whenComplete(syncToDownload),
+  );
+}
+
+Future<void> _syncToDownloadDirectoryIfEnabled({
+  required DownloadAssetStore assetStore,
+  required String sourcePath,
+  required PictureType pictureType,
+  required String from,
+  required String cartoonId,
+}) async {
+  if (pictureType != PictureType.page) return;
+  try {
+    final readWhileDownloading = globalSetting.readSetting.readWhileDownloading;
+    if (!readWhileDownloading) return;
+
+    final taskKey = buildDownloadTaskKey(from, cartoonId);
+    final hasTask =
+        await DownloadQueueManager.instance.taskExists(from, cartoonId) ||
+        (await database.downloads.getByKey(taskKey)) != null;
+    if (!hasTask) return;
+
+    final canonicalDownloadPath = await assetStore.canonicalDownloadPath();
+    final downloadFile = File(canonicalDownloadPath);
+    if (!await downloadFile.exists() || await downloadFile.length() <= 0) {
+      await assetStore.copyFileAtomically(
+        sourcePath: sourcePath,
+        finalPath: canonicalDownloadPath,
+      );
+    }
+  } catch (_) {}
+}
+
 /// 在不触发下载的前提下，解析图片已存在的本地路径。
 ///
 /// 查找顺序与 [getCachePicture] 的缓存命中分支一致：
-/// 新下载路径 → 高概率旧下载路径 → 新缓存路径。
+/// 新下载路径 → 高概率旧下载路径 → 新缓存路径 → Breeze 只读下载。
 /// 找不到时返回空字符串。用于阅读器预解析图片尺寸等只需要本地文件的场景。
 Future<String> findCachedPicturePath({
   required String from,
@@ -315,16 +455,16 @@ Future<String> findCachedPicturePath({
   if (directPath.isEmpty) {
     return '';
   }
-  final existing = await DownloadAssetStore(
+  final store = DownloadAssetStore(
     from: resolvedFrom,
     path: directPath,
     cartoonId: cartoonId,
     chapterId: chapterId,
     storageChapterId: storageChapterId,
     pictureType: pictureType,
-  ).findExisting();
-  if (existing == null) return '';
-  return existing.path;
+  );
+  final local = await store.findExisting();
+  return local?.path ?? await store.findBreezeReadOnlyDownload() ?? '';
 }
 
 Future<String> downloadPicture({
@@ -384,6 +524,11 @@ Future<DownloadPictureResult> downloadPictureResult({
   if (resolvedFrom.isEmpty) {
     throw StateError('downloadPicture missing pluginId');
   }
+  // 同 `getCachePicture`：超分开关按这本书自己的来（覆盖 ?? 全局）。
+  final String? srBookKey = RealSrBookScope.keyFor(
+    from: resolvedFrom,
+    comicId: cartoonId,
+  );
   if (url.isEmpty) {
     return DownloadPictureResult(
       status: DownloadPictureResultStatus.notFound,
@@ -430,7 +575,7 @@ Future<DownloadPictureResult> downloadPictureResult({
         taskId: qjsTaskGroupKey,
       );
       return DownloadPictureResult(
-        status: DownloadPictureResultStatus.downloaded,
+        status: DownloadPictureResultStatus.existing,
         path: canonicalDownloadPath,
         location: DownloadAssetLocation.canonicalDownload,
       );
@@ -468,6 +613,16 @@ Future<DownloadPictureResult> downloadPictureResult({
         error: e,
       );
     }
+  }
+
+  final externalHeaders = extern[ExternalComicDownload.pictureHeadersKey];
+  if (externalHeaders is Map) {
+    return ExternalPictureFile.download(
+      store: assetStore,
+      url: url,
+      headers: Map<String, String>.from(externalHeaders),
+      taskKey: qjsTaskGroupKey,
+    );
   }
 
   Uint8List imageData;
@@ -563,13 +718,16 @@ Future<DownloadPictureResult> downloadPictureResult({
     );
   }
   // 导出等只读场景传 applyRealSr=false，避免改动已落盘文件。
+  // 下载路径可以等超分（后台任务、不占界面），但**超分失败不能判这页失败** ——
+  // 字节已经在盘上，抛出去只会让整章下载记录成失败。
   if (pictureType == PictureType.page && applyRealSr) {
-    await RealSrSuperResolution.upscaleAndConvertToWebp(downloadFilePath);
+    await upscaleOrKeepOriginal(downloadFilePath, bookKey: srBookKey);
   }
   return DownloadPictureResult(
     status: DownloadPictureResultStatus.downloaded,
     path: downloadFilePath,
     location: DownloadAssetLocation.canonicalDownload,
+    byteLength: imageData.length,
   );
 }
 
@@ -581,72 +739,59 @@ Future<void> deleteComicDownloadDirectory(
   String comicId, {
   String? legacyStorageRoot,
 }) async {
+  final downloadRoot = await getDownloadPath();
+  final source = normalizePluginId(from);
+  final id = comicId.trim();
+  if (source.isEmpty || id.isEmpty) return;
+  final candidates = <String>{};
+  final hasSafeLegacySource =
+      file_path.basename(source) == source && source != '.' && source != '..';
+  if (hasSafeLegacySource &&
+      file_path.basename(id) == id &&
+      id != '.' &&
+      id != '..') {
+    candidates.add(file_path.join(downloadRoot, source, 'original', id));
+  }
+  try {
+    final encodedComic = encodePath(path: id);
+    candidates.add(
+      file_path.join(downloadRoot, encodePath(path: source), encodedComic),
+    );
+    if (hasSafeLegacySource) {
+      candidates.add(
+        file_path.join(downloadRoot, source, 'original', encodedComic),
+      );
+    }
+  } catch (error) {
+    logger.d('生成编码下载目录失败，继续清理旧目录: $comicId, error=$error');
+  }
   final legacyRoot = legacyStorageRoot?.trim() ?? '';
   if (legacyRoot.isNotEmpty && file_path.isAbsolute(legacyRoot)) {
-    try {
-      final legacyDirectory = Directory(legacyRoot);
-      if (legacyDirectory.existsSync()) {
-        legacyDirectory.deleteSync(recursive: true);
-      }
-    } catch (e) {
-      logger.w('同步删除历史下载目录失败: $legacyRoot', error: e);
+    final segments = file_path.split(
+      file_path.relative(legacyRoot, from: downloadRoot),
+    );
+    // Accept only a per-comic directory, not a whole source's download tree.
+    if ((segments.length == 2 && segments[1] != 'original') ||
+        (segments.length == 3 && segments[1] == 'original')) {
+      candidates.add(legacyRoot);
     }
   }
-
-  final downloadRoot = await getDownloadPath();
-  String? canonicalRoot;
-  try {
-    canonicalRoot = file_path.join(
-      downloadRoot,
-      encodePath(path: normalizePluginId(from)),
-      encodePath(path: comicId.trim()),
-    );
-  } catch (e) {
-    logger.d('生成新下载目录失败，继续清理旧目录: $comicId, error=$e');
+  for (final candidate in candidates) {
+    await _tryDeleteManagedDownloadDirectory(downloadRoot, candidate);
   }
-  final legacyEncodedRoot = await _buildComicDownloadRoot(
-    from,
-    comicId,
-    encoded: true,
-  );
-  final legacyRawRoot = await _buildComicDownloadRoot(
-    from,
-    comicId,
-    encoded: false,
-  );
-
-  if (canonicalRoot != null &&
-      DownloadAssetStore.isWithinRoot(downloadRoot, canonicalRoot)) {
-    await _tryDeleteDirectory(canonicalRoot);
-  }
-  if (DownloadAssetStore.isWithinRoot(downloadRoot, legacyEncodedRoot)) {
-    await _tryDeleteDirectory(legacyEncodedRoot);
-  }
-  if (DownloadAssetStore.isWithinRoot(downloadRoot, legacyRawRoot)) {
-    await _tryDeleteDirectory(legacyRawRoot);
-  } else {
-    logger.w('跳过越界的历史下载目录删除: $legacyRawRoot');
-  }
-
-  // 旧记录可能保存了当前平台之外的绝对 storageRoot。正常读取不依赖它；
-  // 删除下载记录时，如果调用方明确传入且该目录仍存在，则兼容清理这个
-  // 历史目录，避免旧版本导入的数据留下孤立文件。
 }
 
-Future<String> _buildComicDownloadRoot(
-  String from,
-  String comicId, {
-  required bool encoded,
-}) async {
-  return file_path.join(
-    await getDownloadPath(),
-    normalizePluginId(from),
-    'original',
-    encoded ? encodePath(path: comicId.trim()) : comicId.trim(),
-  );
-}
-
-Future<void> _tryDeleteDirectory(String path) async {
+Future<void> _tryDeleteManagedDownloadDirectory(
+  String root,
+  String path,
+) async {
+  if (!await isManagedDownloadMutation(
+    root,
+    path,
+    leafType: FileSystemEntityType.directory,
+  )) {
+    return;
+  }
   final dir = Directory(path);
   if (await dir.exists()) {
     try {
@@ -667,6 +812,12 @@ Future<Uint8List> downloadImageWithRetry(
   String qjsTaskGroupKey = '',
   Map<String, dynamic> extern = const <String, dynamic>{},
 }) async {
+  if (isLocalPictureRequest(from: source, url: url)) {
+    throw DownloadPictureNotFoundException(
+      url,
+      StateError('local_source_not_supported:$source'),
+    );
+  }
   var attempts = 0;
   while (true) {
     try {
@@ -690,50 +841,22 @@ Future<Uint8List> downloadImageWithRetry(
       if (externPayload.isNotEmpty) {
         args["extern"] = externPayload;
       }
-      final result = await executeQjsFetchImageResult(
-        pluginId: pluginId,
-        runtimeName: runtimeName,
-        fnPath: 'fetchImageBytes',
-        argsJson: jsonEncode(args),
-        taskGroupKey: qjsTaskGroupKey.isEmpty ? null : qjsTaskGroupKey,
+      return await PictureInflightBytes.share(
+        PictureInflightBytes.key(
+          url: url,
+          source: pluginId,
+          runtimeName: runtimeName,
+          taskGroupKey: qjsTaskGroupKey,
+          extern: externPayload,
+        ),
+        () => _fetchImageBytesOnce(
+          url: url,
+          pluginId: pluginId,
+          runtimeName: runtimeName,
+          argsJson: jsonEncode(args),
+          qjsTaskGroupKey: qjsTaskGroupKey,
+        ),
       );
-
-      if (result.error != null) {
-        throw DownloadPictureHttpException(
-          url,
-          result.error!,
-          statusCode: result.statusCode,
-          responseBodyLength: result.responseBodyLength,
-        );
-      }
-
-      final statusCode = result.statusCode;
-      if (statusCode == 404 || statusCode == 422) {
-        throw DownloadPictureNotFoundException(
-          url,
-          DownloadPictureHttpException(
-            url,
-            'HTTP $statusCode',
-            statusCode: statusCode,
-            responseBodyLength: result.responseBodyLength,
-          ),
-        );
-      }
-      if (statusCode != null && (statusCode < 200 || statusCode >= 300)) {
-        throw DownloadPictureHttpException(
-          url,
-          'HTTP $statusCode',
-          statusCode: statusCode,
-          responseBodyLength: result.responseBodyLength,
-        );
-      }
-
-      final bytes = result.bytes;
-      if (bytes.isEmpty) {
-        throw DownloadPictureEmptyDataException(url);
-      }
-
-      return bytes;
     } catch (e) {
       if (_isDownloadTaskCancelledError(e)) {
         throw const DownloadTaskCancelledException();
@@ -747,6 +870,11 @@ Future<Uint8List> downloadImageWithRetry(
       }
       if (e is DownloadPictureEmptyDataException) {
         logger.w('下载图片返回空数据，停止重试: $url');
+        rethrow;
+      }
+      if (e.toString().contains('plugin_not_found') ||
+          e.toString().contains('local_source_not_supported')) {
+        logger.w('插件未安装或本地来源，跳过下载: $e, URL: $url');
         rethrow;
       }
       if (e is DownloadPictureHttpException) {
@@ -782,6 +910,62 @@ Future<Uint8List> downloadImageWithRetry(
   }
 }
 
+/// 单次插件取字节请求与其 HTTP 状态判定。
+///
+/// 只负责「发一次、判一次」；重试次数、取消判定与退避都留在
+/// [downloadImageWithRetry]，这样并发合并失败时各自主调方仍按自己的策略重试。
+Future<Uint8List> _fetchImageBytesOnce({
+  required String url,
+  required String pluginId,
+  required String runtimeName,
+  required String argsJson,
+  required String qjsTaskGroupKey,
+}) async {
+  final result = await executeQjsFetchImageResult(
+    pluginId: pluginId,
+    runtimeName: runtimeName,
+    fnPath: 'fetchImageBytes',
+    argsJson: argsJson,
+    taskGroupKey: qjsTaskGroupKey.isEmpty ? null : qjsTaskGroupKey,
+  );
+
+  if (result.error != null) {
+    throw DownloadPictureHttpException(
+      url,
+      result.error!,
+      statusCode: result.statusCode,
+      responseBodyLength: result.responseBodyLength,
+    );
+  }
+
+  final statusCode = result.statusCode;
+  if (statusCode == 404 || statusCode == 422) {
+    throw DownloadPictureNotFoundException(
+      url,
+      DownloadPictureHttpException(
+        url,
+        'HTTP $statusCode',
+        statusCode: statusCode,
+        responseBodyLength: result.responseBodyLength,
+      ),
+    );
+  }
+  if (statusCode != null && (statusCode < 200 || statusCode >= 300)) {
+    throw DownloadPictureHttpException(
+      url,
+      'HTTP $statusCode',
+      statusCode: statusCode,
+      responseBodyLength: result.responseBodyLength,
+    );
+  }
+
+  final bytes = result.bytes;
+  if (bytes.isEmpty) {
+    throw DownloadPictureEmptyDataException(url);
+  }
+  return bytes;
+}
+
 bool _isQjsRuntimeCancelledError(Object error) {
   return error.toString().contains(_kQjsRuntimeCancelled);
 }
@@ -789,80 +973,6 @@ bool _isQjsRuntimeCancelledError(Object error) {
 bool _isDownloadTaskCancelledError(Object error) {
   return error.toString().contains(_kDownloadTaskCancelled) ||
       error.toString().contains(downloadTaskCancelledMessage);
-}
-
-enum DownloadPictureResultStatus {
-  existing,
-  downloaded,
-  notFound,
-  emptyData,
-  failed,
-}
-
-class DownloadPictureResult {
-  const DownloadPictureResult({
-    required this.status,
-    this.path = '',
-    this.location,
-    this.error,
-    this.errorStackTrace,
-  });
-
-  final DownloadPictureResultStatus status;
-  final String path;
-  final DownloadAssetLocation? location;
-  final Object? error;
-  final StackTrace? errorStackTrace;
-
-  bool get isSuccess =>
-      status == DownloadPictureResultStatus.existing ||
-      status == DownloadPictureResultStatus.downloaded;
-}
-
-class DownloadPictureNotFoundException implements Exception {
-  const DownloadPictureNotFoundException(this.url, [this.cause]);
-
-  final String url;
-  final Object? cause;
-
-  @override
-  String toString() {
-    final detail = cause?.toString().trim();
-    if (detail == null || detail.isEmpty) {
-      return '图片资源不存在: $url';
-    }
-    return '图片资源不存在: $url（$detail）';
-  }
-}
-
-class DownloadPictureHttpException implements Exception {
-  const DownloadPictureHttpException(
-    this.url,
-    this.message, {
-    this.statusCode,
-    this.responseBodyLength,
-  });
-
-  final String url;
-  final String message;
-  final int? statusCode;
-  final int? responseBodyLength;
-
-  @override
-  String toString() {
-    final status = statusCode == null ? '' : ' HTTP $statusCode';
-    final bodyLength = responseBodyLength?.toString() ?? '未知';
-    return '图片请求失败$status (响应体 $bodyLength 字节): $url: $message';
-  }
-}
-
-class DownloadPictureEmptyDataException implements Exception {
-  const DownloadPictureEmptyDataException(this.url);
-
-  final String url;
-
-  @override
-  String toString() => '图片下载返回空数据: $url';
 }
 
 Future<void> _delayWithCancel({

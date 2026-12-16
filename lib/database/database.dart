@@ -7,6 +7,7 @@ import 'package:zephyr/database/repositories/download_task_repository.dart';
 import 'package:zephyr/database/repositories/legacy_comic_repository.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/database/repositories/reader_repository.dart';
+import 'package:zephyr/database/repositories/comic_chapter_read_mark_repository.dart';
 import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
@@ -28,11 +29,15 @@ abstract interface class Database {
     required String path,
     required String legacyObjectBoxDir,
     bool archiveLegacyData = false,
+    String storageMode = 'private_pending_freya',
+    String? freyaRoot,
   }) {
     return openDatabase(
       path: path,
       legacyObjectBoxDir: legacyObjectBoxDir,
       archiveLegacyData: archiveLegacyData,
+      storageMode: storageMode,
+      freyaRoot: freyaRoot,
     );
   }
 
@@ -46,6 +51,7 @@ abstract interface class Database {
   ComicFollowRepository get follows;
   ComicReadPreferenceRepository get readPreferences;
   ComicReadChapterRepository get readChapters;
+  ComicChapterReadMarkRepository get chapterReadMarks;
   SearchBookmarkRepository get bookmarks;
   SearchSubscriptionRepository get searchSubscriptions;
   DownloadTaskRepository get downloadTasks;

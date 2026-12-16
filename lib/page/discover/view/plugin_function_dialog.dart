@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/discover/view/discover_scheme_renderer.dart';
 import 'package:zephyr/page/plugin_function/cubit/plugin_function_cubit.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 插件函数弹窗的内容由插件加载，弹出和拖动由共享路由处理。
 class PluginFunctionDialog extends StatelessWidget {

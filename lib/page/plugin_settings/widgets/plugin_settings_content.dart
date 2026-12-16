@@ -1,3 +1,5 @@
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/client_mode/app_client_mode.dart';
@@ -7,8 +9,10 @@ import 'package:zephyr/page/plugin_settings/widgets/plugin_settings_sections.dar
 import 'package:zephyr/page/setting/common/plugin_user_info_card.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
+import 'package:zephyr/icons/icons.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 插件设置内容区（CalmUI 版）。
 ///
 /// 结构：插件自身设置优先（账号 / 配置项 / 操作），宿主管理项沉底；
@@ -343,14 +347,14 @@ class PluginSettingsContent extends StatelessWidget {
       subtitle: current.isEmpty
           ? t.search.notSelected
           : t.search.selectedCount(count: current.length),
-      icon: Icons.checklist_rounded,
+      trailing: const GlyphIcon(AppGlyphs.sliders, size: 18),
       onTap: () async {
-        final picked = await showMultiChoiceListDialog(
+        final picked = await showVenireMultiChoiceDialog(
           context,
           title: label,
           options: options
               .map(
-                (item) => MultiChoiceDialogOption(
+                (item) => VenireMultiChoiceOption(
                   label: item.label,
                   value: item.value.toString(),
                 ),
@@ -377,7 +381,7 @@ class PluginSettingsContent extends StatelessWidget {
     return PluginSettingsFieldRow(
       title: label,
       subtitle: _buildTextFieldDisplay(kind, text),
-      icon: password ? Icons.lock_outline_rounded : Icons.edit_outlined,
+      trailing: const GlyphIcon(AppGlyphs.edit, size: 18),
       onTap: () async {
         final next = await _showInputDialog(
           context,
@@ -404,7 +408,7 @@ class PluginSettingsContent extends StatelessWidget {
     return PluginSettingsFieldRow(
       title: title,
       subtitle: fnPath,
-      icon: Icons.play_arrow_rounded,
+      trailing: const GlyphIcon(AppGlyphs.play, size: 18),
       onTap: fnPath.isEmpty ? null : () => onRunAction(action),
     );
   }
@@ -580,11 +584,7 @@ class PluginSettingsContent extends StatelessWidget {
                   title: option.label,
                   onTap: () => Navigator.of(dialogContext).pop(option),
                   trailing: selected
-                      ? Icon(
-                          Icons.check_rounded,
-                          size: dialogContext.calmMetrics.iconButtonIconSize,
-                          color: c.accent,
-                        )
+                      ? GlyphIcon(AppGlyphs.check, size: dialogContext.calmMetrics.iconButtonIconSize, color: c.accent)
                       : null,
                 ),
               );
@@ -603,29 +603,27 @@ class PluginSettingsContent extends StatelessWidget {
     required bool obscure,
   }) async {
     final controller = TextEditingController(text: initialValue);
-    final result = await showCalmDialog<String>(
-      context,
-      title: title,
-      icon: obscure ? Icons.lock_outline_rounded : Icons.edit_outlined,
-      bodyBuilder: (dialogContext) => CalmTextField(
-        controller: controller,
-        hintText: title,
-        prefixIcon: obscure ? Icons.lock_outline_rounded : null,
-        obscureText: obscure,
-        onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+    final result = await showPopupPanel<String>(
+      presentation: PopupPresentation.relative,
+      context: context,
+      builder: (context) => PopupPanel(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          obscureText: obscure,
+          autofocus: true,
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(t.common.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: Text(t.common.save),
+          ),
+        ],
       ),
-      actionsBuilder: (dialogContext) => [
-        CalmButton(
-          label: t.common.cancel,
-          variant: CalmButtonVariant.ghost,
-          onPressed: () => Navigator.of(dialogContext).pop(),
-        ),
-        CalmButton(
-          label: t.common.save,
-          variant: CalmButtonVariant.primary,
-          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-        ),
-      ],
     );
     controller.dispose();
     return result;

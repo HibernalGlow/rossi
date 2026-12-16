@@ -188,6 +188,49 @@ PRAGMA user_version = 2;
     }
   });
 
+  test('v4 database migrates to v5 and stamps Freya app_meta provenance', () async {
+    final temp = await Directory.systemTemp.createTemp('breeze_v4_v5_');
+    final path = p.join(temp.path, 'breeze_db.sqlite3');
+    final legacyDir = p.join(temp.path, 'missing_objectbox');
+    var db = await openAppDatabase(path: path, legacyObjectBoxDir: legacyDir);
+    try {
+      await db.executeScript('''
+DELETE FROM app_meta WHERE key LIKE 'freya.%';
+PRAGMA user_version = 4;
+''');
+    } finally {
+      await db.close();
+    }
+
+    db = await openAppDatabase(
+      path: path,
+      legacyObjectBoxDir: legacyDir,
+      storageMode: 'freya_dotdir',
+      freyaRoot: '/tmp/test/.freya',
+    );
+    try {
+      final version = await db.query('PRAGMA user_version');
+      expect(version.single['user_version'], currentSchemaVersion);
+      expect(version.single['user_version'], 5);
+
+      final rows = await db.query(
+        "SELECT key, value FROM app_meta WHERE key LIKE 'freya.%'",
+      );
+      final meta = {
+        for (final row in rows) row['key'] as String: row['value'] as String,
+      };
+      expect(meta['freya.layout_version'], '1');
+      expect(meta['freya.project'], 'rossi');
+      expect(meta['freya.data_version'], '2');
+      expect(meta['freya.schema_version'], '5');
+      expect(meta['freya.storage_mode'], 'freya_dotdir');
+      expect(meta['freya.root'], '/tmp/test/.freya');
+    } finally {
+      await db.close();
+      await temp.delete(recursive: true);
+    }
+  });
+
   test('schedules archive after migration is already done', () async {
     final temp = await Directory.systemTemp.createTemp('breeze_archive_');
     final oldDir = Directory(p.join(temp.path, 'breeze_db'));

@@ -9,7 +9,7 @@ import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/page/bookshelf/view/bookshelf_page.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_shelf_page.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';

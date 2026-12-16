@@ -6,7 +6,6 @@ import 'package:freezed_annotation/freezed_annotation.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
-import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 
 part 'dowload_task_bloc.freezed.dart';
@@ -15,13 +14,6 @@ part 'dowload_task_state.dart';
 
 class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
   StreamSubscription? _watchSubscription;
-  StreamSubscription? _serverSubscription;
-
-  /// 本地任务（SQLite 下载任务表）。
-  List<DownloadTask> _localTasks = const <DownloadTask>[];
-
-  /// 服务端任务（`breeze-server` 内存队列，经 WebSocket 实时更新）。
-  List<DownloadTask> _serverTasks = const <DownloadTask>[];
 
   DowloadTaskBloc() : super(_Initial()) {
     on<DowloadTaskEvent>(_onEvent);
@@ -31,12 +23,8 @@ class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
     event.when(
       started: () => _watchTasks(),
       tasksUpdated: (tasks) => _handleTasksUpdated(tasks, emit),
-      serverTasksUpdated: (tasks) => _handleServerTasksUpdated(tasks, emit),
       taskDeleted: (taskId) => unawaited(_deleteTask(taskId)),
-      taskRetried: (taskId) => unawaited(_retryTask(taskId)),
-      cancelCurrentTask: () => _cancelCurrentTask(),
-      taskCancelled: (taskId) =>
-          unawaited(DownloadServiceManager.instance.cancelTaskById(taskId)),
+      cancelTask: (taskId) => _cancelTask(taskId, emit),
       clearCompleted: () => unawaited(_clearCompletedTasks()),
     );
   }
@@ -48,44 +36,16 @@ class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
       if (isClosed) return;
       add(DowloadTaskEvent.tasksUpdated(tasks));
     });
-    // 服务端任务流在未配置服务器时为 null，此时行为与纯本地模式一致。
-    _serverSubscription = DownloadServiceManager.instance.serverTaskStream
-        ?.listen((tasks) {
-          if (isClosed) return;
-          add(DowloadTaskEvent.serverTasksUpdated(tasks));
-        });
-    unawaited(DownloadServiceManager.instance.refreshServerTasks());
   }
 
   void _handleTasksUpdated(
     List<DownloadTask> tasks,
     Emitter<DowloadTaskState> emit,
   ) {
-    _localTasks = tasks;
-    final merged = _mergedTasks();
-    emit(DowloadTaskState.loaded(tasks: merged, pendingCount: merged.length));
-  }
-
-  void _handleServerTasksUpdated(
-    List<DownloadTask> tasks,
-    Emitter<DowloadTaskState> emit,
-  ) {
-    _serverTasks = tasks;
-    final merged = _mergedTasks();
-    emit(DowloadTaskState.loaded(tasks: merged, pendingCount: merged.length));
-  }
-
-  /// 本地任务在前、服务端任务在后（服务端合成 id 为负数，不会与本地冲突）。
-  List<DownloadTask> _mergedTasks() {
-    if (_serverTasks.isEmpty) return _localTasks;
-    return <DownloadTask>[..._localTasks, ..._serverTasks];
+    emit(DowloadTaskState.loaded(tasks: tasks, pendingCount: tasks.length));
   }
 
   Future<void> _deleteTask(int taskId) async {
-    if (taskId < 0) {
-      await DownloadServiceManager.instance.deleteTaskById(taskId);
-      return;
-    }
     final task = await database.downloadTasks.getById(taskId);
     if (task == null) return;
     String? taskKey;
@@ -102,38 +62,21 @@ class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
     await database.downloadTasks.removeById(taskId);
   }
 
-  Future<void> _retryTask(int taskId) async {
-    await DownloadServiceManager.instance.retryTaskById(taskId);
-  }
-
-  void _cancelCurrentTask() {
-    final running = _serverTasks.where((task) => task.isDownloading).toList();
-    if (running.isNotEmpty) {
-      for (final task in running) {
-        unawaited(DownloadServiceManager.instance.cancelTaskById(task.id));
-      }
-      return;
-    }
-    DownloadQueueManager.instance.cancelCurrentTask();
+  void _cancelTask(int taskId, Emitter<DowloadTaskState> emit) {
+    DownloadQueueManager.instance.cancelTaskById(taskId);
   }
 
   Future<void> _clearCompletedTasks() async {
-    await DownloadQueueManager.instance.clearCompletedTasks();
-    final completedServerTasks = _serverTasks.where((task) {
-      final payload = task.taskInfo;
-      return task.isCompleted &&
-          payload?.stateCode == 'completed' &&
-          payload?.phaseCode != 'cancelled';
-    }).toList();
-    for (final task in completedServerTasks) {
-      await DownloadServiceManager.instance.deleteTaskById(task.id);
-    }
+    final completedTasks = await database.downloadTasks.listCompleted();
+    if (completedTasks.isEmpty) return;
+    await database.downloadTasks.removeByIds(
+      completedTasks.map((task) => task.id).toList(),
+    );
   }
 
   @override
-  Future<void> close() async {
-    await _watchSubscription?.cancel();
-    await _serverSubscription?.cancel();
+  Future<void> close() {
+    _watchSubscription?.cancel();
     return super.close();
   }
 }

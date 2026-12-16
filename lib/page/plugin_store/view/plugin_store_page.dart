@@ -4,12 +4,20 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/plugin_store/cubit/plugin_store_cubit.dart';
+import 'package:zephyr/plugin/source_visibility_policy.dart';
 import 'package:zephyr/page/plugin_store/widgets/cloud_plugin_card.dart';
 import 'package:zephyr/page/plugin_store/widgets/plugin_store_status_banner.dart';
 import 'package:zephyr/plugin/utils/plugin_local_file_picker.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/widgets/search/search_history_field.dart';
+import 'package:zephyr/widgets/search/search_history_store.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/page/plugin_store/models/cloud_plugin_item.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
+
+import 'package:venire_design_system/venire_design_system.dart';
 
 @RoutePage()
 class PluginStorePage extends StatelessWidget {
@@ -53,6 +61,12 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
 
   @override
   Widget build(BuildContext context) {
+    bool showRestricted = false;
+    try {
+      showRestricted = context.select(
+        (GlobalSettingCubit cubit) => cubit.state.showRestrictedSources,
+      );
+    } catch (_) {}
     return BlocBuilder<PluginStoreCubit, PluginStoreState>(
       builder: (context, state) {
         return CalmPageScaffold(
@@ -85,11 +99,30 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
               const SizedBox(height: 12),
               _buildInstallButtons(state.installing),
               const SizedBox(height: 18),
-              _buildCloudPluginsSection(state),
+              _buildCloudPluginsSection(state, showRestricted: showRestricted),
             ],
-          ).withWindowsWheel(),
+          ),
         );
       },
+    );
+  }
+
+  Widget _buildSearchCard(ColorScheme colorScheme, bool installing) {
+    return SearchHistoryField(
+      history: SearchHistoryStore.local('plugin-store'),
+      controller: _searchController,
+      enabled: !installing,
+      decoration: InputDecoration(
+        hintText: t.plugin.searchHint,
+        prefixIcon: const GlyphIcon(AppGlyphs.search),
+        filled: true,
+        fillColor: colorScheme.surfaceContainerHighest.withValues(alpha: 0.3),
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 12,
+        ),
+        isDense: true,
+      ),
     );
   }
 
@@ -116,11 +149,26 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
     );
   }
 
-  Widget _buildCloudPluginsSection(PluginStoreState state) {
+  Widget _buildCloudPluginsSection(
+    PluginStoreState state, {
+    required bool showRestricted,
+  }) {
     final cubit = context.read<PluginStoreCubit>();
     final m = context.calmMetrics;
     final query = _searchController.text.trim().toLowerCase();
+    bool isRestricted(CloudPluginItem item) =>
+        SourceVisibilityPolicy.isRestricted(
+          uuid: item.manifest.uuid,
+          name: item.manifest.name,
+          describe: item.manifest.describe,
+          repo: item.repo,
+          declaredRestricted: item.manifest.declaredRestricted,
+        );
+    final hiddenRestrictedCount = showRestricted
+        ? 0
+        : state.cloudPlugins.where(isRestricted).length;
     final displayPlugins = state.cloudPlugins.where((item) {
+      if (!showRestricted && isRestricted(item)) return false;
       if (query.isEmpty) return true;
       final name = item.manifest.name.toLowerCase();
       final creator = item.manifest.authorOf(item.repo).toLowerCase();
@@ -140,31 +188,53 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
           PluginStoreStatusBanner(message: state.installMessage),
           const SizedBox(height: 12),
         ],
-        CalmSectionHeader(
-          title: t.plugin.cloudPlugins,
-          countText: hasData ? '${displayPlugins.length}' : null,
-          trailing: CalmIconButton(
-            icon: Icons.refresh_rounded,
-            size: m.isMobile ? 32 : 26,
-            iconSize: m.isMobile ? 18 : 14,
-            tooltip: state.cloudLoading ? t.common.loading : t.common.refresh,
-            loading: state.cloudLoading,
-            onPressed: cubit.loadCloudPlugins,
-          ),
+        Row(
+          children: [
+            const GlyphIcon(AppGlyphs.cloud, size: 18),
+            const SizedBox(width: 8),
+            Text(
+              t.plugin.cloudPlugins,
+              style: Theme.of(context).textTheme.titleMedium,
+            ),
+            const Spacer(),
+            IconButton(
+              tooltip: t.common.refresh,
+              visualDensity: VisualDensity.compact,
+              onPressed: state.cloudLoading
+                  ? null
+                  : context.read<PluginStoreCubit>().loadCloudPlugins,
+              icon: state.cloudLoading
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: M3ELoadingIndicator(size: 20),
+                    )
+                  : const GlyphIcon(AppGlyphs.refresh),
+            ),
+          ],
         ),
         const SizedBox(height: 10),
-        if (state.cloudLoading && !hasData && !hasError)
+        if (state.cloudLoading && !hasData)
           Padding(
-            padding: const EdgeInsets.symmetric(vertical: 28),
-            child: Center(child: CalmLoading(label: t.common.loading)),
-          )
-        else if (hasError && !hasData)
-          CalmErrorState(
-            title: t.plugin.cloudPlugins,
-            errorDetail: state.cloudError,
-            retryLabel: t.common.retry,
-            retrying: state.cloudLoading,
-            onRetry: cubit.loadCloudPlugins,
+            padding: const EdgeInsets.symmetric(vertical: 8),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  state.cloudError,
+                  style: Theme.of(context).textTheme.bodySmall
+                      ?.copyWith(color: Theme.of(context).colorScheme.error),
+                ),
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: state.cloudLoading
+                      ? null
+                      : context.read<PluginStoreCubit>().loadCloudPlugins,
+                  icon: const GlyphIcon(AppGlyphs.refresh),
+                  label: Text(t.common.retry),
+                ),
+              ],
+            ),
           )
         else if (!hasData)
           CalmEmptyState(
@@ -194,9 +264,22 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
                 )
                 .toList(),
           ),
-        if (hasError && hasData) ...[
-          const SizedBox(height: 10),
-          CalmStatusBanner(title: state.cloudError, tone: CalmTone.danger),
+        if (hiddenRestrictedCount > 0) ...[
+          const SizedBox(height: 8),
+          Text(
+            t.plugin.restrictedSourcesHidden(count: hiddenRestrictedCount),
+            style: Theme.of(context).textTheme.bodySmall?.copyWith(
+              color: Theme.of(context).colorScheme.onSurfaceVariant,
+            ),
+          ),
+        ],
+        if (state.cloudError.trim().isNotEmpty && hasData) ...[
+          const SizedBox(height: 8),
+          Text(
+            state.cloudError,
+            style: Theme.of(context).textTheme.bodySmall
+                ?.copyWith(color: Theme.of(context).colorScheme.error),
+          ),
         ],
       ],
     );
@@ -266,30 +349,27 @@ class _PluginStorePageContentState extends State<PluginStorePageContent> {
     required String hintText,
   }) {
     final controller = TextEditingController();
-    return showCalmDialog<String>(
-      context,
-      title: title,
-      icon: Icons.link_rounded,
-      bodyBuilder: (dialogContext) => CalmTextField(
-        controller: controller,
-        prefixIcon: Icons.link_rounded,
-        hintText: hintText,
-        onSubmitted: (value) => Navigator.of(dialogContext).pop(value),
+    return showPopupPanel<String>(
+      presentation: PopupPresentation.relative,
+      context: context,
+      builder: (context) => PopupPanel(
+        title: Text(title),
+        content: TextField(
+          controller: controller,
+          autofocus: true,
+          decoration: InputDecoration(hintText: hintText),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(),
+            child: Text(t.common.cancel),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(context).pop(controller.text),
+            child: Text(t.plugin.startInstall),
+          ),
+        ],
       ),
-      actionsBuilder: (dialogContext) => [
-        CalmButton(
-          label: t.common.cancel,
-          variant: CalmButtonVariant.ghost,
-          size: CalmButtonSize.xs,
-          onPressed: () => Navigator.of(dialogContext).pop(),
-        ),
-        CalmButton(
-          label: t.plugin.startInstall,
-          variant: CalmButtonVariant.primary,
-          size: CalmButtonSize.xs,
-          onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-        ),
-      ],
     );
   }
 }

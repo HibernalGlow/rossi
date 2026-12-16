@@ -2,6 +2,7 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
+import 'package:zephyr/page/download/models/unified_comic_download.dart';
 import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 
@@ -63,12 +64,25 @@ class DownloadTaskRepository {
   Future<DownloadTask?> findByPayload({
     required String from,
     required String comicId,
+  }) async {
+    return findByTaskKey(buildDownloadTaskKey(from, comicId));
+  }
+
+  /// 本漫画的全部任务（单章节任务模型下一本漫画可能同时有多个任务）。
+  Future<List<DownloadTask>> findTasksForComic({
+    required String from,
+    required String comicId,
     bool incompleteOnly = false,
-  }) {
-    return findByTaskKey(
-      buildDownloadTaskKey(from, comicId),
-      incompleteOnly: incompleteOnly,
-    );
+  }) async {
+    final normalizedFrom = from.trim();
+    final normalizedId = comicId.trim();
+    final tasks = await getAll(incompleteOnly: incompleteOnly);
+    return tasks.where((task) {
+      final payload = readPayload(task);
+      if (payload == null) return false;
+      return payload.from.trim() == normalizedFrom &&
+          payload.comicId.trim() == normalizedId;
+    }).toList();
   }
 
   /// 查找本漫画的本地下载记录，没有返回 null。
@@ -108,6 +122,27 @@ class DownloadTaskRepository {
     }).toList();
   }
 
+  /// 一次后台 isolate 调用完成：读下载记录、解析章节、匹配目标章节，可选返回记录本体。
+  Future<DownloadChapterLookup> lookupDownloadedChapter({
+    required String from,
+    required String comicId,
+    List<String> chapterKeys = const <String>[],
+    int? order,
+    bool fallbackFirst = false,
+    bool includeRecord = false,
+  }) {
+    final task = DownloadChapterLookupTask(
+      downloadKey: buildDownloadTaskKey(from, comicId),
+      chapterKeys: chapterKeys,
+      order: order,
+      fallbackFirst: fallbackFirst,
+      includeRecord: includeRecord,
+    );
+    return database.runInIsolateWithDb(
+      (db) => lookupDownloadedChapterInIsolate(db, task),
+    );
+  }
+
   /// 按章节 key 查找本地已下载章节，找不到返回 null。
   ///
   /// [chapterKey] 可以是逻辑 id / requestId / order 字符串中的任意一个。
@@ -129,27 +164,6 @@ class DownloadTaskRepository {
     } catch (_) {
       return null;
     }
-  }
-
-  /// 一次后台 isolate 调用完成：读下载记录、解析章节、匹配目标章节，可选返回记录本体。
-  Future<DownloadChapterLookup> lookupDownloadedChapter({
-    required String from,
-    required String comicId,
-    List<String> chapterKeys = const <String>[],
-    int? order,
-    bool fallbackFirst = false,
-    bool includeRecord = false,
-  }) {
-    final task = DownloadChapterLookupTask(
-      downloadKey: buildDownloadTaskKey(from, comicId),
-      chapterKeys: chapterKeys,
-      order: order,
-      fallbackFirst: fallbackFirst,
-      includeRecord: includeRecord,
-    );
-    return database.runInIsolateWithDb(
-      (db) => lookupDownloadedChapterInIsolate(db, task),
-    );
   }
 
   /// 已下载章节 id 集合：读取 `chapters`/`detailJson` + 解析全在 worker 池。
@@ -331,6 +345,38 @@ class DownloadTaskRepository {
     }
     await database.downloadTasks.putMany(interrupted);
     logger.i('重置了 ${interrupted.length} 个中断的下载任务');
+  }
+
+  /// 摘掉上次进程留下的「取消中」残留行，返回被摘掉的任务 key。
+  ///
+  /// 取消分两段落库：取消态先写进行，删行由当时在飞的 worker 在收尾时执行。
+  /// 进程被杀或 worker 没能结束时，这一行会永远留在库里：它的
+  /// `isCompleted == true`，队列调度与所有 `incompleteOnly` 查询都看不见它，
+  /// 于是再没有任何路径会去删它。只能启动时按取消态清一次。
+  ///
+  /// 只摘取消态的行：完成/失败/暂停的行是给用户看的，不动。
+  Future<List<String>> removeCancelledTaskRecords() async {
+    final orphans = (await database.downloadTasks.getAll())
+        .where((task) => task.isCompleted && _isCancelledRecord(task))
+        .toList();
+    if (orphans.isEmpty) return const [];
+
+    final removedKeys = orphans.map(downloadTaskKeyOf).toList();
+    await database.downloadTasks.removeByIds(
+      orphans.map((task) => task.id).toList(),
+    );
+    logger.i('清理了 ${removedKeys.length} 个取消后未收尾的下载任务记录');
+    return removedKeys;
+  }
+
+  /// 该行是否已被标记为取消。
+  ///
+  /// 认 `stateCode == 'cancelled'`（新数据）外还认状态文字，是为了清掉本仓
+  /// 改这个字段之前就已经卡住的旧行。
+  bool _isCancelledRecord(DownloadTask task) {
+    if (readPayload(task)?.stateCode == 'cancelled') return true;
+    final status = task.status;
+    return status.contains('取消') || status.toLowerCase().contains('cancel');
   }
 
   String _taskKeyOf(DownloadTask task) {

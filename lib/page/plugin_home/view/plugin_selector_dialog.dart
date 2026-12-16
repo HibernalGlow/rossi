@@ -3,9 +3,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/provider/plugin_registry_provider.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 插件选择器（CalmUI 版）：只列出标准位支持的已启用插件，不预调用探测。
 ///
 /// 自适应弹窗（手机底部抽屉 / 大屏居中卡片）+ 选中项 accentSoft 高亮，
@@ -185,11 +186,7 @@ class _PluginSelectorListState extends ConsumerState<_PluginSelectorList> {
               subtitle: uuid,
               leading: _PluginSelectorIcon(url: iconOf(uuid)),
               trailing: selected
-                  ? Icon(
-                      Icons.check_rounded,
-                      size: context.calmMetrics.iconButtonIconSize,
-                      color: c.accent,
-                    )
+                  ? GlyphIcon(AppGlyphs.check, size: context.calmMetrics.iconButtonIconSize, color: c.accent)
                   : null,
               onTap: () => Navigator.of(context).pop(uuid),
             ),
@@ -221,11 +218,7 @@ class _PluginSelectorIcon extends StatelessWidget {
           placeholder: Container(
             color: c.surface2,
             alignment: Alignment.center,
-            child: Icon(
-              Icons.extension_outlined,
-              size: m.isMobile ? 18 : 15,
-              color: c.text3,
-            ),
+            child: GlyphIcon(AppGlyphs.puzzle, size: m.isMobile ? 18 : 15, color: c.text3),
           ),
         ),
       ),

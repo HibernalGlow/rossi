@@ -44,6 +44,7 @@ pub fn replace_synced_comic_data(handle: i64, payload: &Value) -> Result<()> {
     let subscription_rows = rows("searchSubscriptions");
     let preference_rows = rows("readPreferences");
     let chapter_rows = rows("readChapters");
+    let chapter_mark_rows = rows("chapterReadMarks");
     let folder_rows = rows("folders");
     let link_rows = rows("links");
 
@@ -57,6 +58,7 @@ pub fn replace_synced_comic_data(handle: i64, payload: &Value) -> Result<()> {
             links::SPEC.table,
             reader::PREFERENCE_SPEC.table,
             reader::CHAPTER_SPEC.table,
+            reader::CHAPTER_MARK_SPEC.table,
         ] {
             repos::conn_delete(conn, table, None, &[])?;
         }
@@ -66,6 +68,7 @@ pub fn replace_synced_comic_data(handle: i64, payload: &Value) -> Result<()> {
         repos::conn_put_many(conn, &search_subscriptions::SPEC, &subscription_rows)?;
         repos::conn_put_many(conn, &reader::PREFERENCE_SPEC, &preference_rows)?;
         repos::conn_put_many(conn, &reader::CHAPTER_SPEC, &chapter_rows)?;
+        repos::conn_put_many(conn, &reader::CHAPTER_MARK_SPEC, &chapter_mark_rows)?;
         repos::conn_put_many(conn, &folders::SPEC, &folder_rows)?;
         repos::conn_put_many(conn, &links::SPEC, &link_rows)?;
         Ok(())
@@ -136,6 +139,10 @@ pub fn collect_all_data_json(
             collect(conn, &reader::PREFERENCE_SPEC)?,
         );
         push("comicReadChapter", collect(conn, &reader::CHAPTER_SPEC)?);
+        push(
+            "comicChapterReadMark",
+            collect(conn, &reader::CHAPTER_MARK_SPEC)?,
+        );
         push("searchBookmark", collect(conn, &bookmarks::SPEC)?);
         push(
             "searchSubscription",
@@ -261,6 +268,7 @@ fn clear_all_data(conn: &Connection, preserve_downloads: bool) -> Result<()> {
     }
     repos::conn_delete(conn, reader::PREFERENCE_SPEC.table, None, &[])?;
     repos::conn_delete(conn, reader::CHAPTER_SPEC.table, None, &[])?;
+    repos::conn_delete(conn, reader::CHAPTER_MARK_SPEC.table, None, &[])?;
     repos::conn_delete(conn, bookmarks::SPEC.table, None, &[])?;
     repos::conn_delete(conn, search_subscriptions::SPEC.table, None, &[])?;
     Ok(())
@@ -327,6 +335,11 @@ fn restore_all_data(
     for record in rows_of("comicReadChapter") {
         repos::conn_put(conn, &reader::CHAPTER_SPEC, &record)?;
     }
+    repos::conn_put_many(
+        conn,
+        &reader::CHAPTER_MARK_SPEC,
+        &rows_of("comicChapterReadMark"),
+    )?;
     for record in rows_of("searchBookmark") {
         repos::conn_put(conn, &bookmarks::SPEC, &record)?;
     }

@@ -7,7 +7,7 @@ import 'package:zephyr/page/mobile_nav_strip.dart';
 import 'package:zephyr/page/mobile_tab_scaffold.dart';
 import 'package:zephyr/page/search/widget/searchable_list_scaffold.dart';
 import 'package:zephyr/ui/components/nav_frames.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 class _MountTracker extends StatefulWidget {
   const _MountTracker({required this.label, required this.mountedLabels});

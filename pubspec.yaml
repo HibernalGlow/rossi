@@ -1,12 +1,16 @@
 name: zephyr
-description: "使用Flutter开发的漫画阅读应用，使用插件提供漫画源支持。"
+description: "使用 Flutter 开发的跨平台漫画阅读器，图源由插件提供。"
 publish_to: none
-version: 3.1.4+2227
+# Rossi 版本线独立于上游 Breeze（上游 3.1.4+2227 仅作同步基准）。
+# versionCode 必须大于已发布版本（2026-12-07 曾发布 2002），否则 Android 判降级。
+version: 0.2.0+2003
 
 environment:
   sdk: ^3.13.0
 
 dependencies:
+  archive: ^4.6.0 # 原生 CoreML 模型 ZIP 解压 / 测试 zip 夹具
+  image: ^4.9.2 # 超分输入：后台将原生解码后的 JXL/AVIF 像素编码为 PNG
   # 核心依赖
   flutter:
     sdk: flutter
@@ -23,9 +27,19 @@ dependencies:
   flutter_riverpod: ^3.5.0 # 状态: Riverpod 响应式状态管理
   riverpod_annotation: ^4.0.8 # 状态: Riverpod 3 注解
   event_bus: ^2.0.1 # 事件: 全局事件总线
+  rxdart: ^0.28.0 # 事件: 提示网关的流编排（分组/节流）
 
   # UI 组件与交互
   dynamic_color: ^2.1.0 # UI: 动态取色
+  venire_design_system: any # UI: 统一动态色源及宿主色板桥
+  venire_shapes: any # UI: 全局随机几何形状系统（VenireShapedButton / VenireShapeConfig）
+  venire_bento_detail: any # UI: Ptilo/Rossi 共用统一 Bento 详情面、模块卡与 Expressive 标签胶囊
+  venire_side_detail: any # UI: Rossi/泳道/Ptilo 共用侧栏详情多图（内嵌标签页/缩略条）
+  venire_settings_kit: any # UI: 统一设置搜索、Scroll Spy 与吸顶顶部导航条
+  venire_window_chrome: any # UI: 统一窗口内嵌/透明标题栏拖拽与红绿灯避让
+  venire_widget_grid: any # UI: 支持任意像素高度的自由小组件网格
+  venire_shared_download: any # 下载: 跨模块共享站点下载中心桥接
+  venire_diagnostics: any # 诊断: 跨模块共享性能图表、日志中心与一键截屏反馈
   loading_animation_widget: ^1.2.1 # UI: 加载动画合集
   photo_view: ^0.15.0 # UI: 图片缩放预览
   flutter_reorderable_grid_view: ^5.10.0 # UI: 可拖拽排序网格
@@ -38,6 +52,9 @@ dependencies:
   easy_refresh: ^4.0.0 # UI: 下拉刷新
   scrollview_observer: ^1.26.3 # UI: 滚动监听
   material_ui: ^1.0.1 # UI: Flutter 官方 Material 组件
+  material_new_shapes: ^1.0.0 # UI: Expressive 形状目录与连续路径变形
+  flutter_ray_menu: # UI: 独立多层轮盘组件
+    path: packages/flutter_ray_menu
 
   # 网络通信与内容解析
   flutter_inappwebview: ^6.1.5 # 网络: 内嵌 WebView
@@ -45,12 +62,13 @@ dependencies:
     path: third_party/desktop_webview_linux # 网络: Linux专用的webview
   url_launcher: ^6.3.1 # 网络: 调起系统链接
   connectivity_plus: ^7.1.0 # 网络: 状态监听
+  html: ^0.15.5+1 # 网络: HTML 解析
   flutter_socks_proxy: ^0.0.3 # 网络: SOCKS5 代理配置
   minio: ^3.5.8 # 网络: 对象存储
   typed_data: ^1.4.0 # 类型扩展
-  http: ^1.6.0 # 网络: breeze-server HTTP 客户端（纯 Dart，Web 可复用）
-  web_socket_channel: ^3.0.3 # 网络: breeze-server 实时事件（纯 Dart，Web 可复用）
-  web: ^1.1.2 # 网络: Web 端浏览器下载（package:web + dart:js_interop，WASM 安全）
+  http: ^1.6.0 # 网络: breeze-server HTTP 客户端
+  web_socket_channel: ^3.0.3 # 网络: breeze-server 实时事件
+  web: ^1.1.2 # 网络: Web 端浏览器下载
 
   # 数据模型与本地存储
   json_annotation: ^4.12.0 # 模型: JSON 注解
@@ -64,10 +82,14 @@ dependencies:
   image_picker: ^1.2.4
   image_picker_android: ^0.8.13+25
   image_picker_platform_interface: ^2.11.0
+  media_kit: ^1.2.0 # 视频: libmpv 绑定，跨五平台（ADR-0016）
+  media_kit_video: ^2.0.1 # 视频: 画面纹理上屏（不用它的控制条）
+  media_kit_libs_video: ^1.0.7 # 视频: 各平台 libmpv 预编译产物
   path_provider: ^2.1.5 # 文件: 常用目录路径
   path_provider_platform_interface: ^2.1.3 # 文件: OHOS 平台实现接口
   ffi: ^2.1.0 # 工具: FFI 字符串/内存分配
   path: ^1.9.0 # 文件: 路径处理
+  path_parsing: ^1.1.0 # 图标: 自绘 glyph 里的 SVG path 段（lib/icons/glyph.dart）
   open_file: ^4.0.0 # 文件: 系统打开文件
   gal: ^3.0.1 # 媒体: 保存到系统相册
   pool: ^1.5.2 # 工具: 并发资源池
@@ -105,7 +127,7 @@ dependencies:
   code_assets: ^2.0.0 # FFI: hooks/build.dart 使用的目标平台配置类型
   native_toolchain_rust: ^1.0.4 # FFI: Rust 构建工具
   hooks: ^2.1.0 # FFI: Dart 构建钩子
-  flutter_rust_bridge: ^2.10.0 # FFI: Flutter-Rust 桥接
+  flutter_rust_bridge: 2.13.0 # FFI: Flutter-Rust 桥接，与 Rust 侧精确锁定同版
   sentry_flutter: ^10.0.0 # 监控: 崩溃与异常上报
   vm_service: ^15.0.2 # 监控: 运行时内存监控
   worker_manager: ^7.2.9 # 并发: 全局 Isolate 任务池管理
@@ -113,7 +135,21 @@ dependencies:
     path: packages/coreml_upscale
   ncnn_ohos: # OHOS: ncnn C API（Dart FFI，仅鸿蒙加载）
     path: packages/ncnn_ohos
+  # Rossi 扩展依赖：工作台/设置与发现页的表达式 UI、分栏布局和本地平台交互。
+  # 上游目前未提供同等 API；保留这些独有消费者使用的实现。
+  plat:
+    path: vendor/plat
+  scroll_spy:
+    path: vendor/scroll_spy
+  multi_split_view: ^3.6.2
+  material_3_expressive: ^1.1.6
   flutter_sticky_header: ^0.11.0 # UI: 分组吸顶组头
+  venire_media_player:
+    path: ../../flutter/packages/venire_media_player
+  venire_contracts:
+    path: ../../flutter/packages/venire_contracts
+  venire_assets:
+    path: ../../flutter/packages/venire_assets
 
 dev_dependencies:
   # 测试与规范
@@ -121,7 +157,6 @@ dev_dependencies:
     sdk: flutter
   integration_test:
     sdk: flutter
-  archive: ^4.6.0 # 测试: 构造 zip/tar 导入夹具
   flutter_lints: ^6.0.0 # 规范: 官方 Lint 规则
 
   # 代码生成
@@ -137,36 +172,50 @@ dev_dependencies:
   flutter_native_splash: # 发布: 启动画面生成
 
 dependency_overrides:
+  # 共享 Venire 包仍声明 `venire_*: any`；Rossi 不经根 workspace 解析时，
+  # 统一 override 到同一份源码路径，避免被解析成 hosted 包。
+  dynamic_color: ^2.1.0
+  device_info_plus: ^13.0.0
+  flutter_rust_bridge: 2.13.0
   meta: ^1.19.0
   permission_handler_windows:
     git:
       url: https://github.com/deretame/flutter-permission-handler.git
       ref: 11aea60
       path: permission_handler_windows
+  venire_assets:
+    path: ../../flutter/packages/venire_assets
+  venire_bento_detail:
+    path: ../../flutter/packages/venire_bento_detail
+  venire_contracts:
+    path: ../../flutter/packages/venire_contracts
+  venire_design_system:
+    path: ../../flutter/packages/venire_design_system
+  venire_diagnostics:
+    path: ../../flutter/packages/venire_diagnostics
+  venire_media_player:
+    path: ../../flutter/packages/venire_media_player
+  venire_settings_kit:
+    path: ../../flutter/packages/venire_settings_kit
+  venire_shapes:
+    path: ../../flutter/packages/venire_shapes
+  venire_shared_download:
+    path: ../../flutter/packages/venire_shared_download
+  venire_side_detail:
+    path: ../../flutter/packages/venire_side_detail
+  venire_widget_board:
+    path: ../../flutter/packages/venire_widget_board
+  venire_widget_grid:
+    path: ../../flutter/packages/venire_widget_grid
+  venire_window_chrome:
+    path: ../../flutter/packages/venire_window_chrome
 
 # Flutter 配置
 flutter:
   uses-material-design: true
-  fonts:
-    - family: Pacifico-Regular
-      fonts:
-        - asset: asset/fonts/Pacifico-Regular.ttf
-    - family: JetBrainsMonoNL-Regular
-      fonts:
-        - asset: asset/fonts/JetBrainsMonoNL-Regular.ttf
-
-  # 资源文件配置
+  # 字体与图片资源统一在 flutter/packages/venire_assets 里声明一次，三个壳共用；
+  # 读取一律走 `packages/venire_assets/...` 键（常量见该包的 lib/venire_assets.dart）。
   assets:
-    - asset/nav.frames
-    - path: asset/image/app_icon.ico
-      platforms: [windows, linux, macos]
-    - path: asset/image/app-icon.png
-    - asset/image/error_image/404.png
-    - asset/image/bika_image/cat_forum.jpg
-    - asset/image/bika_image/cat_latest.jpg
-    - asset/image/bika_image/cat_leaderboard.jpg
-    - asset/image/bika_image/cat_random.jpg
-    - asset/image/assets/default_cover.png
     - .env.proxy
 
 sentry:

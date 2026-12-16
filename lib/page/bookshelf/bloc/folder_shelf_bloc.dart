@@ -8,6 +8,7 @@ import 'package:zephyr/page/bookshelf/models/shelf_page_mode.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
+
 import 'package:zephyr/page/bookshelf/bloc/folder_shelf_event.dart';
 import 'package:zephyr/page/bookshelf/bloc/folder_shelf_state.dart';
 export 'package:zephyr/page/bookshelf/bloc/folder_shelf_event.dart';
@@ -651,5 +652,3 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     add(const FolderShelfLoadRequested());
   }
 }
-
-/// 历史无文件夹体系：查询、解码、映射与搜索文本全部在后台 isolate 任务中完成。

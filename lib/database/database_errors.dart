@@ -7,7 +7,7 @@ library;
 
 /// 当前 schema 版本，与 `rust/breeze-core/src/db/schema.rs` 的
 /// `CURRENT_SCHEMA_VERSION` 保持一致。
-const int currentSchemaVersion = 4;
+const int currentSchemaVersion = 5;
 
 /// 库版本比应用新：需要升级客户端，而不是继续读写。
 class DatabaseIncompatibleException implements Exception {

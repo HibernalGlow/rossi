@@ -1,8 +1,14 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/color_theme_types.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/util/theme/expressive_theme_controller.dart';
+import 'package:zephyr/util/theme/tweakcn_color.dart';
 
-/// 单个预设色块：柔和圆角色卡 + 选中描边与勾选角标（全部走 context.calm）。
+import 'package:venire_design_system/icons.dart';
+/// 预设色块：
+/// - 默认 Expressive 主题：圆形样本 + 主色描边与自适应对比度勾选；
+/// - 可选 CalmUI 原版主题：柔和圆角色卡 + 选中描边与角标。
 class ColorThemeItem extends StatelessWidget {
   const ColorThemeItem({
     super.key,
@@ -17,76 +23,71 @@ class ColorThemeItem extends StatelessWidget {
   final Color currentColor;
   final ValueChanged<Color> onColorSelected;
   final double swatchSize;
-
-  /// 定宽而不是用 `screenWidth / 4 - 30`，窄屏与多列换行都不会溢出。
   final double itemWidth;
 
   @override
   Widget build(BuildContext context) {
-    final c = context.calm;
-    final m = context.calmMetrics;
     final selected = currentColor.toARGB32() == colorInfo.color.toARGB32();
-
-    return MouseRegion(
-      cursor: SystemMouseCursors.click,
-      child: GestureDetector(
-        onTap: () => onColorSelected(colorInfo.color),
-        child: SizedBox(
-          width: itemWidth,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              AnimatedContainer(
-                duration: const Duration(milliseconds: 140),
-                width: swatchSize,
-                height: swatchSize,
-                decoration: BoxDecoration(
-                  color: colorInfo.color,
-                  borderRadius: BorderRadius.circular(14),
-                  border: Border.all(
-                    color: selected ? c.accent : c.border,
-                    width: selected ? 2.4 : 1,
+    if (ExpressiveThemeController.instance.isCalmTheme) {
+      final c = context.calm;
+      final m = context.calmMetrics;
+      return MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          onTap: () => onColorSelected(colorInfo.color),
+          child: SizedBox(
+            width: itemWidth,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 140),
+                  width: swatchSize,
+                  height: swatchSize,
+                  decoration: BoxDecoration(
+                    color: colorInfo.color,
+                    borderRadius: BorderRadius.circular(14),
+                    border: Border.all(
+                      color: selected ? c.accent : c.border,
+                      width: selected ? 2.4 : 1,
+                    ),
+                    boxShadow: selected ? c.shadowSm : null,
                   ),
-                  boxShadow: selected ? c.shadowSm : null,
-                ),
-                child: selected
-                    ? Align(
-                        alignment: Alignment.bottomRight,
-                        child: Container(
-                          width: 17,
-                          height: 17,
-                          decoration: BoxDecoration(
-                            color: c.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: c.surface, width: 1.6),
+                  child: selected
+                      ? Align(
+                          alignment: Alignment.bottomRight,
+                          child: Container(
+                            width: 17,
+                            height: 17,
+                            decoration: BoxDecoration(
+                              color: c.accent,
+                              shape: BoxShape.circle,
+                              border: Border.all(color: c.surface, width: 1.6),
+                            ),
+                            alignment: Alignment.center,
+                            child: GlyphIcon(AppGlyphs.check, size: 10, color: c.accentFg),
                           ),
-                          alignment: Alignment.center,
-                          child: Icon(
-                            Icons.check_rounded,
-                            size: 10,
-                            color: c.accentFg,
-                          ),
-                        ),
-                      )
-                    : null,
-              ),
-              const SizedBox(height: 6),
-              Text(
-                colorInfo.localizedLabel,
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                textAlign: TextAlign.center,
-                textHeightBehavior: kCalmTextHeightBehavior,
-                strutStyle: calmStrut(m.caption),
-                style: TextStyle(
-                  fontSize: m.caption,
-                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                  color: selected ? c.accent : c.text2,
-                  height: 1.2,
-                  leadingDistribution: TextLeadingDistribution.even,
+                        )
+                      : null,
                 ),
-              ),
-            ],
+                const SizedBox(height: 6),
+                Text(
+                  colorInfo.localizedLabel,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  textAlign: TextAlign.center,
+                  textHeightBehavior: kCalmTextHeightBehavior,
+                  strutStyle: calmStrut(m.caption),
+                  style: TextStyle(
+                    fontSize: m.caption,
+                    fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                    color: selected ? c.accent : c.text2,
+                    height: 1.2,
+                    leadingDistribution: TextLeadingDistribution.even,
+                  ),
+                ),
+              ],
+            ),
           ),
         ),
       );

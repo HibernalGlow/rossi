@@ -4,6 +4,7 @@ import 'package:stream_transform/stream_transform.dart';
 import 'package:zephyr/page/comic_read/bloc/page_event.dart';
 import 'package:zephyr/page/comic_read/bloc/page_state.dart';
 import 'package:zephyr/page/comic_read/method/get_local_info.dart';
+import 'package:zephyr/page/comic_read/method/local_read_source_adapter.dart';
 import 'package:zephyr/page/comic_read/method/get_plugin_read_snapshot.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/type/enum.dart';
@@ -33,12 +34,15 @@ class PageBloc extends Bloc<PageEvent, PageState> {
     emit(state.copyWith(status: PageStatus.initial));
 
     try {
+      final isLocal = isLocalComicSource(event.from, event.comicId);
       final isDownload =
           event.type == ComicEntryType.download ||
           event.type == ComicEntryType.historyAndDownload;
 
       late final NormalComicEpInfo result;
-      if (isDownload) {
+      if (isLocal) {
+        result = await getLocalComicEpInfo(event.comicId);
+      } else if (isDownload) {
         result = await getPluginInfoFromLocal(
           event.from,
           event.comicId,

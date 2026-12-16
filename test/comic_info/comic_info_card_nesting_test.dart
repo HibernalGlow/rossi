@@ -5,7 +5,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/comic_info/widgets/comic_operation.dart';
 import 'package:zephyr/page/comic_info/widgets/creator_info.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/creator_link_card.dart';
 
 import '../support/global_setting_test_helper.dart';

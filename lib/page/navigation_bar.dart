@@ -1,103 +1,146 @@
 import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show defaultTargetPlatform;
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/page/mobile_tab_scaffold.dart';
-import 'package:zephyr/config/client_mode/app_client_mode.dart';
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:persistent_bottom_nav_bar/persistent_bottom_nav_bar.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/provider/comic_follow_provider.dart';
-import 'package:zephyr/provider/global_setting_provider.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
-import 'package:zephyr/provider/search_subscription_provider.dart';
+import 'package:zephyr/gpu/gpu_present_page.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
+import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/service/lifecycle/foreground_task/foreground_task_service.dart';
-import 'package:zephyr/service/lifecycle/ios_background_keep_alive_service.dart';
-import 'package:zephyr/service/lifecycle/ohos_background_task_service.dart';
 import 'package:zephyr/service/lifecycle/notification_service.dart';
+import 'package:zephyr/service/notify/notify_topic.dart';
+import 'package:zephyr/service/open_intent/open_intent_consumer.dart';
 import 'package:zephyr/service/update/check_update.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/gpu/local_file_tree_sheet.dart';
+import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/error/error_filter.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/widgets/memory/memory_overlay_widget.dart';
+import 'package:zephyr/widgets/image_sleep.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 import 'package:zephyr/main.dart';
-import 'package:zephyr/network/server/breeze_server_ws.dart';
-import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/network/sync/comic_sync_core.dart';
 import 'package:zephyr/network/sync/sync_service.dart';
 import 'package:zephyr/util/async/debouncer.dart';
-import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/util/event/event.dart';
-import 'package:zephyr/widgets/dialog.dart';
-import 'package:zephyr/page/bookshelf/bookshelf.dart';
-import 'package:zephyr/page/discover/view/discover_page.dart';
-import 'package:zephyr/page/more/view/more.dart';
-import 'package:zephyr/page/plugin_home/plugin_home.dart';
-import 'package:zephyr/util/platform/platform_compat.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    hide
+        NavigationDock,
+        NavigationDockDestination,
+        clampNarrowNavigationWidth,
+        kDefaultNarrowNavigationWidth,
+        kMaxNarrowNavigationWidth,
+        kMinNarrowNavigationWidth;
+import 'package:venire_window_chrome/venire_window_chrome.dart';
+import 'package:zephyr/widgets/navigation/navigation_customization_dialog.dart';
+import 'package:zephyr/widgets/navigation/navigation_dock.dart';
+import 'package:zephyr/widgets/navigation/navigation_layout.dart';
+import 'package:zephyr/widgets/navigation/rossi_navigation_visual_prefs.dart';
+import 'package:zephyr/widgets/navigation/navigation_entries.dart';
+import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
+import 'package:zephyr/workspace/model/workspace_presence.dart';
+import 'package:zephyr/workspace/model/workspace_startup.dart';
+import 'package:zephyr/workspace/router/configured_workspace_route.dart';
+import 'package:zephyr/icons/icons.dart';
+
+part 'navigation_bar_layout.dart';
 
 @RoutePage()
-class NavigationBar extends ConsumerStatefulWidget {
+class NavigationBar extends StatefulWidget {
   const NavigationBar({super.key});
 
   @override
-  ConsumerState<NavigationBar> createState() => _NavigationBarState();
+  State<NavigationBar> createState() => _NavigationBarState();
 }
 
-class _NavigationBarState extends ConsumerState<NavigationBar> {
-  // _selectedBaseIndex 为规范 tab 序号：0 首页，1 云收藏，2 书架，3 发现，4 更多；
-  // 前两项可隐藏，实际位置由可见列表换算，切换开关时保持指向同一页面。
-  int _selectedBaseIndex = 0;
+class _NavigationBarState extends State<NavigationBar> {
+  // _controller 控制底部导航栏 / 底栏插槽与页面切换
+  late PersistentTabController _controller;
+
+  /// 当前页的**身份**，不是下标。
+  ///
+  /// 侧栏与底部 Dock 各有自己的条目清单（用户在「自定义导航」里能增删排序），
+  /// 同一页在两边下标不同 —— 记下标会在切布局或改清单时指到别的页上。
+  ///
+  /// 它**永远落在一个页面上**：清单里还有「动作」（工作台 / 打开本地漫画 /
+  /// GPU 上屏 / 搜索），那些点了推路由、不换页，不能当「当前页」。
+  /// `null` = 还没定：`build` 会把它落到清单里第一条页面（开屏页见
+  /// `_entryForWelcomeIndex`）。
+  NavigationEntryId? _currentPageId;
+
+  /// 当前这一支布局的条目清单（身份，按显示顺序）。由 `build` 每帧刷新，
+  /// 供 `_handleExitOnBack` 这类离 build 很远的回调把身份换算成下标。
+  List<NavigationEntryId> _activePageIds = const [];
+
+  /// 去过哪些页。
+  ///
+  /// `IndexedStack` 会把所有页一次建起来（改造前手机那支是懒建的），而开屏
+  /// 只该建书架那一页 —— 于是没去过的页一律摆个空盒子。按**身份**记而不是
+  /// 按下标：清单一改（用户在自定义里增删排序），下标会指到别的页上。
+  final Set<NavigationEntryId> _visitedPages = <NavigationEntryId>{};
+
+  // 切换侧栏 / Dock 时在同一帧搬移内容栈，保留两边共有页面的滚动及交互状态。
+  final _pageSwitcherKey = GlobalKey();
   final debouncer = Debouncer(milliseconds: 100);
   DateTime? _lastLoginNavigateAt;
   String? _lastLoginPluginId;
-  DateTime? _lastToastShownAt;
-  (ToastType, String?, String, Duration)? _lastToastEvent;
+  late HideOnScrollSettings hideOnScrollSettings;
   Timer? _autoSyncTimer;
-  ProviderSubscription<GlobalSettingState>? _globalSettingSubscription;
-  StreamSubscription<BreezeServerEvent>? _serverSyncSubscription;
+  StreamSubscription<GlobalSettingState>? _globalSettingSubscription;
   StreamSubscription<NoticeSync>? _noticeSyncSubscription;
   StreamSubscription<NeedLogin>? _needLoginSubscription;
-  StreamSubscription<ToastEvent>? _toastSubscription;
   late Duration _autoSyncInterval;
   bool _autoSyncRunning = false;
+
+  /// 系统右键菜单递来的路径（见 `lib/service/open_intent/`）。
+  StreamSubscription<List<String>>? _openIntentSubscription;
 
   static bool _notificationsInitialized = false; // ← 使用静态变量，跨实例共享
   bool _isInitializingNotifications = false;
   static bool _followUpdateChecked = false;
 
+  /// 「启动直接进工作台」**每个进程只做一次**。
+  ///
+  /// 这一层万一被重建（换语言、换主题都会把整棵树重建），不该再弹一次工作台 ——
+  /// 那时用户多半已经主动从里面退出来过了，再弹就成了关不掉的东西。
+  static bool _workspaceAutoOpenHandled = false;
+
   @override
   void initState() {
     super.initState();
+    unawaited(RossiNavigationVisualPrefs.instance.ensureLoaded());
     WidgetsBinding.instance.addPostFrameCallback((_) async {
       if (!mounted) return;
-      // 应用更新检查依赖原生安装包 / dart:io 下载，浏览器里没有对应能力。
-      if (!isWeb) {
-        checkUpdate(context);
-      }
+      checkUpdate(context);
       _autoSync();
-      manageCacheSize(ref);
+      manageCacheSize(context);
       await DownloadQueueManager.instance.resetStuckTasks();
       await DownloadQueueManager.instance.watchTasks(
         startupResumeDelay: const Duration(minutes: 1),
       );
-      if (BreezePlatform.isAndroid) {
+      if (Platform.isAndroid) {
         await ForegroundTaskService.instance.syncOnAppStart();
-      } else if (BreezePlatform.isOhos) {
-        await OhosBackgroundTaskService.instance.syncOnAppStart();
-      } else if (BreezePlatform.isIOS) {
-        await IosBackgroundKeepAliveService.instance.syncOnAppStart();
       }
     });
-    final globalSetting = ref.read(globalSettingNotifierProvider);
-    _selectedBaseIndex = _normalizeBaseIndex(
-      globalSetting.welcomePageNum,
-      globalSetting,
-    );
+    final globalSetting = context.read<GlobalSettingCubit>().state;
+    // 开屏页存的仍然是**下标**（`welcomePageNum`，可能带着云端同步来的旧值），
+    // 这里按**出厂清单**解成身份。
+    _currentPageId = _entryForWelcomeIndex(globalSetting.welcomePageNum);
+    _controller = PersistentTabController(initialIndex: 0);
+    // 启动落点。开关关着、或本机没有工作台入口时它逐字不动。
+    _maybeOpenWorkspaceOnStart(globalSetting.startWithWorkspace);
     ForegroundTaskService.instance.init();
 
     initializeNotificationsOnce();
@@ -107,232 +150,644 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
     _autoSyncInterval = globalSetting.syncSetting.syncIntervalUnit.durationFor(
       globalSetting.syncSetting.syncInterval,
     );
-    // 完整 C/S 模式下同步全部由服务端执行（数据只在服务端一份），客户端
-    // 不再跑本地定时器，而是订阅 `/api/v1/ws` 的 `sync.succeeded` / `sync.failed`
-    // 来刷新缓存与提示。
-    if (AppClientModeStore.isServerMode) {
-      _watchServerSync();
-    } else {
-      _restartAutoSyncTimer();
-    }
-    _globalSettingSubscription = ref.listenManual(
-      globalSettingNotifierProvider,
-      (previous, state) {
-        if (AppClientModeStore.isServerMode) return;
-        final next = state.syncSetting.syncIntervalUnit.durationFor(
-          state.syncSetting.syncInterval,
-        );
-        if (next == _autoSyncInterval) {
-          return;
-        }
-        _autoSyncInterval = next;
-        _restartAutoSyncTimer();
-      },
-    );
+    _restartAutoSyncTimer();
+    _globalSettingSubscription = context
+        .read<GlobalSettingCubit>()
+        .stream
+        .listen((state) {
+          final next = state.syncSetting.syncIntervalUnit.durationFor(
+            state.syncSetting.syncInterval,
+          );
+          if (next == _autoSyncInterval) {
+            return;
+          }
+          _autoSyncInterval = next;
+          _restartAutoSyncTimer();
+        });
 
-    // 用来手动触发同步（C/S 模式下 `_autoSync` 自己会跳过，服务端排期器负责跑）。
+    // 用来手动触发同步
     _noticeSyncSubscription = eventBus.on<NoticeSync>().listen((event) {
+      if (!mounted) return;
       _autoSync(force: event.force);
     });
 
     _needLoginSubscription = eventBus.on<NeedLogin>().listen((event) {
+      if (!mounted) return;
       _goToLoginPage(event.from, message: event.message);
     });
 
-    _toastSubscription = eventBus.on<ToastEvent>().listen((event) {
-      _showToast(event);
-    });
+    _openIntentSubscription = bindOpenIntents(context);
   }
 
   @override
   void dispose() {
-    _globalSettingSubscription?.close();
+    _globalSettingSubscription?.cancel();
     _autoSyncTimer?.cancel();
-    _serverSyncSubscription?.cancel();
     _noticeSyncSubscription?.cancel();
     _needLoginSubscription?.cancel();
-    _toastSubscription?.cancel();
+    _openIntentSubscription?.cancel();
+    _controller.dispose();
     super.dispose();
   }
 
+  /// 导航动作、侧栏按钮和启动落点共用的入口。
+  void _openWorkspace() => openConfiguredWorkspace(context);
+
+  /// 启动后是否**直接**进工作台（判定见 `resolveStartupLanding`）。
+  ///
+  /// 排到首帧之后：工作台是整页、`initState` 期间这一层
+  /// 还没进 Navigator；而「有没有入口」要看 `MediaQuery`（`isTablet`）——
+  /// 两者都要求先有帧。落点（桌面 / 移动宿主）由 [_openWorkspace] 统一分流。
+  void _maybeOpenWorkspaceOnStart(bool startWithWorkspace) {
+    if (_workspaceAutoOpenHandled) return;
+    _workspaceAutoOpenHandled = true;
+    // 移动版启动不再自动跳转到工作台，仅保留桌面端的开屏直达。
+    if (!isWorkspaceDesktopPlatform(defaultTargetPlatform)) return;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final landing = resolveStartupLanding(
+        startWithWorkspace: startWithWorkspace,
+        workspaceEntryAvailable: workspaceAvailableOnDevice(context),
+      );
+      if (landing != StartupLanding.workspace) return;
+      _openWorkspace();
+    });
+  }
+
   @override
-  Widget build(BuildContext context) {
-    final globalSettingState = ref.watch(globalSettingNotifierProvider);
-    // 开关仅在 Android 展示；同时限制实际行为，避免同步设置后影响其他平台。
-    final backPressExitEnabled =
-        BreezePlatform.isAndroid && globalSettingState.backPressExitEnabled;
-    // 隐藏中的当前页可能是被开关关掉的 tab，这里把它挪到最近的可见页，
-    // 可见位置由规范序号换算，确保开关切换时仍停留在同一页面。
-    _selectedBaseIndex = _normalizeBaseIndex(
-      _selectedBaseIndex,
-      globalSettingState,
-    );
-    final visibleBaseIndexes = _visibleBaseIndexes(globalSettingState);
-    final pageList = _buildPageList(globalSettingState);
-    final navItems = _navItems(globalSettingState);
-    return MemoryOverlayWidget(
-      enabled: globalSettingState.enableMemoryDebug,
-      updateInterval: Duration(seconds: 1),
-      child: Builder(
-        builder: (context) {
-          if (isTablet(context) ||
-              BreezePlatform.isWindows ||
-              BreezePlatform.isLinux ||
-              BreezePlatform.isMacOS) {
-            return _buildTabletLayout(
-              pageList: pageList,
-              navItems: navItems,
-              visibleBaseIndexes: visibleBaseIndexes,
-            );
-          } else {
-            final visibleIndex = visibleBaseIndexes.indexOf(_selectedBaseIndex);
-            return MobileTabScaffold(
-              key: ValueKey(Object.hashAll(visibleBaseIndexes)),
-              pages: pageList,
-              items: navItems,
-              index: visibleIndex < 0 ? 0 : visibleIndex,
-              onChanged: (index) => setState(() {
-                _selectedBaseIndex = visibleBaseIndexes[index];
-              }),
-              exitOnBack: backPressExitEnabled,
-              useLegacyNavBar: globalSettingState.useLegacyNavigationBar,
-            );
-          }
-        },
-      ),
+  Widget build(BuildContext context) => _buildNavigationLayout();
+
+  /// 把「当前页身份」落到这一支的清单上，返回它在清单里的下标。
+  ///
+  /// 身份**不是**从下标反推的：清单被改过（某条被隐藏、被拖到别处）之后，
+  /// 原来的下标指向的是另一条，而身份仍然指得回同一条。
+  ///
+  /// 返回的下标**一定落在一个页面上**：清单里可能有动作（工作台 / 搜索…），
+  /// 它们点了不换页、不能当选中项 —— 否则「按下的那一格」与「画面上那一页」
+  /// 会错开。清单里一条页面都不剩的极端情况本该由 `decodeNavigationEntryIds`
+  /// 挡住（那样会退回出厂清单），这里再用 `orElse` 兜一层，不留空指针。
+  int _syncSelection(List<NavigationEntryId> entries) {
+    final current = _currentPageId;
+    final resolved =
+        (current != null && current.isPage && entries.contains(current))
+        ? current
+        : entries.firstWhere((id) => id.isPage, orElse: () => entries.first);
+    _currentPageId = resolved;
+    _activePageIds = entries;
+    return entries.indexOf(resolved);
+  }
+
+  /// 切到某一条（侧栏、Dock、旧布局底栏三个入口共用）。
+  ///
+  /// 动作条目走的是「推一条路由」而不是换页：它不改 `_currentPageId`，
+  /// 底栏的 lens 因此留在原地 —— 与改造前那几颗固定在侧栏底部的按钮同一行为。
+  void _handleToEntry(NavigationEntryId id) {
+    if (id.isAction) {
+      _invokeAction(id);
+      return;
+    }
+    if (_currentPageId == id) return;
+    setState(() => _currentPageId = id);
+  }
+
+  /// 动作条目点下去干什么。
+  ///
+  /// 「推哪条路由」留在这一层（只有这里牵得进 `router.gr.dart`），
+  /// `navigation_entries.dart` 因此还是纯的、判据里挂得起来。
+  void _invokeAction(NavigationEntryId id) {
+    switch (id) {
+      case NavigationEntryId.workspace:
+        _openWorkspace();
+      case NavigationEntryId.openLocalComic:
+        unawaited(_openLocalComic());
+      case NavigationEntryId.gpuPresent:
+        _openGpuPresent();
+      case NavigationEntryId.search:
+        _openSearch();
+      case NavigationEntryId.customizeNavigation:
+        unawaited(_openNavigationCustomization());
+      // 页面不是动作 —— `isAction` 已经挡在上面，这几个 case 只是让 switch
+      // 穷尽；加新动作时忘了在这儿派发，编译器不会响，所以宁可穷举。
+      case NavigationEntryId.bookshelf:
+      case NavigationEntryId.discover:
+      case NavigationEntryId.more:
+      case NavigationEntryId.pluginHome:
+      case NavigationEntryId.pluginCloudFavorite:
+        break;
+    }
+  }
+
+  /// 旧布局（`NavigationRail` / `PersistentTabView`）只认得页面。
+  ///
+  /// 那两支没有「点一下推路由、也不高亮」这种格子，所以被用户摆进主区的
+  /// 动作在这一支里会让位 —— 它们由 [build] 里的 `_legacyRailActions` 补到
+  /// 栏底那一排去，不会因为换个壳就消失。
+  List<NavigationEntryId> _pageEntries(List<NavigationEntryId> entries) => [
+    for (final id in entries)
+      if (id.isPage) id,
+  ];
+
+  /// 旧侧栏（`NavigationRail`）栏底那一排动作。
+  ///
+  /// 取**全部**动作而不是用户那段底部清单，理由见 [build] 里调用点的注释
+  /// （「关掉开关 = 回到改造前那一屏」，且主区里的动作在旧布局里没有位置）。
+  /// 唯一的例外是「搜索」—— 那一支在栏底单独挂了它一颗按钮（改造前就是
+  /// 这样），全量传进去会画两遍。
+  List<NavigationEntryId> _legacyRailActions(List<NavigationEntryId> allowed) =>
+      [
+        for (final id in allowed)
+          if (id.isAction && id != NavigationEntryId.search) id,
+      ];
+
+  /// 当前页在 [pages] 里的下标（旧布局用 —— 那边的下标空间是「只有页面」）。
+  int _indexInPages(List<NavigationEntryId> pages) {
+    final current = _currentPageId;
+    final index = current == null ? -1 : pages.indexOf(current);
+    return index < 0 ? 0 : index;
+  }
+
+  /// 页面栈。
+  ///
+  /// 用 `IndexedStack` 而不是每帧重建：切走再切回来时，页面自己的滚动位置与
+  /// 内部状态都还在（与改造前 `PersistentTabView` 的 `stateManagement` 同效）。
+  /// 未去过的页摆空盒子，理由见 `_visitedPages`。
+  ///
+  /// 下标按**条目**对齐（`IndexedStack` 的 index 就是清单下标），动作条目那几格
+  /// 拿到的永远是 `SizedBox.shrink()`（`build()` 的约定）且从不是选中项。
+  Widget _buildPageSwitcher({
+    required List<NavigationEntryId> entries,
+    required int selectedIndex,
+  }) {
+    _visitedPages
+      ..removeWhere((id) => !entries.contains(id))
+      ..add(entries[selectedIndex]);
+    return ListenableBuilder(
+      key: _pageSwitcherKey,
+      listenable: WorkspacePresence.present,
+      builder: (context, _) {
+        final workspacePresent = WorkspacePresence.present.value;
+        return WorkspaceImageSleepScope(
+          asleep: workspacePresent,
+          child: IndexedStack(
+            index: selectedIndex,
+            sizing: StackFit.expand,
+            children: [
+              for (final (index, id) in entries.indexed)
+                KeyedSubtree(
+                  key: ValueKey(id),
+                  child: TickerMode(
+                    enabled: !workspacePresent && index == selectedIndex,
+                    child: ExcludeFocus(
+                      excluding: workspacePresent || index != selectedIndex,
+                      child: RepaintBoundary(
+                        child: _visitedPages.contains(id)
+                            ? id.build()
+                            : const SizedBox.shrink(),
+                      ),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        );
+      },
     );
   }
 
-  // 平板 / 桌面布局：CalmUI 轻盈侧边导航轨
-  Widget _buildTabletLayout({
-    required List<Widget> pageList,
-    required List<CalmNavItem> navItems,
-    required List<int> visibleBaseIndexes,
+  // ── 新版：Arc 侧栏（桌面 / 平板） ──────────────────────────────────────────
+
+  /// 桌面 / 平板这一支：左侧栏（FlClash 的 Arc 化改造）+ 右侧内容。
+  ///
+  /// 侧栏自己处理展开态（够宽就地撑开、不够宽走浮层），也自己带底部动作区，
+  /// 所以这里只负责把两列拼起来。
+  ///
+  /// [entries] 是**主区**（页面与动作都能放，动作点了推路由、不高亮）；
+  /// [bottomEntries] 是**底部快捷区**（只放动作）。两段互斥，见 `build`。
+  ///
+  /// 那颗写死的「自定义导航」按钮退役了：它现在是一条普通动作
+  /// （[NavigationEntryId.customizeNavigation]，默认就摆在底部快捷区里），
+  /// 于是既能换位置也能隐藏。`onCustomize` 传 `null` 之后侧栏就不会再画它；
+  /// 那个参数留着是为了不离上游太远（见 `navigation_sidebar.dart` 的边界表）。
+  Widget _buildSidebarLayout({
+    required List<NavigationEntryId> entries,
+    required int selectedIndex,
+    required bool expanded,
+    required List<NavigationEntryId> bottomEntries,
   }) {
-    final c = context.calm;
-    final m = context.calmMetrics;
-    final visibleIndex = visibleBaseIndexes.indexOf(_selectedBaseIndex);
-    final selectedIndex = visibleIndex < 0 ? 0 : visibleIndex;
-    return Scaffold(
-      backgroundColor: c.bg,
-      body: Row(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final chromeTopInset = chrome?.topInset ?? 0.0;
+    final fusedTitleBar = chrome?.contentUnderTitleBar ?? false;
+    final transparentTitleBar = !fusedTitleBar && chromeTopInset > 0;
+    final activeId = entries[selectedIndex].name;
+    final visualPrefs = RossiNavigationVisualPrefs.instance;
+
+    final rightPane = _buildPageSwitcher(
+      entries: entries,
+      selectedIndex: selectedIndex,
+    );
+
+    return ListenableBuilder(
+      listenable: visualPrefs,
+      builder: (context, _) {
+        final resolvedLayers = visualPrefs.resolvedLayersMap(entries);
+        return VenireNavigationLayerBuilder(
+          layers: resolvedLayers,
+          activeId: activeId,
+          builder: (context, activeLayers) {
+            final row = Row(
+              children: [
+                NavigationSidebar(
+                  destinations: [
+                    for (final id in entries)
+                      SidebarDestination(
+                        id: id.name,
+                        glyph: id.glyph,
+                        label: id.label,
+                        energyFamily: energyFamilyForRossiEntry(id),
+                        layers: activeLayers[id.name],
+                        layeredIcon: visualPrefs.layeredIcons,
+                        isAction: id.isAction,
+                      ),
+                  ],
+                  selectedIndex: selectedIndex,
+                  expanded: expanded,
+                  onSelected: (index) => _handleToEntry(entries[index]),
+                  onToggle: _toggleSidebarExpanded,
+                  windowControls: fusedTitleBar
+                      ? chrome!.trafficLightsArea
+                      : Size.zero,
+                  topSpacerBuilder: fusedTitleBar && chromeTopInset > 0
+                      ? (_, height) => VenireTrafficLightsSpacer(height: height)
+                      : null,
+                  actions: [
+                    for (final id in bottomEntries)
+                      SidebarAction(
+                        id: id.name,
+                        glyph: id.glyph,
+                        label: id.label,
+                        onTap: () => _invokeAction(id),
+                      ),
+                  ],
+                  onCustomize: null,
+                  customizeLabel: null,
+                ),
+                Expanded(
+                  child: fusedTitleBar && chromeTopInset > 0
+                      ? Stack(
+                          children: [
+                            Positioned.fill(child: rightPane),
+                            Positioned(
+                              top: 0,
+                              left: 0,
+                              right: 0,
+                              height: chromeTopInset,
+                              child: VenireTitleBarDragArea(
+                                doubleTapEnabled: false,
+                                child: SizedBox.expand(),
+                              ),
+                            ),
+                          ],
+                        )
+                      : rightPane,
+                ),
+              ],
+            );
+
+            return Scaffold(
+              backgroundColor: context.backgroundColor,
+              body: SafeArea(
+                top: false,
+                bottom: false,
+                child: transparentTitleBar
+                    ? Column(
+                        children: [
+                          VenireTrafficLightsSpacer(height: chromeTopInset),
+                          Expanded(child: row),
+                        ],
+                      )
+                    : row,
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── 新版：悬浮 Dock（窄屏 / 手机） ─────────────────────────────────────────
+
+  Widget _buildDockLayout({
+    required List<NavigationEntryId> entries,
+    required int selectedIndex,
+    required bool backPressExitEnabled,
+    required List<NavigationEntryId> bottomEntries,
+    required bool longPressCustomize,
+    required Duration longPressDuration,
+  }) {
+    final chrome = VenireWindowChromeScope.maybeOf(context);
+    final chromeTopInset = chrome?.topInset ?? 0.0;
+    final fusedTitleBar = chrome?.contentUnderTitleBar ?? false;
+    final transparentTitleBar = !fusedTitleBar && chromeTopInset > 0;
+    final activeId = entries[selectedIndex].name;
+    final visualPrefs = RossiNavigationVisualPrefs.instance;
+
+    Widget body = _buildPageSwitcher(
+      entries: entries,
+      selectedIndex: selectedIndex,
+    );
+    if (transparentTitleBar) {
+      body = Column(
         children: [
-          CalmNavRail(
-            items: navItems,
-            currentIndex: selectedIndex,
-            fullHeight: true,
-            instant: eInkInstantRoutes,
-            onChanged: (int index) {
-              setState(() {
-                _selectedBaseIndex = visibleBaseIndexes[index];
-              });
-            },
-            footer: CalmIconButton(
-              icon: Icons.search_rounded,
-              tooltip: t.common.search,
-              size: m.isMobile ? 48 : null,
-              iconSize: m.isMobile ? 24 : null,
-              onPressed: () {
-                context.pushRoute(
-                  SearchRoute(
-                    searchState: SearchStates.initial(),
-                    aggregateMode: true,
-                  ),
-                );
-              },
-            ),
-          ),
-          Expanded(
-            child: MediaQuery.removePadding(
-              context: context,
-              removeLeft: true,
-              child: IndexedStack(index: selectedIndex, children: pageList),
+          VenireTrafficLightsSpacer(height: chromeTopInset),
+          Expanded(child: body),
+        ],
+      );
+    } else if (fusedTitleBar && chromeTopInset > 0) {
+      body = Stack(
+        children: [
+          Positioned.fill(child: body),
+          Positioned(
+            top: 0,
+            left: 0,
+            right: 0,
+            height: chromeTopInset,
+            child: VenireTitleBarDragArea(
+              doubleTapEnabled: false,
+              child: SizedBox.expand(),
             ),
           ),
         ],
+      );
+    }
+    final scaffoldBody = backPressExitEnabled
+        ? PopScope(
+            canPop: false,
+            onPopInvokedWithResult: (didPop, _) {
+              if (didPop) return;
+              unawaited(_handleExitOnBack(null));
+            },
+            child: body,
+          )
+        : body;
+
+    return ListenableBuilder(
+      listenable: visualPrefs,
+      builder: (context, _) {
+        final resolvedLayers = visualPrefs.resolvedLayersMap(entries);
+        return VenireNavigationLayerBuilder(
+          layers: resolvedLayers,
+          activeId: activeId,
+          builder: (context, activeLayers) {
+            return Scaffold(
+              backgroundColor: context.backgroundColor,
+              resizeToAvoidBottomInset: false,
+              extendBody: true,
+              bottomNavigationBar: NavigationDock(
+                destinations: [
+                  for (final id in entries)
+                    NavigationDockDestination(
+                      id: id.name,
+                      glyph: id.glyph,
+                      label: id.label,
+                      energyFamily: energyFamilyForRossiEntry(id),
+                      layers: activeLayers[id.name],
+                      layeredIcon: visualPrefs.layeredIcons,
+                    ),
+                ],
+                selectedIndex: selectedIndex,
+                onSelected: (index) => _handleToEntry(entries[index]),
+                onLongPress: longPressCustomize
+                    ? _openNavigationCustomization
+                    : null,
+                longPressDuration: longPressDuration,
+                style: visualPrefs.dockStyle,
+                labelMode: visualPrefs.dockLabelMode,
+                trailing: bottomEntries.isEmpty
+                    ? null
+                    : VenireActionGroup(
+                        children: [
+                          for (final (index, id) in bottomEntries.indexed) ...[
+                            if (index > 0)
+                              const SizedBox(
+                                width: VenireActionGroupMetrics.gapWithinGroup,
+                              ),
+                            VenireActionIconButton(
+                              glyph: id.glyph,
+                              tooltip: id.label,
+                              onPressed: () => _invokeAction(id),
+                            ),
+                          ],
+                        ],
+                      ),
+              ),
+              body: scaffoldBody,
+            );
+          },
+        );
+      },
+    );
+  }
+
+  // ── 旧布局（开关关掉时的退路） ─────────────────────────────────────────────
+
+  Widget _buildLegacyRailLayout({
+    required List<NavigationEntryId> entries,
+    required List<NavigationEntryId> actions,
+  }) {
+    final pages = _pageEntries(entries);
+    final selectedIndex = _indexInPages(pages);
+    return Scaffold(
+      backgroundColor: context.backgroundColor,
+      body: SafeArea(
+        top: false,
+        bottom: false,
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Column(
+              children: [
+                Expanded(
+                  child: NavigationRail(
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: (index) =>
+                        _handleToEntry(pages[index]),
+                    labelType: NavigationRailLabelType.all,
+                    scrollable: true,
+                    backgroundColor: context.backgroundColor,
+                    destinations: [
+                      for (final id in pages)
+                        NavigationRailDestination(
+                          icon: GlyphIcon(id.legacyIcon),
+                          selectedIcon: GlyphIcon(id.legacySelectedIcon),
+                          label: Text(id.label),
+                        ),
+                    ],
+                    trailing: Padding(
+                      padding: const EdgeInsets.only(top: 4),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: <Widget>[
+                          for (final id in actions)
+                            IconButton(
+                              icon: GlyphIcon(id.legacyIcon),
+                              tooltip: id.tooltip,
+                              onPressed: () => _invokeAction(id),
+                            ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: IconButton(
+                    icon: const GlyphIcon(AppGlyphs.search),
+                    tooltip: t.common.search,
+                    onPressed: _openSearch,
+                  ),
+                ),
+              ],
+            ),
+            Expanded(
+              child: _buildPageSwitcher(
+                entries: pages,
+                selectedIndex: selectedIndex,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }
 
-  /// 规范序号转可见位置；隐藏中的序号回退到最近的可见页。
-  int _visibleIndexOf(int baseIndex, GlobalSettingState state) {
-    final visible = _visibleBaseIndexes(state);
-    final position = visible.indexOf(baseIndex);
-    if (position >= 0) return position;
-    // 向前找最近可见，找不到则取第一个可见（至少书架/发现/更多常驻）。
-    for (var candidate = baseIndex - 1; candidate >= 0; candidate--) {
-      final fallback = visible.indexOf(candidate);
-      if (fallback >= 0) return fallback;
+  Widget _buildLegacyTabView({
+    required List<NavigationEntryId> entries,
+    required bool backPressExitEnabled,
+  }) {
+    final pages = _pageEntries(entries);
+    final selectedIndex = _indexInPages(pages);
+    if (_controller.index != selectedIndex) {
+      _controller.index = selectedIndex;
     }
-    return 0;
+    final activeColor = context.theme.colorScheme.primary;
+    final inactiveColor = context.textColor;
+    return PersistentTabView(
+      context,
+      controller: _controller,
+      screens: [for (final id in pages) id.build()],
+      items: [
+        for (final id in pages)
+          PersistentBottomNavBarItem(
+            icon: GlyphIcon(id.legacyIcon),
+            title: id.label,
+            activeColorPrimary: activeColor,
+            inactiveColorPrimary: inactiveColor,
+          ),
+      ],
+      backgroundColor: context.backgroundColor,
+      handleAndroidBackButtonPress: !backPressExitEnabled,
+      onWillPop: backPressExitEnabled ? _handleExitOnBack : null,
+      resizeToAvoidBottomInset: false,
+      hideNavigationBarWhenKeyboardAppears: false,
+      stateManagement: true,
+      navBarStyle: NavBarStyle.style3,
+      onItemSelected: (index) => _handleToEntry(pages[index]),
+    );
   }
 
-  /// 规范序号归一化：越界钳制，隐藏中的序号挪到最近可见页。
-  int _normalizeBaseIndex(int rawIndex, GlobalSettingState state) {
-    final visible = _visibleBaseIndexes(state);
-    if (visible.isEmpty) return 2;
-    if (visible.contains(rawIndex)) return rawIndex;
-    return visible[_visibleIndexOf(rawIndex, state)];
+  /// 返回键：先回第一条页面，已经在第一条就交给系统。
+  Future<bool> _handleExitOnBack(BuildContext? _) async {
+    // 子页面仍由各自的 Navigator 正常返回；只有当前页已无子页面时才会走到这里。
+    // 取**第一条页面**而不是第一条条目 —— 清单第一位可能是动作（点了推路由，
+    // 那样按返回键会莫名其妙弹出一个页面）。
+    final pages = _pageEntries(_activePageIds);
+    final first = pages.isEmpty ? null : pages.first;
+    if (first != null && _currentPageId != first) {
+      _handleToEntry(first);
+      return false;
+    }
+
+    await SystemNavigator.pop();
+    // 已由系统关闭 Activity，不再让组件继续 pop 根路由。
+    return false;
   }
 
-  /// 当前可见 tab 的规范序号列表，顺序与页面列表一致。
-  List<int> _visibleBaseIndexes(GlobalSettingState state) {
-    return [
-      if (state.showPluginHome) 0,
-      if (state.showPluginCloudFavorite) 1,
-      2,
-      3,
-      4,
-    ];
+  // ── 侧栏底部动作区 / Dock 尾部溢出菜单（同一份清单） ───────────────────────
+
+  /// 打开本地漫画。像素从 Rust 侧直接进合成链（见 `lib/gpu/`）。
+  Future<void> _openLocalComic() async {
+    try {
+      final selected = await showLocalFileTreeSheet(context: context);
+      if (selected == null || selected.isEmpty || !mounted) return;
+      context.pushRoute(
+        ComicReadRoute(
+          comicId: selected,
+          order: 0,
+          from: 'local',
+          epsNumber: 1,
+          type: ComicEntryType.normal,
+          comicInfo: selected,
+          stringSelectCubit: StringSelectCubit(),
+        ),
+      );
+    } catch (e, st) {
+      debugPrint('打开本地漫画出错: $e\n$st');
+    }
   }
 
-  List<T> _pickVisible<T>(GlobalSettingState state, List<T> all) {
-    final visible = _visibleBaseIndexes(state);
-    return [for (final baseIndex in visible) all[baseIndex]];
+  /// GPU 上屏（D3D12 共享纹理）：像素从 Rust 侧直接进合成链，
+  /// 不再经 `ui.decodeImageFromPixels`。
+  void _openGpuPresent() => Navigator.of(context)
+      .push(MaterialPageRoute<void>(builder: (_) => const GpuPresentPage()));
+
+  void _openSearch() => context.pushRoute(
+    SearchRoute(searchState: SearchStates.initial(), aggregateMode: true),
+  );
+
+  /// 侧栏展开 / 收起。
+  ///
+  /// 存进**全局设置**而不是页面 State：换语言、换主题都会把整棵树重建，
+  /// 住 State 的开关会跟着回默认（与阅读版式开关同一条口径）。
+  void _toggleSidebarExpanded() {
+    context.read<GlobalSettingCubit>().updateNavigationSetting(
+      (current) => current.copyWith(sidebarExpanded: !current.sidebarExpanded),
+    );
   }
 
-  // 平板 / 桌面侧边导航项（按开关过滤）
-  List<CalmNavItem> _navItems(GlobalSettingState state) {
-    final all = [
-      CalmNavItem(
-        label: t.navigation.home,
-        icon: Icons.home_outlined,
-        activeIcon: Icons.home_rounded,
-      ),
-      CalmNavItem(
-        label: t.oldHome.cloudFavorite,
-        icon: Icons.cloud_outlined,
-        activeIcon: Icons.cloud_rounded,
-      ),
-      CalmNavItem(
-        label: t.navigation.bookshelf,
-        icon: Icons.menu_book_outlined,
-        activeIcon: Icons.menu_book_rounded,
-      ),
-      CalmNavItem(
-        label: t.navigation.discover,
-        icon: Icons.explore_outlined,
-        activeIcon: Icons.explore_rounded,
-      ),
-      CalmNavItem(
-        label: t.navigation.more,
-        icon: Icons.apps_outlined,
-        activeIcon: Icons.apps_rounded,
-      ),
-    ];
-    return _pickVisible(state, all);
+  /// 打开「自定义导航栏」：两支布局各一张页签，每张里两段可拖拽清单
+  /// （主区 / 底部快捷区）。
+  ///
+  /// 每次编辑立刻落进全局设置（弹窗自己持草稿、不点「保存」），所以关掉弹窗
+  /// 之后侧栏 / Dock 已经跟着变了 —— 与 FlClash 那份 notifier 同一时机。
+  ///
+  /// 清单解析（存的是 id 字符串；主区那一段空 = 用出厂，底部那一段 `null` =
+  /// 没设置过）交给 [showCustomNavigationDialogFor]，与「设置 → 外观」那一处
+  /// 同一个入口。
+  Future<void> _openNavigationCustomization() {
+    final cubit = context.read<GlobalSettingCubit>();
+    final state = cubit.state;
+    return showCustomNavigationDialogFor(
+      context,
+      storedDesktopPageIds: state.navigationSetting.desktopPageIds,
+      storedDesktopActionIds: state.navigationSetting.desktopActionIds,
+      storedMobilePageIds: state.navigationSetting.mobilePageIds,
+      storedMobileActionIds: state.navigationSetting.mobileActionIds,
+      onChanged: (desktop, mobile) {
+        cubit.updateNavigationSetting(
+          (current) => current.copyWith(
+            desktopPageIds: encodeNavigationEntryIds(desktop.main),
+            mobilePageIds: encodeNavigationEntryIds(mobile.main),
+            desktopActionIds: encodeNavigationEntryIds(desktop.actions),
+            mobileActionIds: encodeNavigationEntryIds(mobile.actions),
+          ),
+        );
+      },
+    );
   }
 
-  List<Widget> _buildPageList(GlobalSettingState state) {
-    const all = [
-      PluginHomePage(),
-      PluginCloudFavoritePage(),
-      BookshelfPage(),
-      DiscoverPage(),
-      MorePage(),
-    ];
-    return _pickVisible(state, all);
+  NavigationEntryId _entryForWelcomeIndex(int rawIndex) {
+    final defaults = defaultNavigationEntries();
+    return defaults[rawIndex.clamp(0, defaults.length - 1)];
   }
 
   void _restartAutoSyncTimer() {
@@ -350,42 +805,30 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
     if (!mounted || _autoSyncRunning) {
       return;
     }
-    // 完整 C/S 模式：同步由服务端负责（排期器 + 设置页的手动触发），
-    // 客户端既没有本地库也不该再推一份，这里直接跳过。
-    if (AppClientModeStore.isServerMode) {
-      return;
-    }
     _autoSyncRunning = true;
     try {
-      final globalSettingStore = GlobalSettingStore.instance;
-      final globalState = globalSettingStore.state;
-
-      if (!force && globalState.syncSetting.autoSync == false) {
-        return;
-      }
-
-      if (!isSyncServiceConfigured(globalState)) {
-        return;
-      }
+      final globalSettingCubit = context.read<GlobalSettingCubit>();
+      final globalState = globalSettingCubit.state;
 
       try {
-        await autoSync(
+        final ran = await autoSync(
           globalState,
-          globalSettingStore: globalSettingStore,
-          comicFollowNotifier: ref.read(comicFollowNotifierProvider.notifier),
-          searchSubscriptionNotifier: ref.read(
-            searchSubscriptionNotifierProvider.notifier,
-          ),
+          globalSettingCubit: globalSettingCubit,
+          comicFollowCubit: context.read<ComicFollowCubit>(),
+          requireAutoEnabled: !force,
         );
-        if (globalState.syncSetting.syncNotify) {
-          showSuccessToast(
-            force ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,
-          );
-        }
+        if (!ran || !mounted) return;
+        notifyAmbient(
+          NotifyTopic.syncAutoSuccess,
+          force ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,
+          type: ToastType.success,
+          userInitiated: force,
+        );
       } catch (e, stackTrace) {
         logger.e(e.toString(), stackTrace: stackTrace);
         final isKeyError = e is SyncDecryptionException;
-        showErrorToast(
+        notifyAmbient(
+          NotifyTopic.syncAutoFailure,
           isKeyError
               ? t.settings.syncKeyErrorCannotDecrypt
               : t.navigation.syncFailedMessage(
@@ -394,98 +837,12 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
           title: isKeyError
               ? t.settings.syncKeyErrorTitle
               : (force ? t.navigation.syncFailed : t.navigation.autoSyncFailed),
+          type: ToastType.error,
+          userInitiated: force || isKeyError,
         );
       }
     } finally {
       _autoSyncRunning = false;
-    }
-  }
-
-  /// 订阅服务端同步结果事件。
-  ///
-  /// WS 连接由 `RemoteDatabase.connect` 建立并挂在 [ServerSession] 上，这里只是
-  /// 复用同一条连接再订阅一次事件流，不新建 WS，也不会影响下载侧的订阅。
-  /// 正常启动顺序下会话早于导航栏就绪；万一晚了一帧，补两次延迟重试后放弃。
-  void _watchServerSync({int attempt = 0}) {
-    final ws = ServerSession.instance.ws;
-    if (ws != null) {
-      _serverSyncSubscription?.cancel();
-      _serverSyncSubscription = ws.events
-          .where((event) => event.isSyncEvent)
-          .listen(_handleServerSyncEvent);
-      return;
-    }
-    if (!mounted || attempt >= 2) {
-      logger.w('未取得 breeze-server 的 WS 会话，跳过同步事件订阅');
-      return;
-    }
-    Timer(const Duration(seconds: 1), () {
-      if (mounted) _watchServerSync(attempt: attempt + 1);
-    });
-  }
-
-  /// 服务端同步结束后刷新客户端缓存，并按 `syncNotify` 提示结果。
-  Future<void> _handleServerSyncEvent(BreezeServerEvent event) async {
-    if (!mounted) return;
-    final succeeded = event.kind == BreezeServerEventKinds.syncSucceeded;
-    final manual = event.syncManual;
-    final notify = ref
-        .read(globalSettingNotifierProvider)
-        .syncSetting
-        .syncNotify;
-    if (succeeded) {
-      await _refreshAfterServerSync();
-      if (!mounted || !notify) return;
-      showSuccessToast(
-        manual ? t.navigation.syncSuccess : t.navigation.autoSyncSuccess,
-      );
-      return;
-    }
-    final decryptionFailed = event.syncDecryptionFailed;
-    logger.w('服务端同步失败: ${event.syncError}');
-    if (!mounted || !notify) return;
-    showErrorToast(
-      decryptionFailed
-          ? t.settings.syncKeyErrorCannotDecrypt
-          : t.navigation.syncFailedMessage(
-              error: normalizeSearchErrorMessage(event.syncError),
-            ),
-      title: decryptionFailed
-          ? t.settings.syncKeyErrorTitle
-          : (manual ? t.navigation.syncFailed : t.navigation.autoSyncFailed),
-    );
-  }
-
-  /// 服务端同步 / 恢复之后重新拉一次客户端缓存（追更、插件、全局设置）。
-  Future<void> _refreshAfterServerSync() async {
-    if (!mounted) return;
-    final comicFollowNotifier = ref.read(comicFollowNotifierProvider.notifier);
-    final searchSubscriptionNotifier = ref.read(
-      searchSubscriptionNotifierProvider.notifier,
-    );
-    final pluginRegistryNotifier = ref.read(pluginRegistryProvider.notifier);
-    final globalSettingNotifier = ref.read(
-      globalSettingNotifierProvider.notifier,
-    );
-    try {
-      await comicFollowNotifier.loadFromDatabase();
-    } catch (e, stackTrace) {
-      logger.w('刷新追更列表失败', error: e, stackTrace: stackTrace);
-    }
-    try {
-      await searchSubscriptionNotifier.loadFromDatabase();
-    } catch (e, stackTrace) {
-      logger.w('刷新搜索订阅列表失败', error: e, stackTrace: stackTrace);
-    }
-    try {
-      await pluginRegistryNotifier.refresh();
-    } catch (e, stackTrace) {
-      logger.w('刷新插件注册表失败', error: e, stackTrace: stackTrace);
-    }
-    try {
-      await globalSettingNotifier.initBox();
-    } catch (e, stackTrace) {
-      logger.w('刷新全局设置失败', error: e, stackTrace: stackTrace);
     }
   }
 
@@ -583,59 +940,6 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
     }
   }
 
-  void _showToast(ToastEvent event) {
-    if (!mounted) return;
-    final now = DateTime.now();
-    final toastEvent = (event.type, event.title, event.message, event.duration);
-    if (_lastToastEvent == toastEvent &&
-        _lastToastShownAt != null &&
-        now.difference(_lastToastShownAt!) < const Duration(seconds: 2)) {
-      return;
-    }
-    _lastToastEvent = toastEvent;
-    _lastToastShownAt = now;
-
-    final tone = switch (event.type) {
-      ToastType.success => CalmTone.success,
-      ToastType.error => CalmTone.danger,
-      ToastType.warning => CalmTone.warning,
-      ToastType.info => CalmTone.info,
-    };
-
-    if (event.message.runes.length < 30) {
-      // 有独立标题时标题在上、正文在下；否则把正文当成标题，避免重复两遍。
-      final hasTitle = event.title != null && event.title!.trim().isNotEmpty;
-      CalmToast.show(
-        context,
-        title: hasTitle ? event.title! : event.message,
-        description: hasTitle ? event.message : null,
-        tone: tone,
-        duration: event.duration,
-      );
-    } else {
-      late String title;
-      if (event.title != null) {
-        title = event.title!;
-      } else {
-        switch (event.type) {
-          case ToastType.success:
-            title = t.common.success;
-            break;
-          case ToastType.error:
-            title = t.common.error;
-            break;
-          case ToastType.warning:
-            title = t.common.warning;
-            break;
-          case ToastType.info:
-            title = t.common.info;
-            break;
-        }
-      }
-      commonDialog(context, title, event.message);
-    }
-  }
-
   void _scheduleFollowUpdateCheck(BuildContext context) {
     if (_followUpdateChecked) {
       return;
@@ -647,22 +951,9 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
         if (!context.mounted) {
           return;
         }
-        await ref.read(comicFollowNotifierProvider.notifier).checkUpdates();
+        await context.read<ComicFollowCubit>().checkUpdates();
       } catch (e, stackTrace) {
         logger.e('启动后追更检测失败', error: e, stackTrace: stackTrace);
-      }
-      try {
-        if (!context.mounted) {
-          return;
-        }
-        if (!ref.read(globalSettingNotifierProvider).showSearchSubscription) {
-          return;
-        }
-        await ref
-            .read(searchSubscriptionNotifierProvider.notifier)
-            .checkUpdates();
-      } catch (e, stackTrace) {
-        logger.e('启动后搜索订阅检测失败', error: e, stackTrace: stackTrace);
       }
     });
   }

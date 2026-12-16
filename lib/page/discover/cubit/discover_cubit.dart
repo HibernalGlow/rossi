@@ -1,7 +1,9 @@
 import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/cubit/plugin_registry_cubit.dart';
+import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/plugin/source_visibility.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
@@ -10,7 +12,7 @@ import 'package:zephyr/widgets/toast.dart';
 
 /// Discover 页状态：插件列表 + 全局 info 快照引用 + 开关状态。
 ///
-/// info 数据与失败态都来自全局 [PluginRegistry]，本页只做热切换，
+/// info 数据与失败态都来自全局 [PluginRegistryCubit]，本页只做热切换，
 /// 不再各自 fetch + 本地缓存。插件更新后新功能自动显示，无需手动刷新。
 class DiscoverState {
   const DiscoverState({
@@ -41,32 +43,35 @@ class DiscoverState {
 }
 
 class DiscoverCubit extends Cubit<DiscoverState> {
-  DiscoverCubit({PluginRegistryService? service})
-    : _service = service ?? PluginRegistryService.I,
-      super(_initialState(service ?? PluginRegistryService.I)) {
-    _registrySubscription = pluginRegistryStateStream(_service)
-        .listen((registryState) {
-          if (isClosed) {
-            return;
-          }
-          emit(
-            state.copyWith(
-              plugins: _visiblePlugins(_service, registryState.plugins),
-              infos: _withDbFallback(_service, registryState.infos),
-              infoErrors: registryState.infoErrors,
-            ),
-          );
-        });
-  }
-
-  /// 初始快照与全局 `pluginRegistryProvider` 的初始值同源（都是 service 内存态）。
-  static DiscoverState _initialState(PluginRegistryService service) {
-    final registry = PluginRegistryState.fromService(service);
-    return DiscoverState(
-      plugins: _visiblePlugins(service, registry.plugins),
-      infos: _withDbFallback(service, registry.infos),
-      infoErrors: registry.infoErrors,
-    );
+  DiscoverCubit({
+    PluginRegistryService? service,
+    required PluginRegistryCubit registry,
+  }) : _service = service ?? PluginRegistryService.I,
+       super(
+         DiscoverState(
+           plugins: _visiblePlugins(
+             service ?? PluginRegistryService.I,
+             registry.state.plugins,
+           ),
+           infos: _withDbFallback(
+             service ?? PluginRegistryService.I,
+             registry.state.infos,
+           ),
+           infoErrors: registry.state.infoErrors,
+         ),
+       ) {
+    _registrySubscription = registry.stream.listen((registryState) {
+      if (isClosed) {
+        return;
+      }
+      emit(
+        state.copyWith(
+          plugins: _visiblePlugins(_service, registryState.plugins),
+          infos: _withDbFallback(_service, registryState.infos),
+          infoErrors: registryState.infoErrors,
+        ),
+      );
+    });
   }
 
   /// 内存 info 缺失时用 DB 持久化的 getInfoJson 兜底（旧 _syncPluginsAndLoad
@@ -109,13 +114,19 @@ class DiscoverCubit extends Cubit<DiscoverState> {
   final Set<String> _togglingUuids = <String>{};
 
   /// 当前默认插件源：优先已启用，否则取首个可见插件。
+  ///
+  /// 「可见」与发现页列表同一口径：开关关闭时不把受限来源（含内置源）当默认源，
+  /// 否则打开搜索会落到一个列表里根本看不到的源上。
   String get currentFrom {
-    final active = state.plugins.values.where((s) => s.isActive).toList();
+    final visible = filterRestrictedPlugins(
+      state.plugins.values,
+      showRestricted: showRestrictedSourcesOrFalse,
+    ).toList();
+    final active = visible.where((s) => s.isActive).toList();
     if (active.isNotEmpty) {
       return active.first.uuid;
     }
-    final first = state.plugins.values.firstOrNull;
-    return first?.uuid ?? '';
+    return visible.firstOrNull?.uuid ?? '';
   }
 
   /// 切换插件启用状态。

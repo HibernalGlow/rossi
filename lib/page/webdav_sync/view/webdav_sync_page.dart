@@ -9,8 +9,13 @@ import 'package:zephyr/page/webdav_sync/webdav_sync.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 
 import 'package:zephyr/main.dart';
+import 'package:zephyr/page/setting/common/setting_group.dart';
+import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/widgets/dialog.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/util/event/event.dart';
+
+import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
 
 @RoutePage()
 class WebDavSyncPage extends ConsumerStatefulWidget {
@@ -79,49 +84,46 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
 
     return SettingPageShell(
       title: title,
-      subtitle: t.settings.syncConfigSubtitle,
       child: ListView(
         padding: kSettingPagePadding,
         children: <Widget>[
           if (syncServiceType == SyncServiceType.none) ...[
             _buildNoneTip(),
-          ] else if (syncServiceType == SyncServiceType.webdav) ...[
-            _buildWebDavForm(),
           ] else ...[
-            _buildS3Form(),
-          ],
-          if (syncServiceType != SyncServiceType.none) ...[
-            const SizedBox(height: 20),
+            SettingSectionCard(
+              children: [
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
+                  child: syncServiceType == SyncServiceType.webdav
+                      ? _buildWebDavForm()
+                      : _buildS3Form(),
+                ),
+              ],
+            ),
             Row(
               children: [
-                CalmButton(
-                  label: t.webdavSync.deleteConfig,
-                  icon: Icons.delete_outline_rounded,
-                  variant: CalmButtonVariant.danger,
-                  onPressed: () => _clearConfig(syncServiceType),
-                ),
-                const SizedBox(width: 8),
                 Expanded(
-                  child: Align(
-                    alignment: Alignment.centerRight,
-                    child: CalmButton(
-                      label: t.webdavSync.testAndSave,
-                      icon: Icons.cloud_done_outlined,
-                      variant: CalmButtonVariant.primary,
-                      onPressed: () => _testAndSave(syncServiceType),
-                    ),
+                  child: FilledButton(
+                    style: settingDangerButtonStyle(context),
+                    onPressed: () => _clearConfig(syncServiceType),
+                    child: Text(t.webdavSync.deleteConfig),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: () => _testAndSave(syncServiceType),
+                    child: Text(t.webdavSync.testAndSave),
                   ),
                 ),
               ],
             ),
           ],
-          const SizedBox(height: 12),
+          const SizedBox(height: 20),
           Center(
-            child: CalmButton(
-              label: t.webdavSync.faq,
-              icon: Icons.help_outline_rounded,
-              variant: CalmButtonVariant.ghost,
+            child: TextButton(
               onPressed: () => _showQA(context),
+              child: Text(t.webdavSync.faq),
             ),
           ),
           const SizedBox(height: 32),
@@ -328,21 +330,22 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
     }
   }
 
-  /// 显示不可中断的连接中弹窗，返回「精确关闭该弹窗」的回调。
-  ///
-  /// 关闭动作使用弹窗自身的 BuildContext（由 bodyBuilder 捕获），因此
-  /// `Navigator.of(ctx).pop()` 只会 pop 掉弹窗路由，绝不会误关本页。
   VoidCallback _showConnectingDialog(String message) {
     BuildContext? dialogContext;
-    showCalmDialog<void>(
-      context,
-      title: message,
-      icon: Icons.cloud_sync_outlined,
-      barrierDismissible: false,
-      preventPop: true,
-      bodyBuilder: (ctx) {
+    showPopupPanel(
+      context: context,
+      builder: (BuildContext ctx) {
         dialogContext = ctx;
-        return const CalmProgressBar(height: 5);
+        return PopupPanel(
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const M3ELoadingIndicator(),
+              const SizedBox(height: 16),
+              Text(message),
+            ],
+          ),
+        );
       },
     );
     return () {
@@ -461,21 +464,23 @@ class _WebDavSyncPageState extends ConsumerState<WebDavSyncPage> {
   void _showQA(BuildContext context) {
     final String disclaimerMarkdown = t.webdavSync.faqMarkdown;
 
-    showCalmDialog<void>(
-      context,
-      title: t.webdavSync.faq,
-      icon: Icons.quiz_outlined,
-      maxWidth: 520,
-      bodyBuilder: (ctx) => MarkdownBlock(data: disclaimerMarkdown),
-      actionsBuilder: (ctx) => [
-        CalmButton(
-          label: t.webdavSync.close,
-          variant: CalmButtonVariant.primary,
-          onPressed: () {
-            Navigator.of(ctx).pop();
-          },
-        ),
-      ],
+    showPopupPanel(
+      context: context,
+      builder: (context) {
+        return PopupPanel(
+          content: SingleChildScrollView(
+            child: MarkdownBlock(data: disclaimerMarkdown),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () {
+                context.pop();
+              },
+              child: Text(t.webdavSync.close),
+            ),
+          ],
+        );
+      },
     );
   }
 }

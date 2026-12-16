@@ -1,8 +1,9 @@
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search/method/on_search.dart';
@@ -10,36 +11,42 @@ import 'package:zephyr/page/search/widget/history.dart';
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search/widget/source_select_dialog.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
-import 'package:zephyr/plugin/local_comic_plugin.dart';
+import 'package:zephyr/plugin/source_visibility.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/util/async/debouncer.dart';
-import 'package:zephyr/widgets/multi_choice_list_dialog.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/page/search/model/search_history_entry.dart';
+import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
 
-class SearchBar extends ConsumerStatefulWidget {
+class SearchBar extends StatefulWidget {
   const SearchBar({super.key, this.aggregateMode = true});
 
   final bool aggregateMode;
 
   @override
-  ConsumerState<SearchBar> createState() => _SearchBarState();
+  State<SearchBar> createState() => _SearchBarState();
 }
 
-class _SearchBarState extends ConsumerState<SearchBar> {
+class _SearchBarState extends State<SearchBar> {
   Map<String, bool> _aggregateSources = const {};
   // 输入时只同步 TextField 自身状态，cubit 的 keyword 用防抖延迟同步，
   // 避免每敲一个字母就触发上层 BlocBuilder 全量 rebuild。
   final _keywordDebouncer = Debouncer(milliseconds: 100);
 
   List<({String pluginId, String title})> _sourceOptions(BuildContext context) {
-    final registry = ref.read(pluginRegistryProvider);
+    final registry = context.read<PluginRegistryCubit>().state;
+    final showRestricted = context
+        .watch<GlobalSettingCubit>()
+        .state
+        .showRestrictedSources;
     final states = PluginRegistryService.I.sortPlugins(
-      registry.plugins.values.where(
-        (state) =>
-            state.isEnabled &&
-            !state.isDeleted &&
-            !isLocalComicPluginId(state.uuid),
+      filterRestrictedPlugins(
+        registry.plugins.values.where((state) => !state.isDeleted),
+        showRestricted: showRestricted,
       ),
     );
     return states
@@ -73,17 +80,20 @@ class _SearchBarState extends ConsumerState<SearchBar> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
-            CalmIconButton(
-              icon: Icons.arrow_back_rounded,
-              tooltip: t.common.back,
-              onPressed: () => context.maybePop(),
+            IconButton(
+              icon: const GlyphIcon(AppGlyphs.arrowBack),
+              onPressed: () =>
+                  popTabOrClose(context, otherwise: () => context.maybePop()),
             ),
             const SizedBox(width: 6),
             Expanded(
               child: SearchQueryField(
                 query: state.searchKeyword,
+                history: PluginSearchHistoryStore(
+                  context.read<GlobalSettingCubit>(),
+                  widget.aggregateMode ? kAggregateSearchSource : state.from,
+                ),
                 autoExpand: true,
-                editInPlace: true,
                 hintText: t.search.searchHint,
                 semanticLabel: t.search.title,
                 onChanged: (keyword) {
@@ -113,7 +123,6 @@ class _SearchBarState extends ConsumerState<SearchBar> {
                   _keywordDebouncer.cancel();
                   onSearch(
                     context,
-                    ref,
                     keyword,
                     aggregateMode: widget.aggregateMode,
                     aggregateSources: _aggregateSources,
@@ -121,12 +130,8 @@ class _SearchBarState extends ConsumerState<SearchBar> {
                 },
               ),
             ),
-            const SizedBox(width: 6),
-            CalmIconButton(
-              icon: Icons.tune_rounded,
-              tooltip: widget.aggregateMode
-                  ? t.search.selectSourceTooltip
-                  : t.search.advancedSearchOptions,
+            IconButton(
+              icon: const GlyphIcon(AppGlyphs.sliders),
               onPressed: () async {
                 // dialog 回写前丢弃残留输入同步，避免旧防抖把 dialog 回写盖掉。
                 _keywordDebouncer.cancel();
@@ -166,19 +171,14 @@ class _SearchBarState extends ConsumerState<SearchBar> {
 
   Future<void> _showSingleSourceAdvancedSearch(BuildContext context) async {
     final searchCubit = context.read<SearchCubit>();
-    // 从结果页返回时 state 里的 extern 已被响应回填成分页游标：展开弹窗必须
-    // 用干净输入，否则游标会被当成筛选参数存进订阅快照。
-    final inputStates = withSearchInputExtern(searchCubit.state);
-    final source = inputStates.from;
+    final state = searchCubit.state;
+    final source = state.from;
 
     if (source.trim().isEmpty) {
       showWarningToast(t.search.advancedSearchNotSupported);
       return;
     }
-    final scheme = await _loadAdvancedSearchScheme(
-      source,
-      searchInputExtern(inputStates),
-    );
+    final scheme = await _loadAdvancedSearchScheme(source, state.pluginExtern);
     if (!context.mounted) {
       return;
     }
@@ -189,17 +189,13 @@ class _SearchBarState extends ConsumerState<SearchBar> {
 
     final result = await showPluginAdvancedSearchDialog(
       context,
-      initialState: inputStates,
+      initialState: state,
       fields: scheme.fields,
       values: scheme.values,
     );
 
     if (result == null || !context.mounted) return;
-    searchCubit.update(
-      result.copyWith(
-        inputPluginExtern: Map<String, dynamic>.from(result.pluginExtern),
-      ),
-    );
+    searchCubit.update(result);
   }
 
   Future<_AdvancedSearchScheme?> _loadAdvancedSearchScheme(
@@ -304,7 +300,7 @@ Future<SearchStates?> showPluginAdvancedSearchDialog(
         label: t.common.apply,
         variant: CalmButtonVariant.primary,
         onPressed: () {
-          final nextExtern = searchInputExtern(initialState);
+          final nextExtern = <String, dynamic>{...initialState.pluginExtern};
           for (final field in fields) {
             final key = field['key']?.toString() ?? '';
             final kind = field['kind']?.toString() ?? '';
@@ -319,12 +315,8 @@ Future<SearchStates?> showPluginAdvancedSearchDialog(
               nextExtern[key] = _textValueOf(draft[key]);
             }
           }
-          Navigator.of(ctx).pop(
-            initialState.copyWith(
-              pluginExtern: nextExtern,
-              inputPluginExtern: Map<String, dynamic>.from(nextExtern),
-            ),
-          );
+          Navigator.of(ctx)
+              .pop(initialState.copyWith(pluginExtern: nextExtern));
         },
       ),
     ],
@@ -472,12 +464,12 @@ class _AdvancedSearchFieldsState extends State<_AdvancedSearchFields> {
                   size: CalmButtonSize.xs,
                   variant: CalmButtonVariant.secondary,
                   onPressed: () async {
-                    final values = await showMultiChoiceListDialog(
+                    final values = await showVenireMultiChoiceDialog(
                       context,
                       title: label,
                       options: options
                           .map(
-                            (option) => MultiChoiceDialogOption(
+                            (option) => VenireMultiChoiceOption(
                               label:
                                   option['label']?.toString() ??
                                   option['value']?.toString() ??

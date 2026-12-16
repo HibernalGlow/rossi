@@ -1,7 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 造一批 xs 尺寸动作按钮：真机上就是这种密度，最容易在窄屏被挤成两行。
 List<Widget> _actions(int count) {

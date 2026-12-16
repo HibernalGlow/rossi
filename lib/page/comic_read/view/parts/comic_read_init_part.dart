@@ -1,6 +1,77 @@
 part of '../comic_read.dart';
 
 extension _ComicReadInitPart on _ComicReadPageState {
+  void _initBookNavigation() {
+    if (isLocalComicSource(widget.from, comicId)) {
+      _bookNavigation = LocalBookNavigationController(
+        path: comicId,
+        navigationJson:
+            widget.chapterExtern[LocalBookNavigationController.contextKey]
+                as String?,
+        notify: (message) => showInfoToast(message),
+        open: (target) async {
+          // 在旧页面卸载前保存进度；旧 controller 的 stop 是幂等的。
+          await _historyController.stop();
+          if (!mounted) return;
+          final extern = <String, dynamic>{
+            LocalBookNavigationController.contextKey: target.navigationJson,
+          };
+          _lifecycleController.preserveFullscreenOnBookSwitch();
+          final selection = StringSelectCubit();
+          if (WorkspaceNavigationBridge.instance.openReaderInLane(
+            WorkspaceReaderTarget(
+              comicId: target.path,
+              from: widget.from,
+              comicInfo: target.path,
+              chapterExtern: extern,
+              stringSelectCubit: selection,
+            ),
+          )) {
+            return;
+          }
+          // 独立阅读页面替换当前路由，连续换书不会堆积返回栈。
+          unawaited(
+            context.router.replace(
+              ComicReadRoute(
+                comicId: target.path,
+                order: 0,
+                epsNumber: 1,
+                from: widget.from,
+                type: ComicEntryType.normal,
+                comicInfo: target.path,
+                chapterExtern: extern,
+                stringSelectCubit: selection,
+              ),
+            ),
+          );
+        },
+      );
+      return;
+    }
+
+    final token =
+        widget.chapterExtern[ShelfBookNavigationRegistry.contextKey] as String?;
+    final entries = ShelfBookNavigationRegistry.instance.lookup(token);
+    if (token == null || entries == null || entries.isEmpty) return;
+    _shelfBookNavigation = ShelfBookNavigationController(
+      entries: entries,
+      currentKey: shelfBookNavigationIdentity(widget.from, comicId),
+      notify: showInfoToast,
+      open: (target) async {
+        await _historyController.stop();
+        if (!mounted) return;
+        _lifecycleController.preserveFullscreenOnBookSwitch();
+        await startComicQuickRead(
+          context,
+          comicId: target.comicId,
+          from: target.from,
+          navigationToken: token,
+          replaceCurrent: true,
+        );
+      },
+    );
+  }
+
   bool get _isDesktopPlatform =>
       !kIsWeb &&
       (BreezePlatform.isWindows ||
@@ -20,6 +91,8 @@ extension _ComicReadInitPart on _ComicReadPageState {
       scrollController: scrollController,
       transformationController: _transformationController,
       onToggleMenu: _toggleVisibility,
+      onSwitchBook:
+          _bookNavigation?.switchBook ?? _shelfBookNavigation?.switchBook,
       onToggleDesktopFullscreen: _lifecycleController.toggleDesktopFullscreen,
       onRefreshState: () => _refreshState(() {}),
       isScrollLockedByMultiTouch: () => _isScrollLockedByMultiTouch,
@@ -44,6 +117,12 @@ extension _ComicReadInitPart on _ComicReadPageState {
       onBeforeTurnPage: _inputController.restoreScaleBeforeTurnPage,
       isUserScrolling: () =>
           _isUserScrollActive || _inputController.isUserInteracting,
+      canAdvanceNext: () {
+        final seamlessCubit = context.read<ReaderSeamlessCubit>();
+        return seamlessCubit.isSeamlessEnabled()
+            ? seamlessCubit.canLoadNextChapter()
+            : _jumpChapter.haveNext;
+      },
     );
   }
 
@@ -354,6 +433,12 @@ extension _ComicReadInitPart on _ComicReadPageState {
       getEpInfo: () => epInfo,
       isHistoryEntry: () => _isHistory,
       jumpToGlobalSlot: (target) => _jumpToGlobalSlot(target),
+      entryHintName:
+          widget.chapterExtern[LocalBookNavigationController.entryHintKey]
+              as String?,
+      initialPageIndex:
+          widget.chapterExtern[ExternalReaderMediaRegistry.initialPageKey]
+              as int?,
     );
 
     unawaited(_historyController.init());

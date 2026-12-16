@@ -4,6 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'package:zephyr/util/memory/simple_memory_monitor.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/icons/icons.dart';
+
+import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
 
 /// 内存监控悬浮窗组件
 ///
@@ -267,7 +270,7 @@ class _MemoryOverlayWidgetState extends State<MemoryOverlayWidget>
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            const Icon(Icons.memory, color: Colors.white, size: 16),
+            const GlyphIcon(AppGlyphs.storage, color: Colors.white, size: 16),
             const SizedBox(width: 6),
             const Text(
               'Memory',
@@ -278,8 +281,11 @@ class _MemoryOverlayWidgetState extends State<MemoryOverlayWidget>
               ),
             ),
             const Spacer(),
-            Icon(
-              _isExpanded ? Icons.expand_less : Icons.expand_more,
+            // 展开/收起是同一颗 chevron 转半圈，不是两颗图标。
+            MorphingGlyph(
+              on: _isExpanded,
+              glyph: AppGlyphs.chevronDown,
+              turns: 0.5,
               color: Colors.white70,
               size: 18,
             ),
@@ -469,12 +475,7 @@ class _MemoryOverlayWidgetState extends State<MemoryOverlayWidget>
           const SizedBox(height: 4),
           ClipRRect(
             borderRadius: BorderRadius.circular(4),
-            child: LinearProgressIndicator(
-              value: percentage / 100,
-              backgroundColor: Colors.white.withValues(alpha: 0.2),
-              valueColor: AlwaysStoppedAnimation<Color>(progressColor),
-              minHeight: 6,
-            ),
+            child: M3EProgressIndicator.linear(value: percentage / 100, trackColor: Colors.white.withValues(alpha: 0.2), color: progressColor, strokeWidth: 6),
           ),
         ],
 

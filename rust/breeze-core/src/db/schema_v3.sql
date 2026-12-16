@@ -395,6 +395,22 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ux_ComicReadChapter_uniqueKey" ON "ComicReadC
 CREATE INDEX IF NOT EXISTS "ix_ComicReadChapter_source" ON "ComicReadChapter" ("source");
 CREATE INDEX IF NOT EXISTS "ix_ComicReadChapter_comicId" ON "ComicReadChapter" ("comicId");
 
+CREATE TABLE IF NOT EXISTS "ComicChapterReadMark" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "uniqueKey" TEXT NOT NULL DEFAULT '',
+  "source" TEXT NOT NULL DEFAULT '',
+  "comicId" TEXT NOT NULL DEFAULT '',
+  "chapterId" TEXT NOT NULL DEFAULT '',
+  "chapterOrder" INTEGER NOT NULL DEFAULT 0,
+  "markedRead" INTEGER NOT NULL DEFAULT 0,
+  "updatedAt" INTEGER NOT NULL DEFAULT 0,
+  "deleted" INTEGER NOT NULL DEFAULT 0,
+  "schemaVersion" INTEGER NOT NULL DEFAULT 1
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "ux_ComicChapterReadMark_uniqueKey" ON "ComicChapterReadMark" ("uniqueKey");
+CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_source" ON "ComicChapterReadMark" ("source");
+CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_comicId" ON "ComicChapterReadMark" ("comicId");
+
 CREATE TABLE IF NOT EXISTS "SearchSubscription" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "uniqueKey" TEXT NOT NULL DEFAULT '',
@@ -419,4 +435,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ux_SearchSubscription_uniqueKey" ON "SearchSu
 CREATE INDEX IF NOT EXISTS "ix_SearchSubscription_hasUpdate" ON "SearchSubscription" ("hasUpdate");
 
 -- 所有表/索引创建成功后才标记版本，失败时下次启动会重试。
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

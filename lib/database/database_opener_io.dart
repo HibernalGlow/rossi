@@ -17,6 +17,8 @@ Future<Database> openDatabase({
   required String path,
   required String legacyObjectBoxDir,
   bool archiveLegacyData = false,
+  String storageMode = 'private_pending_freya',
+  String? freyaRoot,
   AppClientMode? mode,
 }) {
   final target = mode ?? AppClientModeStore.mode;
@@ -27,5 +29,7 @@ Future<Database> openDatabase({
     path: path,
     legacyObjectBoxDir: legacyObjectBoxDir,
     archiveLegacyData: archiveLegacyData,
+    storageMode: storageMode,
+    freyaRoot: freyaRoot,
   );
 }

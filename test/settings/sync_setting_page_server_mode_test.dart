@@ -8,7 +8,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/setting/global/sync_setting_page.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import '../network/server/support/fake_breeze_server.dart';
 import '../support/global_setting_test_helper.dart';

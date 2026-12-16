@@ -1,3 +1,4 @@
+import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -10,8 +11,14 @@ import 'package:zephyr/page/search/widget/search_bar.dart'
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
 import 'package:zephyr/page/search_result/bloc/search_bloc.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/page/search/model/plugin_search_history_store.dart';
+
+import 'package:venire_design_system/venire_design_system.dart';
 
 class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
   const SearchResultBar({super.key});
@@ -35,10 +42,10 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
           crossAxisAlignment: CrossAxisAlignment.center,
           children: [
             // 左侧返回按钮
-            CalmIconButton(
-              icon: Icons.arrow_back_rounded,
-              tooltip: t.common.back,
-              onPressed: () => context.maybePop(),
+            IconButton(
+              icon: const GlyphIcon(AppGlyphs.arrowBack),
+              onPressed: () =>
+                  popTabOrClose(context, otherwise: () => context.maybePop()),
             ),
             if (context.calmMetrics.isPhone) const SizedBox(width: 6),
 
@@ -47,6 +54,10 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
               child: BlocBuilder<SearchCubit, SearchStates>(
                 builder: (context, state) => SearchQueryField(
                   query: state.searchKeyword,
+                  history: PluginSearchHistoryStore(
+                    context.read<GlobalSettingCubit>(),
+                    state.from,
+                  ),
                   hintText: t.search.searchHint,
                   semanticLabel: t.search.title,
                   onTap: () => _openSearchPage(context),
@@ -56,9 +67,8 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
 
             if (context.calmMetrics.isPhone) const SizedBox(width: 6),
             // 右侧高级搜索按钮
-            CalmIconButton(
-              icon: Icons.tune_rounded,
-              tooltip: t.search.advancedSearchOptions,
+            IconButton(
+              icon: const GlyphIcon(AppGlyphs.sliders),
               onPressed: () {
                 _search(context);
               },
@@ -70,12 +80,23 @@ class SearchResultBar extends StatelessWidget implements PreferredSizeWidget {
       // 3. 底部分割线
       bottom: PreferredSize(
         preferredSize: const Size.fromHeight(1),
-        child: Divider(height: 1, thickness: 1, color: c.border),
+        child: VenireDivider(height: 1, thickness: 1, color: c.border),
       ),
     );
   }
 
   void _openSearchPage(BuildContext context) {
+    // 在发现页的标签里：根栈上只有导航栏，「弹回去」与「换一页」两件事都不成立，
+    // 所以开一条搜索标签。
+    final tabs = DiscoverTabScope.maybeOf(context);
+    if (tabs != null) {
+      tabs.openSearchInput(
+        context.read<SearchCubit>().state,
+        aggregateMode: false,
+      );
+      return;
+    }
+
     final stack = context.router.stack;
     if (stack.length <= 1) {
       return;
@@ -213,4 +234,270 @@ class _AdvancedSearchScheme {
   final String source;
   final List<Map<String, dynamic>> fields;
   final Map<String, dynamic> values;
+}
+
+/// 高级搜索对话框的返回：应用筛选。
+class _AdvancedSearchDialogResult {
+  const _AdvancedSearchDialogResult({required this.states});
+
+  final SearchStates states;
+}
+
+class _PluginAdvancedSearchDialog extends StatefulWidget {
+  const _PluginAdvancedSearchDialog({
+    required this.initialState,
+    required this.scheme,
+  });
+
+  final SearchStates initialState;
+  final _AdvancedSearchScheme scheme;
+
+  @override
+  State<_PluginAdvancedSearchDialog> createState() =>
+      _PluginAdvancedSearchDialogState();
+}
+
+class _PluginAdvancedSearchDialogState
+    extends State<_PluginAdvancedSearchDialog> {
+  late final Map<String, dynamic> _values;
+
+  @override
+  void initState() {
+    super.initState();
+    _values = Map<String, dynamic>.from(widget.scheme.values);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return PopupPanel(
+      title: Text(t.search.advancedSearchOptions),
+      scrollable: true,
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ...widget.scheme.fields.map((field) => _buildField(context, field)),
+        ],
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(t.common.cancel),
+        ),
+        FilledButton(
+          onPressed: () {
+            final nextExtern = <String, dynamic>{
+              ...widget.initialState.pluginExtern,
+            };
+            for (final field in widget.scheme.fields) {
+              final key = field['key']?.toString() ?? '';
+              final kind = field['kind']?.toString() ?? '';
+              if (key.isEmpty) continue;
+              if (kind == 'choice') {
+                nextExtern[key] = _values[key];
+              } else if (kind == 'multiChoice') {
+                nextExtern[key] = _multiValues(key);
+              } else if (kind == 'switch') {
+                nextExtern[key] = _switchValue(key);
+              } else if (kind == 'text') {
+                nextExtern[key] = _textValue(key);
+              }
+            }
+            Navigator.of(context).pop(
+              _AdvancedSearchDialogResult(
+                states: widget.initialState.copyWith(pluginExtern: nextExtern),
+              ),
+            );
+          },
+          child: Text(t.common.apply),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildField(BuildContext context, Map<String, dynamic> field) {
+    final key = field['key']?.toString() ?? '';
+    final label = field['label']?.toString() ?? key;
+    final kind = field['kind']?.toString() ?? 'choice';
+    if (key.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    if (kind == 'switch') {
+      final current = _switchValue(key);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: SettingGroup.switchTile(
+          value: current,
+          title: Text(label),
+          contentPadding: EdgeInsets.zero,
+          onChanged: (value) {
+            setState(() {
+              _values[key] = value;
+            });
+          },
+        ),
+      );
+    }
+
+    if (kind == 'text') {
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: TextFormField(
+          initialValue: _textValue(key),
+          decoration: InputDecoration(
+            labelText: label,
+            isDense: true,
+          ),
+          onChanged: (value) {
+            _values[key] = value;
+          },
+        ),
+      );
+    }
+
+    final options = ((field['options'] as List?) ?? const [])
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+    if (options.isEmpty) {
+      return const SizedBox.shrink();
+    }
+    if (kind == 'multiChoice') {
+      final selected = _multiValues(key);
+      return Padding(
+        padding: const EdgeInsets.only(bottom: 14),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: Theme.of(context).textTheme.titleSmall
+                  ?.copyWith(fontWeight: FontWeight.w600),
+            ),
+            const SizedBox(height: 8),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    selected.isEmpty
+                        ? t.search.notSelected
+                        : t.search.selectedCount(count: selected.length),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                OutlinedButton(
+                  onPressed: () async {
+                    final values = await showVenireMultiChoiceDialog(
+                      context,
+                      title: label,
+                      options: options
+                          .map(
+                            (option) => VenireMultiChoiceOption(
+                              label:
+                                  option['label']?.toString() ??
+                                  option['value']?.toString() ??
+                                  '',
+                              value: option['value']?.toString() ?? '',
+                            ),
+                          )
+                          .toList(),
+                      initialSelected: selected,
+                      confirmText: t.common.apply,
+                      useFilledConfirmButton: true,
+                      width: 420,
+                      height: 420,
+                    );
+                    if (values == null) {
+                      return;
+                    }
+                    setState(() {
+                      _values[key] = values.toList();
+                    });
+                  },
+                  child: Text(t.common.select),
+                ),
+              ],
+            ),
+          ],
+        ),
+      );
+    }
+
+    if (kind != 'choice') {
+      return const SizedBox.shrink();
+    }
+
+    final current = _values[key]?.toString() ?? '';
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: Theme.of(context).textTheme.titleSmall
+                ?.copyWith(fontWeight: FontWeight.w600),
+          ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: options.map((option) {
+              final value = option['value']?.toString() ?? '';
+              final text = option['label']?.toString() ?? value;
+              return ChoiceChip(
+                showCheckmark: false,
+                label: Text(text),
+                selected: current == value,
+                onSelected: (selected) {
+                  if (!selected) {
+                    return;
+                  }
+                  setState(() {
+                    _values[key] = option['value'];
+                  });
+                },
+              );
+            }).toList(),
+          ),
+        ],
+      ),
+    );
+  }
+
+  List<String> _multiValues(String key) {
+    final value = _values[key];
+    if (value is List) {
+      return value.map((e) => e.toString()).where((e) => e.isNotEmpty).toList();
+    }
+    if (value is Map) {
+      return value.entries
+          .where((entry) => entry.value == true)
+          .map((entry) => entry.key.toString())
+          .where((e) => e.isNotEmpty)
+          .toList();
+    }
+    return const <String>[];
+  }
+
+  bool _switchValue(String key) {
+    final value = _values[key];
+    if (value is bool) {
+      return value;
+    }
+    if (value is num) {
+      return value != 0;
+    }
+    final text = value?.toString().toLowerCase();
+    return text == 'true' || text == '1';
+  }
+
+  String _textValue(String key) {
+    final value = _values[key];
+    return value == null ? '' : value.toString();
+  }
 }

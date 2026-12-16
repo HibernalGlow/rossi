@@ -7,7 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:flutter_inappwebview/flutter_inappwebview.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/util/system/external_link.dart';
 import 'package:zephyr/util/event/webview_observe_bus.dart';
@@ -353,11 +353,7 @@ class _WebViewPageState extends State<WebViewPage> {
                 borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
               ),
               alignment: Alignment.center,
-              child: Icon(
-                closed ? Icons.check_rounded : Icons.open_in_new_rounded,
-                size: m.isMobile ? 30 : 26,
-                color: closed ? c.success : c.accent,
-              ),
+              child: VenireAutoGlyphIcon.fromIconData(closed ? Icons.check_rounded : Icons.open_in_new_rounded, size: m.isMobile ? 30 : 26, color: closed ? c.success : c.accent),
             ),
             const SizedBox(height: 14),
             Text(
@@ -552,11 +548,7 @@ class _WebViewPageState extends State<WebViewPage> {
                   borderRadius: BorderRadius.circular(m.isMobile ? 20 : 18),
                 ),
                 alignment: Alignment.center,
-                child: Icon(
-                  Icons.public_off_rounded,
-                  size: m.isMobile ? 30 : 26,
-                  color: c.text3,
-                ),
+                child: GlyphIcon(AppGlyphs.wifiOff, size: m.isMobile ? 30 : 26, color: c.text3),
               ),
               const SizedBox(height: 14),
               Text(

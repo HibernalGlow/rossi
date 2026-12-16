@@ -10,90 +10,117 @@
 
 // ignore_for_file: no_leading_underscores_for_library_prefixes
 
-import 'dart:async' as _i51;
+import 'dart:async' as _i68;
 
-import 'package:auto_route/auto_route.dart' as _i49;
-import 'package:collection/collection.dart' as _i54;
-import 'package:flutter/foundation.dart' as _i56;
-import 'package:flutter/rendering.dart' as _i61;
-import 'package:material_ui/material_ui.dart' as _i50;
-import 'package:zephyr/cubit/string_select.dart' as _i58;
-import 'package:zephyr/debug/coreml_upscale_debug_page.dart' as _i18;
-import 'package:zephyr/debug/qjs_runtime_debug_page.dart' as _i37;
-import 'package:zephyr/debug/show_color.dart' as _i43;
+import 'package:auto_route/auto_route.dart' as _i64;
+import 'package:collection/collection.dart' as _i70;
+import 'package:flutter/foundation.dart' as _i65;
+import 'package:flutter/rendering.dart' as _i77;
+import 'package:material_ui/material_ui.dart' as _i67;
+import 'package:zephyr/cubit/string_select.dart' as _i73;
+import 'package:zephyr/debug/coreml_upscale_debug_page.dart' as _i20;
+import 'package:zephyr/debug/qjs_runtime_debug_page.dart' as _i46;
+import 'package:zephyr/debug/show_color.dart' as _i52;
 import 'package:zephyr/page/about/view/about_page.dart' as _i1;
 import 'package:zephyr/page/app_bootstrap_page.dart' as _i3;
 import 'package:zephyr/page/bookshelf/view/bookshelf_page.dart' as _i5;
-import 'package:zephyr/page/change_log_page.dart' as _i8;
-import 'package:zephyr/page/comic_edit/view/comic_edit_page.dart' as _i11;
-import 'package:zephyr/page/comic_follow/view/comic_follow_page.dart' as _i12;
-import 'package:zephyr/page/comic_info/view/comic_info.dart' as _i13;
-import 'package:zephyr/page/comic_list/models/comic_list_scene.dart' as _i55;
-import 'package:zephyr/page/comic_list/view/comic_list_page.dart' as _i14;
-import 'package:zephyr/page/comic_read/type/chapter_extern.dart' as _i57;
-import 'package:zephyr/page/comic_read/view/comic_read.dart' as _i15;
-import 'package:zephyr/page/comments/view/comments.dart' as _i16;
+import 'package:zephyr/page/change_log_page.dart' as _i9;
+import 'package:zephyr/page/comic_edit/view/comic_edit_page.dart' as _i12;
+import 'package:zephyr/page/comic_follow/view/comic_follow_page.dart' as _i13;
+import 'package:zephyr/page/comic_info/view/comic_info.dart' as _i14;
+import 'package:zephyr/page/comic_list/models/comic_list_scene.dart' as _i71;
+import 'package:zephyr/page/comic_list/view/comic_list_page.dart' as _i15;
+import 'package:zephyr/page/comic_read/type/chapter_extern.dart' as _i72;
+import 'package:zephyr/page/comic_read/view/comic_read.dart' as _i16;
+import 'package:zephyr/page/comments/view/comments.dart' as _i17;
 import 'package:zephyr/page/comments/view/plugin_comments_scaffold.dart'
-    as _i32;
-import 'package:zephyr/page/discover/view/discover_page.dart' as _i21;
-import 'package:zephyr/page/donwload_task/view/download_task.dart' as _i23;
-import 'package:zephyr/page/font_setting/view/font_setting_page.dart' as _i25;
-import 'package:zephyr/page/login_page.dart' as _i28;
-import 'package:zephyr/page/more/view/more.dart' as _i29;
-import 'package:zephyr/page/navigation_bar.dart' as _i30;
+    as _i41;
+import 'package:zephyr/page/discover/view/discover_page.dart' as _i23;
+import 'package:zephyr/page/donwload_task/view/download_task.dart' as _i26;
+import 'package:zephyr/page/download/models/unified_comic_download.dart'
+    as _i74;
+import 'package:zephyr/page/download/view/download.dart' as _i25;
+import 'package:zephyr/page/font_setting/view/font_setting_page.dart' as _i31;
+import 'package:zephyr/page/login_page.dart' as _i34;
+import 'package:zephyr/page/more/view/more.dart' as _i35;
+import 'package:zephyr/page/navigation_bar.dart' as _i36;
 import 'package:zephyr/page/plugin_function/view/plugin_function_page.dart'
-    as _i34;
-import 'package:zephyr/page/plugin_home/view/plugin_home_pages.dart' as _i31;
+    as _i43;
+import 'package:zephyr/page/plugin_home/view/plugin_home_pages.dart' as _i40;
 import 'package:zephyr/page/plugin_settings/view/plugin_detail_page.dart'
-    as _i33;
+    as _i42;
 import 'package:zephyr/page/plugin_settings/view/plugin_settings_page.dart'
-    as _i35;
-import 'package:zephyr/page/plugin_store/view/plugin_store_page.dart' as _i36;
-import 'package:zephyr/page/search/cubit/search_cubit.dart' as _i60;
-import 'package:zephyr/page/search/view/search_page.dart' as _i41;
+    as _i44;
+import 'package:zephyr/page/plugin_store/view/plugin_store_page.dart' as _i45;
+import 'package:zephyr/page/search/cubit/search_cubit.dart' as _i76;
+import 'package:zephyr/page/search/view/search_page.dart' as _i50;
 import 'package:zephyr/page/search_aggregate/view/search_aggregate_result_page.dart'
-    as _i39;
+    as _i48;
 import 'package:zephyr/page/search_bookmark/view/search_bookmark_page.dart'
-    as _i40;
-import 'package:zephyr/page/search_result/bloc/search_bloc.dart' as _i59;
-import 'package:zephyr/page/search_result/search_result.dart' as _i62;
-import 'package:zephyr/page/search_result/view/search_result_page.dart' as _i42;
+    as _i49;
+import 'package:zephyr/page/search_result/bloc/search_bloc.dart' as _i75;
+import 'package:zephyr/page/search_result/search_result.dart' as _i78;
+import 'package:zephyr/page/search_result/view/search_result_page.dart' as _i51;
 import 'package:zephyr/page/setting/bookshelf/bookshelf_setting_page.dart'
     as _i6;
-import 'package:zephyr/page/setting/cache/cache_setting_page.dart' as _i7;
-import 'package:zephyr/page/setting/data_backup/data_backup_page.dart' as _i19;
+import 'package:zephyr/page/setting/cache/cache_setting_page.dart' as _i8;
+import 'package:zephyr/page/setting/data_backup/data_backup_page.dart' as _i21;
 import 'package:zephyr/page/setting/global/app_behavior_setting_page.dart'
     as _i2;
 import 'package:zephyr/page/setting/global/appearance_setting_page.dart' as _i4;
 import 'package:zephyr/page/setting/global/client_mode_setting_page.dart'
-    as _i9;
-import 'package:zephyr/page/setting/global/comic_detail_setting_page.dart'
     as _i10;
+import 'package:zephyr/page/setting/global/comic_detail_setting_page.dart'
+    as _i11;
 import 'package:zephyr/page/setting/global/content_network_setting_page.dart'
-    as _i17;
-import 'package:zephyr/page/setting/global/debug_setting_page.dart' as _i20;
-import 'package:zephyr/page/setting/global/doh_setting_page.dart' as _i22;
-import 'package:zephyr/page/setting/global/eink_setting_page.dart' as _i24;
-import 'package:zephyr/page/setting/global/global_setting.dart' as _i27;
-import 'package:zephyr/page/setting/global/storage_setting_page.dart' as _i44;
-import 'package:zephyr/page/setting/global/sync_setting_page.dart' as _i45;
-import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart' as _i38;
-import 'package:zephyr/page/theme_color/view/theme_color_page.dart' as _i46;
-import 'package:zephyr/page/webdav_sync/view/webdav_sync_page.dart' as _i47;
-import 'package:zephyr/page/webview_page.dart' as _i48;
-import 'package:zephyr/type/enum.dart' as _i53;
-import 'package:zephyr/widgets/comic_cover_transition.dart' as _i52;
-import 'package:zephyr/widgets/full_screen_image_view.dart' as _i26;
+    as _i18;
+import 'package:zephyr/page/setting/global/context_menu_setting_page.dart'
+    as _i19;
+import 'package:zephyr/page/setting/global/debug_setting_page.dart' as _i22;
+import 'package:zephyr/page/setting/global/doh_setting_page.dart' as _i24;
+import 'package:zephyr/page/setting/global/eink_setting_page.dart' as _i27;
+import 'package:zephyr/page/setting/global/favorite_artist_setting_page.dart'
+    as _i28;
+import 'package:zephyr/page/setting/global/favorite_tag_setting_page.dart'
+    as _i29;
+import 'package:zephyr/page/setting/global/file_manager_setting_page.dart'
+    as _i30;
+import 'package:zephyr/page/setting/global/global_setting.dart' as _i33;
+import 'package:zephyr/page/setting/global/notify_setting_page.dart' as _i37;
+import 'package:zephyr/page/setting/global/storage_setting_page.dart' as _i53;
+import 'package:zephyr/page/setting/global/swimlane_panel_setting_page.dart'
+    as _i54;
+import 'package:zephyr/page/setting/global/sync_setting_page.dart' as _i55;
+import 'package:zephyr/page/setting/global/toast_setting_page.dart' as _i57;
+import 'package:zephyr/page/setting/global/workspace_layout_setting_page.dart'
+    as _i60;
+import 'package:zephyr/page/setting/ocr/ocr_setting_page.dart' as _i38;
+import 'package:zephyr/page/setting/operation_binding/operation_binding_setting_page.dart'
+    as _i39;
+import 'package:zephyr/page/setting/real_sr/real_sr_setting_page.dart' as _i47;
+import 'package:zephyr/page/theme_color/view/theme_color_page.dart' as _i56;
+import 'package:zephyr/page/webdav_sync/view/webdav_sync_page.dart' as _i58;
+import 'package:zephyr/page/webview_page.dart' as _i59;
+import 'package:zephyr/type/enum.dart' as _i69;
+import 'package:zephyr/widgets/full_screen_image_view.dart' as _i32;
+import 'package:zephyr/workspace/breeze_workspace_page.dart' as _i7;
+import 'package:zephyr/workspace/mobile/workspace_mobile_card_page.dart'
+    as _i61;
+import 'package:zephyr/workspace/mobile/workspace_mobile_home_page.dart'
+    as _i62;
+import 'package:zephyr/workspace/mobile/workspace_mobile_insights_page.dart'
+    as _i63;
+import 'package:zephyr/workspace/service/workspace_layout_store.dart' as _i66;
 
 /// generated route for
 /// [_i1.AboutPage]
-class AboutRoute extends _i49.PageRouteInfo<void> {
-  const AboutRoute({List<_i49.PageRouteInfo>? children})
+class AboutRoute extends _i64.PageRouteInfo<void> {
+  const AboutRoute({List<_i64.PageRouteInfo>? children})
     : super(AboutRoute.name, initialChildren: children);
 
   static const String name = 'AboutRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i1.AboutPage();
@@ -103,13 +130,13 @@ class AboutRoute extends _i49.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i2.AppBehaviorSettingPage]
-class AppBehaviorSettingRoute extends _i49.PageRouteInfo<void> {
-  const AppBehaviorSettingRoute({List<_i49.PageRouteInfo>? children})
+class AppBehaviorSettingRoute extends _i64.PageRouteInfo<void> {
+  const AppBehaviorSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(AppBehaviorSettingRoute.name, initialChildren: children);
 
   static const String name = 'AppBehaviorSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i2.AppBehaviorSettingPage();
@@ -119,13 +146,13 @@ class AppBehaviorSettingRoute extends _i49.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i3.AppBootstrapPage]
-class AppBootstrapRoute extends _i49.PageRouteInfo<void> {
-  const AppBootstrapRoute({List<_i49.PageRouteInfo>? children})
+class AppBootstrapRoute extends _i64.PageRouteInfo<void> {
+  const AppBootstrapRoute({List<_i64.PageRouteInfo>? children})
     : super(AppBootstrapRoute.name, initialChildren: children);
 
   static const String name = 'AppBootstrapRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i3.AppBootstrapPage();
@@ -135,13 +162,13 @@ class AppBootstrapRoute extends _i49.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i4.AppearanceSettingPage]
-class AppearanceSettingRoute extends _i49.PageRouteInfo<void> {
-  const AppearanceSettingRoute({List<_i49.PageRouteInfo>? children})
+class AppearanceSettingRoute extends _i64.PageRouteInfo<void> {
+  const AppearanceSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(AppearanceSettingRoute.name, initialChildren: children);
 
   static const String name = 'AppearanceSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i4.AppearanceSettingPage();
@@ -151,13 +178,13 @@ class AppearanceSettingRoute extends _i49.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i5.BookshelfPage]
-class BookshelfRoute extends _i49.PageRouteInfo<void> {
-  const BookshelfRoute({List<_i49.PageRouteInfo>? children})
+class BookshelfRoute extends _i64.PageRouteInfo<void> {
+  const BookshelfRoute({List<_i64.PageRouteInfo>? children})
     : super(BookshelfRoute.name, initialChildren: children);
 
   static const String name = 'BookshelfRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i5.BookshelfPage();
@@ -167,13 +194,13 @@ class BookshelfRoute extends _i49.PageRouteInfo<void> {
 
 /// generated route for
 /// [_i6.BookshelfSettingPage]
-class BookshelfSettingRoute extends _i49.PageRouteInfo<void> {
-  const BookshelfSettingRoute({List<_i49.PageRouteInfo>? children})
+class BookshelfSettingRoute extends _i64.PageRouteInfo<void> {
+  const BookshelfSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(BookshelfSettingRoute.name, initialChildren: children);
 
   static const String name = 'BookshelfSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       return const _i6.BookshelfSettingPage();
@@ -182,45 +209,110 @@ class BookshelfSettingRoute extends _i49.PageRouteInfo<void> {
 }
 
 /// generated route for
-/// [_i7.CacheSettingPage]
-class CacheSettingRoute extends _i49.PageRouteInfo<void> {
-  const CacheSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i7.BreezeWorkspacePage]
+class BreezeWorkspaceRoute
+    extends _i64.PageRouteInfo<BreezeWorkspaceRouteArgs> {
+  BreezeWorkspaceRoute({
+    _i65.Key? key,
+    _i66.WorkspaceLayoutStore? store,
+    _i67.Widget Function(String)? debugLaneContentBuilder,
+    List<_i64.PageRouteInfo>? children,
+  }) : super(
+         BreezeWorkspaceRoute.name,
+         args: BreezeWorkspaceRouteArgs(
+           key: key,
+           store: store,
+           debugLaneContentBuilder: debugLaneContentBuilder,
+         ),
+         initialChildren: children,
+       );
+
+  static const String name = 'BreezeWorkspaceRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<BreezeWorkspaceRouteArgs>(
+        orElse: () => const BreezeWorkspaceRouteArgs(),
+      );
+      return _i7.BreezeWorkspacePage(
+        key: args.key,
+        store: args.store,
+        debugLaneContentBuilder: args.debugLaneContentBuilder,
+      );
+    },
+  );
+}
+
+class BreezeWorkspaceRouteArgs {
+  const BreezeWorkspaceRouteArgs({
+    this.key,
+    this.store,
+    this.debugLaneContentBuilder,
+  });
+
+  final _i65.Key? key;
+
+  final _i66.WorkspaceLayoutStore? store;
+
+  final _i67.Widget Function(String)? debugLaneContentBuilder;
+
+  @override
+  String toString() {
+    return 'BreezeWorkspaceRouteArgs{key: $key, store: $store, debugLaneContentBuilder: $debugLaneContentBuilder}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! BreezeWorkspaceRouteArgs) return false;
+    return key == other.key && store == other.store;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ store.hashCode;
+}
+
+/// generated route for
+/// [_i8.CacheSettingPage]
+class CacheSettingRoute extends _i64.PageRouteInfo<void> {
+  const CacheSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(CacheSettingRoute.name, initialChildren: children);
 
   static const String name = 'CacheSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i7.CacheSettingPage();
+      return const _i8.CacheSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i8.ChangelogPage]
-class ChangelogRoute extends _i49.PageRouteInfo<void> {
-  const ChangelogRoute({List<_i49.PageRouteInfo>? children})
+/// [_i9.ChangelogPage]
+class ChangelogRoute extends _i64.PageRouteInfo<void> {
+  const ChangelogRoute({List<_i64.PageRouteInfo>? children})
     : super(ChangelogRoute.name, initialChildren: children);
 
   static const String name = 'ChangelogRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i8.ChangelogPage();
+      return const _i9.ChangelogPage();
     },
   );
 }
 
 /// generated route for
-/// [_i9.ClientModeSettingPage]
+/// [_i10.ClientModeSettingPage]
 class ClientModeSettingRoute
-    extends _i49.PageRouteInfo<ClientModeSettingRouteArgs> {
+    extends _i64.PageRouteInfo<ClientModeSettingRouteArgs> {
   ClientModeSettingRoute({
-    _i50.Key? key,
-    _i51.Future<void> Function()? onRebootstrap,
-    List<_i49.PageRouteInfo>? children,
+    _i67.Key? key,
+    _i68.Future<void> Function()? onRebootstrap,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          ClientModeSettingRoute.name,
          args: ClientModeSettingRouteArgs(
@@ -232,13 +324,13 @@ class ClientModeSettingRoute
 
   static const String name = 'ClientModeSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<ClientModeSettingRouteArgs>(
         orElse: () => const ClientModeSettingRouteArgs(),
       );
-      return _i9.ClientModeSettingPage(
+      return _i10.ClientModeSettingPage(
         key: args.key,
         onRebootstrap: args.onRebootstrap,
       );
@@ -249,9 +341,9 @@ class ClientModeSettingRoute
 class ClientModeSettingRouteArgs {
   const ClientModeSettingRouteArgs({this.key, this.onRebootstrap});
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
-  final _i51.Future<void> Function()? onRebootstrap;
+  final _i68.Future<void> Function()? onRebootstrap;
 
   @override
   String toString() {
@@ -270,29 +362,29 @@ class ClientModeSettingRouteArgs {
 }
 
 /// generated route for
-/// [_i10.ComicDetailSettingPage]
-class ComicDetailSettingRoute extends _i49.PageRouteInfo<void> {
-  const ComicDetailSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i11.ComicDetailSettingPage]
+class ComicDetailSettingRoute extends _i64.PageRouteInfo<void> {
+  const ComicDetailSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(ComicDetailSettingRoute.name, initialChildren: children);
 
   static const String name = 'ComicDetailSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i10.ComicDetailSettingPage();
+      return const _i11.ComicDetailSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i11.ComicEditPage]
-class ComicEditRoute extends _i49.PageRouteInfo<ComicEditRouteArgs> {
+/// [_i12.ComicEditPage]
+class ComicEditRoute extends _i64.PageRouteInfo<ComicEditRouteArgs> {
   ComicEditRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String from,
     required String comicId,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          ComicEditRoute.name,
          args: ComicEditRouteArgs(key: key, from: from, comicId: comicId),
@@ -301,11 +393,11 @@ class ComicEditRoute extends _i49.PageRouteInfo<ComicEditRouteArgs> {
 
   static const String name = 'ComicEditRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<ComicEditRouteArgs>();
-      return _i11.ComicEditPage(
+      return _i12.ComicEditPage(
         key: args.key,
         from: args.from,
         comicId: args.comicId,
@@ -321,7 +413,7 @@ class ComicEditRouteArgs {
     required this.comicId,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String from;
 
@@ -344,39 +436,37 @@ class ComicEditRouteArgs {
 }
 
 /// generated route for
-/// [_i12.ComicFollowPage]
-class ComicFollowRoute extends _i49.PageRouteInfo<void> {
-  const ComicFollowRoute({List<_i49.PageRouteInfo>? children})
+/// [_i13.ComicFollowPage]
+class ComicFollowRoute extends _i64.PageRouteInfo<void> {
+  const ComicFollowRoute({List<_i64.PageRouteInfo>? children})
     : super(ComicFollowRoute.name, initialChildren: children);
 
   static const String name = 'ComicFollowRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i12.ComicFollowPage();
+      return const _i13.ComicFollowPage();
     },
   );
 }
 
 /// generated route for
-/// [_i13.ComicInfoPage]
-class ComicInfoRoute extends _i49.PageRouteInfo<ComicInfoRouteArgs> {
+/// [_i14.ComicInfoPage]
+class ComicInfoRoute extends _i64.PageRouteInfo<ComicInfoRouteArgs> {
   ComicInfoRoute({
-    _i50.Key? key,
-    _i52.ComicCoverFlight? coverFlight,
+    _i65.Key? key,
     required String comicId,
     required String from,
-    required _i53.ComicEntryType type,
+    required _i69.ComicEntryType type,
     Map<String, dynamic>? extern,
     String? collectionTargetId,
     String? collectionTargetName,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          ComicInfoRoute.name,
          args: ComicInfoRouteArgs(
            key: key,
-           coverFlight: coverFlight,
            comicId: comicId,
            from: from,
            type: type,
@@ -389,13 +479,12 @@ class ComicInfoRoute extends _i49.PageRouteInfo<ComicInfoRouteArgs> {
 
   static const String name = 'ComicInfoRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<ComicInfoRouteArgs>();
-      return _i13.ComicInfoPage(
+      return _i14.ComicInfoPage(
         key: args.key,
-        coverFlight: args.coverFlight,
         comicId: args.comicId,
         from: args.from,
         type: args.type,
@@ -410,7 +499,6 @@ class ComicInfoRoute extends _i49.PageRouteInfo<ComicInfoRouteArgs> {
 class ComicInfoRouteArgs {
   const ComicInfoRouteArgs({
     this.key,
-    this.coverFlight,
     required this.comicId,
     required this.from,
     required this.type,
@@ -419,15 +507,13 @@ class ComicInfoRouteArgs {
     this.collectionTargetName,
   });
 
-  final _i50.Key? key;
-
-  final _i52.ComicCoverFlight? coverFlight;
+  final _i65.Key? key;
 
   final String comicId;
 
   final String from;
 
-  final _i53.ComicEntryType type;
+  final _i69.ComicEntryType type;
 
   final Map<String, dynamic>? extern;
 
@@ -437,7 +523,7 @@ class ComicInfoRouteArgs {
 
   @override
   String toString() {
-    return 'ComicInfoRouteArgs{key: $key, coverFlight: $coverFlight, comicId: $comicId, from: $from, type: $type, extern: $extern, collectionTargetId: $collectionTargetId, collectionTargetName: $collectionTargetName}';
+    return 'ComicInfoRouteArgs{key: $key, comicId: $comicId, from: $from, type: $type, extern: $extern, collectionTargetId: $collectionTargetId, collectionTargetName: $collectionTargetName}';
   }
 
   @override
@@ -445,11 +531,10 @@ class ComicInfoRouteArgs {
     if (identical(this, other)) return true;
     if (other is! ComicInfoRouteArgs) return false;
     return key == other.key &&
-        coverFlight == other.coverFlight &&
         comicId == other.comicId &&
         from == other.from &&
         type == other.type &&
-        const _i54.MapEquality<String, dynamic>().equals(
+        const _i70.MapEquality<String, dynamic>().equals(
           extern,
           other.extern,
         ) &&
@@ -460,26 +545,25 @@ class ComicInfoRouteArgs {
   @override
   int get hashCode =>
       key.hashCode ^
-      coverFlight.hashCode ^
       comicId.hashCode ^
       from.hashCode ^
       type.hashCode ^
-      const _i54.MapEquality<String, dynamic>().hash(extern) ^
+      const _i70.MapEquality<String, dynamic>().hash(extern) ^
       collectionTargetId.hashCode ^
       collectionTargetName.hashCode;
 }
 
 /// generated route for
-/// [_i14.ComicListPage]
-class ComicListRoute extends _i49.PageRouteInfo<ComicListRouteArgs> {
+/// [_i15.ComicListPage]
+class ComicListRoute extends _i64.PageRouteInfo<ComicListRouteArgs> {
   ComicListRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     String? title,
-    _i55.ComicListScene? scene,
+    _i71.ComicListScene? scene,
     String? sceneSource,
     String? sceneBundleFnPath,
     String? sceneBundleFnPathFallback,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          ComicListRoute.name,
          args: ComicListRouteArgs(
@@ -495,13 +579,13 @@ class ComicListRoute extends _i49.PageRouteInfo<ComicListRouteArgs> {
 
   static const String name = 'ComicListRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<ComicListRouteArgs>(
         orElse: () => const ComicListRouteArgs(),
       );
-      return _i14.ComicListPage(
+      return _i15.ComicListPage(
         key: args.key,
         title: args.title,
         scene: args.scene,
@@ -523,11 +607,11 @@ class ComicListRouteArgs {
     this.sceneBundleFnPathFallback,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String? title;
 
-  final _i55.ComicListScene? scene;
+  final _i71.ComicListScene? scene;
 
   final String? sceneSource;
 
@@ -563,23 +647,23 @@ class ComicListRouteArgs {
 }
 
 /// generated route for
-/// [_i15.ComicReadPage]
-class ComicReadRoute extends _i49.PageRouteInfo<ComicReadRouteArgs> {
+/// [_i16.ComicReadPage]
+class ComicReadRoute extends _i64.PageRouteInfo<ComicReadRouteArgs> {
   ComicReadRoute({
-    _i56.Key? key,
+    _i65.Key? key,
     required String comicId,
     required int order,
     String chapterId = '',
     String requestId = '',
     String storageChapterId = '',
     String logicalKey = '',
-    _i57.ChapterExtern chapterExtern = const {},
+    _i72.ChapterExtern chapterExtern = const {},
     required int epsNumber,
     required String from,
-    required _i58.StringSelectCubit stringSelectCubit,
-    required _i53.ComicEntryType type,
+    required _i73.StringSelectCubit stringSelectCubit,
+    required _i69.ComicEntryType type,
     required dynamic comicInfo,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          ComicReadRoute.name,
          args: ComicReadRouteArgs(
@@ -602,11 +686,11 @@ class ComicReadRoute extends _i49.PageRouteInfo<ComicReadRouteArgs> {
 
   static const String name = 'ComicReadRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<ComicReadRouteArgs>();
-      return _i15.ComicReadPage(
+      return _i16.ComicReadPage(
         key: args.key,
         comicId: args.comicId,
         order: args.order,
@@ -642,7 +726,7 @@ class ComicReadRouteArgs {
     required this.comicInfo,
   });
 
-  final _i56.Key? key;
+  final _i65.Key? key;
 
   final String comicId;
 
@@ -656,15 +740,15 @@ class ComicReadRouteArgs {
 
   final String logicalKey;
 
-  final _i57.ChapterExtern chapterExtern;
+  final _i72.ChapterExtern chapterExtern;
 
   final int epsNumber;
 
   final String from;
 
-  final _i58.StringSelectCubit stringSelectCubit;
+  final _i73.StringSelectCubit stringSelectCubit;
 
-  final _i53.ComicEntryType type;
+  final _i69.ComicEntryType type;
 
   final dynamic comicInfo;
 
@@ -710,13 +794,13 @@ class ComicReadRouteArgs {
 }
 
 /// generated route for
-/// [_i16.CommentsPage]
-class CommentsRoute extends _i49.PageRouteInfo<CommentsRouteArgs> {
+/// [_i17.CommentsPage]
+class CommentsRoute extends _i64.PageRouteInfo<CommentsRouteArgs> {
   CommentsRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String comicId,
     required String comicTitle,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          CommentsRoute.name,
          args: CommentsRouteArgs(
@@ -729,11 +813,11 @@ class CommentsRoute extends _i49.PageRouteInfo<CommentsRouteArgs> {
 
   static const String name = 'CommentsRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<CommentsRouteArgs>();
-      return _i16.CommentsPage(
+      return _i17.CommentsPage(
         key: args.key,
         comicId: args.comicId,
         comicTitle: args.comicTitle,
@@ -749,7 +833,7 @@ class CommentsRouteArgs {
     required this.comicTitle,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String comicId;
 
@@ -774,156 +858,267 @@ class CommentsRouteArgs {
 }
 
 /// generated route for
-/// [_i17.ContentNetworkSettingPage]
-class ContentNetworkSettingRoute extends _i49.PageRouteInfo<void> {
-  const ContentNetworkSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i18.ContentNetworkSettingPage]
+class ContentNetworkSettingRoute extends _i64.PageRouteInfo<void> {
+  const ContentNetworkSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(ContentNetworkSettingRoute.name, initialChildren: children);
 
   static const String name = 'ContentNetworkSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i17.ContentNetworkSettingPage();
+      return const _i18.ContentNetworkSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i18.CoreMLUpscaleDebugPage]
-class CoreMLUpscaleDebugRoute extends _i49.PageRouteInfo<void> {
-  const CoreMLUpscaleDebugRoute({List<_i49.PageRouteInfo>? children})
+/// [_i19.ContextMenuSettingPage]
+class ContextMenuSettingRoute extends _i64.PageRouteInfo<void> {
+  const ContextMenuSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(ContextMenuSettingRoute.name, initialChildren: children);
+
+  static const String name = 'ContextMenuSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i19.ContextMenuSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i20.CoreMLUpscaleDebugPage]
+class CoreMLUpscaleDebugRoute extends _i64.PageRouteInfo<void> {
+  const CoreMLUpscaleDebugRoute({List<_i64.PageRouteInfo>? children})
     : super(CoreMLUpscaleDebugRoute.name, initialChildren: children);
 
   static const String name = 'CoreMLUpscaleDebugRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i18.CoreMLUpscaleDebugPage();
+      return const _i20.CoreMLUpscaleDebugPage();
     },
   );
 }
 
 /// generated route for
-/// [_i19.DataBackupPage]
-class DataBackupRoute extends _i49.PageRouteInfo<void> {
-  const DataBackupRoute({List<_i49.PageRouteInfo>? children})
+/// [_i21.DataBackupPage]
+class DataBackupRoute extends _i64.PageRouteInfo<void> {
+  const DataBackupRoute({List<_i64.PageRouteInfo>? children})
     : super(DataBackupRoute.name, initialChildren: children);
 
   static const String name = 'DataBackupRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i19.DataBackupPage();
+      return const _i21.DataBackupPage();
     },
   );
 }
 
 /// generated route for
-/// [_i20.DebugSettingPage]
-class DebugSettingRoute extends _i49.PageRouteInfo<void> {
-  const DebugSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i22.DebugSettingPage]
+class DebugSettingRoute extends _i64.PageRouteInfo<void> {
+  const DebugSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(DebugSettingRoute.name, initialChildren: children);
 
   static const String name = 'DebugSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i20.DebugSettingPage();
+      return const _i22.DebugSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i21.DiscoverPage]
-class DiscoverRoute extends _i49.PageRouteInfo<void> {
-  const DiscoverRoute({List<_i49.PageRouteInfo>? children})
+/// [_i23.DiscoverPage]
+class DiscoverRoute extends _i64.PageRouteInfo<void> {
+  const DiscoverRoute({List<_i64.PageRouteInfo>? children})
     : super(DiscoverRoute.name, initialChildren: children);
 
   static const String name = 'DiscoverRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i21.DiscoverPage();
+      return const _i23.DiscoverPage();
     },
   );
 }
 
 /// generated route for
-/// [_i22.DohSettingPage]
-class DohSettingRoute extends _i49.PageRouteInfo<void> {
-  const DohSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i24.DohSettingPage]
+class DohSettingRoute extends _i64.PageRouteInfo<void> {
+  const DohSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(DohSettingRoute.name, initialChildren: children);
 
   static const String name = 'DohSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i22.DohSettingPage();
+      return const _i24.DohSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i23.DownloadTaskPage]
-class DownloadTaskRoute extends _i49.PageRouteInfo<void> {
-  const DownloadTaskRoute({List<_i49.PageRouteInfo>? children})
+/// [_i25.DownloadPage]
+class DownloadRoute extends _i64.PageRouteInfo<DownloadRouteArgs> {
+  DownloadRoute({
+    _i67.Key? key,
+    required _i74.UnifiedComicDownloadInfo downloadInfo,
+    List<_i64.PageRouteInfo>? children,
+  }) : super(
+         DownloadRoute.name,
+         args: DownloadRouteArgs(key: key, downloadInfo: downloadInfo),
+         initialChildren: children,
+       );
+
+  static const String name = 'DownloadRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<DownloadRouteArgs>();
+      return _i25.DownloadPage(key: args.key, downloadInfo: args.downloadInfo);
+    },
+  );
+}
+
+class DownloadRouteArgs {
+  const DownloadRouteArgs({this.key, required this.downloadInfo});
+
+  final _i67.Key? key;
+
+  final _i74.UnifiedComicDownloadInfo downloadInfo;
+
+  @override
+  String toString() {
+    return 'DownloadRouteArgs{key: $key, downloadInfo: $downloadInfo}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! DownloadRouteArgs) return false;
+    return key == other.key && downloadInfo == other.downloadInfo;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ downloadInfo.hashCode;
+}
+
+/// generated route for
+/// [_i26.DownloadTaskPage]
+class DownloadTaskRoute extends _i64.PageRouteInfo<void> {
+  const DownloadTaskRoute({List<_i64.PageRouteInfo>? children})
     : super(DownloadTaskRoute.name, initialChildren: children);
 
   static const String name = 'DownloadTaskRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i23.DownloadTaskPage();
+      return const _i26.DownloadTaskPage();
     },
   );
 }
 
 /// generated route for
-/// [_i24.EInkSettingPage]
-class EInkSettingRoute extends _i49.PageRouteInfo<void> {
-  const EInkSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i27.EInkSettingPage]
+class EInkSettingRoute extends _i64.PageRouteInfo<void> {
+  const EInkSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(EInkSettingRoute.name, initialChildren: children);
 
   static const String name = 'EInkSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i24.EInkSettingPage();
+      return const _i27.EInkSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i25.FontSettingPage]
-class FontSettingRoute extends _i49.PageRouteInfo<void> {
-  const FontSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i28.FavoriteArtistSettingPage]
+class FavoriteArtistSettingRoute extends _i64.PageRouteInfo<void> {
+  const FavoriteArtistSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(FavoriteArtistSettingRoute.name, initialChildren: children);
+
+  static const String name = 'FavoriteArtistSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i28.FavoriteArtistSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i29.FavoriteTagSettingPage]
+class FavoriteTagSettingRoute extends _i64.PageRouteInfo<void> {
+  const FavoriteTagSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(FavoriteTagSettingRoute.name, initialChildren: children);
+
+  static const String name = 'FavoriteTagSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i29.FavoriteTagSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i30.FileManagerSettingPage]
+class FileManagerSettingRoute extends _i64.PageRouteInfo<void> {
+  const FileManagerSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(FileManagerSettingRoute.name, initialChildren: children);
+
+  static const String name = 'FileManagerSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i30.FileManagerSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i31.FontSettingPage]
+class FontSettingRoute extends _i64.PageRouteInfo<void> {
+  const FontSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(FontSettingRoute.name, initialChildren: children);
 
   static const String name = 'FontSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i25.FontSettingPage();
+      return const _i31.FontSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i26.FullScreenImagePage]
-class FullRouteImageRoute extends _i49.PageRouteInfo<FullRouteImageRouteArgs> {
+/// [_i32.FullScreenImagePage]
+class FullRouteImageRoute extends _i64.PageRouteInfo<FullRouteImageRouteArgs> {
   FullRouteImageRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String imagePath,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          FullRouteImageRoute.name,
          args: FullRouteImageRouteArgs(key: key, imagePath: imagePath),
@@ -932,11 +1127,11 @@ class FullRouteImageRoute extends _i49.PageRouteInfo<FullRouteImageRouteArgs> {
 
   static const String name = 'FullRouteImageRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<FullRouteImageRouteArgs>();
-      return _i26.FullScreenImagePage(key: args.key, imagePath: args.imagePath);
+      return _i32.FullScreenImagePage(key: args.key, imagePath: args.imagePath);
     },
   );
 }
@@ -944,7 +1139,7 @@ class FullRouteImageRoute extends _i49.PageRouteInfo<FullRouteImageRouteArgs> {
 class FullRouteImageRouteArgs {
   const FullRouteImageRouteArgs({this.key, required this.imagePath});
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String imagePath;
 
@@ -965,65 +1160,25 @@ class FullRouteImageRouteArgs {
 }
 
 /// generated route for
-/// [_i27.GlobalSettingPage]
-class GlobalSettingRoute extends _i49.PageRouteInfo<GlobalSettingRouteArgs> {
-  GlobalSettingRoute({
-    _i56.Key? key,
-    bool? showServerEntriesOverride,
-    List<_i49.PageRouteInfo>? children,
-  }) : super(
-         GlobalSettingRoute.name,
-         args: GlobalSettingRouteArgs(
-           key: key,
-           showServerEntriesOverride: showServerEntriesOverride,
-         ),
-         initialChildren: children,
-       );
+/// [_i33.GlobalSettingPage]
+class GlobalSettingRoute extends _i64.PageRouteInfo<void> {
+  const GlobalSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(GlobalSettingRoute.name, initialChildren: children);
 
   static const String name = 'GlobalSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      final args = data.argsAs<GlobalSettingRouteArgs>(
-        orElse: () => const GlobalSettingRouteArgs(),
-      );
-      return _i27.GlobalSettingPage(
-        key: args.key,
-        showServerEntriesOverride: args.showServerEntriesOverride,
-      );
+      return const _i33.GlobalSettingPage();
     },
   );
 }
 
-class GlobalSettingRouteArgs {
-  const GlobalSettingRouteArgs({this.key, this.showServerEntriesOverride});
-
-  final _i56.Key? key;
-
-  final bool? showServerEntriesOverride;
-
-  @override
-  String toString() {
-    return 'GlobalSettingRouteArgs{key: $key, showServerEntriesOverride: $showServerEntriesOverride}';
-  }
-
-  @override
-  bool operator ==(Object other) {
-    if (identical(this, other)) return true;
-    if (other is! GlobalSettingRouteArgs) return false;
-    return key == other.key &&
-        showServerEntriesOverride == other.showServerEntriesOverride;
-  }
-
-  @override
-  int get hashCode => key.hashCode ^ showServerEntriesOverride.hashCode;
-}
-
 /// generated route for
-/// [_i28.LoginPage]
-class LoginRoute extends _i49.PageRouteInfo<LoginRouteArgs> {
-  LoginRoute({_i50.Key? key, String? from, List<_i49.PageRouteInfo>? children})
+/// [_i34.LoginPage]
+class LoginRoute extends _i64.PageRouteInfo<LoginRouteArgs> {
+  LoginRoute({_i67.Key? key, String? from, List<_i64.PageRouteInfo>? children})
     : super(
         LoginRoute.name,
         args: LoginRouteArgs(key: key, from: from),
@@ -1032,13 +1187,13 @@ class LoginRoute extends _i49.PageRouteInfo<LoginRouteArgs> {
 
   static const String name = 'LoginRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<LoginRouteArgs>(
         orElse: () => const LoginRouteArgs(),
       );
-      return _i28.LoginPage(key: args.key, from: args.from);
+      return _i34.LoginPage(key: args.key, from: args.from);
     },
   );
 }
@@ -1046,7 +1201,7 @@ class LoginRoute extends _i49.PageRouteInfo<LoginRouteArgs> {
 class LoginRouteArgs {
   const LoginRouteArgs({this.key, this.from});
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String? from;
 
@@ -1067,63 +1222,111 @@ class LoginRouteArgs {
 }
 
 /// generated route for
-/// [_i29.MorePage]
-class MoreRoute extends _i49.PageRouteInfo<void> {
-  const MoreRoute({List<_i49.PageRouteInfo>? children})
+/// [_i35.MorePage]
+class MoreRoute extends _i64.PageRouteInfo<void> {
+  const MoreRoute({List<_i64.PageRouteInfo>? children})
     : super(MoreRoute.name, initialChildren: children);
 
   static const String name = 'MoreRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i29.MorePage();
+      return const _i35.MorePage();
     },
   );
 }
 
 /// generated route for
-/// [_i30.NavigationBar]
-class NavigationBar extends _i49.PageRouteInfo<void> {
-  const NavigationBar({List<_i49.PageRouteInfo>? children})
+/// [_i36.NavigationBar]
+class NavigationBar extends _i64.PageRouteInfo<void> {
+  const NavigationBar({List<_i64.PageRouteInfo>? children})
     : super(NavigationBar.name, initialChildren: children);
 
   static const String name = 'NavigationBar';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i30.NavigationBar();
+      return const _i36.NavigationBar();
     },
   );
 }
 
 /// generated route for
-/// [_i31.PluginCloudFavoritePage]
-class PluginCloudFavoriteRoute extends _i49.PageRouteInfo<void> {
-  const PluginCloudFavoriteRoute({List<_i49.PageRouteInfo>? children})
+/// [_i37.NotifySettingPage]
+class NotifySettingRoute extends _i64.PageRouteInfo<void> {
+  const NotifySettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(NotifySettingRoute.name, initialChildren: children);
+
+  static const String name = 'NotifySettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i37.NotifySettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i38.OcrSettingPage]
+class OcrSettingRoute extends _i64.PageRouteInfo<void> {
+  const OcrSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(OcrSettingRoute.name, initialChildren: children);
+
+  static const String name = 'OcrSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i38.OcrSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i39.OperationBindingSettingPage]
+class OperationBindingSettingRoute extends _i64.PageRouteInfo<void> {
+  const OperationBindingSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(OperationBindingSettingRoute.name, initialChildren: children);
+
+  static const String name = 'OperationBindingSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i39.OperationBindingSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i40.PluginCloudFavoritePage]
+class PluginCloudFavoriteRoute extends _i64.PageRouteInfo<void> {
+  const PluginCloudFavoriteRoute({List<_i64.PageRouteInfo>? children})
     : super(PluginCloudFavoriteRoute.name, initialChildren: children);
 
   static const String name = 'PluginCloudFavoriteRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i31.PluginCloudFavoritePage();
+      return const _i40.PluginCloudFavoritePage();
     },
   );
 }
 
 /// generated route for
-/// [_i32.PluginCommentsScaffold]
+/// [_i41.PluginCommentsScaffold]
 class PluginCommentsScaffoldRoute
-    extends _i49.PageRouteInfo<PluginCommentsScaffoldRouteArgs> {
+    extends _i64.PageRouteInfo<PluginCommentsScaffoldRouteArgs> {
   PluginCommentsScaffoldRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String from,
     required String comicId,
     required String comicTitle,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          PluginCommentsScaffoldRoute.name,
          args: PluginCommentsScaffoldRouteArgs(
@@ -1137,11 +1340,11 @@ class PluginCommentsScaffoldRoute
 
   static const String name = 'PluginCommentsScaffoldRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<PluginCommentsScaffoldRouteArgs>();
-      return _i32.PluginCommentsScaffold(
+      return _i41.PluginCommentsScaffold(
         key: args.key,
         from: args.from,
         comicId: args.comicId,
@@ -1159,7 +1362,7 @@ class PluginCommentsScaffoldRouteArgs {
     required this.comicTitle,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String from;
 
@@ -1188,14 +1391,14 @@ class PluginCommentsScaffoldRouteArgs {
 }
 
 /// generated route for
-/// [_i33.PluginDetailPage]
-class PluginDetailRoute extends _i49.PageRouteInfo<PluginDetailRouteArgs> {
+/// [_i42.PluginDetailPage]
+class PluginDetailRoute extends _i64.PageRouteInfo<PluginDetailRouteArgs> {
   PluginDetailRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String from,
     required String pluginUuid,
     required String pluginDisplayName,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          PluginDetailRoute.name,
          args: PluginDetailRouteArgs(
@@ -1209,11 +1412,11 @@ class PluginDetailRoute extends _i49.PageRouteInfo<PluginDetailRouteArgs> {
 
   static const String name = 'PluginDetailRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<PluginDetailRouteArgs>();
-      return _i33.PluginDetailPage(
+      return _i42.PluginDetailPage(
         key: args.key,
         from: args.from,
         pluginUuid: args.pluginUuid,
@@ -1231,7 +1434,7 @@ class PluginDetailRouteArgs {
     required this.pluginDisplayName,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String from;
 
@@ -1263,19 +1466,19 @@ class PluginDetailRouteArgs {
 }
 
 /// generated route for
-/// [_i34.PluginFunctionPage]
-class PluginFunctionRoute extends _i49.PageRouteInfo<PluginFunctionRouteArgs> {
+/// [_i43.PluginFunctionPage]
+class PluginFunctionRoute extends _i64.PageRouteInfo<PluginFunctionRouteArgs> {
   PluginFunctionRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String from,
     required String functionId,
     required String title,
-    required _i51.Future<void> Function(
+    required _i68.Future<void> Function(
       Map<String, dynamic>, [
-      _i50.BuildContext?,
+      _i67.BuildContext?,
     ])
     onAction,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          PluginFunctionRoute.name,
          args: PluginFunctionRouteArgs(
@@ -1290,11 +1493,11 @@ class PluginFunctionRoute extends _i49.PageRouteInfo<PluginFunctionRouteArgs> {
 
   static const String name = 'PluginFunctionRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<PluginFunctionRouteArgs>();
-      return _i34.PluginFunctionPage(
+      return _i43.PluginFunctionPage(
         key: args.key,
         from: args.from,
         functionId: args.functionId,
@@ -1314,7 +1517,7 @@ class PluginFunctionRouteArgs {
     required this.onAction,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String from;
 
@@ -1322,7 +1525,7 @@ class PluginFunctionRouteArgs {
 
   final String title;
 
-  final _i51.Future<void> Function(Map<String, dynamic>, [_i50.BuildContext?])
+  final _i68.Future<void> Function(Map<String, dynamic>, [_i67.BuildContext?])
   onAction;
 
   @override
@@ -1346,31 +1549,31 @@ class PluginFunctionRouteArgs {
 }
 
 /// generated route for
-/// [_i31.PluginHomePage]
-class PluginHomeRoute extends _i49.PageRouteInfo<void> {
-  const PluginHomeRoute({List<_i49.PageRouteInfo>? children})
+/// [_i40.PluginHomePage]
+class PluginHomeRoute extends _i64.PageRouteInfo<void> {
+  const PluginHomeRoute({List<_i64.PageRouteInfo>? children})
     : super(PluginHomeRoute.name, initialChildren: children);
 
   static const String name = 'PluginHomeRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i31.PluginHomePage();
+      return const _i40.PluginHomePage();
     },
   );
 }
 
 /// generated route for
-/// [_i35.PluginSettingsPage]
-class PluginSettingsRoute extends _i49.PageRouteInfo<PluginSettingsRouteArgs> {
+/// [_i44.PluginSettingsPage]
+class PluginSettingsRoute extends _i64.PageRouteInfo<PluginSettingsRouteArgs> {
   PluginSettingsRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required String from,
     required String pluginUuid,
     required String pluginRuntimeName,
     required String pluginDisplayName,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          PluginSettingsRoute.name,
          args: PluginSettingsRouteArgs(
@@ -1385,11 +1588,11 @@ class PluginSettingsRoute extends _i49.PageRouteInfo<PluginSettingsRouteArgs> {
 
   static const String name = 'PluginSettingsRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<PluginSettingsRouteArgs>();
-      return _i35.PluginSettingsPage(
+      return _i44.PluginSettingsPage(
         key: args.key,
         from: args.from,
         pluginUuid: args.pluginUuid,
@@ -1409,7 +1612,7 @@ class PluginSettingsRouteArgs {
     required this.pluginDisplayName,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final String from;
 
@@ -1445,63 +1648,63 @@ class PluginSettingsRouteArgs {
 }
 
 /// generated route for
-/// [_i36.PluginStorePage]
-class PluginStoreRoute extends _i49.PageRouteInfo<void> {
-  const PluginStoreRoute({List<_i49.PageRouteInfo>? children})
+/// [_i45.PluginStorePage]
+class PluginStoreRoute extends _i64.PageRouteInfo<void> {
+  const PluginStoreRoute({List<_i64.PageRouteInfo>? children})
     : super(PluginStoreRoute.name, initialChildren: children);
 
   static const String name = 'PluginStoreRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i36.PluginStorePage();
+      return const _i45.PluginStorePage();
     },
   );
 }
 
 /// generated route for
-/// [_i37.QjsRuntimeDebugPage]
-class QjsRuntimeDebugRoute extends _i49.PageRouteInfo<void> {
-  const QjsRuntimeDebugRoute({List<_i49.PageRouteInfo>? children})
+/// [_i46.QjsRuntimeDebugPage]
+class QjsRuntimeDebugRoute extends _i64.PageRouteInfo<void> {
+  const QjsRuntimeDebugRoute({List<_i64.PageRouteInfo>? children})
     : super(QjsRuntimeDebugRoute.name, initialChildren: children);
 
   static const String name = 'QjsRuntimeDebugRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i37.QjsRuntimeDebugPage();
+      return const _i46.QjsRuntimeDebugPage();
     },
   );
 }
 
 /// generated route for
-/// [_i38.RealSrSettingPage]
-class RealSrSettingRoute extends _i49.PageRouteInfo<void> {
-  const RealSrSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i47.RealSrSettingPage]
+class RealSrSettingRoute extends _i64.PageRouteInfo<void> {
+  const RealSrSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(RealSrSettingRoute.name, initialChildren: children);
 
   static const String name = 'RealSrSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i38.RealSrSettingPage();
+      return const _i47.RealSrSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i39.SearchAggregateResultPage]
+/// [_i48.SearchAggregateResultPage]
 class SearchAggregateResultRoute
-    extends _i49.PageRouteInfo<SearchAggregateResultRouteArgs> {
+    extends _i64.PageRouteInfo<SearchAggregateResultRouteArgs> {
   SearchAggregateResultRoute({
-    _i50.Key? key,
-    required _i59.SearchEvent searchEvent,
-    _i60.SearchCubit? searchCubit,
+    _i67.Key? key,
+    required _i75.SearchEvent searchEvent,
+    _i76.SearchCubit? searchCubit,
     Map<String, bool> selectedSources = const {},
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          SearchAggregateResultRoute.name,
          args: SearchAggregateResultRouteArgs(
@@ -1515,12 +1718,12 @@ class SearchAggregateResultRoute
 
   static const String name = 'SearchAggregateResultRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<SearchAggregateResultRouteArgs>();
-      return _i49.WrappedRoute(
-        child: _i39.SearchAggregateResultPage(
+      return _i64.WrappedRoute(
+        child: _i48.SearchAggregateResultPage(
           key: args.key,
           searchEvent: args.searchEvent,
           searchCubit: args.searchCubit,
@@ -1539,11 +1742,11 @@ class SearchAggregateResultRouteArgs {
     this.selectedSources = const {},
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
-  final _i59.SearchEvent searchEvent;
+  final _i75.SearchEvent searchEvent;
 
-  final _i60.SearchCubit? searchCubit;
+  final _i76.SearchCubit? searchCubit;
 
   final Map<String, bool> selectedSources;
 
@@ -1559,7 +1762,7 @@ class SearchAggregateResultRouteArgs {
     return key == other.key &&
         searchEvent == other.searchEvent &&
         searchCubit == other.searchCubit &&
-        const _i54.MapEquality<String, bool>().equals(
+        const _i70.MapEquality<String, bool>().equals(
           selectedSources,
           other.selectedSources,
         );
@@ -1570,33 +1773,33 @@ class SearchAggregateResultRouteArgs {
       key.hashCode ^
       searchEvent.hashCode ^
       searchCubit.hashCode ^
-      const _i54.MapEquality<String, bool>().hash(selectedSources);
+      const _i70.MapEquality<String, bool>().hash(selectedSources);
 }
 
 /// generated route for
-/// [_i40.SearchBookmarkPage]
-class SearchBookmarkRoute extends _i49.PageRouteInfo<void> {
-  const SearchBookmarkRoute({List<_i49.PageRouteInfo>? children})
+/// [_i49.SearchBookmarkPage]
+class SearchBookmarkRoute extends _i64.PageRouteInfo<void> {
+  const SearchBookmarkRoute({List<_i64.PageRouteInfo>? children})
     : super(SearchBookmarkRoute.name, initialChildren: children);
 
   static const String name = 'SearchBookmarkRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i40.SearchBookmarkPage();
+      return const _i49.SearchBookmarkPage();
     },
   );
 }
 
 /// generated route for
-/// [_i41.SearchPage]
-class SearchRoute extends _i49.PageRouteInfo<SearchRouteArgs> {
+/// [_i50.SearchPage]
+class SearchRoute extends _i64.PageRouteInfo<SearchRouteArgs> {
   SearchRoute({
-    _i50.Key? key,
-    required _i60.SearchStates searchState,
+    _i67.Key? key,
+    required _i76.SearchStates searchState,
     bool aggregateMode = true,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          SearchRoute.name,
          args: SearchRouteArgs(
@@ -1609,11 +1812,11 @@ class SearchRoute extends _i49.PageRouteInfo<SearchRouteArgs> {
 
   static const String name = 'SearchRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<SearchRouteArgs>();
-      return _i41.SearchPage(
+      return _i50.SearchPage(
         key: args.key,
         searchState: args.searchState,
         aggregateMode: args.aggregateMode,
@@ -1629,9 +1832,9 @@ class SearchRouteArgs {
     this.aggregateMode = true,
   });
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
-  final _i60.SearchStates searchState;
+  final _i76.SearchStates searchState;
 
   final bool aggregateMode;
 
@@ -1655,13 +1858,13 @@ class SearchRouteArgs {
 }
 
 /// generated route for
-/// [_i42.SearchResultPage]
-class SearchResultRoute extends _i49.PageRouteInfo<SearchResultRouteArgs> {
+/// [_i51.SearchResultPage]
+class SearchResultRoute extends _i64.PageRouteInfo<SearchResultRouteArgs> {
   SearchResultRoute({
-    _i61.Key? key,
-    required _i62.SearchEvent searchEvent,
-    _i60.SearchCubit? searchCubit,
-    List<_i49.PageRouteInfo>? children,
+    _i77.Key? key,
+    required _i78.SearchEvent searchEvent,
+    _i76.SearchCubit? searchCubit,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          SearchResultRoute.name,
          args: SearchResultRouteArgs(
@@ -1674,12 +1877,12 @@ class SearchResultRoute extends _i49.PageRouteInfo<SearchResultRouteArgs> {
 
   static const String name = 'SearchResultRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<SearchResultRouteArgs>();
-      return _i49.WrappedRoute(
-        child: _i42.SearchResultPage(
+      return _i64.WrappedRoute(
+        child: _i51.SearchResultPage(
           key: args.key,
           searchEvent: args.searchEvent,
           searchCubit: args.searchCubit,
@@ -1696,11 +1899,11 @@ class SearchResultRouteArgs {
     this.searchCubit,
   });
 
-  final _i61.Key? key;
+  final _i77.Key? key;
 
-  final _i62.SearchEvent searchEvent;
+  final _i78.SearchEvent searchEvent;
 
-  final _i60.SearchCubit? searchCubit;
+  final _i76.SearchCubit? searchCubit;
 
   @override
   String toString() {
@@ -1722,92 +1925,124 @@ class SearchResultRouteArgs {
 }
 
 /// generated route for
-/// [_i43.ShowColorPage]
-class ShowColorRoute extends _i49.PageRouteInfo<void> {
-  const ShowColorRoute({List<_i49.PageRouteInfo>? children})
+/// [_i52.ShowColorPage]
+class ShowColorRoute extends _i64.PageRouteInfo<void> {
+  const ShowColorRoute({List<_i64.PageRouteInfo>? children})
     : super(ShowColorRoute.name, initialChildren: children);
 
   static const String name = 'ShowColorRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i43.ShowColorPage();
+      return const _i52.ShowColorPage();
     },
   );
 }
 
 /// generated route for
-/// [_i44.StorageSettingPage]
-class StorageSettingRoute extends _i49.PageRouteInfo<void> {
-  const StorageSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i53.StorageSettingPage]
+class StorageSettingRoute extends _i64.PageRouteInfo<void> {
+  const StorageSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(StorageSettingRoute.name, initialChildren: children);
 
   static const String name = 'StorageSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i44.StorageSettingPage();
+      return const _i53.StorageSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i45.SyncSettingPage]
-class SyncSettingRoute extends _i49.PageRouteInfo<void> {
-  const SyncSettingRoute({List<_i49.PageRouteInfo>? children})
+/// [_i54.SwimlanePanelSettingPage]
+class SwimlanePanelSettingRoute extends _i64.PageRouteInfo<void> {
+  const SwimlanePanelSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(SwimlanePanelSettingRoute.name, initialChildren: children);
+
+  static const String name = 'SwimlanePanelSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i54.SwimlanePanelSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i55.SyncSettingPage]
+class SyncSettingRoute extends _i64.PageRouteInfo<void> {
+  const SyncSettingRoute({List<_i64.PageRouteInfo>? children})
     : super(SyncSettingRoute.name, initialChildren: children);
 
   static const String name = 'SyncSettingRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i45.SyncSettingPage();
+      return const _i55.SyncSettingPage();
     },
   );
 }
 
 /// generated route for
-/// [_i46.ThemeColorPage]
-class ThemeColorRoute extends _i49.PageRouteInfo<void> {
-  const ThemeColorRoute({List<_i49.PageRouteInfo>? children})
+/// [_i56.ThemeColorPage]
+class ThemeColorRoute extends _i64.PageRouteInfo<void> {
+  const ThemeColorRoute({List<_i64.PageRouteInfo>? children})
     : super(ThemeColorRoute.name, initialChildren: children);
 
   static const String name = 'ThemeColorRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i46.ThemeColorPage();
+      return const _i56.ThemeColorPage();
     },
   );
 }
 
 /// generated route for
-/// [_i47.WebDavSyncPage]
-class WebDavSyncRoute extends _i49.PageRouteInfo<void> {
-  const WebDavSyncRoute({List<_i49.PageRouteInfo>? children})
+/// [_i57.ToastSettingPage]
+class ToastSettingRoute extends _i64.PageRouteInfo<void> {
+  const ToastSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(ToastSettingRoute.name, initialChildren: children);
+
+  static const String name = 'ToastSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i57.ToastSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i58.WebDavSyncPage]
+class WebDavSyncRoute extends _i64.PageRouteInfo<void> {
+  const WebDavSyncRoute({List<_i64.PageRouteInfo>? children})
     : super(WebDavSyncRoute.name, initialChildren: children);
 
   static const String name = 'WebDavSyncRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
-      return const _i47.WebDavSyncPage();
+      return const _i58.WebDavSyncPage();
     },
   );
 }
 
 /// generated route for
-/// [_i48.WebViewPage]
-class WebViewRoute extends _i49.PageRouteInfo<WebViewRouteArgs> {
+/// [_i59.WebViewPage]
+class WebViewRoute extends _i64.PageRouteInfo<WebViewRouteArgs> {
   WebViewRoute({
-    _i50.Key? key,
+    _i67.Key? key,
     required List<String> info,
-    List<_i49.PageRouteInfo>? children,
+    List<_i64.PageRouteInfo>? children,
   }) : super(
          WebViewRoute.name,
          args: WebViewRouteArgs(key: key, info: info),
@@ -1816,11 +2051,11 @@ class WebViewRoute extends _i49.PageRouteInfo<WebViewRouteArgs> {
 
   static const String name = 'WebViewRoute';
 
-  static _i49.PageInfo page = _i49.PageInfo(
+  static _i64.PageInfo page = _i64.PageInfo(
     name,
     builder: (data) {
       final args = data.argsAs<WebViewRouteArgs>();
-      return _i48.WebViewPage(key: args.key, info: args.info);
+      return _i59.WebViewPage(key: args.key, info: args.info);
     },
   );
 }
@@ -1828,7 +2063,7 @@ class WebViewRoute extends _i49.PageRouteInfo<WebViewRouteArgs> {
 class WebViewRouteArgs {
   const WebViewRouteArgs({this.key, required this.info});
 
-  final _i50.Key? key;
+  final _i67.Key? key;
 
   final List<String> info;
 
@@ -1842,10 +2077,106 @@ class WebViewRouteArgs {
     if (identical(this, other)) return true;
     if (other is! WebViewRouteArgs) return false;
     return key == other.key &&
-        const _i54.ListEquality<String>().equals(info, other.info);
+        const _i70.ListEquality<String>().equals(info, other.info);
   }
 
   @override
   int get hashCode =>
-      key.hashCode ^ const _i54.ListEquality<String>().hash(info);
+      key.hashCode ^ const _i70.ListEquality<String>().hash(info);
+}
+
+/// generated route for
+/// [_i60.WorkspaceLayoutSettingPage]
+class WorkspaceLayoutSettingRoute extends _i64.PageRouteInfo<void> {
+  const WorkspaceLayoutSettingRoute({List<_i64.PageRouteInfo>? children})
+    : super(WorkspaceLayoutSettingRoute.name, initialChildren: children);
+
+  static const String name = 'WorkspaceLayoutSettingRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i60.WorkspaceLayoutSettingPage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i61.WorkspaceMobileCardPage]
+class WorkspaceMobileCardRoute
+    extends _i64.PageRouteInfo<WorkspaceMobileCardRouteArgs> {
+  WorkspaceMobileCardRoute({
+    _i67.Key? key,
+    required String cardId,
+    List<_i64.PageRouteInfo>? children,
+  }) : super(
+         WorkspaceMobileCardRoute.name,
+         args: WorkspaceMobileCardRouteArgs(key: key, cardId: cardId),
+         initialChildren: children,
+       );
+
+  static const String name = 'WorkspaceMobileCardRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      final args = data.argsAs<WorkspaceMobileCardRouteArgs>();
+      return _i61.WorkspaceMobileCardPage(key: args.key, cardId: args.cardId);
+    },
+  );
+}
+
+class WorkspaceMobileCardRouteArgs {
+  const WorkspaceMobileCardRouteArgs({this.key, required this.cardId});
+
+  final _i67.Key? key;
+
+  final String cardId;
+
+  @override
+  String toString() {
+    return 'WorkspaceMobileCardRouteArgs{key: $key, cardId: $cardId}';
+  }
+
+  @override
+  bool operator ==(Object other) {
+    if (identical(this, other)) return true;
+    if (other is! WorkspaceMobileCardRouteArgs) return false;
+    return key == other.key && cardId == other.cardId;
+  }
+
+  @override
+  int get hashCode => key.hashCode ^ cardId.hashCode;
+}
+
+/// generated route for
+/// [_i62.WorkspaceMobileHomePage]
+class WorkspaceMobileHomeRoute extends _i64.PageRouteInfo<void> {
+  const WorkspaceMobileHomeRoute({List<_i64.PageRouteInfo>? children})
+    : super(WorkspaceMobileHomeRoute.name, initialChildren: children);
+
+  static const String name = 'WorkspaceMobileHomeRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i62.WorkspaceMobileHomePage();
+    },
+  );
+}
+
+/// generated route for
+/// [_i63.WorkspaceMobileInsightsPage]
+class WorkspaceMobileInsightsRoute extends _i64.PageRouteInfo<void> {
+  const WorkspaceMobileInsightsRoute({List<_i64.PageRouteInfo>? children})
+    : super(WorkspaceMobileInsightsRoute.name, initialChildren: children);
+
+  static const String name = 'WorkspaceMobileInsightsRoute';
+
+  static _i64.PageInfo page = _i64.PageInfo(
+    name,
+    builder: (data) {
+      return const _i63.WorkspaceMobileInsightsPage();
+    },
+  );
 }

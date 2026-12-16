@@ -14,10 +14,13 @@ Future<BreezeDatabase> openAppDatabase({
   required String path,
   required String legacyObjectBoxDir,
   bool archiveLegacyData = false,
+  String storageMode = 'private_pending_freya',
+  String? freyaRoot,
 }) async {
   final db = await BreezeDatabase.open(path);
   try {
     await _ensureSchema(db);
+    await _stampFreyaMeta(db, storageMode: storageMode, freyaRoot: freyaRoot);
     await ensureObjectBoxImport(
       db,
       legacyObjectBoxDir,
@@ -38,4 +41,26 @@ Future<void> _ensureSchema(BreezeDatabase db) async {
     );
   }
   await rust.dbEnsureSchema(handle: db.activeHandle);
+}
+
+Future<void> _stampFreyaMeta(
+  BreezeDatabase db, {
+  required String storageMode,
+  String? freyaRoot,
+}) async {
+  final entries = <String, String>{
+    'freya.layout_version': '1',
+    'freya.project': 'rossi',
+    'freya.data_version': '2',
+    'freya.schema_version': '$currentSchemaVersion',
+    'freya.storage_mode': storageMode,
+    if (freyaRoot != null && freyaRoot.isNotEmpty) 'freya.root': freyaRoot,
+  };
+  for (final entry in entries.entries) {
+    await db.execute(
+      'INSERT INTO app_meta(key, value) VALUES(?, ?) '
+      'ON CONFLICT(key) DO UPDATE SET value = excluded.value',
+      <Object?>[entry.key, entry.value],
+    );
+  }
 }

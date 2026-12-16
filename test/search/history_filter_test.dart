@@ -1,20 +1,32 @@
-import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
+import 'package:zephyr/page/search/model/search_history_entry.dart';
 import 'package:zephyr/page/search/widget/history.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
-import '../support/global_setting_test_helper.dart';
+class _TestGlobalSettingCubit extends GlobalSettingCubit {
+  _TestGlobalSettingCubit(List<String> history) {
+    updateState(
+      (current) => current.copyWith(
+        searchHistory: history
+            .map((keyword) => SearchHistoryEntry(keyword: keyword))
+            .toList(),
+      ),
+    );
+  }
 
-void _seedSearchHistory(List<String> history) {
-  resetGlobalSettingForTest().updateState(
-    (current) => current.copyWith(searchHistory: history),
-  );
+  @override
+  void updateState(GlobalSettingState Function(GlobalSettingState) updates) {
+    emit(updates(state));
+  }
 }
 
-Widget _app(String keyword) {
-  return ProviderScope(
+Widget _app(GlobalSettingCubit cubit, String keyword) {
+  return BlocProvider<GlobalSettingCubit>.value(
+    value: cubit,
     child: MaterialApp(
       home: Scaffold(body: HistoryWidget(keyword: keyword)),
     ),
@@ -35,35 +47,35 @@ void main() {
   });
 
   testWidgets('输入关键词时只显示匹配的历史，清空后恢复', (tester) async {
-    _seedSearchHistory(['One Piece', 'Naruto', 'Bleach']);
-    await tester.pumpWidget(_app(''));
+    final cubit = _TestGlobalSettingCubit(['One Piece', 'Naruto', 'Bleach']);
+    await tester.pumpWidget(_app(cubit, ''));
     await tester.pump();
     expect(_chipLabels(tester), ['One Piece', 'Naruto', 'Bleach']);
 
-    await tester.pumpWidget(_app('ONE'));
+    await tester.pumpWidget(_app(cubit, 'ONE'));
     await tester.pump();
     expect(_chipLabels(tester), ['One Piece']);
 
-    await tester.pumpWidget(_app(''));
+    await tester.pumpWidget(_app(cubit, ''));
     await tester.pump();
     expect(_chipLabels(tester), ['One Piece', 'Naruto', 'Bleach']);
   });
 
   testWidgets('前缀命中优先，无匹配时显示提示', (tester) async {
-    _seedSearchHistory(['xx naruto', 'naruto shippuden']);
-    await tester.pumpWidget(_app('naruto'));
+    final cubit = _TestGlobalSettingCubit(['xx naruto', 'naruto shippuden']);
+    await tester.pumpWidget(_app(cubit, 'naruto'));
     await tester.pump();
     expect(_chipLabels(tester), ['naruto shippuden', 'xx naruto']);
 
-    await tester.pumpWidget(_app('zzz'));
+    await tester.pumpWidget(_app(cubit, 'zzz'));
     await tester.pump();
     expect(find.byType(CalmInputChip), findsNothing);
     expect(find.text(t.search.noMatchingHistory), findsOneWidget);
   });
 
   testWidgets('完全没有历史时显示暂无记录', (tester) async {
-    _seedSearchHistory(const <String>[]);
-    await tester.pumpWidget(_app('zzz'));
+    final cubit = _TestGlobalSettingCubit(const <String>[]);
+    await tester.pumpWidget(_app(cubit, 'zzz'));
     await tester.pump();
 
     expect(find.text(t.search.noHistory), findsOneWidget);
@@ -76,8 +88,8 @@ void main() {
     addTearDown(tester.view.reset);
 
     final longKeyword = '关于我在异世界转生变成史莱姆顺便拯救整个大陆顺带看漫画的那些超长标题合集' * 2;
-    _seedSearchHistory([longKeyword, '短词']);
-    await tester.pumpWidget(_app(''));
+    final cubit = _TestGlobalSettingCubit([longKeyword, '短词']);
+    await tester.pumpWidget(_app(cubit, ''));
     await tester.pump();
 
     expect(tester.takeException(), isNull);

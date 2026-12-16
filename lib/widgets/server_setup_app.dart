@@ -3,7 +3,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/network/server/server_bootstrap.dart';
 import 'package:zephyr/network/server/server_endpoint.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 服务器连接引导界面（Web 瘦客户端与原生 C/S 模式共用）。
 ///

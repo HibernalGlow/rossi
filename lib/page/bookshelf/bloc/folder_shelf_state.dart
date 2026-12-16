@@ -26,6 +26,7 @@ abstract class FolderShelfState with _$FolderShelfState {
     Map<String, ComicSimplifyEntryInfo> folderCovers,
     @Default(<ComicSimplifyEntryInfo>[]) List<ComicSimplifyEntryInfo> comics,
     @Default(<String, String>{}) Map<String, String> comicSearchTexts,
+    @Default(<String>{}) Set<String> unreadComicKeys,
     SearchStatusState? search,
     @Default(false) bool isLoading,
     @Default(false) bool isLoadingMore,

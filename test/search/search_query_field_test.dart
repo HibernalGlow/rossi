@@ -6,7 +6,7 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search/widget/search_bar.dart' as search;
 import 'package:zephyr/page/search/widget/search_input_dialog.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// SearchQueryField：多行展示 + 回车即搜。
 ///

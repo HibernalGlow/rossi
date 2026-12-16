@@ -57,6 +57,7 @@ abstract class ReadSettingState with _$ReadSettingState {
     @Default(0) int landscapeSplitDirection,
     @Default(false) bool sidePaddingEnabled,
     @Default(10) int sidePaddingPercent,
+    @Default(true) bool showChapterTransitionCard,
     @Default(true) bool volumeKeyPageTurn,
     @Default(72) int volumeKeyPageTurnDistancePercent,
     @Default(false) bool doubleTapZoom,
@@ -74,6 +75,7 @@ abstract class ReadSettingState with _$ReadSettingState {
     @Default(12) int pageInfoEdgePadding,
     @Default(82) int pageInfoOpacityPercent,
     @Default(12) int pageInfoFontSize,
+    @Default(ReaderImageDecodeMode.smart) ReaderImageDecodeMode imageDecodeMode,
     // 视口底边那颗常驻进度条（neo `ReaderProgressLayer` 的「翻页进度」那一轨）：
     // 3 逻辑像素高的全宽细条，压在漫画上，**不随上下栏收起**、也不可拖动。
     //
@@ -257,9 +259,12 @@ abstract class BookshelfSettingState with _$BookshelfSettingState {
     @Default('dd') String downloadSort,
     @Default(false) bool hideFavoriteFolders,
     @Default(false) bool hideDownloadFolders,
+    @Default(false) bool hideFavoriteFolderComics,
+    @Default(false) bool hideDownloadFolderComics,
     // 漫画列表横排详情样式（web 风）：开启后列表显示为含作者/分类的横排详情行。
     // 默认关，保持网格观感；上游在设置-外观页放了开关。
     @Default(false) bool detailLayout,
+    @Default(true) bool showFavoriteBadge,
     // 漫画详情页章节列表默认倒序显示。
     @Default(false) bool reverseChapters,
     // 收藏 / 历史卡片的条目右键菜单（触摸端长按）。默认开 —— 默认值取「改造后的

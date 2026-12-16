@@ -27,6 +27,7 @@ import 'package:zephyr/database/repositories/download_task_repository.dart';
 import 'package:zephyr/database/repositories/legacy_comic_repository.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/database/repositories/reader_repository.dart';
+import 'package:zephyr/database/repositories/comic_chapter_read_mark_repository.dart';
 import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
@@ -143,6 +144,9 @@ class RemoteDatabase implements Database {
   @override
   late final ComicReadChapterRepository readChapters =
       RemoteReadChapterRepository(this);
+  @override
+  late final ComicChapterReadMarkRepository chapterReadMarks =
+      RemoteComicChapterReadMarkRepository(this);
   @override
   late final SearchBookmarkRepository bookmarks =
       RemoteSearchBookmarkRepository(this);

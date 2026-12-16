@@ -40,7 +40,9 @@ void main() {
           ),
           searchSubscriptionLoadOnCreateProvider.overrideWithValue(false),
         ],
-        child: const MaterialApp(home: Scaffold(body: SettingsWidget())),
+        child: const MaterialApp(
+          home: Scaffold(body: SingleChildScrollView(child: SettingsWidget())),
+        ),
       ),
     );
     await tester.pump();
@@ -77,7 +79,11 @@ void main() {
       300,
       scrollable: find.byType(Scrollable).first,
     );
+    await tester.ensureVisible(find.text(t.settings.showSearchBookmark));
     // ensureVisible 只改滚动位置，需要一帧重新布局后条目才真正落到屏内。
+    await tester.pumpAndSettle();
+    // Keep the row below the pinned settings app bar.
+    await tester.drag(find.byType(ListView).first, const Offset(0, 180));
     await tester.pumpAndSettle();
     expect(find.text(t.settings.showSearchBookmark), findsOneWidget);
     await tester.tap(find.text(t.settings.showSearchBookmark));
@@ -94,6 +100,12 @@ void main() {
       ),
     );
 
+    await tester.scrollUntilVisible(
+      find.text(t.searchBookmark.probePages),
+      300,
+      scrollable: find.byType(Scrollable).last,
+    );
+    await tester.pumpAndSettle();
     expect(find.text(t.searchBookmark.probePages), findsOneWidget);
     setShowSearchBookmark(store, false);
     await tester.pump();

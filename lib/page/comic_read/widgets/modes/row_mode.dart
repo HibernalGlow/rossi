@@ -2,22 +2,25 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/provider/comic_read_preference_provider.dart';
+import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/comic_read/controller/reader_volume_controller.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
+import 'package:zephyr/page/comic_read/cubit/reader_presentation_cubit.dart';
 import 'package:zephyr/page/comic_read/method/jump_chapter.dart';
+import 'package:zephyr/page/comic_read/method/reader_landscape_split.dart';
 import 'package:zephyr/page/comic_read/widgets/dialogs/button_dialog.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_slot_builder.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_transition_style.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
+import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
+import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
-class RowModeWidget extends ConsumerStatefulWidget {
+class RowModeWidget extends StatefulWidget {
   final List<ReadModeEntry> entries;
   final String comicId;
   final PageController pageController;
@@ -32,7 +35,12 @@ class RowModeWidget extends ConsumerStatefulWidget {
   final Future<void> Function()? onEdgePrevious;
   final Future<void> Function()? onEdgeNext;
   final ValueChanged<int> onTransitionAction;
-  final bool Function()? shouldIgnoreSlotSync;
+
+  /// 横长页拆分的判据，由阅读页算好后传下来。
+  ///
+  /// 不在这里算：`ReaderCubit.totalSlots`（进度条分母）用的是同一份集合，
+  /// 两处各算一次就会漂移。默认 `disabled` ⇒ 不传就是拆分前的行为。
+  final LandscapeSplitPlan splitPlan;
 
   const RowModeWidget({
     super.key,
@@ -50,16 +58,61 @@ class RowModeWidget extends ConsumerStatefulWidget {
     this.onEdgePrevious,
     this.onEdgeNext,
     required this.onTransitionAction,
-    this.shouldIgnoreSlotSync,
+    this.splitPlan = LandscapeSplitPlan.disabled,
   });
 
   @override
-  ConsumerState<RowModeWidget> createState() => _RowModeWidgetState();
+  State<RowModeWidget> createState() => _RowModeWidgetState();
 }
 
-class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
+class _RowModeWidgetState extends State<RowModeWidget> {
   Timer? _pageChangedTimer;
   bool isJumping = false;
+
+  List<ReadModeEntry>? _cachedEntries;
+  bool? _cachedDoublePage;
+  bool? _cachedLeadingBlank;
+  LandscapeSplitPlan? _cachedSplitPlan;
+  List<ReadModeDoublePageSlot> _cachedDoublePageSlots =
+      const <ReadModeDoublePageSlot>[];
+  List<ReadModeSlotItem> _cachedSinglePageItems = const <ReadModeSlotItem>[];
+
+  void _ensureSlotCache({
+    required bool isDoublePage,
+    required bool leadingBlank,
+    required LandscapeSplitPlan split,
+  }) {
+    if (identical(_cachedEntries, widget.entries) &&
+        _cachedDoublePage == isDoublePage &&
+        _cachedLeadingBlank == leadingBlank &&
+        identical(_cachedSplitPlan, split)) {
+      return;
+    }
+    _cachedEntries = widget.entries;
+    _cachedDoublePage = isDoublePage;
+    _cachedLeadingBlank = leadingBlank;
+    _cachedSplitPlan = split;
+    // 判据为空时连列表展开都不做：`isLandscape: null` 让遍历走原来那条条目序列。
+    final isLandscape = split.isEmpty ? null : split.isSplitAt;
+    if (isDoublePage) {
+      _cachedDoublePageSlots = buildReadModeDoublePageSlots(
+        widget.entries,
+        insertLeadingBlank: leadingBlank,
+        splitLandscapePages: split.enabled,
+        direction: split.direction,
+        isLandscape: isLandscape,
+      );
+      _cachedSinglePageItems = const <ReadModeSlotItem>[];
+    } else {
+      _cachedDoublePageSlots = const <ReadModeDoublePageSlot>[];
+      _cachedSinglePageItems = buildReadModeSinglePageSlots(
+        widget.entries,
+        splitLandscapePages: split.enabled,
+        direction: split.direction,
+        isLandscape: isLandscape,
+      );
+    }
+  }
 
   @override
   void dispose() {
@@ -69,18 +122,24 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final readSetting = ref.watchEffectiveReadSetting();
+    final readSetting = context.watchEffectiveReadSetting();
     final readMode = readSetting.readMode;
+    // 顶栏缩放/旋转面板的那一份状态：一个 route 一份，换书即归零。
+    final presentation = context.select((ReaderPresentationCubit c) => c.state);
     final isDoublePage = readSetting.doublePageMode;
-    final doublePageSlots = isDoublePage
-        ? buildReadModeDoublePageSlots(
-            widget.entries,
-            insertLeadingBlank: readSetting.doublePageLeadingBlank,
-          )
-        : const <ReadModeDoublePageSlot>[];
+    final split = widget.splitPlan;
+    _ensureSlotCache(
+      isDoublePage: isDoublePage,
+      leadingBlank: readSetting.doublePageLeadingBlank,
+      split: split,
+    );
+    final doublePageSlots = _cachedDoublePageSlots;
+    final singlePageItems = _cachedSinglePageItems;
+    // 单页原先直接拿 `entries.length` 当槽位数 —— 拆分后一页占两格，
+    // 那个写法会让最后一格越界，也会让进度条分母与画面不一致。
     final slotCount = isDoublePage
         ? doublePageSlots.length
-        : widget.entries.length;
+        : singlePageItems.length;
     final backgroundColor = readSetting.resolveReaderBackgroundColor(
       Theme.of(context).brightness,
     );
@@ -104,13 +163,19 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
             return;
           }
           logger.d("👋 检测到在第一页尝试获取【上一话】 (Overscroll Start)");
+          if (!ReaderChapterJumpPreference.confirmBeforeJump.value) {
+            jumpChapter.jumpToChapter(context, true).whenComplete(() {
+              isJumping = false;
+            });
+            return;
+          }
           buttonDialog(
             context,
             t.reader.jumpToChapterTitle,
             t.reader.jumpToChapterMessage(chapter: t.reader.previousChapter),
-          ).then((value) {
+          ).then((value) async {
             if (value && context.mounted) {
-              jumpChapter.jumpToChapter(context, true);
+              await jumpChapter.jumpToChapter(context, true);
             }
             isJumping = false;
           });
@@ -125,13 +190,19 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
             return;
           }
           logger.d("🛑 检测到在最后一页尝试获取【下一话】 (Overscroll End)");
+          if (!ReaderChapterJumpPreference.confirmBeforeJump.value) {
+            jumpChapter.jumpToChapter(context, false).whenComplete(() {
+              isJumping = false;
+            });
+            return;
+          }
           buttonDialog(
             context,
             t.reader.jumpToChapterTitle,
             t.reader.jumpToChapterMessage(chapter: t.reader.nextChapter),
-          ).then((value) {
+          ).then((value) async {
             if (value && context.mounted) {
-              jumpChapter.jumpToChapter(context, false);
+              await jumpChapter.jumpToChapter(context, false);
             }
             isJumping = false;
           });
@@ -141,18 +212,23 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
           final metrics = notification.metrics;
           final currentPixels = metrics.pixels;
           final maxPixels = metrics.maxScrollExtent;
+          final threshold = MediaQuery.sizeOf(context).width / offset;
 
           if (currentPixels < 0) {
-            if (currentPixels < -context.screenWidth / offset &&
-                widget.havePrev) {
+            if (currentPixels < -threshold && widget.havePrev) {
               jumpToPrev();
             }
           }
 
           if (currentPixels > maxPixels) {
-            if (currentPixels > maxPixels + context.screenWidth / offset &&
-                widget.haveNext) {
-              jumpToNext();
+            if (currentPixels > maxPixels + threshold) {
+              if (widget.haveNext) {
+                jumpToNext();
+              } else {
+                // 已到本书最后一页：越界回弹的每帧都会走到这里，
+                // 由 SwitchToastService 内部 500ms 去重压回一条。
+                SwitchToastService.instance.notifyLastPage();
+              }
             }
           }
         }
@@ -187,16 +263,13 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
                 return buildReadModeSlot(
                   context: context,
                   slotIndex: index,
-                  singleItem: isDoublePage
-                      ? null
-                      : ReadModeSlotItem(
-                          entryIndex: index,
-                          entry: widget.entries[index],
-                        ),
+                  singleItem: isDoublePage ? null : singlePageItems[index],
                   doublePageSlot: isDoublePage ? doublePageSlots[index] : null,
                   axis: ReadModeAxis.row,
                   containerWidth: pageWidth,
                   contentWidth: contentWidth,
+                  viewportHeight: constraints.maxHeight,
+                  presentation: presentation,
                   backgroundColor: backgroundColor,
                   isRtl: isReverseRowReadMode(readMode),
                   comicId: widget.comicId,
@@ -210,7 +283,7 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
             );
           },
           childCount: slotCount,
-          addAutomaticKeepAlives: true,
+          addAutomaticKeepAlives: false,
           addRepaintBoundaries: true,
         ),
         scrollDirection: Axis.horizontal,
@@ -226,7 +299,6 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
   }
 
   void _onPageChanged(int page) {
-    if (widget.shouldIgnoreSlotSync?.call() ?? false) return;
     final cubit = context.read<ReaderCubit>();
     cubit.updateCurrentSlot(page);
     widget.onGlobalSlotChanged(page);

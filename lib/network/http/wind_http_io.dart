@@ -6,6 +6,7 @@ library;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:zephyr/network/http/wind_http_shared.dart';
+import 'package:zephyr/service/performance/performance_monitor_service.dart';
 import 'package:zephyr/src/rust/api/http.dart' as rust;
 
 export 'package:zephyr/network/http/wind_http_shared.dart'
@@ -100,29 +101,52 @@ class WindHttp implements WindHttpClient {
         ? null
         : Map<String, String>.from(headers);
     final encoded = encodeWindHttpBody(body, resolvedHeaders);
+    final sw = Stopwatch()..start();
 
-    final raw = await _client.fetch(
-      url: url,
-      init: rust.FetchInit(
+    try {
+      final raw = await _client.fetch(
+        url: url,
+        init: rust.FetchInit(
+          method: method,
+          headers: resolvedHeaders,
+          query: stringifyWindHttpQuery(query),
+          body: encoded,
+          timeoutMs: timeout == null ? null : BigInt.from(timeout.inMilliseconds),
+          followRedirects: followRedirects,
+        ),
+      );
+      sw.stop();
+      final response = FetchResponse(
+        status: raw.status,
+        statusText: raw.statusText,
+        ok: raw.ok,
+        redirected: raw.redirected,
+        url: raw.url,
+        headers: raw.headers,
+        body: raw.body,
+      );
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: response.url.isNotEmpty ? response.url : url,
         method: method,
-        headers: resolvedHeaders,
-        query: stringifyWindHttpQuery(query),
-        body: encoded,
-        timeoutMs: timeout == null ? null : BigInt.from(timeout.inMilliseconds),
-        followRedirects: followRedirects,
-      ),
-    );
-    final response = FetchResponse(
-      status: raw.status,
-      statusText: raw.statusText,
-      ok: raw.ok,
-      redirected: raw.redirected,
-      url: raw.url,
-      headers: raw.headers,
-      body: raw.body,
-    );
-    response.ensureOk();
-    return response;
+        durationMs: sw.elapsedMilliseconds,
+        statusCode: response.status,
+        transferredBytes: response.body.length,
+        isError: !response.ok,
+      );
+      response.ensureOk();
+      return response;
+    } on FetchException {
+      rethrow;
+    } catch (_) {
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        isError: true,
+      );
+      rethrow;
+    }
   }
 
   /// 流式下载到本地文件。
@@ -148,8 +172,30 @@ class WindHttp implements WindHttpClient {
       timeoutMs: timeout == null ? null : BigInt.from(timeout.inMilliseconds),
     );
 
+    final sw = Stopwatch()..start();
+    var receivedBytes = 0;
+
     if (onReceiveProgress == null) {
-      await _client.download(url: url, savePath: savePath, init: init);
+      try {
+        await _client.download(url: url, savePath: savePath, init: init);
+        sw.stop();
+        PerformanceMonitorService.instance.recordNetworkRequest(
+          url: url,
+          method: method,
+          durationMs: sw.elapsedMilliseconds,
+          statusCode: 200,
+          isError: false,
+        );
+      } catch (_) {
+        sw.stop();
+        PerformanceMonitorService.instance.recordNetworkRequest(
+          url: url,
+          method: method,
+          durationMs: sw.elapsedMilliseconds,
+          isError: true,
+        );
+        rethrow;
+      }
       return;
     }
 
@@ -161,10 +207,30 @@ class WindHttp implements WindHttpClient {
       progress: sink,
     );
     final sub = sink.stream.listen((event) {
-      onReceiveProgress(event.received.toInt(), event.total?.toInt() ?? -1);
+      receivedBytes = event.received.toInt();
+      onReceiveProgress(receivedBytes, event.total?.toInt() ?? -1);
     });
     try {
       await future;
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        statusCode: 200,
+        transferredBytes: receivedBytes,
+        isError: false,
+      );
+    } catch (_) {
+      sw.stop();
+      PerformanceMonitorService.instance.recordNetworkRequest(
+        url: url,
+        method: method,
+        durationMs: sw.elapsedMilliseconds,
+        transferredBytes: receivedBytes,
+        isError: true,
+      );
+      rethrow;
     } finally {
       await sub.cancel();
     }

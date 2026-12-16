@@ -1,18 +1,15 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_list/cubit/comic_list_cubit.dart';
 import 'package:zephyr/page/comic_list/models/comic_list_scene.dart';
 import 'package:zephyr/page/comic_list/scene_filter/plugin_list_filter_dialog.dart';
-import 'package:zephyr/page/comic_list/scene_filter/plugin_list_filter_schema.dart';
 import 'package:zephyr/page/comic_list/view/plugin_paged_comic_list_view.dart';
 import 'package:zephyr/page/discover/service/discover_router.dart';
 import 'package:zephyr/page/discover/view/discover_scheme_renderer.dart';
-import 'package:zephyr/page/mobile_nav_metrics.dart';
 import 'package:zephyr/page/plugin_home/plugin_home_bundle.dart';
-import 'package:zephyr/provider/global_setting_provider.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 
 /// tab 内容：scene 走 ComicList 现成渲染管线（无独立 Scaffold/AppBar），
@@ -20,7 +17,7 @@ import 'package:zephyr/widgets/error_view.dart';
 ///
 /// 同插件内切 tab 保活（`AutomaticKeepAliveClientMixin`）；
 /// 切插件时外层 key 带 pluginId，整棵子树重建，保活状态一起扔掉。
-class PluginHomeTabBody extends ConsumerStatefulWidget {
+class PluginHomeTabBody extends StatefulWidget {
   const PluginHomeTabBody({
     super.key,
     required this.pluginId,
@@ -33,10 +30,10 @@ class PluginHomeTabBody extends ConsumerStatefulWidget {
   final ComicListCubit? sceneCubit;
 
   @override
-  ConsumerState<PluginHomeTabBody> createState() => _PluginHomeTabBodyState();
+  State<PluginHomeTabBody> createState() => _PluginHomeTabBodyState();
 }
 
-class _PluginHomeTabBodyState extends ConsumerState<PluginHomeTabBody>
+class _PluginHomeTabBodyState extends State<PluginHomeTabBody>
     with AutomaticKeepAliveClientMixin {
   @override
   bool get wantKeepAlive => true;
@@ -56,23 +53,23 @@ class _PluginHomeTabBodyState extends ConsumerState<PluginHomeTabBody>
   }
 }
 
-class _PluginHomeSceneBody extends ConsumerWidget {
+class _PluginHomeSceneBody extends StatelessWidget {
   const _PluginHomeSceneBody({required this.scene, required this.cubit});
 
   final ComicListScene scene;
   final ComicListCubit cubit;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     return BlocProvider.value(
       value: cubit,
       child: BlocBuilder<ComicListCubit, ComicListState>(
-        builder: (context, state) => _buildBody(context, ref, state),
+        builder: (context, state) => _buildBody(context, state),
       ),
     );
   }
 
-  Widget _buildBody(BuildContext context, WidgetRef ref, ComicListState state) {
+  Widget _buildBody(BuildContext context, ComicListState state) {
     final from = state.currentFrom;
     if (from.isEmpty) {
       return _missingSource();
@@ -114,22 +111,17 @@ class _PluginHomeSceneBody extends ConsumerWidget {
     final listCore = <String, dynamic>{...request.core, ...filterCore};
     final listExtern = <String, dynamic>{...request.extern, ...filterExtern};
     return PluginPagedComicListView(
-      key: ValueKey(
-        '${request.fnPath}_${listCore}_${listExtern}_${state.startPage}_${state.pageJumpNonce}',
-      ),
+      key: ValueKey('${request.fnPath}_${listCore}_$listExtern'),
       pluginId: from,
       fnPath: request.fnPath,
-      initialPage: state.startPage,
-      onPageChanged: cubit.updateCurrentPage,
-      coreBuilder: (page) => {...listCore, 'page': page},
+      coreBuilder: (page) => {'page': page, ...listCore},
       externBuilder: (_) => listExtern,
       suppressNeedLoginEvent: true,
-      bottomPadding: MobileNavScope.maybeInsetOf(context),
-      detailed: ref.watch(
-        globalSettingNotifierProvider.select(
-          (state) => state.bookshelfSetting.detailLayout,
-        ),
-      ),
+      detailed: context
+          .watch<GlobalSettingCubit>()
+          .state
+          .bookshelfSetting
+          .detailLayout,
     );
   }
 }
@@ -148,14 +140,9 @@ class _PluginHomePageBody extends StatelessWidget {
       from: pluginId,
       scheme: tab.pageScheme,
       data: tab.pageData,
-      bottomPadding: MobileNavScope.maybeInsetOf(context),
       onReachBottom: () async {},
-      onAction: (action, [coverContext]) => DiscoverRouter.route(
-        context,
-        action: action,
-        currentFrom: pluginId,
-        coverContext: coverContext,
-      ),
+      onAction: (action) =>
+          DiscoverRouter.route(context, action: action, currentFrom: pluginId),
       isLoadingMore: false,
       showLoadMoreRetry: false,
       onRetryLoadMore: () {},
@@ -191,30 +178,24 @@ Future<void> openPluginHomeFilterDialog(
   BuildContext context,
   ComicListCubit cubit,
 ) async {
-  if (cubit.state.requiresFilter && !cubit.state.hasResolvedFilter) {
+  if (!cubit.state.hasResolvedFilter) {
     await cubit.loadFilter();
   }
-  if (!context.mounted) {
-    return;
-  }
   final bundle = cubit.state.filterBundle;
-  if (cubit.state.requiresFilter && bundle == null) {
+  if (!context.mounted || bundle == null) {
     return;
   }
-  final result = await PluginListFilterDialog.show(
-    context,
-    scheme:
-        bundle?.scheme ?? const PluginListFilterSchema(title: '', fields: []),
-    initialSelections: cubit.state.filterSelections.isNotEmpty
-        ? cubit.state.filterSelections
-        : (bundle?.defaultSelections ?? const <String, String>{}),
-    currentPage: cubit.state.currentPage,
+  final result = await showDialog<Map<String, String>>(
+    context: context,
+    builder: (context) => PluginListFilterDialog(
+      scheme: bundle.scheme,
+      initialSelections: cubit.state.filterSelections.isNotEmpty
+          ? cubit.state.filterSelections
+          : bundle.defaultSelections,
+    ),
   );
   if (result == null || !context.mounted) {
     return;
   }
-  cubit.applyFilterResult(
-    selections: result.selections,
-    jumpPage: result.jumpPage,
-  );
+  cubit.applyFilterSelections(result);
 }

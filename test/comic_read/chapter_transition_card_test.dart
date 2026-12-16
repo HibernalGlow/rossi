@@ -11,7 +11,7 @@ import 'package:zephyr/page/comic_read/model/seamless_transition_state.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
 import 'package:zephyr/page/comic_read/widgets/transition/chapter_transition_card.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 Doc _doc(int index) => Doc(
   originalName: 'p$index.jpg',

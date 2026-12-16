@@ -7,7 +7,7 @@ import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
 import 'package:zephyr/page/search/widget/search_bar.dart'
     show showPluginAdvancedSearchDialog;
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// `blocState.pluginExtern = parsed.extern` 会把分页游标回填进
 /// `SearchStates.pluginExtern`；订阅快照必须始终取「干净输入」。

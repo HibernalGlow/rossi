@@ -1,7 +1,8 @@
 import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/config/global/global_setting.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/page/comic_info/models/favorite_workflow.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -9,9 +10,15 @@ import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
+import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
+
+part 'parts/collect_comic_rossi_part.dart';
 
 Future<bool> isLocalComicCollected({
   required String from,
@@ -392,10 +399,10 @@ Future<FavoriteWorkflowExecutionResult> _runFavoriteWorkflow({
           throw StateError('收藏工作流等待交互时缺少 continuationToken 或 input');
         }
         if (!context.mounted) {
-          throw const FavoriteWorkflowIncompleteException(
+          throw FavoriteWorkflowIncompleteException(
             FavoriteWorkflowExecutionResult(
               status: FavoriteWorkflowStatus.cancelled,
-              message: '页面已关闭，收藏操作已取消',
+              message: t.comicInfo.pageClosedFavoriteCancelled,
             ),
           );
         }

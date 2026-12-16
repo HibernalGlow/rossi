@@ -1,3 +1,6 @@
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/page/setting/common/setting_group.dart';
+
 import 'dart:convert';
 
 import 'package:material_ui/material_ui.dart';
@@ -7,9 +10,10 @@ import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/database/plugin_config.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
+import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/util/json/json_value.dart';
-import 'package:zephyr/main.dart';
+import 'package:zephyr/icons/icons.dart';
 
 /// 插件 schema 驱动的设置区（完全保留原有动态字段渲染与保存逻辑，仅替换外观）。
 class PluginSettingSchemeSection extends StatefulWidget {
@@ -64,14 +68,11 @@ class _PluginSettingSchemeSectionState
           );
         }
         if (snapshot.hasError || !snapshot.hasData) {
-          final m = context.calmMetrics;
-          return CalmStatusBanner(
-            title: t.plugin.pluginSettingsLoadFailed,
-            tone: CalmTone.danger,
-            trailing: CalmIconButton(
-              icon: Icons.refresh_rounded,
-              size: m.isMobile ? 34 : 26,
-              iconSize: m.isMobile ? 18 : 14,
+          return ListTile(
+            title: Text(t.plugin.pluginSettingsLoadFailed),
+            subtitle: Text(snapshot.error.toString()),
+            trailing: IconButton(
+              icon: const GlyphIcon(AppGlyphs.refresh),
               onPressed: () => setState(() => _future = _load()),
             ),
           );
@@ -140,9 +141,8 @@ class _PluginSettingSchemeSectionState
 
     if (kind == 'switch') {
       final current = value == true;
-      return settingSwitchTile(
-        icon: Icons.toggle_on_outlined,
-        title: label,
+      return SettingGroup.switchTile(
+        title: Text(label),
         value: current,
         onChanged: (next) async {
           await _persistField(key, next);
@@ -150,10 +150,10 @@ class _PluginSettingSchemeSectionState
       );
     }
 
-    return settingActionTile(
-      icon: Icons.edit_outlined,
-      title: label,
-      subtitle: value?.toString() ?? '',
+    return ListTile(
+      title: Text(label),
+      subtitle: Text(value?.toString() ?? ''),
+      trailing: const GlyphIcon(AppGlyphs.edit),
       onTap: () async {
         final next = await _showInputDialog(
           context,
@@ -217,10 +217,7 @@ class _PluginAdvancedActionSectionState
       future: _future,
       builder: (context, snapshot) {
         if (snapshot.connectionState != ConnectionState.done) {
-          return Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            child: CalmLoading(label: t.plugin.pluginSettingsLoading),
-          );
+          return ListTile(title: Text(t.plugin.advancedCapabilityLoading));
         }
         if (snapshot.hasError || !snapshot.hasData) {
           return const SizedBox.shrink();
@@ -237,15 +234,10 @@ class _PluginAdvancedActionSectionState
           actions.map((action) {
             final title = action['title']?.toString() ?? t.plugin.unnamedAction;
             final fnPath = action['fnPath']?.toString() ?? '';
-            return CalmListTile(
-              leading: settingTileIcon(Icons.extension_outlined),
-              title: title,
-              subtitle: fnPath,
-              trailing: Icon(
-                Icons.chevron_right_rounded,
-                size: context.calmMetrics.isMobile ? 20 : 18,
-                color: context.calm.text3,
-              ),
+            return ListTile(
+              leading: const GlyphIcon(AppGlyphs.puzzle),
+              title: Text(title),
+              subtitle: Text(fnPath),
               onTap: () async {
                 if (fnPath.isEmpty) {
                   showInfoToast(t.plugin.actionNotExecutable);
@@ -262,40 +254,26 @@ class _PluginAdvancedActionSectionState
                   );
 
                   if (!pageContext.mounted) return;
-                  final pretty = const JsonEncoder.withIndent('  ')
-                      .convert(result);
-                  await showCalmDialog<void>(
-                    pageContext,
-                    title: title,
-                    subtitle: fnPath,
-                    icon: Icons.extension_outlined,
-                    maxWidth: 520,
-                    bodyBuilder: (dialogContext) => Container(
-                      padding: const EdgeInsets.all(12),
-                      decoration: BoxDecoration(
-                        color: dialogContext.calm.bg,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: SelectableText(
-                        pretty,
-                        style: TextStyle(
-                          fontSize: dialogContext.calmMetrics.label,
-                          height: 1.45,
-                          color: dialogContext.calm.text2,
-                          fontFamily: 'monospace',
+                  await showPopupPanel<void>(
+                    presentation: PopupPresentation.relative,
+                    context: pageContext,
+                    builder: (dialogContext) => PopupPanel(
+                      title: Text(title),
+                      content: SingleChildScrollView(
+                        child: SelectableText(
+                          const JsonEncoder.withIndent('  ')
+                              .convert(result.data),
                         ),
                       ),
+                      actions: [
+                        TextButton(
+                          onPressed: () => Navigator.of(dialogContext).pop(),
+                          child: Text(t.common.close),
+                        ),
+                      ],
                     ),
-                    actionsBuilder: (dialogContext) => [
-                      CalmButton(
-                        label: t.common.close,
-                        variant: CalmButtonVariant.primary,
-                        onPressed: () => Navigator.of(dialogContext).pop(),
-                      ),
-                    ],
                   );
                 } catch (e) {
-                  logger.e(e);
                   showInfoToast(t.plugin.executeFailed(error: e));
                 }
               },
@@ -314,29 +292,27 @@ Future<String?> _showInputDialog(
   required bool obscure,
 }) async {
   final controller = TextEditingController(text: initialValue);
-  final value = await showCalmDialog<String>(
-    context,
-    title: title,
-    icon: Icons.edit_outlined,
-    bodyBuilder: (dialogContext) => CalmTextField(
-      controller: controller,
-      hintText: title,
-      obscureText: obscure,
-      prefixIcon: obscure ? Icons.lock_outline_rounded : Icons.edit_outlined,
-      onSubmitted: (text) => Navigator.of(dialogContext).pop(text),
+  final value = await showPopupPanel<String>(
+    presentation: PopupPresentation.relative,
+    context: context,
+    builder: (context) => PopupPanel(
+      title: Text(title),
+      content: TextField(
+        controller: controller,
+        autofocus: true,
+        obscureText: obscure,
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: Text(t.common.cancel),
+        ),
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(controller.text),
+          child: Text(t.common.save),
+        ),
+      ],
     ),
-    actionsBuilder: (dialogContext) => [
-      CalmButton(
-        label: t.common.cancel,
-        variant: CalmButtonVariant.ghost,
-        onPressed: () => Navigator.of(dialogContext).pop(),
-      ),
-      CalmButton(
-        label: t.common.save,
-        variant: CalmButtonVariant.primary,
-        onPressed: () => Navigator.of(dialogContext).pop(controller.text),
-      ),
-    ],
   );
   controller.dispose();
   return value;

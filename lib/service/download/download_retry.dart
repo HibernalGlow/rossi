@@ -4,6 +4,17 @@ import 'package:zephyr/service/download/download_cancel_signal.dart';
 /// 下载操作在首次尝试失败后，默认最多静默重试的次数。
 const downloadSilentRetryCount = 3;
 
+/// 判断是否为触发图源风控/限流的错误（如 HTTP 429 / 509 / 503 / Cloudflare 等）
+bool isRateLimitedError(Object error) {
+  final message = error.toString().toLowerCase();
+  return message.contains('429') ||
+      message.contains('509') ||
+      message.contains('503') ||
+      message.contains('rate limit') ||
+      message.contains('too many requests') ||
+      message.contains('cloudflare');
+}
+
 Future<T> retryDownloadOperation<T>({
   required String operation,
   required Future<T> Function() action,

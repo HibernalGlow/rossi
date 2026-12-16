@@ -372,6 +372,20 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
     );
   }
 
+  /// 设置远程下载服务地址。
+  ///
+  /// 写入前统一规范化（补协议、去尾部斜杠）；无法解析的输入存空串，
+  /// 等同于「未配置服务器」。
+  void updateServerUrl(String value) {
+    final normalized = normalizeServerUrl(value);
+    updateState((current) => current.copyWith(serverUrl: normalized));
+  }
+
+  /// 设置下载落盘目标（本地 / 服务器）。
+  void updateDownloadTargetMode(DownloadTargetMode mode) {
+    updateState((current) => current.copyWith(downloadTargetMode: mode));
+  }
+
   /// 设置应用显示语言。
   ///
   /// [locale] 为目标 Flutter Locale；[followsSystem] 为 true 时表示跟随系统。
@@ -544,6 +558,8 @@ class GlobalSettingCubit extends Cubit<GlobalSettingState> {
   }
 
   Future<void> _persistGlobalSetting(GlobalSettingState state) async {
+    // 数据库还没打开时（启动早期、纯内存测试）只保留进程内快照。
+    if (!isDatabaseOpen) return;
     final userSetting = await database.userSettings.get();
     if (userSetting == null) return;
     var toSave = state;

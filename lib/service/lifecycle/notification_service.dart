@@ -1,17 +1,19 @@
+import 'dart:io';
+
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:path/path.dart' as p;
 import 'package:permission_guard/permission_guard.dart';
+import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/main.dart';
+import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/util/ohos/platform.dart';
 import 'package:zephyr/util/ohos/file_bridge.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:venire_assets/venire_assets.dart';
 
 Future<void> initializeNotifications() async {
-  // 浏览器没有本地通知插件实现（下载/追更提示由 UI 内 toast 承担）。
-  if (isWeb) return;
   if (isOhos) {
     final granted = await requestOhosNotificationPermission();
     if (!granted) {
@@ -33,15 +35,15 @@ Future<void> initializeNotifications() async {
   );
 
   final initializationSettingsWindows = WindowsInitializationSettings(
-    appName: 'Zephyr',
-    appUserModelId: 'com.zephyr.breeze',
-    guid: 'c4fce75a-b087-44bf-ac62-cc52b8e56990',
+    appName: appDisplayName,
+    appUserModelId: 'com.hibernalglow.rossi',
+    guid: 'bb35d986-9fc2-4462-a729-c3ba4f8b8a4c',
     iconPath: windowsIconPath,
   );
 
   final initializationSettingsLinux = LinuxInitializationSettings(
     defaultActionName: 'Open notification',
-    defaultIcon: AssetsLinuxIcon('asset/image/app-icon.png'),
+    defaultIcon: AssetsLinuxIcon(VenireAssets.appIconPng),
   );
 
   const initializationSettingsDarwin = DarwinInitializationSettings(
@@ -64,31 +66,43 @@ Future<void> initializeNotifications() async {
     onDidReceiveNotificationResponse: (NotificationResponse response) async {},
   );
 
-  if (BreezePlatform.isLinux) return;
+  if (Platform.isLinux) return;
 
   try {
-    if (BreezePlatform.isMacOS) {
+    if (Platform.isMacOS) {
       final bool? granted = await flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
             MacOSFlutterLocalNotificationsPlugin
           >()
           ?.requestPermissions(alert: true, badge: true, sound: true);
       if (granted != true) {
-        showErrorToast(t.notification.macPermissionRequired);
+        notifyAmbient(
+          NotifyTopic.systemPermission,
+          t.notification.macPermissionRequired,
+          type: ToastType.error,
+        );
       }
-    } else if (BreezePlatform.isIOS) {
+    } else if (Platform.isIOS) {
       final bool? granted = await flutterLocalNotificationsPlugin
           .resolvePlatformSpecificImplementation<
             IOSFlutterLocalNotificationsPlugin
           >()
           ?.requestPermissions(alert: true, badge: true, sound: true);
       if (granted != true) {
-        showErrorToast(t.notification.permissionRequired);
+        notifyAmbient(
+          NotifyTopic.systemPermission,
+          t.notification.permissionRequired,
+          type: ToastType.error,
+        );
       }
-    } else if (BreezePlatform.isAndroid) {
+    } else if (Platform.isAndroid) {
       final status = await Permission.notification.request();
       if (!status.isGranted) {
-        showErrorToast(t.notification.permissionRequired);
+        notifyAmbient(
+          NotifyTopic.systemPermission,
+          t.notification.permissionRequired,
+          type: ToastType.error,
+        );
       }
     }
   } catch (e, stackTrace) {

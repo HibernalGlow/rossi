@@ -3,12 +3,13 @@ import 'dart:convert';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart' hide SearchBar;
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
-import 'package:zephyr/ui/ui.dart';
 import 'package:zephyr/util/json/json_value.dart';
 import 'package:zephyr/page/search/widget/history.dart';
 import 'package:zephyr/page/search/widget/search_bar.dart';
 
 import 'package:zephyr/page/search/view/search_scheme_json.dart';
+
+import 'package:venire_design_system/venire_design_system.dart';
 
 class SearchSchemeRenderer {
   SearchSchemeRenderer({required this.aggregateMode})
@@ -34,7 +35,7 @@ class SearchSchemeRenderer {
           widgets.add(
             Builder(
               builder: (context) =>
-                  Divider(height: height, color: context.calm.border),
+                  VenireDivider(height: height, color: context.calm.border),
             ),
           );
           break;

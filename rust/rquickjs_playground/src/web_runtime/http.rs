@@ -1,9 +1,11 @@
 use ::http::Extensions;
+use std::collections::{BTreeMap, HashMap};
 use reqwest_middleware::ClientWithMiddleware;
 use std::sync::LazyLock;
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct HttpClientConfig {
+    pub no_proxy: bool,
     pub use_http_proxy: bool,
     pub use_socks5_proxy: bool,
     pub http_proxy: Option<String>,
@@ -16,6 +18,12 @@ pub struct HttpClientConfig {
     /// DoH 端点列表（完整 URL，例如 `https://doh.pub/dns-query`）。
     /// 查询时全部并发，第一个有效答案胜出。
     pub doh_providers: Vec<String>,
+    /// Per-site hostname overrides used by the QuickJS request resolver.
+    pub host_overrides: BTreeMap<String, Vec<String>>,
+    /// Suppress TLS SNI while retaining certificate verification.
+    pub disable_sni: bool,
+    pub connect_timeout_ms: u64,
+    pub read_timeout_ms: u64,
 }
 
 static HTTP_REQUESTS_BLOCKED: std::sync::atomic::AtomicBool =
@@ -59,6 +67,7 @@ pub fn wrap_http_client(client: Client) -> ClientWithMiddleware {
 impl Default for HttpClientConfig {
     fn default() -> Self {
         Self {
+            no_proxy: false,
             use_http_proxy: true,
             use_socks5_proxy: true,
             http_proxy: None,
@@ -70,8 +79,114 @@ impl Default for HttpClientConfig {
                 .iter()
                 .map(|url| (*url).to_string())
                 .collect(),
+            host_overrides: BTreeMap::new(),
+            disable_sni: false,
+            connect_timeout_ms: 15_000,
+            read_timeout_ms: 30_000,
         }
     }
+}
+
+static RUNTIME_SITE_NETWORK_PROFILES: LazyLock<Mutex<HashMap<String, Option<serde_json::Value>>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
+
+/// Update the site-specific network profile consumed by one QuickJS runtime.
+/// `None` removes its override and restores the shared host configuration.
+pub fn configure_runtime_site_network_profile(
+    runtime_name: &str,
+    profile: Option<serde_json::Value>,
+) {
+    if let Ok(mut profiles) = RUNTIME_SITE_NETWORK_PROFILES.lock() {
+        if profile.is_some() {
+            profiles.insert(runtime_name.to_string(), profile);
+        } else {
+            profiles.remove(runtime_name);
+        }
+    }
+}
+
+fn runtime_http_config(runtime_name: &str) -> HttpClientConfig {
+    let mut config = current_http_client_config();
+    let profile = RUNTIME_SITE_NETWORK_PROFILES
+        .lock()
+        .ok()
+        .and_then(|profiles| profiles.get(runtime_name).cloned().flatten());
+    let Some(profile) = profile else {
+        return config;
+    };
+
+    match profile.get("mode").and_then(serde_json::Value::as_str) {
+        Some("rust_rhttp_direct") => {
+            config.no_proxy = true;
+            config.use_http_proxy = false;
+            config.http_proxy = None;
+            config.use_socks5_proxy = false;
+            config.socks5_proxy = None;
+        }
+        Some("custom_proxy") => {
+            config.no_proxy = false;
+            if let Some(proxy) = profile
+                .get("proxyUrl")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|proxy| !proxy.is_empty())
+            {
+                config.use_http_proxy = true;
+                config.http_proxy = Some(proxy.to_string());
+                config.use_socks5_proxy = false;
+                config.socks5_proxy = None;
+            }
+        }
+        Some("system_proxy") | Some("legacy_jvm_fallback") | _ => {}
+    }
+
+    if let Some(enabled) = profile
+        .get("enableDoh")
+        .and_then(serde_json::Value::as_bool)
+    {
+        config.doh_enabled = enabled;
+        if enabled {
+            let endpoint = profile
+                .get("dohEndpoint")
+                .and_then(serde_json::Value::as_str)
+                .map(str::trim)
+                .filter(|endpoint| !endpoint.is_empty())
+                .unwrap_or("https://doh.pub/dns-query");
+            config.doh_providers = vec![endpoint.to_string()];
+        }
+    }
+    config.disable_sni = profile
+        .get("enableSniBypass")
+        .and_then(serde_json::Value::as_bool)
+        .unwrap_or(false);
+    if let Some(timeout) = profile
+        .get("connectTimeoutMs")
+        .and_then(serde_json::Value::as_u64)
+    {
+        config.connect_timeout_ms = timeout.clamp(1_000, 120_000);
+    }
+    if let Some(timeout) = profile
+        .get("readTimeoutMs")
+        .and_then(serde_json::Value::as_u64)
+    {
+        config.read_timeout_ms = timeout.clamp(1_000, 300_000);
+    }
+    if let Some(overrides) = profile.get("hostOverrides").and_then(serde_json::Value::as_object) {
+        config.host_overrides = overrides
+            .iter()
+            .filter_map(|(host, raw_ips)| {
+                let ips = raw_ips
+                    .as_array()?
+                    .iter()
+                    .filter_map(serde_json::Value::as_str)
+                    .filter(|ip| ip.parse::<std::net::IpAddr>().is_ok())
+                    .map(ToOwned::to_owned)
+                    .collect::<Vec<_>>();
+                (!ips.is_empty()).then(|| (host.trim().trim_end_matches('.').to_ascii_lowercase(), ips))
+            })
+            .collect();
+    }
+    config
 }
 
 pub(crate) struct HttpClientState {
@@ -543,14 +658,12 @@ fn read_system_proxy_signature() -> String {
 }
 
 struct CachedHttpClient {
-    generation: u64,
-    system_proxy: String,
     built_at: Instant,
     client: ClientWithMiddleware,
 }
 
-static HTTP_CLIENT_CACHE: LazyLock<Mutex<Option<CachedHttpClient>>> =
-    LazyLock::new(|| Mutex::new(None));
+static HTTP_CLIENT_CACHE: LazyLock<Mutex<HashMap<(HttpClientConfig, u64, String), CachedHttpClient>>> =
+    LazyLock::new(|| Mutex::new(HashMap::new()));
 
 /// 取（必要时重建）普通请求用的 client。
 ///
@@ -559,29 +672,28 @@ static HTTP_CLIENT_CACHE: LazyLock<Mutex<Option<CachedHttpClient>>> =
 /// - 应用内任何代理 / TLS / 内网策略变更 → 代际 +1 → 下一次请求重建；
 /// - 系统代理开关变化 → 签名变化 → 下一次请求重建；
 /// - 旧 client 被替换时 drop，连接池随之关闭，不会粘在旧代理上。
-fn http_client() -> AnyResult<ClientWithMiddleware> {
-    let config = current_http_client_config();
+fn http_client(config: &HttpClientConfig) -> AnyResult<ClientWithMiddleware> {
     let generation = http_config_generation();
     let system_proxy = system_proxy_signature();
+    let key = (config.clone(), generation, system_proxy);
 
     let mut cache = HTTP_CLIENT_CACHE
         .lock()
         .unwrap_or_else(|poisoned| poisoned.into_inner());
-    if let Some(cached) = cache.as_ref()
-        && cached.generation == generation
-        && cached.system_proxy == system_proxy
+    if let Some(cached) = cache.get(&key)
         && cached.built_at.elapsed() < HTTP_CLIENT_TTL
     {
         return Ok(cached.client.clone());
     }
 
-    let client = build_http_client(&config)?;
-    *cache = Some(CachedHttpClient {
-        generation,
-        system_proxy,
+    let client = build_http_client(config)?;
+    cache.insert(key, CachedHttpClient {
         built_at: Instant::now(),
         client: client.clone(),
     });
+    if cache.len() > 24 {
+        cache.retain(|_, cached| cached.built_at.elapsed() < HTTP_CLIENT_TTL);
+    }
     Ok(client)
 }
 
@@ -641,6 +753,9 @@ pub struct BuildHttpClientOptions {
     pub connect_timeout: Option<Duration>,
     pub follow_redirects: Option<bool>,
     pub user_agent: Option<String>,
+    /// 只允许 HTTP/1.1。h2 下 hyper 不会把手工 `Host` 头发出去（只用 URI 推出的
+    /// `:authority`），所以「连 IP + Host 写回域名」这类请求必须走 h1。
+    pub http1_only: bool,
 }
 
 /// 按当前/指定全局配置创建 `reqwest::Client`。
@@ -654,19 +769,20 @@ pub fn build_http_client_ex(
     options: BuildHttpClientOptions,
 ) -> AnyResult<ClientWithMiddleware> {
     let mut builder = Client::builder()
-        .timeout(options.timeout.unwrap_or(Duration::from_secs(30)))
+        .timeout(options.timeout.unwrap_or(Duration::from_millis(config.read_timeout_ms.max(1_000))))
         // 复用连接能省掉每请求一次握手；空闲 10s 就断开，这样 Clash 切节点后
         // 最多粘 10s，不会一直走旧线路。
         .pool_max_idle_per_host(4)
         .pool_idle_timeout(Duration::from_secs(10));
-    if let Some(connect_timeout) = options.connect_timeout {
-        builder = builder.connect_timeout(connect_timeout);
-    }
+    let connect_timeout = options.connect_timeout.unwrap_or(Duration::from_millis(
+        config.connect_timeout_ms.max(1_000),
+    ));
+    builder = builder.connect_timeout(connect_timeout);
     if !options.follow_redirects.unwrap_or(true) {
         builder = builder.redirect(reqwest::redirect::Policy::none());
     }
 
-    if options.no_proxy {
+    if options.no_proxy || config.no_proxy {
         builder = builder.no_proxy();
     } else {
         builder = apply_proxy_config(builder, config)?;
@@ -674,6 +790,9 @@ pub fn build_http_client_ex(
 
     if config.disable_tls_verify {
         builder = builder.danger_accept_invalid_certs(true);
+    }
+    if config.disable_sni {
+        builder = builder.tls_sni(false);
     }
     if let Some(ua) = options.user_agent.as_ref().filter(|s| !s.is_empty()) {
         builder = builder.user_agent(ua);
@@ -710,7 +829,8 @@ pub fn http_request_promise(
     // 注意：任务跑在独立多线程 runtime 的线程上，那里没有 QJS worker 的
     // thread-local 配置，必须把当前 worker 配置带过去，否则内网拦截/代理
     // 设置会不一致。
-    let work_cfg = worker_http_config();
+    let work_cfg = runtime_http_config(&runtime);
+    let request_cfg = work_cfg.clone();
     let cleanup_id = id;
     // 在途配额按插件隔离：先取本插件的信号量，再进异步任务。
     let sem = http_io_sem(&runtime);
@@ -738,7 +858,7 @@ pub fn http_request_promise(
                 })
                 .to_string())
             }
-            r = http_request_inner_async(runtime, method, url, headers_json, body, body_native_buffer_id) => r,
+            r = http_request_inner_async(runtime, request_cfg, method, url, headers_json, body, body_native_buffer_id) => r,
         };
 
         drop(permit);
@@ -797,6 +917,7 @@ pub fn http_request_cancel(id: u64) -> String {
 
 async fn http_request_inner_async(
     runtime: String,
+    http_config: HttpClientConfig,
     method: String,
     url: String,
     headers_json: String,
@@ -833,8 +954,8 @@ async fn http_request_inner_async(
     let client = match &ech_client {
         Some(client) => client.clone(),
         None => match &front_target {
-            Some(_) => super::fronting::cached_front_client(&worker_http_config())?,
-            None => http_client()?,
+            Some(_) => super::fronting::cached_front_client(&http_config)?,
+            None => http_client(&http_config)?,
         },
     };
     let mut formdata_body = false;
@@ -847,6 +968,9 @@ async fn http_request_inner_async(
             if let Some(v) = value.as_str() {
                 if key.eq_ignore_ascii_case(HTTP_FORMDATA_BODY_HEADER) {
                     formdata_body = header_truthy(v);
+                    continue;
+                }
+                if key.eq_ignore_ascii_case(HTTP_HTTP1_ONLY_HEADER) {
                     continue;
                 }
                 plain_headers.push((key, v.to_string()));
@@ -923,7 +1047,7 @@ async fn http_request_inner_async(
             // 丢掉缓存让下一次请求重新拉 ECHConfig / 换 hint IP。
             super::ech::invalidate_ech_client(&runtime, &url);
             tracing::debug!("ech: request failed, retrying over the plain path: {error}");
-            http_client()?
+            http_client(&http_config)?
                 .execute(fallback)
                 .await
                 .context(crate::tr!("failed-to-send-http-request"))?

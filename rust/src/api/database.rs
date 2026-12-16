@@ -454,6 +454,19 @@ pub async fn db_downloads_get_first_by_comic_id(
 }
 
 #[frb]
+pub async fn db_downloads_get_active_storage_root(
+    handle: i64,
+    unique_key: String,
+) -> Result<Option<String>> {
+    run_db(move || repos::downloads::get_active_storage_root(handle, &unique_key)).await
+}
+
+#[frb]
+pub async fn db_downloads_list_active_sources(handle: i64) -> Result<Vec<String>> {
+    run_db(move || repos::downloads::list_active_sources(handle)).await
+}
+
+#[frb]
 pub async fn db_downloads_get_all(handle: i64) -> Result<String> {
     run_db(move || Ok(repos::records_json(repos::downloads::get_all(handle)?))).await
 }
@@ -1139,6 +1152,79 @@ pub async fn db_read_chapters_put_many(handle: i64, records_json: String) -> Res
 #[frb]
 pub async fn db_read_chapters_remove_all(handle: i64) -> Result<i64> {
     run_db(move || Ok(repos::reader::chapter_remove_all(handle)? as i64)).await
+}
+
+// ---------------------------------------------------------------------------
+// 章节人为已读标记（Rossi 扩展）
+// ---------------------------------------------------------------------------
+
+#[frb]
+pub async fn db_chapter_read_marks_get_by_key(
+    handle: i64,
+    unique_key: String,
+) -> Result<Option<String>> {
+    run_db(move || {
+        Ok(repos::record_json(repos::reader::chapter_mark_get_by_key(
+            handle,
+            &unique_key,
+        )?))
+    })
+    .await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_list_by_comic(
+    handle: i64,
+    source: String,
+    comic_id: String,
+) -> Result<String> {
+    run_db(move || {
+        Ok(repos::records_json(
+            repos::reader::chapter_mark_list_by_comic(handle, &source, &comic_id)?,
+        ))
+    })
+    .await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_get_all(handle: i64) -> Result<String> {
+    run_db(move || {
+        Ok(repos::records_json(
+            repos::reader::chapter_mark_get_all(handle)?,
+        ))
+    })
+    .await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_count(handle: i64) -> Result<i64> {
+    run_db(move || repos::reader::chapter_mark_count(handle)).await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_put(handle: i64, record_json: String) -> Result<i64> {
+    run_db(move || {
+        let record = repos::parse_value(&record_json)?;
+        repos::reader::chapter_mark_put(handle, &record)
+    })
+    .await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_put_many(
+    handle: i64,
+    records_json: String,
+) -> Result<Vec<i64>> {
+    run_db(move || {
+        let records = repos::parse_records(&records_json)?;
+        repos::reader::chapter_mark_put_many(handle, &records)
+    })
+    .await
+}
+
+#[frb]
+pub async fn db_chapter_read_marks_remove_all(handle: i64) -> Result<i64> {
+    run_db(move || Ok(repos::reader::chapter_mark_remove_all(handle)? as i64)).await
 }
 
 // ---------------------------------------------------------------------------

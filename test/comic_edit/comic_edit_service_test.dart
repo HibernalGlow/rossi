@@ -2,6 +2,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:archive/archive.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
@@ -134,7 +135,10 @@ Future<File> _writeZip(String path, Map<String, List<int>> entries) async {
 }
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  const pathChannel = MethodChannel('plugins.flutter.io/path_provider');
   late Directory downloadRoot;
+  late Directory cacheRoot;
 
   setUpAll(() async {
     await initRustLib(silent: true);
@@ -142,11 +146,19 @@ void main() {
     downloadRoot = await Directory.systemTemp.createTemp(
       'breeze_edit_downloads_',
     );
+    cacheRoot = await Directory.systemTemp.createTemp('breeze_edit_cache_');
     debugDownloadRootPath = downloadRoot.path;
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, (_) async => cacheRoot.path);
   });
 
   tearDownAll(() async {
+    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
+        .setMockMethodCallHandler(pathChannel, null);
     debugDownloadRootPath = null;
+    if (await cacheRoot.exists()) {
+      await cacheRoot.delete(recursive: true);
+    }
     if (await downloadRoot.exists()) {
       await downloadRoot.delete(recursive: true);
     }

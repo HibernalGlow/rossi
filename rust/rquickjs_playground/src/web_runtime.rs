@@ -74,7 +74,7 @@ pub use self::front_probe::probe_front_hosts;
 pub use self::fronting::{clear_front_hosts, get_front_hosts, set_front_hosts};
 pub use self::http::{
     BuildHttpClientOptions, HttpClientConfig, build_http_client, build_http_client_ex,
-    configure_http_client, current_http_client_config, http_promise_cancel_senders_ids,
+    configure_http_client, configure_runtime_site_network_profile, current_http_client_config, http_promise_cancel_senders_ids,
     http_promise_cancel_senders_len, http_request_cancel, http_request_promise,
     is_http_requests_blocked, set_http_requests_blocked, set_worker_http_config, wrap_http_client,
 };
@@ -655,6 +655,9 @@ fn timer_req_event_pool() -> &'static Mutex<HashMap<u64, PendingAbortTask>> {
 const HTTP_PER_PLUGIN_MAX_IN_FLIGHT: usize = 256;
 const FS_MAX_IN_FLIGHT: usize = 128;
 const HTTP_FORMDATA_BODY_HEADER: &str = "x-rquickjs-host-body-formdata-v1";
+/// 插件侧要求本次请求强制走 HTTP/1.1（宿主消费掉该头，不会发给源站）。
+/// 域名前置一类能力需要它：h2 只用 `:authority`，手工 `Host` 头不会上线。
+const HTTP_HTTP1_ONLY_HEADER: &str = "x-rquickjs-host-http1-only-v1";
 const BRIDGE_MAX_PENDING: usize = 4096;
 const FS_MAX_PENDING: usize = 4096;
 const TIMER_MAX_PENDING: usize = 8192;

@@ -5,7 +5,7 @@ import 'package:flutter/gestures.dart'
     show PointerDownEvent, PointerEvent, kPrimaryButton;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/ui/components/nav_frames.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 /// 手机导航共用一条指示器时间线，图标从松手时独立起播。
 class MobileNavStrip extends StatefulWidget {

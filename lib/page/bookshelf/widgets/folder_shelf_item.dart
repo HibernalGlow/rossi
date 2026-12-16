@@ -1,12 +1,15 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/object_box/model.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/type/pipe.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart'
-    show buildComicCardShadow, kComicCardBorderRadius;
+    show kComicCardBorderRadius;
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_info.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/cover.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 书架里的文件夹条目（CalmUI 版）。
 ///
 /// 网格态：轻盈浮空卡片（`c.surface` + `shadowSm`）拼封面 + 底部信息条，
@@ -16,7 +19,6 @@ class FolderShelfItem extends StatelessWidget {
     super.key,
     required this.folder,
     this.onTap,
-    this.coverKey,
     this.onLongPress,
     this.onSecondaryTapDown,
     this.selectionMode = false,
@@ -28,7 +30,6 @@ class FolderShelfItem extends StatelessWidget {
 
   final ComicFolder folder;
   final VoidCallback? onTap;
-  final Key? coverKey;
   final GestureLongPressStartCallback? onLongPress;
   final GestureTapDownCallback? onSecondaryTapDown;
   final bool selectionMode;
@@ -47,14 +48,15 @@ class FolderShelfItem extends StatelessWidget {
   Widget build(BuildContext context) {
     return LayoutBuilder(
       builder: (context, constraints) {
+        final width = constraints.maxWidth;
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: onTap,
           onLongPressStart: onLongPress,
           onSecondaryTapDown: onSecondaryTapDown,
           child: detailed
-              ? _buildDetailedRow(context, constraints.maxWidth)
-              : _buildGridCard(context, constraints.maxWidth),
+              ? _buildDetailedRow(context, width)
+              : _buildGridCard(context, width),
         );
       },
     );
@@ -77,7 +79,7 @@ class FolderShelfItem extends StatelessWidget {
         decoration: BoxDecoration(
           color: c.surface,
           borderRadius: radius,
-          boxShadow: buildComicCardShadow(context, selected: isSelected),
+          boxShadow: isSelected ? c.shadowMd : c.shadowSm,
         ),
         // 描边用 foregroundDecoration：普通 decoration 的边框会被封面盖住。
         child: Container(
@@ -97,7 +99,6 @@ class FolderShelfItem extends StatelessWidget {
                   // 封面区实际尺寸由信息条高度反推，交给 LayoutBuilder 精确下发：
                   // 传大尺寸会让封面按错误目标框解码并被裁掉一截。
                   child: LayoutBuilder(
-                    key: coverKey,
                     builder: (context, coverConstraints) {
                       final coverWidth = coverConstraints.maxWidth;
                       final coverHeight = coverConstraints.maxHeight;
@@ -124,11 +125,7 @@ class FolderShelfItem extends StatelessWidget {
                             Container(
                               color: isSelected ? c.accentSoft : c.surface2,
                               alignment: Alignment.center,
-                              child: Icon(
-                                Icons.folder_rounded,
-                                size: coverWidth * 0.34,
-                                color: isSelected ? c.accent : c.text3,
-                              ),
+                              child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: coverWidth * 0.34, color: isSelected ? c.accent : c.text3),
                             ),
                           // 封面模式下左上角保留小文件夹标记，避免和漫画卡片混淆。
                           if (coverInfo != null)
@@ -144,21 +141,43 @@ class FolderShelfItem extends StatelessWidget {
                                   borderRadius: BorderRadius.circular(7),
                                   boxShadow: c.shadowSm,
                                 ),
-                                child: Icon(
-                                  Icons.folder_rounded,
-                                  size: m.isMobile ? 15 : 13,
-                                  color: c.accent,
-                                ),
+                                child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: m.isMobile ? 15 : 13, color: c.accent),
                               ),
                             ),
                           // 选择指示器：常驻 + 缩放淡入，进入多选模式时不凭空弹出。
                           Positioned(
                             top: 6,
                             right: 6,
-                            child: CalmSelectionBadge(
-                              visible: selectionMode,
-                              selected: isSelected,
-                              size: 26,
+                            child: AnimatedScale(
+                              scale: selectionMode ? 1.0 : 0.0,
+                              duration: const Duration(milliseconds: 180),
+                              curve: Curves.easeOutCubic,
+                              child: AnimatedOpacity(
+                                opacity: selectionMode ? 1.0 : 0.0,
+                                duration: const Duration(milliseconds: 180),
+                                curve: Curves.easeOutCubic,
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  width: 26,
+                                  height: 26,
+                                  decoration: BoxDecoration(
+                                    color: isSelected ? c.accent : c.surface,
+                                    shape: BoxShape.circle,
+                                    border: Border.all(
+                                      color: c.surface,
+                                      width: 2,
+                                    ),
+                                    boxShadow: c.shadowSm,
+                                  ),
+                                  child: AnimatedSwitcher(
+                                    duration: const Duration(milliseconds: 180),
+                                    child: VenireAutoGlyphIcon.fromIconData(isSelected
+                                          ? Icons.check_rounded
+                                          : Icons
+                                                .radio_button_unchecked_rounded, key: ValueKey(isSelected), color: isSelected ? c.accentFg : c.text3, size: m.isMobile ? 20 : 17),
+                                  ),
+                                ),
+                              ),
                             ),
                           ),
                         ],
@@ -176,7 +195,7 @@ class FolderShelfItem extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        folder.name,
+                        folder.name.let(convertChineseForDisplay),
                         maxLines: 2,
                         overflow: TextOverflow.ellipsis,
                         textHeightBehavior: kCalmTextHeightBehavior,
@@ -219,7 +238,7 @@ class FolderShelfItem extends StatelessWidget {
     return MouseRegion(
       cursor: SystemMouseCursors.click,
       child: Tooltip(
-        message: folder.name,
+        message: folder.name.let(convertChineseForDisplay),
         waitDuration: const Duration(milliseconds: 500),
         child: Center(
           child: ConstrainedBox(
@@ -232,10 +251,7 @@ class FolderShelfItem extends StatelessWidget {
               decoration: BoxDecoration(
                 color: isSelected && selectionMode ? c.accentSoft : c.surface,
                 borderRadius: BorderRadius.circular(10),
-                boxShadow: buildComicCardShadow(
-                  context,
-                  selected: isSelected && selectionMode,
-                ),
+                boxShadow: c.shadowSm,
               ),
               // 同样用 foregroundDecoration 画选中描边：不能被左侧封面盖住。
               foregroundDecoration: BoxDecoration(
@@ -254,17 +270,12 @@ class FolderShelfItem extends StatelessWidget {
                     ClipRRect(
                       borderRadius: BorderRadius.circular(6),
                       child: SizedBox(
-                        key: coverKey,
                         width: 42,
                         height: 56,
                         child: coverInfo == null
                             ? ColoredBox(
                                 color: c.surface2,
-                                child: Icon(
-                                  Icons.folder_rounded,
-                                  size: 24,
-                                  color: c.accent,
-                                ),
+                                child: GlyphIcon(AppGlyphs.folder, fill: 1.0, size: 24, color: c.accent),
                               )
                             : CoverWidget(
                                 fileServer: coverInfo!.fileServer,
@@ -285,7 +296,7 @@ class FolderShelfItem extends StatelessWidget {
                         mainAxisAlignment: MainAxisAlignment.center,
                         children: [
                           Text(
-                            folder.name,
+                            folder.name.let(convertChineseForDisplay),
                             textHeightBehavior: kCalmTextHeightBehavior,
                             strutStyle: calmStrut(m.bodyLarge),
                             style: TextStyle(
@@ -354,17 +365,30 @@ class FolderShelfItem extends StatelessWidget {
                               );
                             },
                         child: selectionMode
-                            ? CalmSelectionBadge(
+                            ? AnimatedContainer(
                                 key: const ValueKey('badge'),
-                                visible: true,
-                                selected: isSelected,
-                                size: 28,
+                                duration: const Duration(milliseconds: 160),
+                                curve: Curves.easeOutCubic,
+                                width: 28,
+                                height: 28,
+                                decoration: BoxDecoration(
+                                  color: isSelected ? c.accent : c.surface,
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: isSelected
+                                        ? c.accent
+                                        : c.borderStrong,
+                                    width: 2,
+                                  ),
+                                ),
+                                child: AnimatedSwitcher(
+                                  duration: const Duration(milliseconds: 160),
+                                  child: VenireAutoGlyphIcon.fromIconData(isSelected
+                                        ? Icons.check_rounded
+                                        : Icons.radio_button_unchecked_rounded, key: ValueKey(isSelected), color: isSelected ? c.accentFg : c.text3, size: m.isMobile ? 20 : 18),
+                                ),
                               )
-                            : Icon(
-                                key: const ValueKey('arrow'),
-                                Icons.chevron_right_rounded,
-                                color: c.text3,
-                              ),
+                            : GlyphIcon(AppGlyphs.chevronForward, key: const ValueKey('arrow'), color: c.text3),
                       ),
                     ),
                     const SizedBox(width: 4),

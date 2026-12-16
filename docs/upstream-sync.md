@@ -968,3 +968,30 @@ ReaderViewport 继续使用 Flutter AbstractLayoutBuilder 的约束、构造与�
 Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/导出，仅在桌面数据根解析和启动前增加薄迁移适配（`lib/service/app_identity/`）。
 上游没有 fork 改标识后的首启迁移实现；因此新层只负责发现旧目录、复制、摘要校验、试开数据库和一次性记录，不新增第二套备份格式。
 旧数据原样保留；Android/iOS 无跨沙盒读取权限时提示使用现有备份页。详见 `docs/app-identity-migration.md`。
+
+## Breeze 上游 main 同步到 venire（2026-12-16）
+
+| 来源 | 合并前基准 | 上游基准 | 合并提交 |
+|---|---|---|---|
+| Rossi | `d464fde07de31fe1c994e41d2d7f5230f1e2474f` | `e978fe1311b9875a2e73978c2213b93b9660e212`（`upstream/main`） | `781c039e51e28afa45c1f2de52648dbc7583a140`（真实 merge，第二父节点为上游） |
+
+本轮以普通三方合并推进上游基线，未 squash 或 rebase。后续修复均在 merge commit 之后单独提交。上游与 Rossi 重叠的实现采用上游接口和行为，再将 Rossi 独有能力接回；不把路径数量或冲突标记清零作为功能完整的证明。
+
+**已接回或修复的能力**：
+
+- WebDAV 生产入口接入共享 `breeze_core::webdav::WebDavClient`，保留 Rossi 受管目录、路径归一化与根目录保护。下载重试每次尝试只发一次 GET，并对非标准状态码收敛重试分类。
+- 数据库同步与备份恢复适配新的 SQLite `Database` facade/repository，保留章节已读标记与追更订阅的同步负载。read-mark schema 为 v5，初始 schema 与迁移链一致。
+- 补齐当前源码所需的 FRB 绑定。工作区生成结果包含 read-mark 七个 API 和 OCR dispatcher；生成涉及整个 `crate::api`，输出规模较大，必须作为一套绑定审阅。**暂存 index 仍缺 OCR dispatcher，故不能把 index 状态称为自洽。**
+- 保留 GPU presenter、OCR、RealSR/QNN 等 Rossi 独有能力。书架页面已恢复独有拖选和卡片飞行动效的生产接线；该动效路径尚未完成完整交互回归。
+- 修复服务端插件获取客户端构造参数，并修复插件图片代理对有效 HTTP 错误/部分内容响应的状态码、响应头和响应体透传。图片代理改动提交为 `c2b9ccb7`。
+- 云插件抓取、插件详情与初始化恢复上游 C/S 分流。同步字段、桥接和图片状态码之外，图片插件请求的非 2xx 端到端行为仍需进一步验证。
+
+**验证结果**：
+
+- `cargo test -p breeze-server --locked`：58 项单元测试和 54 项集成测试通过。
+- `cargo test -p breeze-core --lib --locked`：142 项通过，1 项忽略。`cargo test -p breeze-core --test schema`：5 项通过，覆盖 schema v5 与 `ComicChapterReadMark` 表。
+- WebDAV 定向单测 4 项通过；OCR FRB 相关 Dart 文件定向 `dart analyze` 退出码 0；插件服务端桥接 8 项通过，HTTP shared/web 定向测试 29 项通过；书架拖选 2 项通过。多个受全局 Dart 编译问题影响的 Flutter 测试未能加载用例。
+- 全仓 `flutter analyze --no-pub` 报告 256 个 error、共 756 项问题，主要集中在阅读器拆分接口、旧数据库 API、缺失主题/滚动导入及生成 API 不匹配。尚未达到项目全仓 error 清零门槛。
+- macOS Release 构建未取得成功或失败终态。尝试运行约 11 分钟后因共享 `/Volumes/BOX/rossi-target` Cargo 构建锁等待而中止，不能记作构建通过。依赖原生库的 Flutter 用例及 `./script/refresh_release_dylib.sh` 流程也尚未完成。
+
+**平台范围与未决项**：Linux/iOS 为 P2，保留后续平台构建验证；OHOS 依用户决定不作为本轮依赖维护或验收门槛。OCR 候选树曾发现暂存 FRB dispatcher 与保留 OCR API 不一致，工作区生成输出已修复该缺口，但尚未完成 Linux/iOS 原生构建验证。OHOS NCNN helper 的候选生产调度接线仍需后续核实。全量 Flutter 编译与 macOS Release 构建仍是当前合并验收阻塞，不应据此宣称整体迁移完成。

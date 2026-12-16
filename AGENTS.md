@@ -513,3 +513,22 @@ cargo run -p breeze-server -- --host 0.0.0.0 --port 8080 --data-dir ./breeze_dat
 - **OHOS 构建辅助说明**：`third_party/README.md`
 - **Android RealSR 构建文档**：`docs/android_realsr_build.md`
 - **Flutter Rust Bridge 文档**：<https://cjycode.com/flutter_rust_bridge/>
+
+## 12. 版本控制规约
+
+- 使用普通 `git` 进行状态检查、差异查看、分支管理、提交及历史整理；提交范围遵循仓库级 Agent 规则。
+- 工作区可能有其他 agent 的并行改动，保留其未提交内容与分支；只处理本次任务相关改动。
+- 同步上游时保留真实 merge commit 与上游父节点，并在 `docs/upstream-sync.md` 登记集成范围和验证结果。
+- 改写已推送、已审阅、共享或归属不明确的历史前，先征得用户同意。
+- 推送和创建 PR 仅在用户要求时执行。
+- 提交信息与 PR 描述简洁说明改动、原因及重要取舍；同一文件的无关改动按 hunk 分开，测试随对应功能提交。
+- 执行 Breeze 上游同步前，必须先阅读 `.agents/skills/breeze-upstream-sync/SKILL.md`；重叠功能按行为迁移到上游实现，并保留和接回 Rossi 独有行为，不得按整文件选边造成能力回退。
+
+## 13. 上游优先（重叠功能的取舍口径）
+
+本仓的 Breeze 与 mImageViewer 重叠功能以上游可用实现为正本，不维护同功能平行实现。判据是功能目标，不是文件名或数据结构；Rossi 额外行为通过薄适配或已登记扩展点接回，并在 `docs/upstream-sync.md` 记录差异和测试。上游实现依赖本仓缺少的能力、无法在目标平台编译或没有生产消费者时，保留 Rossi 实现并说明原因。详细决策见 `docs/adr/0023-upstream-implementation-first-for-overlap.md`。
+
+- 优先上游不代表允许缩减能力；每项独有行为都要接入真实生产入口并由回归测试覆盖。
+- 同步前按用户可见行为核对共同基线、Rossi 现状和上游变化，不因同路径冲突整文件选边。
+- `folder_tree` 导航层、文件夹代表图顺序、`file_ops` 三份的已定例外见 `docs/local-core-vendored-modules.md` §2.1 / §8。
+- mImageViewer Rust 来源差异登记于 `script/sync_vendored_modules.py` 的 `PORTS`；Breeze Dart 侧差异登记于 `docs/upstream-sync.md`。

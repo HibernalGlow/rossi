@@ -1,7 +1,8 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
+import 'package:zephyr/util/theme/expressive_theme.dart';
 
 /// 数据库 schema 比当前代码新时的兜底界面。
 ///
@@ -14,9 +15,18 @@ class DatabaseIncompatibleApp extends StatelessWidget {
   Widget build(BuildContext context) {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
-      theme: CalmTheme.build(brightness: Brightness.light),
-      darkTheme: CalmTheme.build(brightness: Brightness.dark),
-      home: const _DatabaseIncompatibleView(),
+      theme: toMaterialUiThemeData(
+        CalmTheme.build(brightness: Brightness.light),
+      ),
+      darkTheme: toMaterialUiThemeData(
+        CalmTheme.build(brightness: Brightness.dark),
+      ),
+      // ignore: deprecated_member_use
+      home: const MaterialUiCompatibilityBridge(
+        child: CalmColorsThemeBridge(
+          child: _DatabaseIncompatibleView(),
+        ),
+      ),
     );
   }
 }

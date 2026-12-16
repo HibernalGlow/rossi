@@ -1,32 +1,31 @@
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:material_ui/material_ui.dart';
+import 'package:flutter/material.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
-import 'package:zephyr/provider/global_setting_provider.dart';
-import 'package:zephyr/provider/plugin_registry_provider.dart';
+import 'package:zephyr/cubit/plugin_registry_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/comic_list/cubit/comic_list_cubit.dart';
 import 'package:zephyr/page/discover/service/discover_router.dart';
 import 'package:zephyr/page/plugin_home/cubit/plugin_home_cubit.dart';
 import 'package:zephyr/page/plugin_home/plugin_home_bundle.dart';
-import 'package:zephyr/page/mobile_nav_metrics.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_home_tab_body.dart';
 import 'package:zephyr/page/plugin_home/view/plugin_selector_dialog.dart';
 import 'package:zephyr/page/search/cubit/search_cubit.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/widgets/error_view.dart';
 import 'package:zephyr/widgets/plugin_icon.dart';
 import 'package:zephyr/widgets/toast.dart';
 
+import 'package:venire_design_system/icons.dart';
 /// 插件通用 TabView 骨架（CalmUI 版）：
 /// - 宽屏（>= 600px）：顶栏左侧插件切换胶囊 + 可横滑分类标签 + 工具按钮；
 /// - 窄屏（< 600px）：顶栏释放给标题/分类标签，底部右下角（左手模式左下角）浮空轻胶囊
 ///   切源，支持下滑自动隐藏、上滑浮现以及左右轻滑快速切换上/下一个源。
 ///
 /// 内容每次重进重载，不保活；同插件内切 tab 由 [PluginHomeTabBody] 自行保活。
-class PluginHomeScaffold extends ConsumerStatefulWidget {
+class PluginHomeScaffold extends StatefulWidget {
   const PluginHomeScaffold({
     super.key,
     required this.pageTitle,
@@ -39,10 +38,10 @@ class PluginHomeScaffold extends ConsumerStatefulWidget {
   final PluginHomeCubit Function() createCubit;
 
   @override
-  ConsumerState<PluginHomeScaffold> createState() => _PluginHomeScaffoldState();
+  State<PluginHomeScaffold> createState() => _PluginHomeScaffoldState();
 }
 
-class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
+class _PluginHomeScaffoldState extends State<PluginHomeScaffold>
     with TickerProviderStateMixin {
   static const double _kCompactWidthBreakpoint = 600;
 
@@ -68,8 +67,8 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
   @override
   void dispose() {
     _tabController?.dispose();
-    for (final notifier in _sceneCubits.values) {
-      notifier.close();
+    for (final cubit in _sceneCubits.values) {
+      cubit.close();
     }
     _cubit.close();
     super.dispose();
@@ -151,8 +150,8 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
     _tabController?.dispose();
     _tabController = null;
     _tabIndex = 0;
-    for (final notifier in _sceneCubits.values) {
-      notifier.close();
+    for (final cubit in _sceneCubits.values) {
+      cubit.close();
     }
     _sceneCubits.clear();
   }
@@ -212,18 +211,17 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
           final hasTabBar = tabs.length > 1 && _tabController != null;
           final pluginMeta = state.pluginId.isEmpty
               ? (name: '', iconUrl: '')
-              : ref.watch(
-                  pluginRegistryProvider.select(
-                    (registry) => (
-                      name: registry.pluginName(state.pluginId),
-                      iconUrl: registry.pluginIconUrl(state.pluginId) ?? '',
-                    ),
+              : context.select<
+                  PluginRegistryCubit,
+                  ({String name, String iconUrl})
+                >(
+                  (cubit) => (
+                    name: cubit.state.pluginName(state.pluginId),
+                    iconUrl: cubit.state.pluginIconUrl(state.pluginId) ?? '',
                   ),
                 );
-          final leftHandMode = ref.watch(
-            globalSettingNotifierProvider.select(
-              (state) => state.leftHandModeEnabled,
-            ),
+          final leftHandMode = context.select<GlobalSettingCubit, bool>(
+            (cubit) => cubit.state.leftHandModeEnabled,
           );
           final pluginLabel = pluginMeta.name.isNotEmpty
               ? pluginMeta.name
@@ -231,7 +229,6 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
 
           return Scaffold(
             backgroundColor: c.bg,
-            appBar: CalmStatusBar(color: c.surface),
             body: SafeArea(
               child: LayoutBuilder(
                 builder: (context, constraints) {
@@ -265,8 +262,7 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
                             if (useFloatingSwitcher &&
                                 state.candidates.isNotEmpty)
                               Positioned(
-                                bottom:
-                                    16 + MobileNavScope.maybeInsetOf(context),
+                                bottom: 16,
                                 left: leftHandMode ? 16 : null,
                                 right: leftHandMode ? null : 16,
                                 child: IgnorePointer(
@@ -379,7 +375,10 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
             )
           else
             const Spacer(),
-          _buildActions(state, activeTab, activeIndex),
+          if (activeTab != null) ...[
+            ..._buildActions(context, state, activeTab, activeIndex),
+            if (activeTab.headerActions.isNotEmpty) const SizedBox(width: 2),
+          ],
           CalmIconButton(
             icon: Icons.search_rounded,
             tooltip: t.discover.search,
@@ -396,49 +395,57 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
     );
   }
 
-  Widget _buildActions(PluginHomeState state, PluginHomeTab? tab, int index) {
-    final sceneCubit = tab == null || tab.isPage
-        ? null
-        : _sceneCubits['${tab.id}#$index'];
-    return StreamBuilder<ComicListState>(
-      stream: sceneCubit?.stream,
-      builder: (context, _) {
-        Widget? actions;
-        if (sceneCubit != null && sceneCubit.state.canOpenFilter) {
-          actions = Padding(
-            key: const ValueKey('scene-filter'),
-            padding: const EdgeInsetsDirectional.only(end: 6),
-            child: CalmIconButton(
-              icon: Icons.tune_rounded,
-              tooltip: t.comicList.filter,
-              selected: sceneCubit.state.hasActiveFilter,
-              onPressed: () => openPluginHomeFilterDialog(context, sceneCubit),
-            ),
-          );
-        } else if (tab != null && tab.isPage && tab.headerActions.isNotEmpty) {
-          actions = Row(
-            key: ValueKey((state.pluginId, tab.id, index)),
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              for (final action in tab.headerActions)
-                Padding(
-                  padding: const EdgeInsetsDirectional.only(end: 6),
-                  child: CalmIconButton(
-                    icon: _iconForAction(action),
-                    tooltip: action['title']?.toString() ?? t.oldHome.function,
-                    onPressed: () => DiscoverRouter.route(
-                      context,
-                      action: action,
-                      currentFrom: state.pluginId,
-                    ),
-                  ),
+  List<Widget> _buildActions(
+    BuildContext context,
+    PluginHomeState state,
+    PluginHomeTab activeTab,
+    int activeIndex,
+  ) {
+    if (activeTab.scene != null) {
+      final sceneCubit = _sceneCubits['${activeTab.id}#$activeIndex'];
+      if (sceneCubit == null) {
+        return const [];
+      }
+      return [
+        BlocProvider.value(
+          value: sceneCubit,
+          child: BlocBuilder<ComicListCubit, ComicListState>(
+            builder: (context, sceneState) {
+              if (sceneState.scene?.filter == null) {
+                return const SizedBox.shrink();
+              }
+              return Padding(
+                padding: const EdgeInsets.only(right: 6),
+                child: CalmIconButton(
+                  icon: Icons.tune_rounded,
+                  tooltip: t.comicList.filter,
+                  onPressed: () =>
+                      openPluginHomeFilterDialog(context, sceneCubit),
                 ),
-            ],
-          );
-        }
-        return CalmAnimatedAction(child: actions);
-      },
-    );
+              );
+            },
+          ),
+        ),
+      ];
+    }
+    if (activeTab.headerActions.isEmpty) {
+      return const [];
+    }
+    return [
+      for (final action in activeTab.headerActions)
+        Padding(
+          padding: const EdgeInsets.only(right: 6),
+          child: CalmIconButton(
+            icon: _iconForAction(action),
+            tooltip: action['title']?.toString() ?? t.oldHome.function,
+            onPressed: () => DiscoverRouter.route(
+              context,
+              action: action,
+              currentFrom: state.pluginId,
+            ),
+          ),
+        ),
+    ];
   }
 
   void _search(BuildContext context, PluginHomeState state) {
@@ -504,7 +511,6 @@ class _PluginHomeScaffoldState extends ConsumerState<PluginHomeScaffold>
             subtitle: widget.selectorTitle,
             action: CalmButton(
               label: widget.selectorTitle,
-              pressedScale: CalmPressFeedback.standardScale,
               icon: Icons.extension_outlined,
               variant: CalmButtonVariant.primary,
               size: CalmButtonSize.sm,
@@ -642,11 +648,7 @@ class _PluginMiniAvatar extends StatelessWidget {
                         leadingDistribution: TextLeadingDistribution.even,
                       ),
                     )
-                  : Icon(
-                      Icons.extension_rounded,
-                      size: size * 0.56,
-                      color: c.accent,
-                    ),
+                  : GlyphIcon(AppGlyphs.puzzle, fill: 1.0, size: size * 0.56, color: c.accent),
             ),
           ),
         ),
@@ -677,12 +679,16 @@ class _PluginSwitcherPill extends StatefulWidget {
 
 class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
   bool _hovered = false;
+  bool _pressed = false;
 
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
     final m = context.calmMetrics;
-    final pill = CalmPressFeedback(
+    final pill = AnimatedScale(
+      scale: _pressed ? 0.97 : 1.0,
+      duration: const Duration(milliseconds: 110),
+      curve: Curves.easeOut,
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 140),
         constraints: BoxConstraints(
@@ -722,11 +728,7 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
               ),
             ),
             const SizedBox(width: 2),
-            Icon(
-              Icons.expand_more_rounded,
-              size: m.isMobile ? 18 : 15,
-              color: c.text3,
-            ),
+            GlyphIcon(AppGlyphs.chevronDown, size: m.isMobile ? 18 : 15, color: c.text3),
           ],
         ),
       ),
@@ -735,9 +737,15 @@ class _PluginSwitcherPillState extends State<_PluginSwitcherPill> {
     final content = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         child: pill,
       ),
@@ -779,6 +787,7 @@ class _FloatingPluginSwitcherPill extends StatefulWidget {
 class _FloatingPluginSwitcherPillState
     extends State<_FloatingPluginSwitcherPill> {
   bool _hovered = false;
+  bool _pressed = false;
   double _dragDx = 0;
 
   void _handleDragUpdate(DragUpdateDetails details) {
@@ -822,7 +831,10 @@ class _FloatingPluginSwitcherPillState
           : Duration.zero,
       curve: Curves.easeOutCubic,
       transform: Matrix4.translationValues(visualShiftX, 0, 0),
-      child: CalmPressFeedback(
+      child: AnimatedScale(
+        scale: _pressed ? 0.96 : 1.0,
+        duration: const Duration(milliseconds: 110),
+        curve: Curves.easeOut,
         child: AnimatedContainer(
           duration: const Duration(milliseconds: 140),
           constraints: BoxConstraints(
@@ -873,11 +885,7 @@ class _FloatingPluginSwitcherPillState
                 ),
               ),
               const SizedBox(width: 4),
-              Icon(
-                Icons.unfold_more_rounded,
-                size: m.isPhone ? 18 : 15,
-                color: c.text3,
-              ),
+              GlyphIcon(AppGlyphs.unfold, size: m.isPhone ? 18 : 15, color: c.text3),
             ],
           ),
         ),
@@ -887,9 +895,15 @@ class _FloatingPluginSwitcherPillState
     final interactive = MouseRegion(
       cursor: SystemMouseCursors.click,
       onEnter: (_) => setState(() => _hovered = true),
-      onExit: (_) => setState(() => _hovered = false),
+      onExit: (_) => setState(() {
+        _hovered = false;
+        _pressed = false;
+      }),
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
+        onTapDown: (_) => setState(() => _pressed = true),
+        onTapUp: (_) => setState(() => _pressed = false),
+        onTapCancel: () => setState(() => _pressed = false),
         onTap: widget.onTap,
         onHorizontalDragUpdate: widget.canQuickSwitch
             ? _handleDragUpdate

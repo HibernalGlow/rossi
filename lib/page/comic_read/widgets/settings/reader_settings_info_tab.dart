@@ -5,15 +5,58 @@ class _ReaderSettingsInfoTab extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return const _SettingsTabContent(
+    final isCompact = MediaQuery.sizeOf(context).width < 600;
+    final effective = context.watchTargetReadSetting();
+    final spacing = isCompact ? 12.0 : 16.0;
+    final placementSummary =
+        '${effective.pageInfoVerticalPosition == ReaderInfoVerticalPosition.top ? t.reader.verticalPositionTop : t.reader.verticalPositionBottom} · '
+        '${switch (effective.pageInfoHorizontalPosition) {
+          ReaderInfoHorizontalPosition.left => t.reader.horizontalPositionLeft,
+          ReaderInfoHorizontalPosition.center => t.reader.horizontalPositionCenter,
+          ReaderInfoHorizontalPosition.right => t.reader.horizontalPositionRight,
+        }}';
+
+    return _SettingsTabContent(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          _PageInfoVisibilitySection(),
-          SizedBox(height: 18),
-          _PageInfoPlacementSection(),
-          SizedBox(height: 18),
-          _PageInfoAppearanceSection(),
+          const ReaderToolbarCustomizationSection(),
+          SizedBox(height: spacing),
+          const CurrentPageImageInfoSection(),
+          SizedBox(height: spacing),
+          const _PageInfoVisibilitySection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.infoBarPosition,
+              icon: AppGlyphs.gridPlus,
+              summary: placementSummary,
+              child: const _PageInfoPlacementSection(),
+            )
+          else
+            const _PageInfoPlacementSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.infoBarStyle,
+              icon: AppGlyphs.wand,
+              summary:
+                  '透明 ${effective.pageInfoOpacityPercent}% · ${effective.pageInfoFontSize}px',
+              child: const _PageInfoAppearanceSection(),
+            )
+          else
+            const _PageInfoAppearanceSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
+            SettingsFoldout(
+              title: t.reader.bottomProgressBar,
+              icon: AppGlyphs.sliders,
+              child: const _BottomProgressBarSection(),
+            )
+          else
+            const _BottomProgressBarSection(),
+          SizedBox(height: spacing),
+          const _ReaderChromeSection(),
         ],
       ),
     );

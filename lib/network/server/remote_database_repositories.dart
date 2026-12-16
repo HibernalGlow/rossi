@@ -20,6 +20,7 @@ import 'package:zephyr/database/repositories/download_task_repository.dart';
 import 'package:zephyr/database/repositories/legacy_comic_repository.dart';
 import 'package:zephyr/database/repositories/plugin_repository.dart';
 import 'package:zephyr/database/repositories/reader_repository.dart';
+import 'package:zephyr/database/repositories/comic_chapter_read_mark_repository.dart';
 import 'package:zephyr/database/repositories/search_bookmark_repository.dart';
 import 'package:zephyr/database/repositories/search_subscription_repository.dart';
 import 'package:zephyr/database/repositories/unified_comic_repository.dart';
@@ -806,6 +807,32 @@ class RemoteDownloadRepository implements UnifiedComicDownloadRepository {
   }
 
   @override
+  Future<String?> getActiveStorageRoot(String uniqueKey) async {
+    final value = await getByKey(uniqueKey);
+    if (value == null || value.deleted) return null;
+    return value.storageRoot;
+  }
+
+  @override
+  Future<List<String>> listActiveSources() async {
+    final rows = await _all();
+    final sources = <String>{};
+    for (final row in rows) {
+      final source = row.source.trim();
+      if (source.isNotEmpty) sources.add(source);
+    }
+    return sources.toList();
+  }
+
+  @override
+  Stream<bool> watchExists(String uniqueKey) async* {
+    yield (await getByKey(uniqueKey)) != null;
+    yield* db.changes
+        .where((tables) => tables.contains(UnifiedComicDownloadRepository.table))
+        .asyncMap((_) async => (await getByKey(uniqueKey)) != null);
+  }
+
+  @override
   Future<List<UnifiedComicDownload>> listActive() => _all();
 
   @override
@@ -1379,6 +1406,76 @@ class RemoteReadChapterRepository implements ComicReadChapterRepository {
 
   @override
   Future<int> removeAll() => _collection.removeAll();
+}
+
+// ---------------------------------------------------------------- 章节人为已读标记
+
+class RemoteComicChapterReadMarkRepository
+    implements ComicChapterReadMarkRepository {
+  RemoteComicChapterReadMarkRepository(this.db);
+
+  final RemoteDatabase db;
+  final List<ComicChapterReadMark> _rows = <ComicChapterReadMark>[];
+  int _nextId = 1;
+
+  @override
+  Future<ComicChapterReadMark?> getByKey(String uniqueKey) async {
+    for (final row in _rows) {
+      if (row.uniqueKey == uniqueKey) return row;
+    }
+    return null;
+  }
+
+  @override
+  Future<List<ComicChapterReadMark>> listByComic({
+    required String source,
+    required String comicId,
+  }) async => <ComicChapterReadMark>[
+    for (final row in _rows)
+      if (row.source == source && row.comicId == comicId) row,
+  ]..sort((a, b) {
+    final order = a.chapterOrder.compareTo(b.chapterOrder);
+    return order != 0 ? order : a.id.compareTo(b.id);
+  });
+
+  @override
+  Future<List<ComicChapterReadMark>> getAll() async =>
+      List<ComicChapterReadMark>.of(_rows);
+
+  @override
+  Future<int> count() async => _rows.length;
+
+  @override
+  Future<int> put(ComicChapterReadMark value) async {
+    final index = _rows.indexWhere(
+      (row) => row.uniqueKey == value.uniqueKey || (value.id > 0 && row.id == value.id),
+    );
+    if (index >= 0) {
+      final updated = value.copyWith(id: value.id > 0 ? value.id : _rows[index].id);
+      _rows[index] = updated;
+      return updated.id;
+    }
+    final id = value.id > 0 ? value.id : _nextId++;
+    _rows.add(value.copyWith(id: id));
+    if (id >= _nextId) _nextId = id + 1;
+    return id;
+  }
+
+  @override
+  Future<List<int>> putMany(List<ComicChapterReadMark> values) async {
+    final ids = <int>[];
+    for (final value in values) {
+      ids.add(await put(value));
+    }
+    return ids;
+  }
+
+  @override
+  Future<int> removeAll() async {
+    final count = _rows.length;
+    _rows.clear();
+    return count;
+  }
 }
 
 // ---------------------------------------------------------------- 搜索书签

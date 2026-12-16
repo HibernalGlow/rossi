@@ -3,11 +3,8 @@ import 'dart:io';
 
 import 'package:mime/mime.dart';
 import 'package:path/path.dart' as p;
-import 'package:zephyr/config/client_mode/app_client_mode.dart';
 import 'package:zephyr/config/global/global.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
-import 'package:zephyr/service/download/remote_export.dart';
-import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/page/download/models/unified_comic_download.dart';
@@ -18,7 +15,7 @@ import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
-import 'package:zephyr/util/platform/platform_compat.dart';
+import 'package:zephyr/config/global/global_setting.dart';
 
 const Set<String> _kWindowsReservedNames = {
   'CON',
@@ -57,16 +54,16 @@ const int _kMinTitleLength = 20;
 const int _kMinChapterLength = 30;
 
 int _getMaxPathLength() {
-  if (BreezePlatform.isWindows) return _kWindowsMaxPath;
-  if (BreezePlatform.isMacOS) return _kMacOSMaxPath;
-  if (BreezePlatform.isIOS) return _kIOSMaxPath;
-  if (BreezePlatform.isLinux) return _kLinuxMaxPath;
-  if (BreezePlatform.isAndroid) return _kAndroidMaxPath;
+  if (Platform.isWindows) return _kWindowsMaxPath;
+  if (Platform.isMacOS) return _kMacOSMaxPath;
+  if (Platform.isIOS) return _kIOSMaxPath;
+  if (Platform.isLinux) return _kLinuxMaxPath;
+  if (Platform.isAndroid) return _kAndroidMaxPath;
   return _kLinuxMaxPath;
 }
 
 int _pathLength(String value) {
-  if (BreezePlatform.isWindows) return value.length;
+  if (Platform.isWindows) return value.length;
   return _utf8Length(value);
 }
 
@@ -77,7 +74,7 @@ String _truncateToPathLength(
   int maxLength, {
   String suffix = '',
 }) {
-  if (BreezePlatform.isWindows) {
+  if (Platform.isWindows) {
     return _truncateToUtf16CodeUnits(value, maxLength, suffix: suffix);
   }
   return _truncateToUtf8Bytes(value, maxLength, suffix: suffix);
@@ -133,47 +130,75 @@ String _truncateToUtf16CodeUnits(
   return String.fromCharCodes(runes.take(low)) + suffix;
 }
 
-Future<String> exportComic(
+/// 一次导出的结果，含「该导的页是不是真的都进了归档」。
+///
+/// [_resolveChapterFiles] 对取不到的页是静默跳过的（重试三次后返回 null），
+/// 所以 `exportComic` 没抛异常并不代表归档是完整的。调用方要据此判断能不能
+/// 放心删掉本地下载。
+class ComicExportResult {
+  const ComicExportResult({
+    required this.path,
+    required this.title,
+    required this.exportedPages,
+    required this.missingPages,
+    required this.missingChapters,
+  });
+
+  /// 导出产物路径：zip 是文件本身，文件夹是漫画根目录。
+  final String path;
+  final String title;
+
+  /// 实际打进归档的页数（不含封面）。
+  final int exportedPages;
+
+  /// 数据库记录里应有、但这次没能进归档的页数。
+  final int missingPages;
+
+  /// 有缺页的章节名，用于把「缺在哪」说清楚。
+  final List<String> missingChapters;
+
+  bool get complete => missingPages == 0 && exportedPages > 0;
+}
+
+Future<ComicExportResult> exportComic(
   String comicId,
   ExportType type,
   String from, {
   String? path,
-}) async {
-  // 本机没有下载记录、但服务端有时，直接走服务端流式导出：
-  // ZIP 直接把字节流写到目标文件，文件夹模式先落临时 ZIP 再解压，
-  // 都不再逐张图片回源。
-  //
-  // 完整 C/S 模式下「本地库」本身就是服务端那份库，记录一定存在但文件不在本机，
-  // 因此必须优先走服务端导出。
-  final manager = DownloadServiceManager.instance;
-  final serverBacked = AppClientModeStore.isServerMode;
-  if (serverBacked ||
-      !await manager.isLocalComic(from: from, comicId: comicId)) {
-    final client = manager.serverClient;
-    if (client != null &&
-        await manager.isServerComic(from: from, comicId: comicId)) {
-      final result = await exportServerComic(
-        client: client,
-        source: from,
-        comicId: comicId,
-        type: type,
-        exportPath: path,
-      );
-      if (type == ExportType.folder) {
-        showSuccessToast(t.comicInfo.exportFolderComplete(title: result.title));
-      } else {
-        showSuccessToast(t.comicInfo.exportZipComplete(title: result.title));
-      }
-      return result.path;
-    }
-  }
+}) {
   if (type == ExportType.folder) {
     return _exportComicAsFolder(comicId, from: from, exportPath: path);
   }
   return _exportComicAsZip(comicId, from: from, exportPath: path);
 }
 
-Future<String> _exportComicAsFolder(
+ComicExportResult _buildExportResult({
+  required String path,
+  required String title,
+  required List<_ExportChapterEntry> entries,
+}) {
+  var exported = 0;
+  var missing = 0;
+  final missingChapters = <String>[];
+  for (final entry in entries) {
+    exported += entry.images.length;
+    final gap = entry.expectedPages - entry.images.length;
+    if (gap > 0) {
+      missing += gap;
+      final label = entry.chapter.displayName.trim();
+      missingChapters.add(label.isEmpty ? entry.folderName : label);
+    }
+  }
+  return ComicExportResult(
+    path: path,
+    title: title,
+    exportedPages: exported,
+    missingPages: missing,
+    missingChapters: missingChapters,
+  );
+}
+
+Future<ComicExportResult> _exportComicAsFolder(
   String comicId, {
   required String from,
   String? exportPath,
@@ -236,10 +261,14 @@ Future<String> _exportComicAsFolder(
   await _copyEpisodeFiles(chapterEntries, comicDir);
 
   showSuccessToast(t.comicInfo.exportFolderComplete(title: title));
-  return comicDir;
+  return _buildExportResult(
+    path: comicDir,
+    title: title,
+    entries: chapterEntries,
+  );
 }
 
-Future<String> _exportComicAsZip(
+Future<ComicExportResult> _exportComicAsZip(
   String comicId, {
   required String from,
   String? exportPath,
@@ -310,7 +339,11 @@ Future<String> _exportComicAsZip(
 
   await packFolderZip(destPath: finalZipPath, packInfo: packInfo);
   showSuccessToast(t.comicInfo.exportZipComplete(title: title));
-  return finalZipPath;
+  return _buildExportResult(
+    path: finalZipPath,
+    title: title,
+    entries: chapterEntries,
+  );
 }
 
 Future<UnifiedComicDownload> _getDownload(
@@ -364,6 +397,12 @@ Future<String?> _tryDownloadCover(
   String comicId, {
   required String from,
 }) async {
+  // 「导出包含封面图」这一档关掉时（默认就是关），文件夹与 zip 都不带封面。
+  // 拦在这里而不是两个调用点：它是两种格式唯一的取封面入口，往下就是
+  // [downloadPicture] 的现场网络请求，短路一次连那张图都不必再取。
+  if (!globalSetting.exportIncludeCover) {
+    return null;
+  }
   final cover = download.cover;
   final externPath = cover.extern['path']?.toString().trim() ?? '';
   final url = cover.url;
@@ -451,6 +490,7 @@ Future<List<_ExportChapterEntry>> _collectChapterEntries(
       chapterId: chapter.effectiveStorageId,
       images: chapter.images,
     );
+    final expectedPages = chapter.images.where(_exportableImage).length;
     final numberedImages = <_ExportImageEntry>[];
     final numberWidth = files.length.toString().length;
     for (var imageIndex = 0; imageIndex < files.length; imageIndex++) {
@@ -469,12 +509,17 @@ Future<List<_ExportChapterEntry>> _collectChapterEntries(
         folderName: folderName,
         images: numberedImages,
         chapter: chapter,
+        expectedPages: expectedPages,
       ),
     );
   }
 
   return result;
 }
+
+/// 这一页是否本该出现在归档里：下载时已确认 404 而跳过的页不算。
+bool _exportableImage(DownloadImage image) =>
+    image.extern['downloadSkipped'] != true;
 
 Future<List<File>> _resolveChapterFiles({
   required String pluginId,
@@ -484,7 +529,18 @@ Future<List<File>> _resolveChapterFiles({
 }) async {
   final futures = images.map((image) async {
     // 下载时已确认 404 的图：没有文件，也不再补下，直接跳过。
-    if (image.extern['downloadSkipped'] == true) return null;
+    if (!_exportableImage(image)) return null;
+    try {
+      final localPath = await findCachedPicturePath(
+        from: pluginId,
+        path: image.path,
+        cartoonId: comicId,
+        storageChapterId: chapterId,
+      );
+      if (localPath.isNotEmpty) return File(localPath);
+    } catch (_) {
+      // Continue through the existing download retry path.
+    }
     for (var attempt = 0; attempt < 3; attempt++) {
       try {
         final downloadedPath = await downloadPicture(
@@ -693,10 +749,14 @@ class _ExportChapterEntry {
     required this.folderName,
     required this.images,
     required this.chapter,
+    required this.expectedPages,
   });
 
   final String folderName;
   final List<_ExportImageEntry> images;
+
+  /// 这一章在本地下载记录里应有多少页（已排除下载时确认 404 而跳过的页）。
+  final int expectedPages;
 
   /// 对应的本地章节（身份），写 processed detail 时按身份配对，不按下标。
   final DownloadChapter chapter;

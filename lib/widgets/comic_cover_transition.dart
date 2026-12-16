@@ -9,7 +9,7 @@ import 'package:flutter/rendering.dart'
         RenderProxyBox;
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 typedef CoverScrollAnchor =
     ({Rect bounds, Rect? viewport, double? listTop}) Function();

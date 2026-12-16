@@ -7,7 +7,10 @@ import MediaPlayer
 @main
 @objc class AppDelegate: FlutterAppDelegate, FlutterImplicitEngineDelegate {
   private let memoryChannelName = "memory_monitor"
+  private let freyaChannelName = "com.hibernalglow.freya/store"
+  private let freyaAppGroupId = "group.com.hibernalglow.freya"
   private var memoryChannel: FlutterMethodChannel?
+  private var freyaChannel: FlutterMethodChannel?
   private let iosBackgroundChannelName = "zephyr/ios_background"
   private var iosBackgroundChannel: FlutterMethodChannel?
   private var backgroundKeepAlivePlayer: AVAudioPlayer?
@@ -23,7 +26,45 @@ import MediaPlayer
   func didInitializeImplicitFlutterEngine(_ engineBridge: FlutterImplicitEngineBridge) {
     GeneratedPluginRegistrant.register(with: engineBridge.pluginRegistry)
     setupMemoryChannel(pluginRegistry: engineBridge.pluginRegistry)
+    setupFreyaChannel(pluginRegistry: engineBridge.pluginRegistry)
     setupIosBackgroundChannel(pluginRegistry: engineBridge.pluginRegistry)
+  }
+
+  private func setupFreyaChannel(pluginRegistry: FlutterPluginRegistry) {
+    if freyaChannel != nil {
+      return
+    }
+    guard let registrar = pluginRegistry.registrar(forPlugin: freyaChannelName) else {
+      return
+    }
+    let channel = FlutterMethodChannel(
+      name: freyaChannelName,
+      binaryMessenger: registrar.messenger()
+    )
+    channel.setMethodCallHandler { [weak self] call, result in
+      guard let self = self else {
+        result(FlutterError(code: "DEALLOCATED", message: "AppDelegate deallocated", details: nil))
+        return
+      }
+      if call.method == "getPlatformFreyaContext" {
+        let groupUrl = FileManager.default.containerURL(
+          forSecurityApplicationGroupIdentifier: self.freyaAppGroupId
+        )
+        let freyaRoot = groupUrl?.appendingPathComponent(".freya").path
+        let appSupport = FileManager.default.urls(
+          for: .applicationSupportDirectory,
+          in: .userDomainMask
+        ).first?.path
+        result([
+          "freyaRoot": freyaRoot as Any,
+          "appPrivateRoot": appSupport as Any,
+          "hasStoragePermission": groupUrl != nil,
+        ])
+      } else {
+        result(FlutterMethodNotImplemented)
+      }
+    }
+    freyaChannel = channel
   }
 
   private func setupMemoryChannel(pluginRegistry: FlutterPluginRegistry) {

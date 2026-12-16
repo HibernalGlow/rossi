@@ -4,7 +4,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/main.dart';
 
-import '../support/global_setting_test_helper.dart';
 import '../test_helper.dart';
 
 void main() {
@@ -12,22 +11,22 @@ void main() {
   tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
 
   test('修改设置时按项写入修改时间，不改动无关项', () async {
-    final store = resetGlobalSettingForTest();
-    await store.initBox();
-    final initial = store.state.settingUpdatedAt;
+    final cubit = GlobalSettingCubit();
+    await cubit.initBox();
+    final initial = cubit.state.settingUpdatedAt;
     expect(initial, isNotEmpty);
     expect(initial['dynamicColor'], 0);
     expect(initial['readSetting.readMode'], 0);
     expect(initial['readSetting.preloadChapterCount'], 0);
 
-    // dynamicColor 默认 false，这里翻成 true 才算真的改了设置项。
-    store.updateState((current) => current.copyWith(dynamicColor: true));
-    final afterAppearance = store.state.settingUpdatedAt;
+    // 上游已把动态取色默认关闭，这里显式改成开启来制造一次真实变化。
+    cubit.updateState((current) => current.copyWith(dynamicColor: true));
+    final afterAppearance = cubit.state.settingUpdatedAt;
     expect(afterAppearance['dynamicColor'], greaterThan(0));
     expect(afterAppearance['themeMode'], 0);
 
-    store.updateReadSetting((current) => current.copyWith(readMode: 1));
-    final afterReader = store.state.settingUpdatedAt;
+    cubit.updateReadSetting((current) => current.copyWith(readMode: 1));
+    final afterReader = cubit.state.settingUpdatedAt;
     expect(afterReader['dynamicColor'], afterAppearance['dynamicColor']);
     expect(
       afterReader['readSetting.readMode'],
@@ -35,8 +34,8 @@ void main() {
     );
     expect(afterReader['readSetting.preloadChapterCount'], 0);
 
-    store.updateSyncSetting((current) => current.copyWith(autoSync: false));
-    final afterSync = store.state.settingUpdatedAt;
+    cubit.updateSyncSetting((current) => current.copyWith(autoSync: false));
+    final afterSync = cubit.state.settingUpdatedAt;
     expect(afterSync['syncSetting.autoSync'], greaterThan(0));
     // 同步时间由同步流程维护，不应被当成用户修改。
     expect(afterSync.containsKey('syncSetting.settingsSyncTime'), isFalse);
@@ -50,14 +49,14 @@ void main() {
         '{"dynamicColor":false,"appLockSetting":{"gesturePasswordHash":"backup-hash"},"settingUpdatedAt":{}}';
     await database.userSettings.putGlobalSettingData(raw);
 
-    final store = resetGlobalSettingForTest();
-    store.adoptRestoredState(
+    final cubit = GlobalSettingCubit();
+    cubit.adoptRestoredState(
       GlobalSettingState.fromJson(jsonDecode(raw) as Map<String, dynamic>),
     );
 
-    expect(store.state.dynamicColor, isFalse);
-    expect(store.state.appLockSetting.gesturePasswordHash, 'backup-hash');
-    expect(store.state.settingUpdatedAt, isEmpty);
+    expect(cubit.state.dynamicColor, isFalse);
+    expect(cubit.state.appLockSetting.gesturePasswordHash, 'backup-hash');
+    expect(cubit.state.settingUpdatedAt, isEmpty);
 
     // 内存替换不能回写数据库，数据库保持备份原始 JSON。
     expect(await database.userSettings.getGlobalSettingData(), raw);

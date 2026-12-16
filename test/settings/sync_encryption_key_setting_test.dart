@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/global/sync_setting_page.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 
 import '../support/global_setting_test_helper.dart';
 
@@ -21,6 +21,8 @@ void main() {
     final store = resetGlobalSettingForTest();
     await _pumpPage(tester);
 
+    await tester.ensureVisible(find.text(t.settings.customEncryptionKey));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(t.settings.customEncryptionKey));
     await tester.pumpAndSettle();
 
@@ -55,6 +57,8 @@ void main() {
     );
     await _pumpPage(tester);
 
+    await tester.ensureVisible(find.text(t.settings.customEncryptionKey));
+    await tester.pumpAndSettle();
     await tester.tap(find.text(t.settings.customEncryptionKey));
     await tester.pumpAndSettle();
     await tester.tap(find.text(t.common.ok));

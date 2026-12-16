@@ -10,7 +10,7 @@ import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/page/setting/cache/cache_setting_page.dart';
 import 'package:zephyr/page/setting/global/server_storage_section.dart';
 import 'package:zephyr/page/setting/global/storage_setting_page.dart';
-import 'package:zephyr/ui/ui.dart';
+import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
 import '../network/server/support/fake_breeze_server.dart';
