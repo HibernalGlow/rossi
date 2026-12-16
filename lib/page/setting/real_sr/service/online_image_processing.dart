@@ -14,6 +14,7 @@ import 'package:zephyr/reader/enhancement_telemetry.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
+import 'package:zephyr/video/model/video_media_kind.dart' show isVideoName;
 
 class _OnlineStatusNotifier extends ChangeNotifier {
   void notify() => notifyListeners();
@@ -101,6 +102,19 @@ abstract final class OnlineImageProcessing {
   }
 
   static Future<String?> process(String sourcePath, {String? bookKey}) async {
+    final trimmed = sourcePath.trim();
+    if (trimmed.isEmpty) return null;
+    final uri = Uri.tryParse(trimmed);
+    if (uri != null &&
+        (uri.scheme == 'http' ||
+            uri.scheme == 'https' ||
+            uri.queryParameters['venire_media'] == 'video' ||
+            isVideoName(uri.path))) {
+      return null;
+    }
+    if (isVideoName(trimmed) || !File(trimmed).existsSync()) {
+      return null;
+    }
     final denoise =
         supportsMImageOnnx && await ImageDenoiseSettings.enabledFor(bookKey);
     final bookUpscaleEnabled = await RealSrBookScope.enabledFor(bookKey);

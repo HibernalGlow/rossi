@@ -84,11 +84,18 @@ final class ExternalPictureFile {
   /// decides, preserving images, animations and videos.
   static String extensionFor(String url, String sourcePath) {
     final lowerUrl = url.toLowerCase();
+    final parsed = Uri.tryParse(url);
     if (lowerUrl.startsWith('ptilo-ugoira://')) {
       final sourceExt = sourcePath.toLowerCase().split('.').last;
       return const ['gif', 'mp4', 'webp'].contains(sourceExt)
           ? sourceExt
           : 'gif';
+    }
+    if (parsed?.queryParameters['venire_media'] == 'video') {
+      final sourceExt = sourcePath.toLowerCase().split('.').last;
+      return const ['mp4', 'webm', 'mov', 'mkv', 'm4v'].contains(sourceExt)
+          ? sourceExt
+          : 'mp4';
     }
     if (lowerUrl.contains('.mp4')) return 'mp4';
     if (lowerUrl.contains('.webm')) return 'webm';

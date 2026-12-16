@@ -43,6 +43,12 @@ const _kQjsRuntimeCancelled = '__QJS_RUNTIME_CANCELLED__';
 const _kDownloadTaskCancelled = '__DOWNLOAD_TASK_CANCELLED__';
 const _kJmPluginUuid = 'bf99008d-010b-4f17-ac7c-61a9b57dc3d9';
 
+bool _isVideoMediaUrl(String value) {
+  final uri = Uri.tryParse(value);
+  return isVideoName(uri?.path ?? value) ||
+      uri?.queryParameters['venire_media'] == 'video';
+}
+
 void _throwIfDownloadCancelled(String taskGroupKey) {
   if (taskGroupKey.isNotEmpty && isDownloadCancelSignaled(taskGroupKey)) {
     throw const DownloadTaskCancelledException();
@@ -195,6 +201,10 @@ Future<String> getCachePicture({
   );
   if (url.contains("nopic-Male.gif")) return "nopic-Male.gif";
 
+  // Some virtual video endpoints have no video extension. Keep their explicit
+  // media marker through the reader pipeline so they never reach image/SR code.
+  if (_isVideoMediaUrl(url)) return url;
+
   final directPath = path.trim();
   if (directPath.isEmpty) {
     return '404';
@@ -216,8 +226,9 @@ Future<String> getCachePicture({
     // 完成才交图就是「加载不出来」；超分落定后由 `UpscaledImageCache` 通知换图。
     if (pictureType == PictureType.page &&
         applyRealSr &&
+        extern?['isVideo'] != true &&
         !animatedByExtensionName(existingDownload.path) &&
-        !isVideoName(existingDownload.path)) {
+        !_isVideoMediaUrl(existingDownload.path)) {
       unawaited(upscaleInBackground(existingDownload.path, bookKey: srBookKey));
     }
     return existingDownload.path;
@@ -229,8 +240,9 @@ Future<String> getCachePicture({
     // 每一轮都重新下载、再撞同一个超分失败，永远出不来。现在超分不在显示路径上等。
     if (pictureType == PictureType.page &&
         applyRealSr &&
+        extern?['isVideo'] != true &&
         !animatedByExtensionName(existingCache.path) &&
-        !isVideoName(existingCache.path)) {
+        !_isVideoMediaUrl(existingCache.path)) {
       unawaited(upscaleInBackground(existingCache.path, bookKey: srBookKey));
     }
     return existingCache.path;
@@ -247,10 +259,11 @@ Future<String> getCachePicture({
     // The reader only renders it; it must not also write to the download root.
     if (pictureType == PictureType.page &&
         applyRealSr &&
+        extern?['isVideo'] != true &&
         !animatedByExtensionName(url) &&
         !animatedByExtensionName(file) &&
-        !isVideoName(url) &&
-        !isVideoName(file)) {
+        !_isVideoMediaUrl(url) &&
+        !_isVideoMediaUrl(file)) {
       unawaited(upscaleInBackground(file, bookKey: srBookKey));
     }
     return file;

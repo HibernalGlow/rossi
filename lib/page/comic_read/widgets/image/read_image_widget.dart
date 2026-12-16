@@ -595,8 +595,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                 );
               case PictureLoadStatus.success:
                 final resolvedPath = state.imagePath!;
+                final resolvedUri = Uri.tryParse(resolvedPath);
                 final isAnimatedOrVideo =
                     isVideoName(resolvedPath) ||
+                    resolvedUri?.queryParameters['venire_media'] == 'video' ||
                     widget.pictureInfo.extern['isVideo'] == true ||
                     _isAnimatedPicture(resolvedPath);
                 final resolved = _buildResolvedPage(
@@ -774,7 +776,11 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     String resolvedPath, {
     required Color backgroundColor,
   }) {
+    final sourceUri = Uri.tryParse(widget.pictureInfo.url);
+    final resolvedUri = Uri.tryParse(resolvedPath);
     if (isVideoName(resolvedPath) ||
+        sourceUri?.queryParameters['venire_media'] == 'video' ||
+        resolvedUri?.queryParameters['venire_media'] == 'video' ||
         widget.pictureInfo.extern['isVideo'] == true) {
       return _buildResolvedVideoPage(context, resolvedPath);
     }

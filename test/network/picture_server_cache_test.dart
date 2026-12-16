@@ -129,6 +129,25 @@ void main() {
     debugDownloadRootPath = downloadRoot.path;
   });
 
+  test('virtual video URLs bypass image cache and super-resolution', () async {
+    const videoUrl = 'http://127.0.0.1:62859/session/media?venire_media=video';
+
+    final resolved = await getCachePicture(
+      from: 'telegram',
+      url: videoUrl,
+      path: 'message.mp4',
+      cartoonId: 'channel:post',
+      chapterId: 'post',
+      storageChapterId: 'post',
+      pictureType: PictureType.page,
+      applyRealSr: true,
+      usePlugin: false,
+    );
+
+    expect(resolved, videoUrl);
+    expect(await Directory(cacheRoot.path).list().toList(), isEmpty);
+  });
+
   tearDown(() async {
     DownloadServiceManager.instance = DownloadServiceManager(
       readSetting: () => const GlobalSettingState(),

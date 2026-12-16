@@ -7,6 +7,7 @@ import 'package:zephyr/page/setting/real_sr/service/online_image_processing.dart
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/reader/page_animation.dart';
+import 'package:zephyr/video/model/video_media_kind.dart' show isVideoName;
 
 /// 已解析的原图先显示；处理结果到位、模型或参数变化后切换，不再覆写下载文件。
 class EnhancedOnlinePage extends StatefulWidget {
@@ -48,6 +49,15 @@ class _EnhancedOnlinePageState extends State<EnhancedOnlinePage> {
     final generation = ++_generation;
     final source = widget.sourcePath;
     if (widget.isAnimated || animatedByExtensionName(source)) return;
+    final uri = Uri.tryParse(source);
+    if (isVideoName(source) ||
+        (uri != null &&
+            (uri.scheme == 'http' ||
+                uri.scheme == 'https' ||
+                uri.queryParameters['venire_media'] == 'video' ||
+                isVideoName(uri.path)))) {
+      return;
+    }
     final book = widget.bookKey;
     try {
       final path = await OnlineImageProcessing.process(source, bookKey: book);
