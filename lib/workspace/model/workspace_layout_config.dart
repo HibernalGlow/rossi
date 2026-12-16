@@ -6,6 +6,8 @@
 // 所以这里不能用 foundation 的 `@immutable`：加上它，几何判据就永久失明。
 // 代价仅仅是少一个 lint 标注，所有字段本来就是 final。
 
+import 'dart:math' as math;
+
 import 'package:zephyr/workspace/model/workspace_panel_bar.dart';
 import 'package:zephyr/workspace/model/workspace_workhole.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -111,10 +113,10 @@ class LaneConfig {
           ? (json['widthRatio']! as num).toDouble()
           : fallback.widthRatio,
       minWidth: json['minWidth'] is num
-          ? (json['minWidth']! as num).toDouble()
+          ? math.min((json['minWidth']! as num).toDouble(), fallback.minWidth)
           : fallback.minWidth,
       maxWidth: json['maxWidth'] is num
-          ? (json['maxWidth']! as num).toDouble()
+          ? math.max((json['maxWidth']! as num).toDouble(), fallback.maxWidth)
           : fallback.maxWidth,
       collapsed: json['collapsed'] is bool
           ? json['collapsed']! as bool
@@ -186,15 +188,15 @@ class WorkspaceLayoutConfig {
         LaneId.left: LaneConfig(
           width: 380.0,
           minWidth: 300.0,
-          maxWidth: 700.0,
+          maxWidth: 1400.0,
           title: t.workspace.bookshelfEn,
         ),
-        // 阅读器：宽度是视口的一半，最少 400、最多 2000 —— 拖宽改的是比例本身，
+        // 阅读器：宽度是视口的一半，最少 260、最多 2000 —— 拖宽改的是比例本身，
         // 所以改窗口大小不会把记录下来的「用户想要多宽」弄丢。
         LaneId.reader: LaneConfig(
           width: 650.0,
           widthRatio: 0.5,
-          minWidth: 400.0,
+          minWidth: 260.0,
           maxWidth: 2000.0,
           title: t.workspace.readerEn,
         ),

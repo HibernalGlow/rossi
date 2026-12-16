@@ -240,14 +240,24 @@ void _noLaneIsWiderThanTheViewport() {
   for (final laneId in const [LaneId.left, LaneId.reader, LaneId.right]) {
     final w = _laneWidth(m, laneId)!;
     check('$laneId 在窄视口上不超过视口宽', w <= vw + _eps, '$w > $vw');
-    check('$laneId 被夹到上限', (w - cap).abs() < _eps, '$w vs $cap');
+    check('$laneId 不超过单泳道上限', w <= cap + _eps, '$w > $cap');
   }
-  // 阳性对照：不夹的话这三条是 380 / 400 / 360 —— 少了这两条，
-  // 「clamp 写了吗」与「clamp 写了但没生效」在判据里长得一样。
-  check('左栏确实被压过（不再保持 380）', _laneWidth(m, LaneId.left) != 380.0);
+  // 阳性对照：不夹的话左右两条是 380 / 360，窄视口上会被夹到 cap；
+  // 阅读器 minWidth=260 已经小于 313.65，直接落在 260。
+  check('左栏确实被压过（不再保持 380）', (_laneWidth(m, LaneId.left)! - cap).abs() < _eps);
+  check('右栏确实被压过（不再保持 360）', (_laneWidth(m, LaneId.right)! - cap).abs() < _eps);
   check(
-    '阅读器连 minWidth=400 都让位（地板取 min(minWidth, cap)）',
-    _laneWidth(m, LaneId.reader) == cap,
+    '阅读器落在 minWidth=260（低于 cap 313.65）',
+    _laneWidth(m, LaneId.reader) == 260.0,
+    '实际 ${_laneWidth(m, LaneId.reader)}',
+  );
+  // 更窄视口（240dp，cap=204 < 260）时，阅读器连 minWidth=260 也要让位给 cap。
+  final ultraNarrow = _resolve(240.0);
+  final ultraCap = 240.0 * WorkspaceStripMetrics.maxLaneViewportFactor;
+  check(
+    '极窄视口下阅读器让位给 cap（地板取 min(minWidth, cap)）',
+    (_laneWidth(ultraNarrow, LaneId.reader)! - ultraCap).abs() < _eps,
+    '${_laneWidth(ultraNarrow, LaneId.reader)} vs $ultraCap',
   );
   _invariants('窄视口夹取', m, _available(vw));
 

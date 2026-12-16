@@ -1,7 +1,7 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show VenireMoreMenuItem;
+    show CalmDivider, VenireMoreMenuItem;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
@@ -426,6 +426,18 @@ class LaneMenu {
     final widthBadge = state.interaction.showLaneWidthBadge;
 
     return <VenireMoreMenuItem>[
+      if (!paged)
+        VenireMoreMenuItem(
+          label: t.workspace.laneWidthPx(
+            px: lane.resolveWidth(viewportWidth).round(),
+          ),
+          subtitle: t.workspace.allowedRange(
+            min: lane.minWidth.round(),
+            max: lane.maxWidth.round(),
+          ),
+          glyph: AppGlyphs.resize,
+          onPressed: () => showLaneWidthDialog(context),
+        ),
       if (panelSide != null)
         VenireMoreMenuItem(
           label: bar.mode == PanelBarMode.pinned
@@ -499,6 +511,21 @@ class LaneMenu {
         onPressed: () => apply(context, 'exit'),
       ),
     ];
+  }
+
+  Future<void> showLaneWidthDialog(BuildContext context) {
+    final cubit = context.read<WorkspaceCubit>();
+    return showDialog<void>(
+      context: context,
+      builder: (dialogContext) => BlocProvider<WorkspaceCubit>.value(
+        value: cubit,
+        child: _LaneWidthDialog(
+          laneId: laneId,
+          viewportWidth: viewportWidth,
+          onResetWidth: onResetWidth,
+        ),
+      ),
+    );
   }
 
   /// 停靠左右 = 竖分两栏，停靠上下 = 横分两行（`rowsTwo` 是本仓给词表补的）。
@@ -686,6 +713,237 @@ class _LaneWidthFieldState extends State<_LaneWidthField> {
           ),
         ),
       ],
+    );
+  }
+}
+
+/// 合并后的「更多」菜单点击「泳道宽度」时弹出的紧凑宽度调整弹窗：
+/// 支持滑块实时调节、输入精确像素值，以及一键恢复默认宽度。
+class _LaneWidthDialog extends StatefulWidget {
+  const _LaneWidthDialog({
+    required this.laneId,
+    required this.viewportWidth,
+    this.onResetWidth,
+  });
+
+  final String laneId;
+  final double viewportWidth;
+  final VoidCallback? onResetWidth;
+
+  @override
+  State<_LaneWidthDialog> createState() => _LaneWidthDialogState();
+}
+
+class _LaneWidthDialogState extends State<_LaneWidthDialog> {
+  late final WorkspaceCubit _cubit;
+  late final TextEditingController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _cubit = context.read<WorkspaceCubit>();
+    final lane = _cubit.state.layout.lanes[widget.laneId];
+    final current = (lane?.resolveWidth(widget.viewportWidth) ?? 0).round();
+    _controller = TextEditingController(text: '$current');
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  void _applyPx(double px, {bool syncText = true}) {
+    final lane = _cubit.state.layout.lanes[widget.laneId];
+    if (lane == null) return;
+    final clamped = px.clamp(lane.minWidth, lane.maxWidth).toDouble();
+    _cubit.setLaneWidth(widget.laneId, clamped, widget.viewportWidth);
+    if (syncText) {
+      final rounded = '${clamped.round()}';
+      if (_controller.text != rounded) {
+        _controller.value = TextEditingValue(
+          text: rounded,
+          selection: TextSelection.collapsed(offset: rounded.length),
+        );
+      }
+    }
+  }
+
+  void _commitText() {
+    final parsed = double.tryParse(_controller.text.trim());
+    if (parsed == null) return;
+    _applyPx(parsed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final lane = context.select<WorkspaceCubit, LaneConfig?>(
+      (c) => c.state.layout.lanes[widget.laneId],
+    );
+    if (lane == null) {
+      return const SizedBox.shrink();
+    }
+
+    final min = lane.minWidth;
+    final max = lane.maxWidth > min ? lane.maxWidth : min + 1;
+    final current = lane
+        .resolveWidth(widget.viewportWidth)
+        .clamp(min, max)
+        .toDouble();
+
+    return Dialog(
+      backgroundColor: scheme.surfaceContainerLow,
+      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(28)),
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 380),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 10),
+              child: Row(
+                children: [
+                  Container(
+                    width: 34,
+                    height: 34,
+                    decoration: BoxDecoration(
+                      color: scheme.primaryContainer,
+                      borderRadius: BorderRadius.circular(11),
+                    ),
+                    alignment: Alignment.center,
+                    child: GlyphIcon(
+                      AppGlyphs.resize,
+                      size: 18,
+                      color: scheme.onPrimaryContainer,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          '${lane.title} · ${t.workspace.regularWidth}',
+                          style: theme.textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                        Text(
+                          t.workspace.allowedRange(
+                            min: min.round(),
+                            max: max.round(),
+                          ),
+                          style: theme.textTheme.labelSmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  IconButton(
+                    tooltip: '关闭',
+                    onPressed: () => Navigator.of(context).pop(),
+                    icon: const GlyphIcon(AppGlyphs.close, size: 18),
+                  ),
+                ],
+              ),
+            ),
+            const CalmDivider(),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Row(
+                    children: [
+                      Text(
+                        t.workspace.regularWidth,
+                        style: theme.textTheme.bodyMedium,
+                      ),
+                      const Spacer(),
+                      SizedBox(
+                        width: 84,
+                        child: TextField(
+                          key: laneWidthFieldKey,
+                          controller: _controller,
+                          keyboardType: TextInputType.number,
+                          textAlign: TextAlign.right,
+                          style: theme.textTheme.bodyMedium?.copyWith(
+                            fontWeight: FontWeight.w700,
+                          ),
+                          decoration: const InputDecoration(
+                            isDense: true,
+                            contentPadding: EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 8,
+                            ),
+                          ),
+                          onSubmitted: (_) => _commitText(),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                      Text(
+                        'px',
+                        style: theme.textTheme.labelMedium?.copyWith(
+                          color: scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Slider(
+                    value: current,
+                    min: min,
+                    max: max,
+                    onChanged: (value) => _applyPx(value),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
+              child: Row(
+                children: [
+                  if (widget.onResetWidth != null)
+                    TextButton.icon(
+                      onPressed: () {
+                        widget.onResetWidth?.call();
+                        WidgetsBinding.instance.addPostFrameCallback((_) {
+                          if (!mounted) return;
+                          final updated =
+                              _cubit.state.layout.lanes[widget.laneId];
+                          if (updated == null) return;
+                          final next =
+                              '${updated.resolveWidth(widget.viewportWidth).round()}';
+                          _controller.value = TextEditingValue(
+                            text: next,
+                            selection: TextSelection.collapsed(
+                              offset: next.length,
+                            ),
+                          );
+                        });
+                      },
+                      icon: const GlyphIcon(AppGlyphs.reset, size: 16),
+                      label: Text(t.workspace.restoreDefaultWidth),
+                    ),
+                  const Spacer(),
+                  FilledButton(
+                    onPressed: () {
+                      _commitText();
+                      Navigator.of(context).pop();
+                    },
+                    child: const Text('完成'),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
     );
   }
 }
