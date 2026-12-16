@@ -1,11 +1,12 @@
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/network/doh_setting.dart';
 import 'package:zephyr/util/theme/expressive_theme_controller.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -15,13 +16,15 @@ import 'package:zephyr/widgets/toast.dart';
 /// 开启且有端点时，Rust 侧所有 HTTP 请求（含 ECH 引导）都会优先走 DoH，
 /// 与是否开启代理无关。每个端点优先用 JSON API，失败时回退 RFC 8484。
 @RoutePage()
-class DohSettingPage extends StatelessWidget {
+class DohSettingPage extends ConsumerWidget {
   const DohSettingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final setting = cubit.state.dohSetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.dohSetting),
+    );
+    final cubit = context.read<GlobalSettingCubit>();
 
     return SettingPageShell(
       title: t.settings.doh,

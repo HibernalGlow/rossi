@@ -1,25 +1,25 @@
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
 import 'package:zephyr/platform/eink/eink_device.dart';
 import 'package:zephyr/platform/eink/eink_refresh.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 @RoutePage()
-class EInkSettingPage extends StatefulWidget {
+class EInkSettingPage extends ConsumerStatefulWidget {
   const EInkSettingPage({super.key});
 
   @override
-  State<EInkSettingPage> createState() => _EInkSettingPageState();
+  ConsumerState<EInkSettingPage> createState() => _EInkSettingPageState();
 }
 
-class _EInkSettingPageState extends State<EInkSettingPage> {
+class _EInkSettingPageState extends ConsumerState<EInkSettingPage> {
   late final Future<bool> _detected;
 
   @override
@@ -30,9 +30,10 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final eink = cubit.state.eInkSetting;
-    final readSetting = cubit.state.readSetting;
+    final state = ref.watch(globalSettingNotifierProvider);
+    final notifier = ref.read(globalSettingNotifierProvider.notifier);
+    final eink = state.eInkSetting;
+    final readSetting = state.readSetting;
 
     return SettingPageShell(
       title: t.settings.einkPageTitle,
@@ -65,7 +66,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                 title: Text(t.settings.einkEnabled),
                 subtitle: Text(t.settings.einkEnabledSubtitle),
                 value: eink.enabled,
-                onChanged: (value) => cubit.updateState(
+                onChanged: (value) => notifier.updateState(
                   (current) => current.copyWith(
                     eInkSetting: current.eInkSetting.copyWith(
                       enabled: value,
@@ -94,7 +95,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   title: Text(t.settings.einkNoRouteTransition),
                   subtitle: Text(t.settings.einkNoRouteTransitionSubtitle),
                   value: eink.noRouteTransition,
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) => current.copyWith(noRouteTransition: value),
                   ),
                 ),
@@ -103,7 +104,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   title: Text(t.settings.einkNoScrollBounce),
                   subtitle: Text(t.settings.einkNoScrollBounceSubtitle),
                   value: eink.noScrollBounce,
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) => current.copyWith(noScrollBounce: value),
                   ),
                 ),
@@ -118,7 +119,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   title: Text(t.settings.einkNoSpinner),
                   subtitle: Text(t.settings.einkNoSpinnerSubtitle),
                   value: eink.noLoadingSpinner,
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) => current.copyWith(noLoadingSpinner: value),
                   ),
                 ),
@@ -135,7 +136,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   value: eink.refreshMode,
                   values: EinkRefreshMode.values,
                   label: (value) => value.label,
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) => current.copyWith(refreshMode: value),
                   ),
                 ),
@@ -146,7 +147,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   values: _autoRefreshOptions,
                   label: (value) =>
                       value == 0 ? t.settings.einkAutoRefreshOff : '$value',
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) =>
                         current.copyWith(autoRefreshEveryNTurns: value),
                   ),
@@ -156,7 +157,7 @@ class _EInkSettingPageState extends State<EInkSettingPage> {
                   title: Text(t.settings.einkShowRefreshButton),
                   subtitle: Text(t.settings.einkShowRefreshButtonSubtitle),
                   value: eink.showRefreshButton,
-                  onChanged: (value) => cubit.updateEInkSetting(
+                  onChanged: (value) => notifier.updateEInkSetting(
                     (current) => current.copyWith(showRefreshButton: value),
                   ),
                 ),

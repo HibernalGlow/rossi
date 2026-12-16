@@ -1,19 +1,16 @@
 import 'package:auto_route/auto_route.dart';
-import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/manage_cache.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
 
 const Map<int, String> _cacheLimitLabels = {
   536870912: '512 MB',
@@ -39,14 +36,14 @@ const List<int> _readerImageMaxAgeOptions = [1, 3, 7, 14, 30, 0];
 const List<int> _comicPagesMaxAgeOptions = [3, 7, 14, 30, 90, 0];
 
 @RoutePage()
-class CacheSettingPage extends StatefulWidget {
+class CacheSettingPage extends ConsumerStatefulWidget {
   const CacheSettingPage({super.key});
 
   @override
-  State<CacheSettingPage> createState() => _CacheSettingPageState();
+  ConsumerState<CacheSettingPage> createState() => _CacheSettingPageState();
 }
 
-class _CacheSettingPageState extends State<CacheSettingPage> {
+class _CacheSettingPageState extends ConsumerState<CacheSettingPage> {
   CacheCategorySizes? _sizes;
   bool _calculating = false;
 
@@ -225,8 +222,8 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
 
   @override
   Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final state = cubit.state;
+    final state = ref.watch(globalSettingNotifierProvider);
+    final notifier = ref.read(globalSettingNotifierProvider.notifier);
     final cacheSetting = state.cacheSetting;
 
     final readerImageSizeLabels = _buildReaderImageSizeLabels();
@@ -345,7 +342,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.readerImageProcessingAutoCleanSubtitle),
                 value: cacheSetting.autoCleanReaderImageProcessing,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) =>
                         current.copyWith(autoCleanReaderImageProcessing: value),
                   );
@@ -371,7 +368,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                             t.cache.days(days: effectiveMaxAge),
                         items: readerImageMaxAgeLabels,
                         onChanged: (int value) {
-                          cubit.updateCacheSetting(
+                          notifier.updateCacheSetting(
                             (current) => current.copyWith(
                               readerImageProcessingMaxAgeDays: value,
                             ),
@@ -400,7 +397,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                             _formatSize(effectiveSizeLimit),
                         items: readerImageSizeLabels,
                         onChanged: (int value) {
-                          cubit.updateCacheSetting(
+                          notifier.updateCacheSetting(
                             (current) => current.copyWith(
                               readerImageProcessingSizeLimit: value,
                             ),
@@ -425,7 +422,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.autoCleanSubtitle),
                 value: cacheSetting.autoCleanCache,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) => current.copyWith(autoCleanCache: value),
                   );
                 },
@@ -445,7 +442,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                       displayValue: _cacheLimitLabels[effectiveCacheLimit]!,
                       items: _cacheLimitLabels,
                       onChanged: (int value) {
-                        cubit.updateCacheSetting(
+                        notifier.updateCacheSetting(
                           (current) => current.copyWith(cacheSizeLimit: value),
                         );
                       },
@@ -459,7 +456,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.autoCleanOnStartupSubtitle),
                 value: cacheSetting.autoCleanOnStartup,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) => current.copyWith(autoCleanOnStartup: value),
                   );
                 },
@@ -470,7 +467,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.comicPagesAutoCleanSubtitle),
                 value: cacheSetting.autoCleanComicPages,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) => current.copyWith(autoCleanComicPages: value),
                   );
                 },
@@ -495,7 +492,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                             t.cache.days(days: effectiveMaxAge),
                         items: comicPagesMaxAgeLabels,
                         onChanged: (int value) {
-                          cubit.updateCacheSetting(
+                          notifier.updateCacheSetting(
                             (current) =>
                                 current.copyWith(comicPagesMaxAgeDays: value),
                           );
@@ -510,7 +507,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.thumbnailsAutoCleanSubtitle),
                 value: cacheSetting.autoCleanThumbnails,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) => current.copyWith(autoCleanThumbnails: value),
                   );
                 },
@@ -521,7 +518,7 @@ class _CacheSettingPageState extends State<CacheSettingPage> {
                 subtitle: Text(t.cache.videoPostersAutoCleanSubtitle),
                 value: cacheSetting.autoCleanVideoPosters,
                 onChanged: (bool value) {
-                  cubit.updateCacheSetting(
+                  notifier.updateCacheSetting(
                     (current) => current.copyWith(autoCleanVideoPosters: value),
                   );
                 },

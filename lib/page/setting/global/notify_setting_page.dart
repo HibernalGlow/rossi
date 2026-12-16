@@ -1,13 +1,14 @@
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 /// 提示个性化：哪些**后台自己冒出来**的应用内提示允许打扰你。
 ///
@@ -16,13 +17,15 @@ import 'package:zephyr/icons/icons.dart';
 /// （口径见 `docs/adr/0020-in-app-notification-personalization.md`），
 /// 页尾那一行说明就是为这条边界写的，别让读者以为这里能全关掉。
 @RoutePage()
-class NotifySettingPage extends StatelessWidget {
+class NotifySettingPage extends ConsumerWidget {
   const NotifySettingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final setting = cubit.state.notifySetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.notifySetting),
+    );
+    final cubit = context.read<GlobalSettingCubit>();
 
     return SettingPageShell(
       title: t.settings.notifyPersonalize,

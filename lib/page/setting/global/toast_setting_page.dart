@@ -1,27 +1,29 @@
 import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'package:auto_route/auto_route.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:venire_design_system/venire_design_system.dart' show VenireSlider;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/common/setting_ui.dart';
+import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/util/toast/toast_style.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 /// 提示样式设置：位置、时长、尺寸、外观。
 ///
 /// 口径参考 neoview 的「提示悬浮窗」——位置/边距/透明度/液态玻璃都可调，
 /// 这里额外把「自动关闭时长」「宽度」「同屏条数」也做成可调项。
 @RoutePage()
-class ToastSettingPage extends StatelessWidget {
+class ToastSettingPage extends ConsumerWidget {
   const ToastSettingPage({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final cubit = context.watch<GlobalSettingCubit>();
-    final setting = cubit.state.toastSetting;
+  Widget build(BuildContext context, WidgetRef ref) {
+    final setting = ref.watch(
+      globalSettingNotifierProvider.select((state) => state.toastSetting),
+    );
+    final cubit = context.read<GlobalSettingCubit>();
 
     void update(ToastSettingState Function(ToastSettingState current) change) {
       cubit.updateToastSetting(change);
