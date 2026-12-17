@@ -861,6 +861,20 @@ packages:
       url: "https://github.com/HibernalGlow/playback-kit.git"
     source: git
     version: "0.0.0"
+  fushi_failures:
+    dependency: transitive
+    description:
+      path: "../../../Otoban/upstream/fushi/packages/fushi_failures"
+      relative: true
+    source: path
+    version: "0.0.0"
+  fushi_ffi_view:
+    dependency: transitive
+    description:
+      path: "../../../Otoban/upstream/fushi/packages/fushi_ffi_view"
+      relative: true
+    source: path
+    version: "0.0.0"
   fushi_video_player:
     dependency: transitive
     description:
@@ -870,6 +884,13 @@ packages:
       url: "https://github.com/HibernalGlow/playback-kit.git"
     source: git
     version: "0.1.0"
+  fushi_web_core:
+    dependency: transitive
+    description:
+      path: "../../../Otoban/upstream/fushi/packages/fushi_web_core"
+      relative: true
+    source: path
+    version: "0.0.0"
   gal:
     dependency: "direct main"
     description:
@@ -1522,6 +1543,27 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.1.0"
+  otoban_browser:
+    dependency: "direct overridden"
+    description:
+      path: "../../../Otoban/packages/otoban_browser"
+      relative: true
+    source: path
+    version: "0.0.0"
+  otoban_reader_document:
+    dependency: "direct overridden"
+    description:
+      path: "../../../Otoban/packages/otoban_reader_document"
+      relative: true
+    source: path
+    version: "0.0.0"
+  otoban_web_core:
+    dependency: "direct overridden"
+    description:
+      path: "../../../Otoban/packages/otoban_web_core"
+      relative: true
+    source: path
+    version: "0.0.0"
   package_config:
     dependency: transitive
     description:
@@ -2339,6 +2381,13 @@ packages:
     dependency: "direct main"
     description:
       path: "../../flutter/packages/venire_bento_detail"
+      relative: true
+    source: path
+    version: "0.0.0"
+  venire_browser:
+    dependency: "direct main"
+    description:
+      path: "../../flutter/packages/venire_browser"
       relative: true
     source: path
     version: "0.0.0"
