@@ -1,4 +1,3 @@
-import groovy.json.JsonSlurper
 import java.util.Properties
 import java.io.File
 
@@ -11,37 +10,42 @@ plugins {
 
 repositories {
     maven {
-        url = uri(findRustlsPlatformVerifierProject())
-        metadataSources {
-            artifact()
-            mavenPom()
-        }
+        url = uri("https://github.com/rustls/rustls-platform-verifier/raw/maven-archive/android-release-support/maven/")
     }
 }
 
-fun findRustlsPlatformVerifierProject(): String {
-    val dependencyText = providers.exec {
-        val rustManifest = File(project.rootDir, "../rust/Cargo.toml").canonicalFile
-        workingDir = rustManifest.parentFile
-        commandLine(
-            "cargo",
-            "metadata",
-            "--format-version",
-            "1",
-            "--filter-platform",
-            "aarch64-linux-android",
-            "--manifest-path",
-            rustManifest.path,
-        )
-    }.standardOutput.asText.get()
+abstract class RustlsPlatformVerifierVersion : ValueSource<String, RustlsPlatformVerifierVersion.Params> {
+    interface Params : ValueSourceParameters {
+        val lockFile: RegularFileProperty
+    }
 
-    val dependencyJson = JsonSlurper().parseText(dependencyText) as Map<*, *>
-    val packages = dependencyJson["packages"] as List<*>
-    val manifestPath = packages
-        .mapNotNull { it as? Map<*, *> }
-        .first { it["name"] == "rustls-platform-verifier-android" }["manifest_path"] as String
+    companion object {
+        const val CRATE_NAME = "rustls-platform-verifier-android"
+    }
 
-    return File(File(manifestPath).parentFile, "maven").path
+    override fun obtain(): String {
+        val lines = parameters.lockFile.get().asFile.readLines()
+        val nameIndex = lines.indexOfFirst { it.trim() == "name = \"$CRATE_NAME\"" }
+        val version = lines.drop(nameIndex + 1)
+            .firstOrNull { it.trimStart().startsWith("version = ") }
+            ?.substringAfter('"', "")
+            ?.substringBefore('"', "")
+            ?.takeIf { it.isNotEmpty() }
+        return version ?: error("$CRATE_NAME not found in Cargo.lock")
+    }
+}
+
+val rustlsPlatformVerifierVersion = providers.of(RustlsPlatformVerifierVersion::class.java) {
+    parameters.lockFile.set(rootProject.layout.projectDirectory.file("../rust/Cargo.lock"))
+}
+
+configurations.configureEach {
+    resolutionStrategy.eachDependency {
+        if (requested.group == "org.rustls" && requested.name == "rustls-platform-verifier") {
+            useVersion(rustlsPlatformVerifierVersion.get())
+            because("Android verifier version must match Cargo.lock")
+        }
+    }
 }
 
 val keystoreProperties = Properties()
@@ -293,7 +297,7 @@ afterEvaluate {
 dependencies {
     // 添加核心库脱糖依赖
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.5")
-    implementation("rustls:rustls-platform-verifier:0.1.1")
+    implementation("org.rustls:rustls-platform-verifier")
     // QNN 运行库不来自 AAR：与 qnn.sdk.dir 头文件同源同版的 so 预置于
     // src/main/jniLibs/arm64-v8a/（gitignore 的 libQnn*）。混版本会在设备端
     // contextCreate 报 INVALID_CONFIG。CI 无这些 so，运行时如实报不可用。
