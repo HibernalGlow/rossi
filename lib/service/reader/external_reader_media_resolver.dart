@@ -104,12 +104,12 @@ final class ExternalReaderMediaResolver {
     Map<String, String> fallbackHeaders = const {},
   }) async {
     final entry = ExternalReaderMediaRegistry.instance.lookup(source, comicId);
+    final scopedHeaders = entry?.mediaHeadersResolver == null
+        ? entry?.headers ?? fallbackHeaders
+        : await entry!.resolveHeadersFor(url);
     final response = await fetch(
       url,
-      headers: {
-        'User-Agent': 'Breeze/1.0',
-        ...(entry?.headers ?? fallbackHeaders),
-      },
+      headers: {'User-Agent': 'Breeze/1.0', ...scopedHeaders},
     );
     return response.body;
   }

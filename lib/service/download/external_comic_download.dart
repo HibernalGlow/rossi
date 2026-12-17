@@ -18,7 +18,8 @@ final class ExternalComicDownload {
   final Map<String, String> headers;
 
   static DownloadTaskJson? taskFor(ExternalReaderMediaEntry entry) {
-    if (entry.pageUrls.isEmpty ||
+    if (entry.sourceId == 'webpage' ||
+        entry.pageUrls.isEmpty ||
         entry.pageUrls.every((url) => url.trim().isEmpty)) {
       return null;
     }

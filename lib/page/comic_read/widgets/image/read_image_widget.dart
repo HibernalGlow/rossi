@@ -723,6 +723,11 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               pageIndex: widget.index,
               sizeBytes: sizeBytes,
               headers: headers,
+              resolveHeaders: externalEntry?.mediaHeadersResolver == null
+                  ? null
+                  : externalEntry!.resolveHeadersFor,
+              allowCollectionCookies:
+                  externalEntry?.mediaHeadersResolver == null,
               progressKey: videoProgressKey(
                 comicId: widget.pictureInfo.cartoonId,
                 chapterId: widget.pictureInfo.chapterId,

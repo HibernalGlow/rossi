@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:collection';
 
 import 'package:venire_contracts/venire_contracts.dart';
+import 'package:venire_media_player/venire_media_player.dart'
+    show resolveResourceMediaHeaders, sanitizeMediaRequestHeaders;
 
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/string_select.dart';
@@ -57,8 +59,10 @@ final class ExternalReaderMediaEntry {
     required this.comicId,
     required this.title,
     required this.pageUrls,
+    this.videoUrls = const {},
     this.headers = const {},
     this.imageFileResolver,
+    this.mediaHeadersResolver,
     this.artistName,
     this.coverUrl,
     this.tags = const [],
@@ -83,8 +87,10 @@ final class ExternalReaderMediaEntry {
   final String comicId;
   final String title;
   final List<String> pageUrls;
+  final Set<String> videoUrls;
   final Map<String, String> headers;
   final ExternalReaderFileResolver? imageFileResolver;
+  final ExternalMediaHeadersResolver? mediaHeadersResolver;
   final String? artistName;
   final String? coverUrl;
   final List<String> tags;
@@ -107,6 +113,39 @@ final class ExternalReaderMediaEntry {
   /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
   final void Function()? onOpenInBubble;
   final ReaderPlaybackHandoff? playbackHandoff;
+
+  /// Resolves headers for the exact network media URL within this Reader
+  /// session. Collection headers remain Cookie-free for mixed-origin works.
+  Future<Map<String, String>> resolveHeadersFor(String mediaUrl) async {
+    final uri = Uri.tryParse(mediaUrl.trim());
+    if (uri == null ||
+        (uri.scheme != 'http' && uri.scheme != 'https') ||
+        uri.host.isEmpty ||
+        uri.userInfo.isNotEmpty) {
+      return const <String, String>{};
+    }
+    final resolver = mediaHeadersResolver;
+    if (resolver == null) return headers;
+    final common = sanitizeMediaRequestHeaders(
+      headers,
+      readerSessionOnly: true,
+      mediaUri: uri,
+    );
+    final resource = await resolver(mediaUrl);
+    final scopedResource = resource == null
+        ? null
+        : sanitizeMediaRequestHeaders(
+            resource,
+            readerSessionOnly: true,
+            mediaUri: uri,
+          );
+    return resolveResourceMediaHeaders(
+      mediaUrl: mediaUrl,
+      collectionHeaders: common,
+      resourceHeaders: scopedResource,
+      allowCollectionCookies: false,
+    );
+  }
 
   ExternalReaderMediaSessionLease createSessionLease() =>
       ExternalReaderMediaSessionLease(onReaderClosed);
@@ -259,6 +298,7 @@ class ExternalReaderMediaRegistry {
           final parsed = Uri.tryParse(u);
           final urlPath = parsed?.path ?? u;
           final isVideo =
+              entry.videoUrls.contains(u) ||
               isVideoName(urlPath) ||
               parsed?.queryParameters['venire_media'] == 'video';
           final isAnimated =
