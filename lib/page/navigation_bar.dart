@@ -442,7 +442,6 @@ class _NavigationBarState extends State<NavigationBar> {
                               right: 0,
                               height: chromeTopInset,
                               child: VenireTitleBarDragArea(
-                                doubleTapEnabled: false,
                                 child: SizedBox.expand(),
                               ),
                             ),
@@ -512,7 +511,6 @@ class _NavigationBarState extends State<NavigationBar> {
             right: 0,
             height: chromeTopInset,
             child: VenireTitleBarDragArea(
-              doubleTapEnabled: false,
               child: SizedBox.expand(),
             ),
           ),
