@@ -81,6 +81,7 @@ final class ExternalReaderMediaEntry {
     this.onOpenTag,
     this.onOpenInBubble,
     this.playbackHandoff,
+    this.playbackSurface,
   });
 
   final String sourceId;
@@ -113,6 +114,7 @@ final class ExternalReaderMediaEntry {
   /// 在内容源气泡中打开当前作品；为空则图片菜单不显示该项。
   final void Function()? onOpenInBubble;
   final ReaderPlaybackHandoff? playbackHandoff;
+  final ReaderPlaybackSurface? playbackSurface;
 
   /// Resolves headers for the exact network media URL within this Reader
   /// session. Collection headers remain Cookie-free for mixed-origin works.

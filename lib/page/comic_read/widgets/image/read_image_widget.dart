@@ -764,14 +764,21 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         },
       ),
     );
+    final playbackSurface = externalEntry?.playbackSurface;
+    final routedSurface =
+        playbackSurface != null &&
+            playbackSurface.isAvailable &&
+            playbackSurface.mediaIdentity == videoPath
+        ? VideoSurfacePortalSlot(controller: playbackSurface, fallback: surface)
+        : surface;
     return LayoutBuilder(
       builder: (context, constraints) {
-        if (constraints.hasBoundedHeight) return surface;
+        if (constraints.hasBoundedHeight) return routedSurface;
         final fallbackHeight = (MediaQuery.sizeOf(context).height * 0.72).clamp(
           240.0,
           720.0,
         );
-        return SizedBox(height: fallbackHeight, child: surface);
+        return SizedBox(height: fallbackHeight, child: routedSurface);
       },
     );
   }

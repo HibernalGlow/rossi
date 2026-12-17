@@ -12,7 +12,10 @@ export 'package:venire_media_player/venire_media_player.dart'
         MediaPlayerBackendKind,
         MediaPlaylistItem,
         VideoPageSettings,
-        VideoPageTarget;
+        VideoPageTarget,
+        VideoSurfacePortal,
+        VideoSurfacePortalController,
+        VideoSurfacePortalSlot;
 
 class VideoPageSurface extends StatelessWidget {
   const VideoPageSurface({
