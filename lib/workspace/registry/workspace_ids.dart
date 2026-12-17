@@ -24,6 +24,8 @@ class WorkspacePanelId {
   /// 左泳道：洞察（近 7 日趋势 / 连续阅读 / 阅读热力 / 来源拆分）
   static const String insights = 'insights';
 
+  static const String browser = 'browser';
+
   /// 右泳道：完整复用上游 `DiscoverPage`
   static const String discover = 'discover';
 

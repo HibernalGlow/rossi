@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_browser/venire_browser.dart';
+import 'package:zephyr/workspace/widgets/containers/embedded_browser_lane.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -88,9 +90,7 @@ class _WorkspaceMobileHomePageState extends State<WorkspaceMobileHomePage> {
                   );
                   final quickPanels = MobileStaggeredEntrance(
                     index: 1,
-                    child: MobileQuickPanelsLive(
-                      downloadCount: _downloadCount,
-                    ),
+                    child: MobileQuickPanelsLive(downloadCount: _downloadCount),
                   );
                   final insights = MobileStaggeredEntrance(
                     index: 2,
@@ -135,7 +135,8 @@ class _WorkspaceMobileHomePageState extends State<WorkspaceMobileHomePage> {
                                   ],
                                 )
                               : Column(
-                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  crossAxisAlignment:
+                                      CrossAxisAlignment.stretch,
                                   children: [
                                     continueDeck,
                                     const SizedBox(height: 16),
@@ -209,6 +210,12 @@ class _MobileWorkspaceTopBar extends StatelessWidget {
                 ),
               ],
             ),
+          ),
+          ExpressiveIconButton(
+            glyph: AppGlyphs.globe,
+            tooltip: browserLabel(context),
+            shape: ExpressiveButtonShape.circle,
+            onPressed: () => openRossiBrowser(context),
           ),
           ExpressiveIconButton(
             glyph: AppGlyphs.search,

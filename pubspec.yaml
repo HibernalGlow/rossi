@@ -9,6 +9,8 @@ environment:
   sdk: ^3.13.0
 
 dependencies:
+  venire_browser:
+    path: ../../flutter/packages/venire_browser
   archive: ^4.6.0 # 原生 CoreML 模型 ZIP 解压 / 测试 zip 夹具
   image: ^4.9.2 # 超分输入：后台将原生解码后的 JXL/AVIF 像素编码为 PNG
   # 核心依赖

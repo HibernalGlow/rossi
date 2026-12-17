@@ -4,10 +4,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/search/search_history_popup.dart';
 import 'package:zephyr/widgets/search/search_history_store.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_browser/venire_browser.dart';
+import 'package:zephyr/workspace/widgets/containers/embedded_browser_lane.dart';
 
 typedef HistorySearchFieldBuilder = Widget Function(
   BuildContext context,
@@ -382,6 +383,10 @@ class SearchHistoryField extends StatelessWidget {
     fieldBuilder:
         (context, controller, focus, changed, submitted, historyButton) =>
             TextField(
+              contextMenuBuilder: browserTextMenu(
+                label: browserLabel(context),
+                onOpen: (uri) => openRossiBrowser(context, initialUrl: uri),
+              ),
               controller: controller,
               focusNode: focus,
               autofocus: autofocus,

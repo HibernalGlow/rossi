@@ -4,6 +4,7 @@ import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/registry/workspace_ids.dart';
 import 'package:zephyr/workspace/widgets/containers/embedded_auxiliary_lane.dart';
 import 'package:zephyr/workspace/widgets/containers/embedded_bookshelf_lane.dart';
+import 'package:zephyr/workspace/widgets/containers/embedded_browser_lane.dart';
 import 'package:zephyr/workspace/widgets/containers/embedded_discover_lane.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -194,6 +195,16 @@ class WorkspacePanelRegistry {
         acceptsCards: false,
         page: (_) => const EmbeddedAuxiliaryLane(),
       ),
+      WorkspacePanelDefinition(
+        id: WorkspacePanelId.browser,
+        title: t.changelog.viewInBrowser,
+        icon: AppGlyphs.globe,
+        side: WorkspacePanelSide.right,
+        defaultOrder: 8,
+        exclusive: true,
+        acceptsCards: false,
+        page: (_) => const EmbeddedBrowserLane(),
+      ),
       // neoview `panel("control", "控制", "right")` 的同款落点：收「读改设置」
       // 类功能卡片（第一张是 N-17 切换提示）。卡片面板规则照旧 ——
       // 一张卡都没有时不上图标轨（见 panelsForSide）。
@@ -210,10 +221,8 @@ class WorkspacePanelRegistry {
   final List<WorkspacePanelDefinition> _externalPanels =
       <WorkspacePanelDefinition>[];
 
-  List<WorkspacePanelDefinition> get panels => List.unmodifiable([
-    ..._builtinPanels,
-    ..._externalPanels,
-  ]);
+  List<WorkspacePanelDefinition> get panels =>
+      List.unmodifiable([..._builtinPanels, ..._externalPanels]);
 
   void registerExternalPanel(WorkspacePanelDefinition panel) {
     _externalPanels.removeWhere((item) => item.id == panel.id);

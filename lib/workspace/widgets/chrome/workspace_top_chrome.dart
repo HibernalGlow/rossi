@@ -316,7 +316,6 @@ class _WorkspaceTopChromeState extends State<WorkspaceTopChrome> {
     Widget spacer = const SizedBox.expand();
     if (isEmbedded) {
       spacer = VenireTitleBarDragArea(
-        doubleTapEnabled: false,
         child: SizedBox.expand(),
       );
     }

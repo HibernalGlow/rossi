@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/workspace/cubit/workspace_state.dart';
 import 'package:zephyr/workspace/model/workspace_board_layout.dart';
@@ -15,6 +16,18 @@ import 'package:zephyr/workspace/registry/workspace_panel_registry.dart';
 
 class WorkspaceCubit extends Cubit<WorkspaceState> {
   WorkspaceCubit() : super(WorkspaceState.initial());
+
+  /// 选区跳转只发往本工作台，永不进入 WorkspaceLayoutSnapshot。
+  final browserNavigation = ValueNotifier<({Uri url, Object id})?>(null);
+  VoidCallback? _releaseReaderTarget;
+
+  @override
+  Future<void> close() {
+    _releaseReaderTarget?.call();
+    _releaseReaderTarget = null;
+    browserNavigation.dispose();
+    return super.close();
+  }
 
   // ── 激活泳道 ───────────────────────────────────────────────────────────
 
@@ -132,11 +145,16 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
   /// 两条读入口都汇到这里：详情页那颗「阅读」与封面那颗「直接阅读」推的是
   /// **同一个** `ComicReadRoute`（详情页内那一下只是不经过根路由守卫），
   /// 所以这颗开关对两者一起生效。
-  void openReader(WorkspaceReaderTarget target) {
+  void openReader(WorkspaceReaderTarget target, {VoidCallback? onRelease}) {
     final changed = state.readerTarget != target;
     final focus = state.interaction.autoFocusReaderOnOpen;
     final activate = focus && state.activeLaneId != LaneId.reader;
     if (!changed && !activate) return;
+    // 两次快速交接可能发生在第一帧 Reader 创建之前。
+    if (changed) {
+      _releaseReaderTarget?.call();
+      _releaseReaderTarget = onRelease;
+    }
     emit(
       state.copyWith(
         readerTarget: () => target,
@@ -148,6 +166,8 @@ class WorkspaceCubit extends Cubit<WorkspaceState> {
   /// 关闭当前这一本，阅读器泳道回到空态。
   void closeReader() {
     if (state.readerTarget == null) return;
+    _releaseReaderTarget?.call();
+    _releaseReaderTarget = null;
     emit(state.copyWith(readerTarget: () => null, isReaderFullscreen: false));
   }
 

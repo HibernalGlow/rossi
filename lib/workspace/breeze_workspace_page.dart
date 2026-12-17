@@ -437,7 +437,6 @@ class _BreezeWorkspacePageState extends State<BreezeWorkspacePage> {
                         right: 0,
                         height: chromeTopInset,
                         child: VenireTitleBarDragArea(
-                          doubleTapEnabled: false,
                           child: SizedBox.expand(),
                         ),
                       ),
