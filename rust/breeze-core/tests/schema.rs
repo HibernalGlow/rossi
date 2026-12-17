@@ -261,6 +261,58 @@ fn migrates_v3_database_to_v5() {
 }
 
 #[test]
+fn repairs_legacy_rossi_v4_and_v5_missing_search_subscription() {
+    for start_version in [4, 5] {
+        let (handle, path) = temp_db(&format!("repair_v{start_version}"));
+        sql::get(handle)
+            .unwrap()
+            .execute_script(&format!(
+                r#"
+                CREATE TABLE "ComicChapterReadMark" (
+                  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+                  "uniqueKey" TEXT NOT NULL DEFAULT '',
+                  "source" TEXT NOT NULL DEFAULT '',
+                  "comicId" TEXT NOT NULL DEFAULT '',
+                  "chapterId" TEXT NOT NULL DEFAULT '',
+                  "chapterOrder" INTEGER NOT NULL DEFAULT 0,
+                  "markedRead" INTEGER NOT NULL DEFAULT 0,
+                  "updatedAt" INTEGER NOT NULL DEFAULT 0,
+                  "deleted" INTEGER NOT NULL DEFAULT 0,
+                  "schemaVersion" INTEGER NOT NULL DEFAULT 1
+                );
+                PRAGMA user_version = {start_version};
+                "#
+            ))
+            .unwrap();
+
+        schema::ensure_schema(handle).unwrap();
+        assert_eq!(user_version(handle), 5);
+
+        let tables = query(
+            handle,
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'SearchSubscription'",
+            "[]",
+        );
+        assert_eq!(tables.len(), 1, "SearchSubscription should be repaired");
+
+        let indexes = query(
+            handle,
+            "SELECT name FROM sqlite_master WHERE type = 'index' AND tbl_name = 'SearchSubscription'",
+            "[]",
+        );
+        let index_names: Vec<&str> = indexes
+            .iter()
+            .filter_map(|row| row["name"].as_str())
+            .collect();
+        assert!(index_names.contains(&"ux_SearchSubscription_uniqueKey"));
+        assert!(index_names.contains(&"ix_SearchSubscription_hasUpdate"));
+
+        sql::close(handle).unwrap();
+        let _ = std::fs::remove_file(path);
+    }
+}
+
+#[test]
 fn rejects_newer_schema() {
     let (handle, path) = temp_db("newer");
     sql::get(handle)

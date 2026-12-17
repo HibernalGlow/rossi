@@ -30,6 +30,30 @@ const MIGRATE_TO_V3_SQL: &str = r#"ALTER TABLE "ComicFolder" ADD COLUMN "coverCo
 PRAGMA user_version = 3;
 "#;
 
+const ENSURE_SEARCH_SUBSCRIPTION_SQL: &str = r#"CREATE TABLE IF NOT EXISTS "SearchSubscription" (
+  "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+  "uniqueKey" TEXT NOT NULL DEFAULT '',
+  "source" TEXT NOT NULL DEFAULT '',
+  "keyword" TEXT NOT NULL DEFAULT '',
+  "externJson" TEXT NOT NULL DEFAULT '',
+  "lastFirstComicId" TEXT NOT NULL DEFAULT '',
+  "lastFirstComicTitle" TEXT NOT NULL DEFAULT '',
+  "lastFirstChapterCount" INTEGER NOT NULL DEFAULT 0,
+  "detectedFirstComicId" TEXT NOT NULL DEFAULT '',
+  "detectedFirstComicTitle" TEXT NOT NULL DEFAULT '',
+  "detectedFirstChapterCount" INTEGER NOT NULL DEFAULT 0,
+  "cover" TEXT NOT NULL DEFAULT '',
+  "hasUpdate" INTEGER NOT NULL DEFAULT 0,
+  "updateTime" INTEGER NOT NULL DEFAULT 0,
+  "deleted" INTEGER NOT NULL DEFAULT 0,
+  "createdAt" INTEGER NOT NULL DEFAULT 0,
+  "updatedAt" INTEGER NOT NULL DEFAULT 0,
+  "schemaVersion" INTEGER NOT NULL DEFAULT 0
+);
+CREATE UNIQUE INDEX IF NOT EXISTS "ux_SearchSubscription_uniqueKey" ON "SearchSubscription" ("uniqueKey");
+CREATE INDEX IF NOT EXISTS "ix_SearchSubscription_hasUpdate" ON "SearchSubscription" ("hasUpdate");
+"#;
+
 const MIGRATE_TO_V4_SQL: &str = r#"CREATE TABLE IF NOT EXISTS "SearchSubscription" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "uniqueKey" TEXT NOT NULL DEFAULT '',
@@ -72,6 +96,22 @@ CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_source" ON "ComicChapterRead
 CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_comicId" ON "ComicChapterReadMark" ("comicId");
 PRAGMA user_version = 5;
 "#;
+
+fn table_exists(handle: i64, table_name: &str) -> Result<bool> {
+    let db = sql::get(handle)?;
+    let params = serde_json::json!([table_name]).to_string();
+    let raw = db
+        .query_json(
+            "SELECT 1 AS ok FROM sqlite_master WHERE type = 'table' AND name = ? LIMIT 1",
+            &params,
+        )
+        .with_context(|| format!("check table existence: {table_name}"))?;
+    let exists = serde_json::from_str::<serde_json::Value>(&raw)
+        .ok()
+        .and_then(|rows| rows.as_array().map(|items| !items.is_empty()))
+        .unwrap_or(false);
+    Ok(exists)
+}
 
 /// 读取 `PRAGMA user_version`。
 pub fn read_user_version(handle: i64) -> Result<i64> {
@@ -138,6 +178,13 @@ pub fn ensure_schema(handle: i64) -> Result<()> {
     if version < 5 {
         db.execute_script(MIGRATE_TO_V5_SQL)
             .context("migrate SQLite schema to v5")?;
+    }
+    // 历史 Rossi 曾在合并上游 Breeze v4（SearchSubscription）之前单独占用过
+    // user_version = 4（ComicChapterReadMark），导致这些旧库升级到 v5 时跳过了
+    // MIGRATE_TO_V4_SQL 而缺失 SearchSubscription 表；这里按表存在性幂等补齐。
+    if !table_exists(handle, "SearchSubscription")? {
+        db.execute_script(ENSURE_SEARCH_SUBSCRIPTION_SQL)
+            .context("repair missing SearchSubscription table")?;
     }
     Ok(())
 }
