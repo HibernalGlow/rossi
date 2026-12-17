@@ -158,8 +158,17 @@ List<ReadModeSlotItem> buildReadModeSinglePageSlots(
 ///
 /// 规则：
 /// - 遇到过渡条目单独占一个槽位；
-/// - 普通图片两两合并为一个槽位（左 + 可选右），若下一条是过渡则右侧为空；
-/// - [insertLeadingBlank] 为 true 时，每个连续图片段开头先插入「空白 | 首页」。
+/// - 当 [soloWidePages] 为 true 且未开启 [splitLandscapePages] 时，满足
+///   [isLandscape] 的宽页（见开き）独占一个槽位，并将连续普通图片切分为多个
+///   独立配对段（runs），避免宽页被硬塞进半槽或打乱后续左右配对；
+/// - 普通图片两两合并为一个槽位（左 + 可选右），若下一条是过渡或独占宽页则
+///   右侧为空；
+/// - [insertLeadingBlank] 为 true 时：
+///   - 若某连续普通页段包含 [anchorEntryIndex]，段首是否留白由
+///     `anchorOffset.isOdd != insertLeadingBlank` 决定，使「错开一页」始终作用于
+///     读者当前所在段（而非卷中出现宽页后失效）；
+///   - 否则若该段为全书首段或紧邻过渡卡片的新章节首段，段首插入「空白 | 首页」；
+///   - 紧邻独占宽页之后且不含锚点的新段默认直接两两配对（宽页已重新对齐页序）。
 ///
 /// 配对在 [buildReadModeSinglePageSlots] 那套展开结果上进行，所以开了横长页拆分后
 /// 一个槽位可能是「上一张的右半 + 下一张的左半」。
@@ -167,6 +176,8 @@ List<ReadModeDoublePageSlot> buildReadModeDoublePageSlots(
   List<ReadModeEntry> entries, {
   bool insertLeadingBlank = false,
   bool splitLandscapePages = false,
+  bool soloWidePages = false,
+  int? anchorEntryIndex,
   SplitDirection direction = SplitDirection.leftFirst,
   bool Function(int entryIndex)? isLandscape,
 }) {
@@ -176,55 +187,136 @@ List<ReadModeDoublePageSlot> buildReadModeDoublePageSlots(
     direction: direction,
     isLandscape: isLandscape,
   );
+  final effectiveSoloWide = soloWidePages && !splitLandscapePages;
+
+  bool isSoloWideItem(ReadModeSlotItem item) =>
+      effectiveSoloWide &&
+      item.entry.type == ReadModeEntryType.image &&
+      (isLandscape?.call(item.entryIndex) ?? false);
 
   final slots = <ReadModeDoublePageSlot>[];
-  var i = 0;
-  var needLeadingBlank = insertLeadingBlank;
-  while (i < items.length) {
-    final current = items[i];
+  var cursor = 0;
+  var isChapterStartRun = true;
+
+  while (cursor < items.length) {
+    final current = items[cursor];
     if (current.entry.type == ReadModeEntryType.transition) {
       slots.add(ReadModeDoublePageSlot.transition(current));
-      i++;
-      needLeadingBlank = insertLeadingBlank;
+      cursor++;
+      isChapterStartRun = true;
       continue;
     }
 
-    if (needLeadingBlank) {
-      slots.add(ReadModeDoublePageSlot.images(right: current));
-      i++;
-      needLeadingBlank = false;
+    if (isSoloWideItem(current)) {
+      slots.add(ReadModeDoublePageSlot.images(left: current));
+      cursor++;
+      isChapterStartRun = false;
       continue;
     }
 
-    final left = current;
-    i++;
-    ReadModeSlotItem? right;
-    if (i < items.length && items[i].entry.type == ReadModeEntryType.image) {
-      right = items[i];
+    final runStart = cursor;
+    var runEnd = runStart;
+    while (runEnd < items.length &&
+        items[runEnd].entry.type == ReadModeEntryType.image &&
+        !isSoloWideItem(items[runEnd])) {
+      runEnd++;
+    }
+
+    int? anchorOffset;
+    if (anchorEntryIndex != null) {
+      for (var k = runStart; k < runEnd; k++) {
+        if (items[k].entryIndex == anchorEntryIndex) {
+          anchorOffset = k - runStart;
+          break;
+        }
+      }
+    }
+
+    final bool leadBlank;
+    if (anchorOffset != null) {
+      leadBlank = anchorOffset.isOdd != insertLeadingBlank;
+    } else if (isChapterStartRun) {
+      leadBlank = insertLeadingBlank;
+    } else {
+      leadBlank = false;
+    }
+
+    var i = runStart;
+    if (leadBlank && i < runEnd) {
+      slots.add(ReadModeDoublePageSlot.images(right: items[i]));
       i++;
     }
-    slots.add(ReadModeDoublePageSlot.images(left: left, right: right));
+    while (i < runEnd) {
+      final left = items[i];
+      i++;
+      ReadModeSlotItem? right;
+      if (i < runEnd) {
+        right = items[i];
+        i++;
+      }
+      slots.add(ReadModeDoublePageSlot.images(left: left, right: right));
+    }
+
+    cursor = runEnd;
+    isChapterStartRun = false;
   }
   return slots;
+}
+
+/// 为双页中「当前槽位首图」计算锚点条目下标。
+///
+/// 若 [entryIndex] 越界、本身是过渡卡片或独占宽页，或所在连续普通页段长度不足 2
+/// （无配对可言），返回 null。
+int? resolveReadModeSpreadAnchorEntryIndex(
+  List<ReadModeEntry> entries, {
+  required int entryIndex,
+  bool soloWidePages = false,
+  bool splitLandscapePages = false,
+  bool Function(int entryIndex)? isLandscape,
+}) {
+  if (entryIndex < 0 || entryIndex >= entries.length) return null;
+  final target = entries[entryIndex];
+  if (target.type != ReadModeEntryType.image) return null;
+
+  final effectiveSoloWide = soloWidePages && !splitLandscapePages;
+  bool isBreak(int index) {
+    final entry = entries[index];
+    if (entry.type != ReadModeEntryType.image) return true;
+    return effectiveSoloWide && (isLandscape?.call(index) ?? false);
+  }
+
+  if (isBreak(entryIndex)) return null;
+
+  var start = entryIndex;
+  while (start > 0 && !isBreak(start - 1)) {
+    start--;
+  }
+  var end = entryIndex + 1;
+  while (end < entries.length && !isBreak(end)) {
+    end++;
+  }
+  if (end - start < 2) return null;
+  return entryIndex;
 }
 
 /// 把每个显示槽位装着的条目下标按显示顺序列出来。
 ///
 /// 这是「槽位 ↔ 图片」的权威映射，两种配对共用同一份规则：
 /// - 单页：每个条目独占一个槽位；
-/// - 双页：与 [buildReadModeDoublePageSlots] 同源 —— 过渡卡片独占一个槽位，
-///   图片两两合成一个槽位（首页留白时，每段第一张单独占那个左侧空白的槽位）。
+/// - 双页：与 [buildReadModeDoublePageSlots] 同源 —— 过渡卡片与独占宽页各自独占
+///   一个槽位，普通图片两两合成一个槽位。
 ///
 /// 双页槽位的**首条**就是渲染时排在前面（LTR 下即在左）的那一条，
 /// 与 `ReaderSeamlessCubit._forEachDisplaySlot` 的 primary 约定一致。
 ///
-/// [insertLeadingBlank] 只在双页下有意义：单页配对没有配对的「左右」，
-/// 自然也没有留白位，传什么都一样。
+/// [insertLeadingBlank] 与 [soloWidePages] 只在双页下有意义。
 List<List<int>> buildReadModeSlotEntryIndexes(
   List<ReadModeEntry> entries, {
   required bool enableDoublePage,
   bool insertLeadingBlank = false,
   bool splitLandscapePages = false,
+  bool soloWidePages = false,
+  int? anchorEntryIndex,
   SplitDirection direction = SplitDirection.leftFirst,
   bool Function(int entryIndex)? isLandscape,
 }) {
@@ -248,6 +340,8 @@ List<List<int>> buildReadModeSlotEntryIndexes(
     entries,
     insertLeadingBlank: insertLeadingBlank,
     splitLandscapePages: splitLandscapePages,
+    soloWidePages: soloWidePages,
+    anchorEntryIndex: anchorEntryIndex,
     direction: direction,
     isLandscape: isLandscape,
   );
@@ -264,8 +358,8 @@ List<List<int>> buildReadModeSlotEntryIndexes(
 
 /// 配对方式变了以后，把 [slotIndex] 重新指向「同一张图」所在的槽位。
 ///
-/// 切换单/双页（或首页留白）时槽位下标换了含义：同样是第 10 个槽位，
-/// 单页下是第 11 张图，双页下是第 21 张图。所以只能**以图为准**重算：
+/// 切换单/双页（或首页留白 / 宽页独占 / 锚点偏移）时槽位下标换了含义：同样是第 10 个
+/// 槽位，单页下是第 11 张图，双页下是第 21 张图。所以只能**以图为准**重算：
 /// 先取当前槽位的首图当锚点（双页 → 单页时停在左页，单页 → 双页时停在原来那张），
 /// 再到新配对里找装着这张图的槽位。
 ///
@@ -279,6 +373,10 @@ int remapReadModeSlotIndexForPairingChange({
   required bool useDoublePage,
   required bool useLeadingBlank,
   bool splitLandscapePages = false,
+  bool wasSoloWidePages = false,
+  bool useSoloWidePages = false,
+  int? previousAnchorEntryIndex,
+  int? nextAnchorEntryIndex,
   SplitDirection direction = SplitDirection.leftFirst,
   bool Function(int entryIndex)? isLandscape,
 }) {
@@ -287,6 +385,8 @@ int remapReadModeSlotIndexForPairingChange({
     enableDoublePage: useDoublePage,
     insertLeadingBlank: useLeadingBlank,
     splitLandscapePages: splitLandscapePages,
+    soloWidePages: useSoloWidePages,
+    anchorEntryIndex: nextAnchorEntryIndex,
     direction: direction,
     isLandscape: isLandscape,
   );
@@ -297,6 +397,8 @@ int remapReadModeSlotIndexForPairingChange({
     enableDoublePage: wasDoublePage,
     insertLeadingBlank: wasLeadingBlank,
     splitLandscapePages: splitLandscapePages,
+    soloWidePages: wasSoloWidePages,
+    anchorEntryIndex: previousAnchorEntryIndex,
     direction: direction,
     isLandscape: isLandscape,
   );

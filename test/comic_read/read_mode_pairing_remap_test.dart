@@ -282,4 +282,99 @@ void main() {
       expect(negative, 0, reason: '夹到第一页（条目 0）→ 单页槽位 0');
     });
   });
+
+  group('宽页独占分段配对与锚点偏移', () {
+    test('宽页独占整槽，后续普通页重新从首张两两配对', () {
+      // 条目 2 为宽页（见开き）
+      final entries = imageEntries(7);
+      final slots = buildReadModeSlotEntryIndexes(
+        entries,
+        enableDoublePage: true,
+        insertLeadingBlank: true,
+        soloWidePages: true,
+        isLandscape: (i) => i == 2,
+      );
+      expect(slots, [
+        [0], // 首段受首页留白影响：封面独占
+        [1], // 首段尾页落单
+        [2], // 宽页独占整槽
+        [3, 4], // 宽页后的新段默认直接配对
+        [5, 6],
+      ]);
+    });
+
+    test('宽页之后的段落携带锚点切换错开一页时，当前段立刻错开且保位', () {
+      final entries = imageEntries(7);
+      final anchor = resolveReadModeSpreadAnchorEntryIndex(
+        entries,
+        entryIndex: 3,
+        soloWidePages: true,
+        isLandscape: (i) => i == 2,
+      );
+      expect(anchor, 3);
+
+      final before = buildReadModeSlotEntryIndexes(
+        entries,
+        enableDoublePage: true,
+        insertLeadingBlank: false,
+        soloWidePages: true,
+        anchorEntryIndex: anchor,
+        isLandscape: (i) => i == 2,
+      );
+      expect(before, [
+        [0, 1],
+        [2],
+        [3, 4],
+        [5, 6],
+      ]);
+
+      final after = buildReadModeSlotEntryIndexes(
+        entries,
+        enableDoublePage: true,
+        insertLeadingBlank: true,
+        soloWidePages: true,
+        anchorEntryIndex: anchor,
+        isLandscape: (i) => i == 2,
+      );
+      expect(after, [
+        [0],
+        [1],
+        [2],
+        [3], // 当前段首张被错开一页
+        [4, 5],
+        [6],
+      ]);
+
+      final remapped = remapReadModeSlotIndexForPairingChange(
+        entries: entries,
+        slotIndex: 2, // 切换前 [3, 4]
+        wasDoublePage: true,
+        wasLeadingBlank: false,
+        useDoublePage: true,
+        useLeadingBlank: true,
+        wasSoloWidePages: true,
+        useSoloWidePages: true,
+        previousAnchorEntryIndex: anchor,
+        nextAnchorEntryIndex: anchor,
+        isLandscape: (i) => i == 2,
+      );
+      expect(after[remapped], contains(3), reason: '错开一页后仍停在条目 3 所在槽位');
+    });
+
+    test('横长页拆分开启时优先执行原有拆分逻辑', () {
+      final entries = imageEntries(4);
+      final slots = buildReadModeSlotEntryIndexes(
+        entries,
+        enableDoublePage: true,
+        splitLandscapePages: true,
+        soloWidePages: true,
+        isLandscape: (i) => i == 1,
+      );
+      expect(slots, [
+        [0, 1], // 条目 0 + 条目 1 前半
+        [1, 2], // 条目 1 后半 + 条目 2
+        [3],
+      ]);
+    });
+  });
 }
