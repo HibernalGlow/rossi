@@ -33,9 +33,9 @@
 //!
 //! 符号名一律以 `rossi_gpu_present_` 开头，方便 C++ 侧 `GetProcAddress` 时对齐。
 
-/// 超分增强轨的公共部分（选轨规则 / 旁路 / 证据字段名）。**不带 cfg**：
+/// 超分增强轨的公共部分（选轨规则 / 旁路 / 跳算门控 / 证据字段名）。**不带 cfg**：
 /// mac 与 Windows 两份呈现器都从这里取同一套规则，见模块注释里的理由。
-mod enhance;
+pub mod enhance;
 
 #[cfg(target_os = "windows")]
 mod presenter;

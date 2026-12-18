@@ -13,7 +13,7 @@ struct ResampleUniforms {
     target_width: f32,
     target_height: f32,
     scale: f32,
-    filter_mode: u32, // 1: Lanczos3（在 sample_lod 那一级上）, 2: Anime4K
+    filter_mode: u32, // 0: mip 预滤 pass, 1: Lanczos3（在 sample_lod 那一级上）, 2: Anime4K, 3: AreaBox（无负瓣面积平均）
     is_luma8: u32,    // 1: 源纹理为 R8Unorm 灰阶，需按 (r, r, r, 1) 还原
     h_offset_x: f32,  // 分块渲染时的水平子像素相位偏移（整图模式为 0.0）
     /// 重建所用的 mip 等级，由 Rust 侧按 `log2(1/scale)` 算好。
@@ -28,8 +28,10 @@ struct ResampleUniforms {
     /// 核宽必须按**残余**倍率算，不能按原始倍率算 —— 原始倍率那一大截已经由
     /// mip 链做掉了，再按它加宽就等于对同一段频谱滤两遍。
     residual_scale: f32,
-    _pad4: f32,
-    _pad5: f32,
+    /// 1: `fs_mip` 在物理线性光空间执行 2×2 平均（防漫画网点明度漂移）；0: 编码域平均。
+    mip_linear_light: u32,
+    /// `R8Unorm` 灰阶源的 ICC TRC Gamma（<= 0.0 表示直通；典型值 2.2 / 1.8）。
+    luma_trc_gamma: f32,
 };
 
 @group(0) @binding(0)
@@ -87,9 +89,46 @@ fn lanczos_n(x: f32, a: f32) -> f32 {
 /// 但滚降更缓 → 抗锯齿弱一点）。这个数是「锐度 ↔ 干净」那个旋钮。
 const LANCZOS_A: f32 = 3.0;
 
+fn srgb_channel_to_linear(v: f32) -> f32 {
+    let x = clamp(v, 0.0, 1.0);
+    if x <= 0.04045 {
+        return x / 12.92;
+    }
+    return pow((x + 0.055) / 1.055, 2.4);
+}
+
+fn linear_channel_to_srgb(v: f32) -> f32 {
+    let x = clamp(v, 0.0, 1.0);
+    if x <= 0.0031308 {
+        return x * 12.92;
+    }
+    return 1.055 * pow(x, 1.0 / 2.4) - 0.055;
+}
+
+fn srgb_to_linear_rgb(rgb: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        srgb_channel_to_linear(rgb.r),
+        srgb_channel_to_linear(rgb.g),
+        srgb_channel_to_linear(rgb.b),
+    );
+}
+
+fn linear_to_srgb_rgb(rgb: vec3<f32>) -> vec3<f32> {
+    return vec3<f32>(
+        linear_channel_to_srgb(rgb.r),
+        linear_channel_to_srgb(rgb.g),
+        linear_channel_to_srgb(rgb.b),
+    );
+}
+
 fn expand_source(c: vec4<f32>) -> vec4<f32> {
     if uniforms.is_luma8 != 0u {
-        return vec4<f32>(c.r, c.r, c.r, 1.0);
+        var y = c.r;
+        if uniforms.luma_trc_gamma > 0.0 {
+            let lin = pow(clamp(y, 0.0, 1.0), uniforms.luma_trc_gamma);
+            y = linear_channel_to_srgb(lin);
+        }
+        return vec4<f32>(y, y, y, 1.0);
     }
     return c;
 }
@@ -128,6 +167,61 @@ fn fs_main(@builtin(position) frag_pos: vec4<f32>) -> @location(0) vec4<f32> {  
         let diff = center_color - laplacian;
         let sharpened = center_color + diff * 0.45;
         return clamp(sharpened, vec4<f32>(0.0), vec4<f32>(1.0));
+    }
+
+    // 模式 3：纯面积平均（AreaBox，无负瓣），用于小字/注音防振铃缩小
+    if uniforms.filter_mode == 3u {
+        if uniforms.scale >= 1.0 {
+            return expand_source(textureSampleLevel(source_texture, source_sampler, uv, 0.0));
+        }
+
+        let r = clamp(uniforms.residual_scale, 0.05, 1.0);
+        let half_span = 0.5 / r;
+        let center_x = uv.x * uniforms.src_width;
+        let center_y = uv.y * uniforms.src_height;
+
+        let x_lo = center_x - half_span;
+        let x_hi = center_x + half_span;
+        let y_lo = center_y - half_span;
+        let y_hi = center_y + half_span;
+
+        let max_w = i32(uniforms.src_width) - 1;
+        let max_h = i32(uniforms.src_height) - 1;
+        let lod = i32(uniforms.sample_lod);
+
+        let ix_min = clamp(i32(floor(x_lo)), 0, max_w);
+        let ix_max = clamp(i32(ceil(x_hi)) - 1, 0, max_w);
+        let iy_min = clamp(i32(floor(y_lo)), 0, max_h);
+        let iy_max = clamp(i32(ceil(y_hi)) - 1, 0, max_h);
+
+        var total_weight: f32 = 0.0;
+        var accumulated_color: vec4<f32> = vec4<f32>(0.0);
+
+        for (var iy: i32 = iy_min; iy <= iy_max; iy = iy + 1) {
+            let wy = max(0.0, min(y_hi, f32(iy + 1)) - max(y_lo, f32(iy)));
+            if wy <= 0.0 {
+                continue;
+            }
+            for (var ix: i32 = ix_min; ix <= ix_max; ix = ix + 1) {
+                let wx = max(0.0, min(x_hi, f32(ix + 1)) - max(x_lo, f32(ix)));
+                let w = wx * wy;
+                if w <= 0.0 {
+                    continue;
+                }
+                let color = expand_source(textureLoad(
+                    source_texture,
+                    vec2<i32>(ix, iy),
+                    lod,
+                ));
+                accumulated_color = accumulated_color + color * w;
+                total_weight = total_weight + w;
+            }
+        }
+
+        if total_weight > 0.0001 {
+            return clamp(accumulated_color / total_weight, vec4<f32>(0.0), vec4<f32>(1.0));
+        }
+        return expand_source(textureSampleLevel(source_texture, source_sampler, uv, uniforms.sample_lod));
     }
 
     // Lanczos3 高质量 Sinc 滤波重采样。
@@ -290,5 +384,27 @@ fn fs_mip(@location(0) uv: vec2<f32>) -> @location(0) vec4<f32> {
     let b = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(half_texel.x, -half_texel.y), 0.0);
     let c = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(-half_texel.x, half_texel.y), 0.0);
     let d = textureSampleLevel(source_texture, source_sampler, uv + vec2<f32>(half_texel.x, half_texel.y), 0.0);
-    return (a + b + c + d) * 0.25;
+    if uniforms.mip_linear_light == 0u {
+        return (a + b + c + d) * 0.25;
+    }
+    if uniforms.is_luma8 != 0u {
+        let g = select(2.2, uniforms.luma_trc_gamma, uniforms.luma_trc_gamma > 0.0);
+        let inv_g = 1.0 / g;
+        let lin = (
+            pow(clamp(a.r, 0.0, 1.0), g) +
+            pow(clamp(b.r, 0.0, 1.0), g) +
+            pow(clamp(c.r, 0.0, 1.0), g) +
+            pow(clamp(d.r, 0.0, 1.0), g)
+        ) * 0.25;
+        let enc = pow(clamp(lin, 0.0, 1.0), inv_g);
+        return vec4<f32>(enc, enc, enc, 1.0);
+    }
+    let lin_rgb = (
+        srgb_to_linear_rgb(a.rgb) +
+        srgb_to_linear_rgb(b.rgb) +
+        srgb_to_linear_rgb(c.rgb) +
+        srgb_to_linear_rgb(d.rgb)
+    ) * 0.25;
+    let alpha = (a.a + b.a + c.a + d.a) * 0.25;
+    return vec4<f32>(linear_to_srgb_rgb(lin_rgb), alpha);
 }

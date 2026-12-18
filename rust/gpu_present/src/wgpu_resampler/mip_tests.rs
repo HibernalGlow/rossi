@@ -218,7 +218,7 @@ fn tiled_render_matches_whole_image_on_aligned_dimensions() {
             &target_view,
             target_w,
             target_h,
-            false,
+            ResampleFilter::Lanczos3,
             512,
         )
         .unwrap();

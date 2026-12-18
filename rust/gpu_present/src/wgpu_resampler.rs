@@ -43,6 +43,71 @@ mod mip_tests;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod reuse_tests;
 
+/// GPU 重采样滤波模式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum ResampleFilter {
+    /// 2-Pass 可分离可变宽 Lanczos3（默认：锐度与抗锯齿兼顾）。
+    #[default]
+    Lanczos3,
+    /// 轻量 4 邻域拉普拉斯边缘锐化（Anime4K 简化核）。
+    Anime4K,
+    /// 纯面积平均（无负瓣 Box 滤波），适合小字/注音防振铃缩小。
+    AreaBox,
+}
+
+impl ResampleFilter {
+    pub const fn from_force_anime4k(force_anime4k: bool) -> Self {
+        if force_anime4k {
+            Self::Anime4K
+        } else {
+            Self::Lanczos3
+        }
+    }
+
+    pub const fn from_mode_i32(mode: i32) -> Self {
+        match mode {
+            2 => Self::Anime4K,
+            3 => Self::AreaBox,
+            _ => Self::Lanczos3,
+        }
+    }
+
+    pub const fn filter_mode_u32(self) -> u32 {
+        match self {
+            Self::Lanczos3 => 1,
+            Self::Anime4K => 2,
+            Self::AreaBox => 3,
+        }
+    }
+
+    pub const fn uses_mipmaps(self) -> bool {
+        !matches!(self, Self::Anime4K)
+    }
+
+    pub const fn uses_separable_lanczos(self) -> bool {
+        matches!(self, Self::Lanczos3)
+    }
+}
+
+/// 重采样颜色空间与灰阶 ICC TRC 配置。
+#[derive(Debug, Clone, Copy, PartialEq, Default)]
+pub struct ResampleColorConfig {
+    /// 是否在物理线性光空间执行 mip 2×2 降采样（减少漫画网点明度漂移）。
+    pub linear_light_mipmaps: bool,
+    /// `R8Unorm` 灰阶源的 ICC TRC Gamma（`<= 0.0` 为直通，典型值 `2.2` 或 `1.8`）。
+    pub luma_trc_gamma: f32,
+}
+
+impl ResampleColorConfig {
+    pub fn normalized_luma_gamma(self) -> f32 {
+        if self.luma_trc_gamma.is_finite() && self.luma_trc_gamma > 0.0 {
+            self.luma_trc_gamma
+        } else {
+            0.0
+        }
+    }
+}
+
 /// 与 WGSL 对齐的 Uniform 结构
 #[repr(C)]
 #[derive(Debug, Clone, Copy, bytemuck::Pod, bytemuck::Zeroable)]
@@ -56,20 +121,17 @@ pub struct ResampleUniforms {
     pub target_width: f32,
     pub target_height: f32,
     pub scale: f32,
-    pub filter_mode: u32, // 0: mip 预滤 pass, 1: Lanczos3, 2: Anime4K
+    pub filter_mode: u32, // 0: mip 预滤 pass, 1: Lanczos3, 2: Anime4K, 3: AreaBox
     pub is_luma8: u32,    // 1: 源纹理为 R8Unorm 单通道灰阶
     pub h_offset_x: f32,  // 分块渲染水平子像素相位偏移（整图模式为 0.0）
     /// 缩小路径使用的 mip 等级，由 Rust 侧按 `log2(1/scale)` 算好。
     pub sample_lod: f32,
     /// 取完 mip 级之后剩下的缩放倍率（见 WGSL 那边同名字段的说明）。
     pub residual_scale: f32,
-    // 补齐到 64 字节。WGSL 会把 uniform 结构体补到 16 的整数倍，
-    // 而 Rust 侧不会 —— 少写两个 f32 就会让后面所有字段错位，
-    // 表现出来是「参数明明传了却不生效」（实测：sample_lod 被读成 0，
-    // 缩小又退回单点采样，锯齿照旧）。下面那条断言就是为了让这种错位
-    // 在编译期就炸，而不是等到画面对不上。
-    pub _pad3: f32,
-    pub _pad5: f32,
+    /// 1: `fs_mip` 在物理线性光空间平均；0: 编码域平均。
+    pub mip_linear_light: u32,
+    /// `R8Unorm` 灰阶源 ICC TRC Gamma（<= 0.0 表示直通）。
+    pub luma_trc_gamma: f32,
 }
 
 const _: () = assert!(std::mem::size_of::<ResampleUniforms>() == 64);
@@ -95,6 +157,10 @@ pub struct WgpuResampler {
     intermediate_cache: Option<CachedIntermediate>,
     // 源纹理复用已有 mip 容量，只在尺寸变化或需要更深的 mip 时重建。
     source_cache: Option<CachedSource>,
+    // 默认重采样滤波模式（Lanczos3 / AreaBox），`force_anime4k == false` 时生效。
+    default_filter: ResampleFilter,
+    // 线性光 mip 与灰阶 ICC TRC 配置（默认关闭，保持向后兼容）。
+    color_config: ResampleColorConfig,
 }
 
 struct CachedIntermediate {
@@ -300,7 +366,52 @@ impl WgpuResampler {
             target_cache: None,
             intermediate_cache: None,
             source_cache: None,
+            default_filter: ResampleFilter::default(),
+            color_config: ResampleColorConfig::default(),
         })
+    }
+
+    /// 获取当前默认重采样滤波模式。
+    pub fn default_filter(&self) -> ResampleFilter {
+        self.default_filter
+    }
+
+    /// 更新默认重采样滤波模式（`force_anime4k == false` 时使用）。
+    pub fn set_default_filter(&mut self, filter: ResampleFilter) {
+        self.default_filter = filter;
+    }
+
+    pub(super) fn resolve_filter(&self, force_anime4k: bool) -> ResampleFilter {
+        if force_anime4k {
+            ResampleFilter::Anime4K
+        } else {
+            self.default_filter
+        }
+    }
+
+    /// 获取当前重采样颜色空间与灰阶 ICC TRC 配置。
+    pub fn color_config(&self) -> ResampleColorConfig {
+        self.color_config
+    }
+
+    /// 更新重采样颜色空间与灰阶 ICC TRC 配置。
+    /// 当线性光 mip 开关或灰阶 Gamma 发生变化时，作废已缓存的高级 mip（保留 level 0 原图），
+    /// 确保下次绘制用新色彩空间重算 mip 链。
+    pub fn set_color_config(&mut self, config: ResampleColorConfig) {
+        let normalized = ResampleColorConfig {
+            linear_light_mipmaps: config.linear_light_mipmaps,
+            luma_trc_gamma: config.normalized_luma_gamma(),
+        };
+        let mip_domain_changed = self.color_config.linear_light_mipmaps
+            != normalized.linear_light_mipmaps
+            || (normalized.linear_light_mipmaps
+                && self.color_config.luma_trc_gamma != normalized.luma_trc_gamma);
+        self.color_config = normalized;
+        if mip_domain_changed {
+            if let Some(source) = self.source_cache.as_mut() {
+                source.generated_mip_levels = source.generated_mip_levels.min(1);
+            }
+        }
     }
 
     /// 系统内存压力触发时主动释放 GPU 源纹理、中间纹理和回读 Staging Buffer。
@@ -392,6 +503,58 @@ impl WgpuResampler {
 #[cfg(test)]
 pub(crate) mod tests {
     use super::*;
+
+    #[test]
+    fn resample_filter_modes_and_flags_are_consistent() {
+        assert_eq!(ResampleFilter::from_force_anime4k(false), ResampleFilter::Lanczos3);
+        assert_eq!(ResampleFilter::from_force_anime4k(true), ResampleFilter::Anime4K);
+
+        assert_eq!(ResampleFilter::Lanczos3.filter_mode_u32(), 1);
+        assert!(ResampleFilter::Lanczos3.uses_mipmaps());
+        assert!(ResampleFilter::Lanczos3.uses_separable_lanczos());
+
+        assert_eq!(ResampleFilter::Anime4K.filter_mode_u32(), 2);
+        assert!(!ResampleFilter::Anime4K.uses_mipmaps());
+        assert!(!ResampleFilter::Anime4K.uses_separable_lanczos());
+
+        assert_eq!(ResampleFilter::AreaBox.filter_mode_u32(), 3);
+        assert!(ResampleFilter::AreaBox.uses_mipmaps());
+        assert!(!ResampleFilter::AreaBox.uses_separable_lanczos());
+
+        let wgsl = include_str!("shaders/gpu_lanczos.wgsl");
+        assert!(wgsl.contains("uniforms.filter_mode == 3u"));
+        assert!(wgsl.contains("uniforms.mip_linear_light == 0u"));
+        assert!(wgsl.contains("uniforms.luma_trc_gamma > 0.0"));
+    }
+
+    #[test]
+    fn color_config_normalizes_gamma_safely() {
+        assert_eq!(ResampleColorConfig::default().normalized_luma_gamma(), 0.0);
+        assert_eq!(
+            ResampleColorConfig {
+                linear_light_mipmaps: true,
+                luma_trc_gamma: 2.2,
+            }
+            .normalized_luma_gamma(),
+            2.2
+        );
+        assert_eq!(
+            ResampleColorConfig {
+                linear_light_mipmaps: true,
+                luma_trc_gamma: -1.0,
+            }
+            .normalized_luma_gamma(),
+            0.0
+        );
+        assert_eq!(
+            ResampleColorConfig {
+                linear_light_mipmaps: false,
+                luma_trc_gamma: f32::NAN,
+            }
+            .normalized_luma_gamma(),
+            0.0
+        );
+    }
 
     #[test]
     fn letterbox_is_transparent_without_erasing_black_image_pixels() {
@@ -521,6 +684,104 @@ pub(crate) mod tests {
                     (110..=145).contains(&b),
                     "输出像素 ({x},{y}) 应约为中灰 128（面积平均），实测 {b} —— \
                      说明缩小又退回了单点采样，锯齿会跟着回来"
+                );
+            }
+        }
+    }
+
+    /// AreaBox 缩小模式：
+    /// 1) 16×16 棋盘格缩到 3×3 应准确收敛到中灰；
+    /// 2) 64×64 的 40→210 台阶边缩到 20×20，整行必须严格单调不降且值域落在 [40, 210] 内，
+    ///    零负瓣振铃过冲/下冲。
+    #[test]
+    fn test_area_box_downscale_averages_without_ringing() {
+        let Some((device, queue)) = init_test_device() else {
+            return;
+        };
+
+        let mut resampler =
+            WgpuResampler::new_with_format(device, queue, wgpu::TextureFormat::Bgra8Unorm)
+                .expect("初始化 resampler 失败");
+
+        // ① 棋盘格面积平均
+        let (src_w, src_h) = (16u32, 16u32);
+        let mut checker = vec![0u8; (src_w * src_h * 4) as usize];
+        for y in 0..src_h {
+            for x in 0..src_w {
+                let v: u8 = if (x + y) % 2 == 0 { 255 } else { 0 };
+                let i = ((y * src_w + x) * 4) as usize;
+                checker[i] = v;
+                checker[i + 1] = v;
+                checker[i + 2] = v;
+                checker[i + 3] = 255;
+            }
+        }
+        let stride = 256usize;
+        let mut out = vec![0u8; stride * 3];
+        resampler
+            .resample_to_buffer_with_filter(
+                &checker,
+                src_w,
+                src_h,
+                3,
+                3,
+                out.as_mut_ptr(),
+                stride,
+                ResampleFilter::AreaBox,
+            )
+            .expect("AreaBox 棋盘格渲染失败");
+        for y in 0..3 {
+            for x in 0..3 {
+                let b = out[y * stride + x * 4] as i32;
+                assert!(
+                    (115..=140).contains(&b),
+                    "AreaBox 棋盘格 ({x},{y}) 应约为 128，实测 {b}"
+                );
+            }
+        }
+
+        // ② 40→210 台阶边严格无振铃过冲/下冲且单调非降
+        let (sw, sh) = (64u32, 64u32);
+        let mut step = vec![0u8; (sw * sh * 4) as usize];
+        for y in 0..sh {
+            for x in 0..sw {
+                let v: u8 = if x < 34 { 40 } else { 210 };
+                let i = ((y * sw + x) * 4) as usize;
+                step[i] = v;
+                step[i + 1] = v;
+                step[i + 2] = v;
+                step[i + 3] = 255;
+            }
+        }
+        let (tw, th) = (20u32, 20u32);
+        let mut out_step = vec![0u8; stride * th as usize];
+        resampler
+            .resample_to_buffer_with_filter(
+                &step,
+                sw,
+                sh,
+                tw,
+                th,
+                out_step.as_mut_ptr(),
+                stride,
+                ResampleFilter::AreaBox,
+            )
+            .expect("AreaBox 台阶边渲染失败");
+        let y = (th / 2) as usize;
+        let row: Vec<u8> = (0..tw as usize)
+            .map(|x| out_step[y * stride + x * 4])
+            .collect();
+        for (x, &v) in row.iter().enumerate() {
+            assert!(
+                (39..=211).contains(&v),
+                "AreaBox 台阶边 x={x} 出现过冲/下冲: {v} (row={row:?})"
+            );
+            if x > 0 {
+                assert!(
+                    v + 1 >= row[x - 1],
+                    "AreaBox 台阶边 x={x} 出现非单调振铃: {} -> {} (row={row:?})",
+                    row[x - 1],
+                    v
                 );
             }
         }

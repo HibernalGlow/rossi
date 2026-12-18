@@ -287,8 +287,8 @@ impl WgpuResampler {
                 h_offset_x: 0.0,
                 sample_lod: 0.0,
                 residual_scale: 0.5,
-                _pad3: 0.0,
-                _pad5: 0.0,
+                mip_linear_light: u32::from(self.color_config.linear_light_mipmaps),
+                luma_trc_gamma: self.color_config.normalized_luma_gamma(),
             };
             let uniform_buffer =
                 self.device

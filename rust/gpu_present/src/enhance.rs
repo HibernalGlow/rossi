@@ -164,6 +164,69 @@ pub fn used_enhanced_flag(enhanced_used: bool) -> u8 {
     u8::from(enhanced_used)
 }
 
+/// 超分跳算最小显示放大倍率阈值：
+/// 当 `display_width < source_width * 1.1` 时，原图本身分辨率已足够或处于缩小显示，
+/// 直接由 GPU 正常重采样即可，跳过昂贵的超分推理。
+pub const DEFAULT_MIN_UPSCALE_RATIO: f32 = 1.1;
+
+/// 超分输出像素总量硬上限（48 MP），防止超高分辨率扫描件 4× 超分后爆显存/内存。
+pub const MAX_UPSCALE_OUTPUT_PIXELS: u64 = 48_000_000;
+
+/// `swin_unet` 超分模型分块推理约束（对齐 Fushi 实测无接缝参数）。
+pub const SWIN_UNET_TILE_SIZE: u32 = 384;
+pub const SWIN_UNET_CONTEXT_OVERLAP: u32 = 64;
+
+/// 超分调度门控判定结果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum UpscaleGateDecision {
+    /// 满足放大增益与输出像素上限，可执行超分。
+    Run,
+    /// 输入尺寸或模型倍率非法（为 0）。
+    SkipInvalidDimensions,
+    /// 显示宽度不足原图宽度的 `1.1x`，跳过超分。
+    SkipInsufficientDisplayGain,
+    /// 超分后输出总像素超过 `48 MP` 上限，跳过超分。
+    SkipOutputExceedsPixelCap,
+}
+
+/// 评估一页图像在当前视口下是否应当触发超分推理。
+pub fn evaluate_upscale_gate(
+    source_width: u32,
+    source_height: u32,
+    display_width: u32,
+    model_scale: u32,
+) -> UpscaleGateDecision {
+    if source_width == 0 || source_height == 0 || display_width == 0 || model_scale == 0 {
+        return UpscaleGateDecision::SkipInvalidDimensions;
+    }
+
+    let lhs = (display_width as u64).saturating_mul(10);
+    let rhs = (source_width as u64).saturating_mul(11);
+    if lhs < rhs {
+        return UpscaleGateDecision::SkipInsufficientDisplayGain;
+    }
+
+    let out_w = (source_width as u64).saturating_mul(model_scale as u64);
+    let out_h = (source_height as u64).saturating_mul(model_scale as u64);
+    let out_pixels = out_w.saturating_mul(out_h);
+    if out_pixels > MAX_UPSCALE_OUTPUT_PIXELS {
+        return UpscaleGateDecision::SkipOutputExceedsPixelCap;
+    }
+
+    UpscaleGateDecision::Run
+}
+
+/// 便捷判断：该页是否应当执行超分推理。
+pub fn should_run_upscale(
+    source_width: u32,
+    source_height: u32,
+    display_width: u32,
+    model_scale: u32,
+) -> bool {
+    evaluate_upscale_gate(source_width, source_height, display_width, model_scale)
+        == UpscaleGateDecision::Run
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -253,5 +316,43 @@ mod tests {
             store.len() <= EnhancedStore::MAX_PAGES,
             "超过上限必须淘汰，否则 4× 大图会把内存吃掉"
         );
+    }
+
+    #[test]
+    fn upscale_gate_skips_below_1_1x_threshold() {
+        assert_eq!(
+            evaluate_upscale_gate(1000, 1400, 1099, 2),
+            UpscaleGateDecision::SkipInsufficientDisplayGain
+        );
+        assert_eq!(
+            evaluate_upscale_gate(1000, 1400, 1100, 2),
+            UpscaleGateDecision::Run
+        );
+        assert!(should_run_upscale(1000, 1400, 1400, 2));
+        assert!(!should_run_upscale(1600, 2400, 1600, 2));
+    }
+
+    #[test]
+    fn upscale_gate_enforces_48mp_output_cap_and_invalid_inputs() {
+        // 2000×3000 × 4× = 8000×12000 = 96 MP > 48 MP
+        assert_eq!(
+            evaluate_upscale_gate(2000, 3000, 3000, 4),
+            UpscaleGateDecision::SkipOutputExceedsPixelCap
+        );
+        // 1500×2000 × 4× = 6000×8000 = 48 MP == 48 MP (允许边界)
+        assert_eq!(
+            evaluate_upscale_gate(1500, 2000, 2000, 4),
+            UpscaleGateDecision::Run
+        );
+        assert_eq!(
+            evaluate_upscale_gate(0, 1000, 1200, 2),
+            UpscaleGateDecision::SkipInvalidDimensions
+        );
+        assert_eq!(
+            evaluate_upscale_gate(1000, 1000, 1200, 0),
+            UpscaleGateDecision::SkipInvalidDimensions
+        );
+        assert_eq!(SWIN_UNET_TILE_SIZE, 384);
+        assert_eq!(SWIN_UNET_CONTEXT_OVERLAP, 64);
     }
 }

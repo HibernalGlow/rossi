@@ -13,6 +13,29 @@ impl WgpuResampler {
         target_h: u32,
         force_anime4k: bool,
     ) -> Result<()> {
+        let filter = self.resolve_filter(force_anime4k);
+        self.render_to_view_with_filter(
+            src_rgba,
+            src_w,
+            src_h,
+            target_view,
+            target_w,
+            target_h,
+            filter,
+        )
+    }
+
+    /// 按显式 [`ResampleFilter`]（Lanczos3 / Anime4K / AreaBox）渲染到目标 TextureView。
+    pub fn render_to_view_with_filter(
+        &mut self,
+        src_rgba: &[u8],
+        src_w: u32,
+        src_h: u32,
+        target_view: &wgpu::TextureView,
+        target_w: u32,
+        target_h: u32,
+        filter: ResampleFilter,
+    ) -> Result<()> {
         self.render_to_view_timed(
             SourceInput::Slice {
                 rgba: src_rgba,
@@ -23,7 +46,7 @@ impl WgpuResampler {
             target_view,
             target_w,
             target_h,
-            force_anime4k,
+            filter,
         )?;
         Ok(())
     }
@@ -34,7 +57,7 @@ impl WgpuResampler {
         target_view: &wgpu::TextureView,
         target_w: u32,
         target_h: u32,
-        force_anime4k: bool,
+        filter: ResampleFilter,
     ) -> Result<ResampleTimings> {
         let mut timings = ResampleTimings::default();
         if target_w == 0 || target_h == 0 {
@@ -55,7 +78,7 @@ impl WgpuResampler {
                 target_view,
                 target_w,
                 target_h,
-                force_anime4k,
+                filter,
                 max_dim,
             );
         }
@@ -78,11 +101,11 @@ impl WgpuResampler {
         let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
         let sample_lod = mip_lod.min(max_lod);
         let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
-        let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+        let filter_mode = filter.filter_mode_u32();
         let mip_shift = sample_lod.max(0.0) as u32;
         let mip_w = (src_w >> mip_shift).max(1);
         let mip_h = (src_h >> mip_shift).max(1);
-        let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
+        let last_sampled_level = if filter.uses_mipmaps() { mip_shift } else { 0 };
 
         let source_setup = Instant::now();
         self.get_or_create_source_texture_with_format(
@@ -125,7 +148,7 @@ impl WgpuResampler {
             0.0,
             sample_lod,
             residual_scale,
-            force_anime4k,
+            filter,
             None,
             true,
         );
@@ -146,7 +169,7 @@ impl WgpuResampler {
         target_view: &wgpu::TextureView,
         target_w: u32,
         target_h: u32,
-        force_anime4k: bool,
+        filter: ResampleFilter,
         max_dim: u32,
     ) -> Result<ResampleTimings> {
         let mut timings = ResampleTimings::default();
@@ -201,8 +224,8 @@ impl WgpuResampler {
         let sample_lod = mip_lod.min(max_tile_lod);
         let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
         let mip_shift = sample_lod.max(0.0) as u32;
-        let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
-        let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+        let last_sampled_level = if filter.uses_mipmaps() { mip_shift } else { 0 };
+        let filter_mode = filter.filter_mode_u32();
 
         let align = 1u32 << mip_shift.min(10);
         let align_mask = align - 1;
@@ -305,7 +328,7 @@ impl WgpuResampler {
                     h_offset_x,
                     mip_shift as f32,
                     tile_residual,
-                    force_anime4k,
+                    filter,
                     Some((offset_x + dx0, offset_y + dy0, dw, dh)),
                     false,
                 );
@@ -344,7 +367,7 @@ impl WgpuResampler {
         h_offset_x: f32,
         sample_lod: f32,
         residual_scale: f32,
-        force_anime4k: bool,
+        filter: ResampleFilter,
         scissor: Option<(u32, u32, u32, u32)>,
         clear_target: bool,
     ) {
@@ -370,8 +393,8 @@ impl WgpuResampler {
             h_offset_x,
             sample_lod,
             residual_scale,
-            _pad3: 0.0,
-            _pad5: 0.0,
+            mip_linear_light: u32::from(self.color_config.linear_light_mipmaps),
+            luma_trc_gamma: self.color_config.normalized_luma_gamma(),
         };
 
         let uniform_buffer = self
@@ -407,9 +430,14 @@ impl WgpuResampler {
             wgpu::LoadOp::Load
         };
 
-        if force_anime4k {
+        if !filter.uses_separable_lanczos() {
+            let pass_label = match filter {
+                ResampleFilter::Anime4K => "rossi_anime4k_render_pass",
+                ResampleFilter::AreaBox => "rossi_area_box_render_pass",
+                ResampleFilter::Lanczos3 => "rossi_resample_single_pass",
+            };
             let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
-                label: Some("rossi_anime4k_render_pass"),
+                label: Some(pass_label),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: target_view,
                     resolve_target: None,
@@ -515,7 +543,8 @@ impl WgpuResampler {
         dst_stride: usize,
         force_anime4k: bool,
     ) -> Result<()> {
-        self.resample_to_buffer_timed(
+        let filter = self.resolve_filter(force_anime4k);
+        self.resample_to_buffer_with_filter(
             src_rgba,
             src_w,
             src_h,
@@ -523,7 +552,34 @@ impl WgpuResampler {
             target_h,
             dst_ptr,
             dst_stride,
-            force_anime4k,
+            filter,
+        )
+    }
+
+    /// 按显式 [`ResampleFilter`]（Lanczos3 / Anime4K / AreaBox）离屏重采样并回读到内存缓冲区。
+    pub fn resample_to_buffer_with_filter(
+        &mut self,
+        src_rgba: &[u8],
+        src_w: u32,
+        src_h: u32,
+        target_w: u32,
+        target_h: u32,
+        dst_ptr: *mut u8,
+        dst_stride: usize,
+        filter: ResampleFilter,
+    ) -> Result<()> {
+        self.resample_source_to_buffer(
+            SourceInput::Slice {
+                rgba: src_rgba,
+                width: src_w,
+                height: src_h,
+                is_luma8: false,
+            },
+            target_w,
+            target_h,
+            dst_ptr,
+            dst_stride,
+            filter,
         )?;
         Ok(())
     }
@@ -539,6 +595,7 @@ impl WgpuResampler {
         dst_stride: usize,
         force_anime4k: bool,
     ) -> Result<ResampleTimings> {
+        let filter = self.resolve_filter(force_anime4k);
         self.resample_source_to_buffer(
             SourceInput::Slice {
                 rgba: src_rgba,
@@ -550,7 +607,7 @@ impl WgpuResampler {
             target_h,
             dst_ptr,
             dst_stride,
-            force_anime4k,
+            filter,
         )
     }
 
@@ -565,13 +622,14 @@ impl WgpuResampler {
         dst_stride: usize,
         force_anime4k: bool,
     ) -> Result<ResampleTimings> {
+        let filter = self.resolve_filter(force_anime4k);
         self.resample_source_to_buffer(
             SourceInput::Page(pixels),
             target_w,
             target_h,
             dst_ptr,
             dst_stride,
-            force_anime4k,
+            filter,
         )
     }
 
@@ -582,7 +640,7 @@ impl WgpuResampler {
         target_h: u32,
         dst_ptr: *mut u8,
         dst_stride: usize,
-        force_anime4k: bool,
+        filter: ResampleFilter,
     ) -> Result<ResampleTimings> {
         let total = Instant::now();
         if target_w == 0 || target_h == 0 {
@@ -608,7 +666,7 @@ impl WgpuResampler {
                 &target_view,
                 target_w,
                 target_h,
-                force_anime4k,
+                filter,
                 max_dim,
             )?;
             t.target_setup_ms = target_setup_ms;
@@ -663,11 +721,11 @@ impl WgpuResampler {
             let max_lod = full_mip_levels(src_w, src_h).saturating_sub(1) as f32;
             let sample_lod = mip_lod.min(max_lod);
             let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
-            let filter_mode = if force_anime4k { 2u32 } else { 1u32 };
+            let filter_mode = filter.filter_mode_u32();
             let mip_shift = sample_lod.max(0.0) as u32;
             let mip_w = (src_w >> mip_shift).max(1);
             let mip_h = (src_h >> mip_shift).max(1);
-            let last_sampled_level = if force_anime4k { 0 } else { mip_shift };
+            let last_sampled_level = if filter.uses_mipmaps() { mip_shift } else { 0 };
 
             let mut t = ResampleTimings {
                 target_setup_ms,
@@ -684,7 +742,7 @@ impl WgpuResampler {
             t.source_setup_ms = source_setup.elapsed().as_secs_f64() * 1000.0;
             self.upload_source(source_input, src_w, src_h, &mut t);
 
-            // 单次 CommandEncoder 合并：Mip 生成 + 2-Pass 可分离 Lanczos3 + Staging 拷贝 → 单次 queue.submit
+            // 单次 CommandEncoder 合并：Mip 生成 + 滤波 Pass + Staging 拷贝 → 单次 queue.submit
             let mut encoder = self
                 .device
                 .create_command_encoder(&wgpu::CommandEncoderDescriptor {
@@ -716,7 +774,7 @@ impl WgpuResampler {
                 0.0,
                 sample_lod,
                 residual_scale,
-                force_anime4k,
+                filter,
                 None,
                 true,
             );
