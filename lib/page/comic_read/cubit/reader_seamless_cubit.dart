@@ -560,6 +560,17 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
   /// 竖滚动里一张宽图本就该占满宽，拆两半要同时满足横向配对与纵向拼接。
   Set<int> _landscapeSplitIndexes = const <int>{};
 
+  /// 双页宽页（见开き）独占开关与宽页条目下标集合。
+  /// 与 [_landscapeSplitIndexes] 同一口径，刻意不进 `state`。
+  bool _soloWidePagesEnabled = false;
+  Set<int> _soloWideIndexes = const <int>{};
+
+  /// 双页配对的当前锚点条目下标（让「错开一页」作用于读者当前所在宽页分段）。
+  int? _spreadAnchorEntryIndex;
+
+  bool get soloWidePagesEnabled => _soloWidePagesEnabled;
+  int? get spreadAnchorEntryIndex => _spreadAnchorEntryIndex;
+
   /// 由阅读页写入「哪些条目该拆」；集合没变时什么都不做。
   void setLandscapeSplitIndexes(Set<int> indexes) {
     final current = _landscapeSplitIndexes;
@@ -568,6 +579,36 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
     if (!changed) return;
     _landscapeSplitIndexes = Set<int>.unmodifiable(indexes);
   }
+
+  /// 更新双页宽页独占开关与宽页条目下标集合；返回配置是否发生变化。
+  bool setSoloWidePages({required bool enabled, Set<int>? wideIndexes}) {
+    var changed = _soloWidePagesEnabled != enabled;
+    _soloWidePagesEnabled = enabled;
+    if (wideIndexes != null) {
+      final current = _soloWideIndexes;
+      final indexesChanged =
+          wideIndexes.length != current.length ||
+          !wideIndexes.every(current.contains);
+      if (indexesChanged) {
+        _soloWideIndexes = Set<int>.unmodifiable(wideIndexes);
+        changed = true;
+      }
+    }
+    return changed;
+  }
+
+  /// 更新当前双页分段锚点条目下标；返回是否发生变化。
+  bool setSpreadAnchorEntryIndex(int? entryIndex) {
+    if (_spreadAnchorEntryIndex == entryIndex) return false;
+    _spreadAnchorEntryIndex = entryIndex;
+    return true;
+  }
+
+  /// 宽页独占判据；未开启或集合为空时返回 `null`。
+  bool Function(int entryIndex)? get soloWideAtOrNull =>
+      (!_soloWidePagesEnabled || _soloWideIndexes.isEmpty)
+      ? null
+      : (entryIndex) => _soloWideIndexes.contains(entryIndex);
 
   /// 交给遍历器的判据。集合为空时给 `null`，让遍历走原来的条目序列 ——
   /// 这样「没开拆分」这条路径连一次列表展开都不会发生。
@@ -713,6 +754,22 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
         : 0;
 
     if (!isSeamlessEnabled() || state.loadedChapters.isEmpty) {
+      // 开启宽页独占时需按实际宽页下标遍历，不能走闭式公式。
+      if (readSetting.doublePageMode && soloWideAtOrNull != null) {
+        final entries = isColumnReadMode(readSetting.readMode)
+            ? buildColumnEntries(readSetting)
+            : buildRowEntries(readSetting);
+        return _resolveDisplaySlotCount(
+          entryCount: entries.length,
+          enableDoublePage: true,
+          insertLeadingBlank: _insertLeadingBlank(readSetting),
+          isTransitionAt: (entryIndex) =>
+              entries[entryIndex].type == ReadModeEntryType.transition,
+          isSplitAt: isColumnReadMode(readSetting.readMode)
+              ? null
+              : _splitAtOrNull,
+        );
+      }
       // 单话加载时全局条目下标就是本话局部下标，两个索引空间重合。
       return getReadModeSlotCount(
         imageCount: fallback,
@@ -1613,6 +1670,8 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
     required bool insertLeadingBlank,
     required bool Function(int entryIndex) isTransitionAt,
     bool Function(int entryIndex)? isSplitAt,
+    bool Function(int entryIndex)? isWideAt,
+    int? anchorEntryIndex,
     required void Function(
       int slotIndex,
       int primaryEntryIndex,
@@ -1626,6 +1685,9 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
     // `buildReadModeSinglePageSlots` / `buildReadModeDoublePageSlots` 同一条展开，
     // 两边共用同一份「谁是横图」判据，槽位数与条目序列才不会各算各的。
     final splitAt = isSplitAt;
+    final effectiveWideAt =
+        splitAt == null ? (isWideAt ?? soloWideAtOrNull) : null;
+    final effectiveAnchor = anchorEntryIndex ?? _spreadAnchorEntryIndex;
     final items = <int>[
       for (var entryIndex = 0; entryIndex < entryCount; entryIndex++) ...[
         entryIndex,
@@ -1636,37 +1698,81 @@ class ReaderSeamlessCubit extends Cubit<ReaderSeamlessState> {
       ],
     ];
 
+    bool isSoloWide(int entryIndex) =>
+        enableDoublePage &&
+        effectiveWideAt != null &&
+        !isTransitionAt(entryIndex) &&
+        effectiveWideAt(entryIndex);
+
     var slotIndex = 0;
-    var itemIndex = 0;
-    var needLeadingBlank = enableDoublePage && insertLeadingBlank;
-    while (itemIndex < items.length) {
-      final primaryEntryIndex = items[itemIndex];
+    var cursor = 0;
+    var isChapterStartRun = true;
+    while (cursor < items.length) {
+      final primaryEntryIndex = items[cursor];
       if (!enableDoublePage || isTransitionAt(primaryEntryIndex)) {
         onSlot(slotIndex, primaryEntryIndex, null);
         slotIndex++;
-        itemIndex++;
+        cursor++;
         if (enableDoublePage && isTransitionAt(primaryEntryIndex)) {
-          needLeadingBlank = insertLeadingBlank;
+          isChapterStartRun = true;
         }
         continue;
       }
 
-      if (needLeadingBlank) {
+      if (isSoloWide(primaryEntryIndex)) {
         onSlot(slotIndex, primaryEntryIndex, null);
         slotIndex++;
-        itemIndex++;
-        needLeadingBlank = false;
+        cursor++;
+        isChapterStartRun = false;
         continue;
       }
 
-      itemIndex++;
-      int? secondaryEntryIndex;
-      if (itemIndex < items.length && !isTransitionAt(items[itemIndex])) {
-        secondaryEntryIndex = items[itemIndex];
-        itemIndex++;
+      final runStart = cursor;
+      var runEnd = runStart;
+      while (runEnd < items.length &&
+          !isTransitionAt(items[runEnd]) &&
+          !isSoloWide(items[runEnd])) {
+        runEnd++;
       }
-      onSlot(slotIndex, primaryEntryIndex, secondaryEntryIndex);
-      slotIndex++;
+
+      int? anchorOffset;
+      if (effectiveAnchor != null) {
+        for (var k = runStart; k < runEnd; k++) {
+          if (items[k] == effectiveAnchor) {
+            anchorOffset = k - runStart;
+            break;
+          }
+        }
+      }
+
+      final bool leadBlank;
+      if (anchorOffset != null) {
+        leadBlank = anchorOffset.isOdd != insertLeadingBlank;
+      } else if (isChapterStartRun) {
+        leadBlank = insertLeadingBlank;
+      } else {
+        leadBlank = false;
+      }
+
+      var i = runStart;
+      if (leadBlank && i < runEnd) {
+        onSlot(slotIndex, items[i], null);
+        slotIndex++;
+        i++;
+      }
+      while (i < runEnd) {
+        final first = items[i];
+        i++;
+        int? second;
+        if (i < runEnd) {
+          second = items[i];
+          i++;
+        }
+        onSlot(slotIndex, first, second);
+        slotIndex++;
+      }
+      cursor = runEnd;
+      isChapterStartRun = false;
     }
   }
 }

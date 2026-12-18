@@ -58,6 +58,10 @@ class ComicReadAppBar extends StatefulWidget {
   final bool canSwitchToPreviousBook;
   final bool canSwitchToNextBook;
 
+  /// 双页宽页独占（見開き）开关状态与切换回调。
+  final bool soloWidePages;
+  final VoidCallback? onToggleSoloWidePages;
+
   /// 幻灯片暂停/继续。与自动滚屏那颗分开：两者是两套计时器，暂停其中一个
   /// 不该让另一个换相（`onToggleAutoRead` 走的是 `_autoReadController`）。
   final VoidCallback? onToggleSlideshowPaused;
@@ -81,6 +85,8 @@ class ComicReadAppBar extends StatefulWidget {
     this.onSwitchBook,
     this.canSwitchToPreviousBook = false,
     this.canSwitchToNextBook = false,
+    this.soloWidePages = false,
+    this.onToggleSoloWidePages,
     this.onToggleSlideshowPaused,
     this.from = '',
     this.comicId = '',
@@ -120,8 +126,10 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
       ReaderToolbarPanel.rotate => const ReaderRotatePanel(
         key: ValueKey(ReaderToolbarPanel.rotate),
       ),
-      ReaderToolbarPanel.layout => const ReaderLayoutPanel(
-        key: ValueKey(ReaderToolbarPanel.layout),
+      ReaderToolbarPanel.layout => ReaderLayoutPanel(
+        key: const ValueKey(ReaderToolbarPanel.layout),
+        soloWidePages: widget.soloWidePages,
+        onToggleSoloWidePages: widget.onToggleSoloWidePages,
       ),
       ReaderToolbarPanel.slideshow => ReaderSlideshowPanel(
         key: const ValueKey(ReaderToolbarPanel.slideshow),

@@ -656,6 +656,11 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
       wasLeadingBlank: previous.doublePageLeadingBlank,
       useDoublePage: readSetting.doublePageMode,
       useLeadingBlank: readSetting.doublePageLeadingBlank,
+      wasSoloWidePages: seamlessCubit.soloWidePagesEnabled,
+      useSoloWidePages: seamlessCubit.soloWidePagesEnabled,
+      previousAnchorEntryIndex: seamlessCubit.spreadAnchorEntryIndex,
+      nextAnchorEntryIndex: seamlessCubit.spreadAnchorEntryIndex,
+      isLandscape: seamlessCubit.soloWideAtOrNull,
     );
 
     WidgetsBinding.instance.addPostFrameCallback((_) {

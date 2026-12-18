@@ -30,6 +30,11 @@ class ColumnModeWidget extends StatefulWidget {
   final ValueChanged<int> onGlobalSlotChanged;
   final ValueChanged<int> onTransitionAction;
 
+  /// 双页宽页（见开き）独占开关与判定回调。
+  final bool soloWidePages;
+  final bool Function(int entryIndex)? isWidePageAt;
+  final int? anchorEntryIndex;
+
   const ColumnModeWidget({
     super.key,
     required this.entries,
@@ -46,6 +51,9 @@ class ColumnModeWidget extends StatefulWidget {
     required this.onUserScrollActiveChanged,
     required this.onGlobalSlotChanged,
     required this.onTransitionAction,
+    this.soloWidePages = false,
+    this.isWidePageAt,
+    this.anchorEntryIndex,
   });
 
   @override
@@ -58,6 +66,9 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
   List<ReadModeEntry>? _cachedEntries;
   bool? _cachedDoublePage;
   bool? _cachedLeadingBlank;
+  bool? _cachedSoloWidePages;
+  bool Function(int entryIndex)? _cachedIsWidePageAt;
+  int? _cachedAnchorEntryIndex;
   List<ReadModeDoublePageSlot> _cachedDoublePageSlots =
       const <ReadModeDoublePageSlot>[];
   int? _lastObservedSlot;
@@ -66,15 +77,24 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
     if (!_isDoublePage) return const <ReadModeDoublePageSlot>[];
     if (identical(_cachedEntries, widget.entries) &&
         _cachedDoublePage == _isDoublePage &&
-        _cachedLeadingBlank == leadingBlank) {
+        _cachedLeadingBlank == leadingBlank &&
+        _cachedSoloWidePages == widget.soloWidePages &&
+        identical(_cachedIsWidePageAt, widget.isWidePageAt) &&
+        _cachedAnchorEntryIndex == widget.anchorEntryIndex) {
       return _cachedDoublePageSlots;
     }
     _cachedEntries = widget.entries;
     _cachedDoublePage = _isDoublePage;
     _cachedLeadingBlank = leadingBlank;
+    _cachedSoloWidePages = widget.soloWidePages;
+    _cachedIsWidePageAt = widget.isWidePageAt;
+    _cachedAnchorEntryIndex = widget.anchorEntryIndex;
     _cachedDoublePageSlots = buildReadModeDoublePageSlots(
       widget.entries,
       insertLeadingBlank: leadingBlank,
+      soloWidePages: widget.soloWidePages,
+      anchorEntryIndex: widget.anchorEntryIndex,
+      isLandscape: widget.soloWidePages ? widget.isWidePageAt : null,
     );
     return _cachedDoublePageSlots;
   }

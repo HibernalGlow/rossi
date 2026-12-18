@@ -42,6 +42,11 @@ class RowModeWidget extends StatefulWidget {
   /// 两处各算一次就会漂移。默认 `disabled` ⇒ 不传就是拆分前的行为。
   final LandscapeSplitPlan splitPlan;
 
+  /// 双页宽页（见开き）独占开关与判定回调，由阅读页传入以与 Cubit 保持同源。
+  final bool soloWidePages;
+  final bool Function(int entryIndex)? isWidePageAt;
+  final int? anchorEntryIndex;
+
   const RowModeWidget({
     super.key,
     required this.entries,
@@ -59,6 +64,9 @@ class RowModeWidget extends StatefulWidget {
     this.onEdgeNext,
     required this.onTransitionAction,
     this.splitPlan = LandscapeSplitPlan.disabled,
+    this.soloWidePages = false,
+    this.isWidePageAt,
+    this.anchorEntryIndex,
   });
 
   @override
@@ -72,6 +80,9 @@ class _RowModeWidgetState extends State<RowModeWidget> {
   List<ReadModeEntry>? _cachedEntries;
   bool? _cachedDoublePage;
   bool? _cachedLeadingBlank;
+  bool? _cachedSoloWidePages;
+  bool Function(int entryIndex)? _cachedIsWidePageAt;
+  int? _cachedAnchorEntryIndex;
   LandscapeSplitPlan? _cachedSplitPlan;
   List<ReadModeDoublePageSlot> _cachedDoublePageSlots =
       const <ReadModeDoublePageSlot>[];
@@ -81,24 +92,37 @@ class _RowModeWidgetState extends State<RowModeWidget> {
     required bool isDoublePage,
     required bool leadingBlank,
     required LandscapeSplitPlan split,
+    required bool soloWidePages,
+    required bool Function(int entryIndex)? isWidePageAt,
+    required int? anchorEntryIndex,
   }) {
     if (identical(_cachedEntries, widget.entries) &&
         _cachedDoublePage == isDoublePage &&
         _cachedLeadingBlank == leadingBlank &&
+        _cachedSoloWidePages == soloWidePages &&
+        identical(_cachedIsWidePageAt, isWidePageAt) &&
+        _cachedAnchorEntryIndex == anchorEntryIndex &&
         identical(_cachedSplitPlan, split)) {
       return;
     }
     _cachedEntries = widget.entries;
     _cachedDoublePage = isDoublePage;
     _cachedLeadingBlank = leadingBlank;
+    _cachedSoloWidePages = soloWidePages;
+    _cachedIsWidePageAt = isWidePageAt;
+    _cachedAnchorEntryIndex = anchorEntryIndex;
     _cachedSplitPlan = split;
     // 判据为空时连列表展开都不做：`isLandscape: null` 让遍历走原来那条条目序列。
-    final isLandscape = split.isEmpty ? null : split.isSplitAt;
+    final isLandscape = split.enabled && !split.isEmpty
+        ? split.isSplitAt
+        : (soloWidePages ? isWidePageAt : null);
     if (isDoublePage) {
       _cachedDoublePageSlots = buildReadModeDoublePageSlots(
         widget.entries,
         insertLeadingBlank: leadingBlank,
         splitLandscapePages: split.enabled,
+        soloWidePages: soloWidePages,
+        anchorEntryIndex: anchorEntryIndex,
         direction: split.direction,
         isLandscape: isLandscape,
       );
@@ -132,6 +156,9 @@ class _RowModeWidgetState extends State<RowModeWidget> {
       isDoublePage: isDoublePage,
       leadingBlank: readSetting.doublePageLeadingBlank,
       split: split,
+      soloWidePages: widget.soloWidePages,
+      isWidePageAt: widget.isWidePageAt,
+      anchorEntryIndex: widget.anchorEntryIndex,
     );
     final doublePageSlots = _cachedDoublePageSlots;
     final singlePageItems = _cachedSinglePageItems;

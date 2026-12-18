@@ -57,6 +57,9 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           entries: entries,
           enableDoublePage: enableDoublePage,
           isRtl: isRtl,
+          soloWidePages: seamlessCubit.soloWidePagesEnabled,
+          isWidePageAt: seamlessCubit.soloWideAtOrNull,
+          anchorEntryIndex: seamlessCubit.spreadAnchorEntryIndex,
           observerController: observerController,
           scrollController: scrollController,
           from: widget.from,
@@ -128,6 +131,9 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
       key: ValueKey(readSetting.readMode.toString()),
       comicId: comicId,
       entries: entries,
+      soloWidePages: seamlessCubit.soloWidePagesEnabled,
+      isWidePageAt: seamlessCubit.soloWideAtOrNull,
+      anchorEntryIndex: seamlessCubit.spreadAnchorEntryIndex,
       pageController: _pageController,
       scrollPhysics: _isScrollLockedByMultiTouch
           ? const NeverScrollableScrollPhysics()

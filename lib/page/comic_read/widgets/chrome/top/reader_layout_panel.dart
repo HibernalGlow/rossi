@@ -12,7 +12,14 @@ import 'package:zephyr/i18n/strings.g.dart';
 /// 单双页与阅读方向是主行的常驻按钮，这里不再重复放一份（两个入口写同一个
 /// 字段是本仓明确要避免的事，见 `ReadingModeCapsule` 的注释）。
 class ReaderLayoutPanel extends StatelessWidget {
-  const ReaderLayoutPanel({super.key});
+  final bool soloWidePages;
+  final VoidCallback? onToggleSoloWidePages;
+
+  const ReaderLayoutPanel({
+    super.key,
+    this.soloWidePages = false,
+    this.onToggleSoloWidePages,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -33,6 +40,13 @@ class ReaderLayoutPanel extends StatelessWidget {
                 (s) => s.copyWith(doublePageSeamless: !s.doublePageSeamless),
               ),
             ),
+            if (onToggleSoloWidePages != null)
+              _Toggle(
+                icon: AppGlyphs.panorama,
+                tooltip: soloWidePages ? '宽页独占：已开启' : '宽页独占：已关闭',
+                selected: soloWidePages,
+                onTap: onToggleSoloWidePages!,
+              ),
           ],
         ),
         const ReaderToolbarSeparator(),
