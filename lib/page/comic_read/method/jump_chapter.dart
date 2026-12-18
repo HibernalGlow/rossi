@@ -3,7 +3,9 @@ import 'package:flutter/widgets.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/main.dart';
 import 'package:zephyr/page/comic_info/comic_info.dart';
+import 'package:zephyr/page/comic_read/controller/reader_navigation_notice_guard.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_matcher.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
@@ -15,6 +17,7 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/toast.dart';
 
 class JumpChapter {
+  final ReaderNavigationNoticeOnce _noticeGuard = ReaderNavigationNoticeOnce();
   bool _haveNext;
   bool _havePrev;
   ExternalReaderChapterSession? get externalSession => switch (comicInfo) {
@@ -96,23 +99,37 @@ class JumpChapter {
     DownloadChapter useChapter = chapter;
     if (resolvedEntryType == ComicEntryType.normal ||
         resolvedEntryType == ComicEntryType.history) {
-      final lookup = await DownloadServiceManager.instance
-          .lookupDownloadedChapter(
-            from: from,
-            comicId: comicId,
-            chapterKeys: <String>[chapter.id, chapter.effectiveRequestId],
-            includeRecord: true,
-          );
-      final local = lookup.chapter;
-      final record = lookup.record;
-      if (local != null && record != null) {
-        useComicInfo = record;
-        useType = resolvedEntryType == ComicEntryType.history
-            ? ComicEntryType.historyAndDownload
-            : ComicEntryType.download;
-        useEpsNumber = lookup.chapterCount;
-        useChapter = local;
-      }
+      final lookupScope = '$from:$comicId:${chapter.id}';
+      await guardReaderChapterNavigation(
+        'lookupDownloadedChapter',
+        () async {
+          final lookup = await DownloadServiceManager.instance
+              .lookupDownloadedChapter(
+                from: from,
+                comicId: comicId,
+                chapterKeys: <String>[chapter.id, chapter.effectiveRequestId],
+                includeRecord: true,
+              );
+          final local = lookup.chapter;
+          final record = lookup.record;
+          if (local != null && record != null) {
+            useComicInfo = record;
+            useType = resolvedEntryType == ComicEntryType.history
+                ? ComicEntryType.historyAndDownload
+                : ComicEntryType.download;
+            useEpsNumber = lookup.chapterCount;
+            useChapter = local;
+          }
+        },
+        isMounted: () => context.mounted,
+        onLog: (op, error, stack) =>
+            logger.w('$op failed: $error', stackTrace: stack),
+        formatMessage: (_) => '章节本地缓存查询失败，已尝试在线打开',
+        onNotify: (message) => showErrorToast(message, context: context),
+        notice: _noticeGuard,
+        noticeScope: lookupScope,
+        succeeded: () => true,
+      );
     }
     if (!context.mounted) return;
     order = useChapter.order;
@@ -152,16 +169,21 @@ class JumpChapter {
     BuildContext context,
     Future<void> Function() open,
   ) async {
-    try {
-      await open();
-    } catch (_) {
-      if (context.mounted) {
-        showErrorToast(
-          externalSession!.collection.loadFailedLabel,
-          context: context,
-        );
-      }
-    }
+    final session = externalSession;
+    final scope = '$from:$comicId:${session?.current.id ?? chapterId}';
+    await guardReaderChapterNavigation(
+      'openExternalChapter',
+      open,
+      isMounted: () => context.mounted,
+      onLog: (op, error, stack) =>
+          logger.w('$op failed: $error', stackTrace: stack),
+      formatMessage: (_) =>
+          session?.collection.loadFailedLabel ?? '章节加载失败',
+      onNotify: (message) => showErrorToast(message, context: context),
+      notice: _noticeGuard,
+      noticeScope: scope,
+      succeeded: () => true,
+    );
   }
 
   factory JumpChapter.create(
