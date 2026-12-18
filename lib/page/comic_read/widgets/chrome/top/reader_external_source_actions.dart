@@ -96,6 +96,7 @@ class _ReaderExternalSourceActionsState
   }
 
   void _syncFromEntry() {
+    _busyDownload = false;
     final cached =
         ReaderExternalSourceActions
             ._sessionCache[ReaderExternalSourceActions._cacheKey(
@@ -117,6 +118,8 @@ class _ReaderExternalSourceActionsState
   }
 
   void _saveCache() {
+    // Browser selections have one-off IDs and never need persistent action state.
+    if (widget.source == 'webpage') return;
     ReaderExternalSourceActions
         ._sessionCache[ReaderExternalSourceActions._cacheKey(
       widget.source,
@@ -175,32 +178,38 @@ class _ReaderExternalSourceActionsState
   }
 
   Future<void> _handleDownload() async {
-    final cb = _entry?.onDownload;
+    final entry = _entry;
+    final cb = entry?.onDownload;
     if (cb == null || _busyDownload) return;
     setState(() => _busyDownload = true);
     try {
       final ok = await cb();
-      if (mounted) {
+      if (mounted && identical(_entry, entry)) {
         setState(() => _downloaded = ok);
         _saveCache();
         showInfoToast(
-          ok ? t.download.statusWaiting : t.error.downloadFailed,
+          ok ? _downloadSuccess : t.error.downloadFailed,
           context: context,
         );
       }
     } catch (_) {
-      if (mounted) showInfoToast(t.error.downloadFailed, context: context);
+      if (mounted && identical(_entry, entry)) {
+        showInfoToast(t.error.downloadFailed, context: context);
+      }
     } finally {
-      if (mounted) setState(() => _busyDownload = false);
+      if (mounted && identical(_entry, entry)) {
+        setState(() => _busyDownload = false);
+      }
     }
   }
 
+  String get _downloadSuccess => widget.source == 'webpage'
+      ? t.download.notificationCompleteTitle
+      : t.download.statusWaiting;
+
   Widget _iconOrSpinner(IconData icon, bool busy) {
     if (busy) {
-      return const SizedBox.square(
-        dimension: 16,
-        child: M3ELoadingIndicator(size: 20),
-      );
+      return const M3ELoadingIndicator(size: 24);
     }
     return VenireAutoGlyphIcon.fromIconData(icon, size: 19);
   }
@@ -275,7 +284,9 @@ class _ReaderExternalSourceActionsState
         ConnectedButtonItem(
           key: const ValueKey('reader_external_download_btn'),
           tooltip: _downloaded
-              ? t.download.statusWaiting
+              ? _downloadSuccess
+              : widget.source == 'webpage'
+              ? t.reader.readWhileDownloading
               : t.comicInfo.download,
           icon: _iconOrSpinner(
             _downloaded

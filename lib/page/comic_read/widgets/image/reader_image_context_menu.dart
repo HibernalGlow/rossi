@@ -63,14 +63,20 @@ Future<void> showReaderImageContextMenu(
             if (externalEntry?.onDownload != null)
               ListTile(
                 leading: const GlyphIcon(AppGlyphs.download),
-                title: Text(t.comicInfo.download),
+                title: Text(source == 'webpage'
+                    ? t.reader.readWhileDownloading
+                    : t.comicInfo.download),
                 onTap: () async {
                   Navigator.of(sheetContext).pop();
                   try {
                     final ok = await externalEntry!.onDownload!();
                     if (context.mounted) {
                       showInfoToast(
-                        ok ? t.download.statusWaiting : t.error.downloadFailed,
+                        !ok
+                            ? t.error.downloadFailed
+                            : source == 'webpage'
+                            ? t.download.notificationCompleteTitle
+                            : t.download.statusWaiting,
                         context: context,
                       );
                     }

@@ -1,9 +1,14 @@
+import 'dart:async';
+import 'dart:io';
+
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:otoban_browser/otoban_browser.dart';
 import 'package:venire_browser/venire_browser.dart';
+import 'package:zephyr/service/notify/notify_gateway.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
+import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/workspace/cubit/workspace_cubit.dart';
 import 'package:zephyr/workspace/registry/workspace_ids.dart';
 import 'package:zephyr/workspace/registry/workspace_panel_registry.dart';
@@ -127,6 +132,12 @@ void main() {
       // 2. Sending media hands off to Reader with session-scoped credentials.
       final pageUri = Uri.parse('https://gallery.example.test/ch1');
       final browser = tester.widget<OtobanBrowser>(find.byType(OtobanBrowser));
+      final output = Directory.systemTemp.createTempSync('rossi-lane-test-');
+      debugDownloadRootPath = output.path;
+      addTearDown(() {
+        debugDownloadRootPath = null;
+        output.deleteSync(recursive: true);
+      });
       final picked = OtobanMediaCollection(
         pageUri: pageUri,
         pageTitle: 'Chapter 1',
@@ -163,6 +174,8 @@ void main() {
         'https://vid.example.test/clip.mp4',
       ]);
       expect(entry.videoUrls, {'https://vid.example.test/clip.mp4'});
+      expect(entry.onDownload, isNotNull);
+      expect(output.listSync(), isEmpty);
       final imgHeaders = await entry.resolveHeadersFor(
         'https://img.example.test/01.jpg',
       );
@@ -176,6 +189,52 @@ void main() {
         await entry.resolveHeadersFor('https://img.example.test/01.jpg'),
         isEmpty,
       );
+      expect(await entry.onDownload!(), isFalse);
+
+      // A playable playlist cannot be saved as a single file. Opting into
+      // download reports the failure and leaves this Reader session usable.
+      final auto = OtobanMediaCollection(
+        pageUri: pageUri,
+        pageTitle: 'Stream',
+        downloadOnSend: true,
+        items: [
+          OtobanMediaItem(
+            uri: Uri.parse('https://vid.example.test/stream.m3u8'),
+            type: OtobanMediaType.video,
+            pageUri: pageUri,
+            pageTitle: 'Stream',
+          ),
+        ],
+      );
+      final feedback = Completer<String>();
+      addTearDown(NotifyGateway.instance.detach);
+      final message = await tester.runAsync(() async {
+        NotifyGateway.instance.attach(
+          (event) => feedback.complete(event.message),
+        );
+        browser.onSendToReader(auto);
+        return feedback.future.timeout(const Duration(seconds: 5));
+      });
+      await tester.pumpAndSettle();
+      expect(auto.isReleased, isTrue);
+      expect(
+        message,
+        browserDownloadResult(
+          tester.element(find.byType(OtobanBrowser)),
+          success: false,
+        ),
+      );
+      final next = workspace.state.readerTarget!;
+      expect(next.comicId, isNot(target.comicId));
+      final nextEntry = ExternalReaderMediaRegistry.instance.lookup(
+        'webpage',
+        next.comicId,
+      )!;
+      expect(nextEntry.onDownload, isNotNull);
+      expect(nextEntry.pageUrls.single, endsWith('/stream.m3u8'));
+      workspace.closeReader();
+      await tester.pump();
+      expect(await nextEntry.onDownload!(), isFalse);
 
       // 4. Exiting browser hides panel, rejects late send, and allows reopen.
       browser.onRequestExitBrowser?.call();
@@ -191,6 +250,7 @@ void main() {
       final lateSelection = OtobanMediaCollection(
         pageUri: pageUri,
         pageTitle: 'Late',
+        downloadOnSend: true,
         items: [
           OtobanMediaItem(
             uri: Uri.parse('https://img.example.test/late.jpg'),
