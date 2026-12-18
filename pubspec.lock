@@ -864,16 +864,20 @@ packages:
   fushi_failures:
     dependency: transitive
     description:
-      path: "../../../Otoban/upstream/fushi/packages/fushi_failures"
-      relative: true
-    source: path
+      path: "upstream/fushi/packages/fushi_failures"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   fushi_ffi_view:
     dependency: transitive
     description:
-      path: "../../../Otoban/upstream/fushi/packages/fushi_ffi_view"
-      relative: true
-    source: path
+      path: "upstream/fushi/packages/fushi_ffi_view"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   fushi_video_player:
     dependency: transitive
@@ -887,9 +891,11 @@ packages:
   fushi_web_core:
     dependency: transitive
     description:
-      path: "../../../Otoban/upstream/fushi/packages/fushi_web_core"
-      relative: true
-    source: path
+      path: "upstream/fushi/packages/fushi_web_core"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   gal:
     dependency: "direct main"
@@ -1544,25 +1550,31 @@ packages:
     source: hosted
     version: "1.1.0"
   otoban_browser:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../../../Otoban/packages/otoban_browser"
-      relative: true
-    source: path
+      path: "packages/otoban_browser"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   otoban_reader_document:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../../../Otoban/packages/otoban_reader_document"
-      relative: true
-    source: path
+      path: "packages/otoban_reader_document"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   otoban_web_core:
-    dependency: "direct overridden"
+    dependency: transitive
     description:
-      path: "../../../Otoban/packages/otoban_web_core"
-      relative: true
-    source: path
+      path: "packages/otoban_web_core"
+      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      url: "https://github.com/HibernalGlow/Otoban.git"
+    source: git
     version: "0.0.0"
   package_config:
     dependency: transitive

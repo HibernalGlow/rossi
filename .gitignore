@@ -171,3 +171,6 @@ ref/
 *.g.dart
 *.freezed.dart
 *.gr.dart
+
+# Local Flutter workspace overrides
+/pubspec_overrides.yaml
