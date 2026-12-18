@@ -64,3 +64,15 @@ Fushi 的漫画阅读器基于 **WebView + 注入 JS 手势机 + Rust CPU 重采
 - **Phase 2（P2，进阶能力）**：
   - AI 分镜检测 + 单飞预热 + GPU 弹簧镜头导航。
   - 连续模式切章阻力三档、在线缩略图可见优先预取与 Android 墨水屏全刷。
+
+## 5. 5.2 GPU 管线源码核查结果（2026-12-17）
+
+- **灰度 ICC / `R8Unorm` 路径**：`vendor/rossi/rust/gpu_present/src` 中检索 `icc` 命中 **0 处**；`wulfperl/src/exif_orientation.rs:2` 明确注明「字节入口不依赖 WIC，不覆盖 ICC/颜色管理」。`wgpu_resampler/source.rs` 对 `is_luma8()` 源创建 `wgpu::TextureFormat::R8Unorm` 并直接上传原始 `u8` 字节。
+- **采样着色器 (`shaders/gpu_lanczos.wgsl`)**：
+  - `expand_source()` 将 `R8Unorm` 直接映射为 `vec4<f32>(c.r, c.r, c.r, 1.0)`，未做 ICC TRC / Gamma 解码。
+  - `fs_mip` 直接在编码像素空间做 2×2 平均 `(a + b + c + d) * 0.25`，而非线性光空间；参考 Fushi 实测，剥离灰度 ICC 会令暗部漂移（12→20），线性光降采样可降低约 30% 网点明度误差（12.8→9.1）。
+  - 已具备 **2-Pass 可分离可变宽 Lanczos3**（`fs_lanczos_h` + `fs_lanczos_v`，`Rgba16Float` 中间缓冲保留负瓣，13+13 = 26 taps vs 13×13 = 169 taps）、mipmap 预滤（将 `residual_scale` 钉在 `[0.5, 1)`，`MAX_LANCZOS_RADIUS = 8`）以及 `filter_mode == 2u` 轻量 4 邻域 Laplacian 锐化。
+  - **缺口**：尚无无负瓣的纯 **box / 面积平均** 缩小档（用于小字/注音防振铃），也未支持线性光 mip 或文字感知 Gamma 混合。
+- **超分缓存与门控 (`src/enhance.rs`)**：
+  - 已具备 `EnhancedStore`（`MAX_PAGES = 6`，`MAX_BYTES = 256 * 1024 * 1024`，按 `(index, epoch)` 键管理并支持 `retain_epoch`）、`prefers_enhanced(enhanced_present, bypass)`、`Bypass(AtomicBool)` 原图对比（不删超分像素）以及 `STATS_CURRENT_INDEX` / `STATS_USED_ENHANCED` 统计常量。
+  - **缺口**：尚无 `displayWidth < sourceWidth * 1.1` 跳算门控、无 `48 MP` 输出像素上限，且 `enhance.rs` 中未见 `swin_unet` `tile=384 / context=64` 分块约束。
