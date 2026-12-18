@@ -205,6 +205,8 @@ dependency_overrides:
     path: ../../flutter/packages/venire_shared_download
   venire_side_detail:
     path: ../../flutter/packages/venire_side_detail
+  venire_undo:
+    path: ../../flutter/packages/venire_undo
   venire_widget_board:
     path: ../../flutter/packages/venire_widget_board
   venire_widget_grid:
