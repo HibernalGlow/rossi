@@ -30,6 +30,7 @@ import 'package:zephyr/page/comic_read/controller/reader_orientation_controller.
 import 'package:zephyr/page/comic_read/controller/reader_slideshow_controller.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_state.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
+import 'package:zephyr/page/comic_read/model/reader_jump_history.dart';
 import 'package:zephyr/page/comic_read/model/reader_page_order.dart';
 import 'package:zephyr/page/comic_read/model/reader_slideshow.dart';
 import 'package:zephyr/page/comic_read/widgets/overlay/reader_slideshow_progress.dart';
@@ -251,6 +252,9 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   /// 一个 route 一份，换书即换一份：它存的是**这一本的某一页**的像素，
   /// 放进全局单例会串到下一本书的第一页上。
   final ReaderMagnifierSource _magnifierSource = ReaderMagnifierSource();
+
+  /// 会话级非连续跳转历史栈（仅内存存活，不写持久化存储）。
+  final ReaderJumpHistory _jumpHistory = ReaderJumpHistory();
   late final ReaderSystemUiController _systemUiController; // 系统 UI 控制器
   late final ReaderLifecycleController _lifecycleController; // 生命周期控制器
   late final ReaderOrientationController _orientationController;

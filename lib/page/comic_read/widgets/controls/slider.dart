@@ -8,6 +8,7 @@ import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/cubit/reader_cubit.dart';
+import 'package:zephyr/page/comic_read/model/reader_jump_history.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_page_overview_sheet.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
@@ -29,6 +30,9 @@ class SliderWidget extends StatefulWidget {
   /// 滑块自己 `jumpToPage` 会静默不落地（见 `didLandOnSlot`）。
   final ValueChanged<int>? onJumpToSlot;
 
+  /// 同话内返回/前进跳转落点刻度（已按 RTL 方向归一化）。
+  final ReaderJumpSliderMarks? jumpMarks;
+
   /// 嵌入底部缩略图/进度组合面板时，复用父级材质和圆角。
   final bool embedded;
 
@@ -40,6 +44,7 @@ class SliderWidget extends StatefulWidget {
     this.isTransitionSlot,
     this.transitionLabel = '',
     this.onJumpToSlot,
+    this.jumpMarks,
     this.embedded = false,
   });
 
@@ -536,9 +541,33 @@ class _SliderContents extends StatelessWidget {
         },
       ),
     );
+    final jumpMarks = configuration.jumpMarks;
+    final trackWithMarks = jumpMarks == null || jumpMarks.isEmpty
+        ? track
+        : Stack(
+            alignment: Alignment.center,
+            children: [
+              track,
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(
+                    painter: _ReaderJumpMarksPainter(
+                      marks: jumpMarks,
+                      backColor: isCalm
+                          ? context.calm.accent
+                          : scheme.primary,
+                      forwardColor: isCalm
+                          ? context.calm.text.withValues(alpha: 0.65)
+                          : scheme.tertiary,
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          );
     return Row(
       children: [
-        Expanded(child: track),
+        Expanded(child: trackWithMarks),
         const SizedBox(width: 8),
         Tooltip(
           message: '全部页面 · 点击快速跳转',
@@ -640,4 +669,53 @@ class _ReaderSteppedTickMarkShape extends SliderTickMarkShape {
     if (color == null) return;
     context.canvas.drawCircle(center, radius, Paint()..color = color);
   }
+}
+
+/// 在进度条轨道上叠加同话内的返回/前进跳转历史落点刻度。
+class _ReaderJumpMarksPainter extends CustomPainter {
+  const _ReaderJumpMarksPainter({
+    required this.marks,
+    required this.backColor,
+    required this.forwardColor,
+  });
+
+  final ReaderJumpSliderMarks marks;
+  final Color backColor;
+  final Color forwardColor;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const horizontalInset = 14.0;
+    final usableWidth = (size.width - horizontalInset * 2).clamp(
+      1.0,
+      double.infinity,
+    );
+    final centerY = size.height / 2;
+    final paint = Paint()..strokeCap = StrokeCap.round;
+
+    void drawTick(double fraction, Color color, double height, double width) {
+      final x = horizontalInset + fraction.clamp(0.0, 1.0) * usableWidth;
+      paint
+        ..color = color
+        ..strokeWidth = width;
+      canvas.drawLine(
+        Offset(x, centerY - height / 2),
+        Offset(x, centerY + height / 2),
+        paint,
+      );
+    }
+
+    for (final fraction in marks.forward) {
+      drawTick(fraction, forwardColor.withValues(alpha: 0.85), 14, 2.0);
+    }
+    for (final fraction in marks.back) {
+      drawTick(fraction, backColor.withValues(alpha: 0.92), 18, 2.4);
+    }
+  }
+
+  @override
+  bool shouldRepaint(covariant _ReaderJumpMarksPainter oldDelegate) =>
+      oldDelegate.marks != marks ||
+      oldDelegate.backColor != backColor ||
+      oldDelegate.forwardColor != forwardColor;
 }

@@ -11,8 +11,10 @@ typedef _TopBarIslandBuilder = Widget Function(Widget child, {bool circular});
 extension _ReaderToolbarRows on _ComicReadAppBarState {
   Widget _buildBackNavIsland(_TopBarIslandBuilder buildIsland) {
     final hasBookSwitch = widget.onSwitchBook != null;
+    final hasJumpHistory =
+        widget.canJumpHistoryBack || widget.canJumpHistoryForward;
     final scheme = Theme.of(context).colorScheme;
-    if (!hasBookSwitch) {
+    if (!hasBookSwitch && !hasJumpHistory) {
       return buildIsland(
         Padding(
           padding: const EdgeInsets.all(4),
@@ -44,22 +46,42 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
               tooltip: t.common.back,
               onPressed: () => Navigator.maybePop(context),
             ),
-            ConnectedButtonItem(
-              icon: const GlyphIcon(AppGlyphs.skipPrevious, size: 20),
-              tooltip: t.workspace.back,
-              enabled: widget.canSwitchToPreviousBook,
-              onPressed: widget.canSwitchToPreviousBook
-                  ? () => widget.onSwitchBook!(false)
-                  : null,
-            ),
-            ConnectedButtonItem(
-              icon: const GlyphIcon(AppGlyphs.skipNext, size: 20),
-              tooltip: t.workspace.forward,
-              enabled: widget.canSwitchToNextBook,
-              onPressed: widget.canSwitchToNextBook
-                  ? () => widget.onSwitchBook!(true)
-                  : null,
-            ),
+            if (hasJumpHistory) ...[
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.undo, size: 20),
+                tooltip: '返回上次跳转位置',
+                enabled: widget.canJumpHistoryBack,
+                onPressed: widget.canJumpHistoryBack
+                    ? widget.onJumpHistoryBack
+                    : null,
+              ),
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.arrowForward, size: 20),
+                tooltip: '前进到上次返回位置',
+                enabled: widget.canJumpHistoryForward,
+                onPressed: widget.canJumpHistoryForward
+                    ? widget.onJumpHistoryForward
+                    : null,
+              ),
+            ],
+            if (hasBookSwitch) ...[
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.skipPrevious, size: 20),
+                tooltip: t.workspace.back,
+                enabled: widget.canSwitchToPreviousBook,
+                onPressed: widget.canSwitchToPreviousBook
+                    ? () => widget.onSwitchBook!(false)
+                    : null,
+              ),
+              ConnectedButtonItem(
+                icon: const GlyphIcon(AppGlyphs.skipNext, size: 20),
+                tooltip: t.workspace.forward,
+                enabled: widget.canSwitchToNextBook,
+                onPressed: widget.canSwitchToNextBook
+                    ? () => widget.onSwitchBook!(true)
+                    : null,
+              ),
+            ],
           ],
         ),
       ),

@@ -58,6 +58,12 @@ class ComicReadAppBar extends StatefulWidget {
   final bool canSwitchToPreviousBook;
   final bool canSwitchToNextBook;
 
+  /// 会话级非连续跳转历史的返回/前进回调（无历史时默认隐藏）。
+  final VoidCallback? onJumpHistoryBack;
+  final VoidCallback? onJumpHistoryForward;
+  final bool canJumpHistoryBack;
+  final bool canJumpHistoryForward;
+
   /// 双页宽页独占（見開き）开关状态与切换回调。
   final bool soloWidePages;
   final VoidCallback? onToggleSoloWidePages;
@@ -85,6 +91,10 @@ class ComicReadAppBar extends StatefulWidget {
     this.onSwitchBook,
     this.canSwitchToPreviousBook = false,
     this.canSwitchToNextBook = false,
+    this.onJumpHistoryBack,
+    this.onJumpHistoryForward,
+    this.canJumpHistoryBack = false,
+    this.canJumpHistoryForward = false,
     this.soloWidePages = false,
     this.onToggleSoloWidePages,
     this.onToggleSlideshowPaused,
