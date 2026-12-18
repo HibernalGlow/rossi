@@ -8,6 +8,7 @@ import 'package:path/path.dart' as p;
 import 'package:uuid/uuid.dart';
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/gpu/gpu_present_bridge.dart';
+import 'package:zephyr/gpu/gpu_resample_config.dart';
 import 'package:zephyr/main.dart' show logger;
 import 'package:zephyr/reader/ambient_palette.dart';
 import 'package:zephyr/reader/reader_ambient_background.dart';
@@ -19,6 +20,7 @@ import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_policy_service.dart';
 import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_source.dart';
+import 'package:zephyr/reader/super_resolution_gate.dart';
 import 'package:zephyr/reader/super_resolution_input.dart';
 import 'package:zephyr/reader/super_resolution_queue.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
@@ -64,11 +66,14 @@ class GpuPresentController extends ChangeNotifier {
     // 书级开关（含全局那条）变了要当场跟随：没有覆盖的书不该等到重开才生效。
     RealSrBookScope.changes.addListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.addListener(_onDenoiseChanged);
+    GpuResampleConfigStore.instance.addListener(_onResampleConfigChanged);
     unawaited(_initUpscaleSetting());
     unawaited(_initDenoiseSetting());
+    unawaited(GpuResampleConfigStore.instance.ensureLoaded());
   }
 
   final GpuPresentBridge _bridge;
+  GpuResampleConfig? _appliedResampleConfig;
 
   int _enhancementEpoch = 0;
   bool _modelRefreshPending = false;
@@ -373,6 +378,12 @@ class GpuPresentController extends ChangeNotifier {
           _error = '';
           _readyAfterMs ??= _since.elapsedMilliseconds;
         });
+        final desiredConfig = GpuResampleConfigStore.instance.config;
+        if (_appliedResampleConfig != desiredConfig) {
+          if (await _bridge.setResampleConfig(desiredConfig)) {
+            _appliedResampleConfig = desiredConfig;
+          }
+        }
       }
 
       // ── 来源：两侧各开一份（像素不过桥的代价），所以页数必须对得上 ──
@@ -916,12 +927,36 @@ class GpuPresentController extends ChangeNotifier {
     }
   }
 
+  void _onResampleConfigChanged() {
+    if (_disposed || !GpuPresentBridge.isPlatformSupported) {
+      return;
+    }
+    unawaited(_syncResampleConfigAndRedraw());
+  }
+
+  Future<void> _syncResampleConfigAndRedraw() async {
+    final next = GpuResampleConfigStore.instance.config;
+    if (_disposed || _appliedResampleConfig == next) {
+      return;
+    }
+    final ok = await _bridge.setResampleConfig(next);
+    if (!ok || _disposed) {
+      return;
+    }
+    _appliedResampleConfig = next;
+    final index = _pushedIndex;
+    if (index != null && _textureId != null) {
+      await _redrawCurrentPage(index);
+    }
+  }
+
   @override
   void dispose() {
     RealSrSettings.modelChanges.removeListener(_onModelChanged);
     RealSrSettings.prefetchChanges.removeListener(_onPrefetchChanged);
     RealSrBookScope.changes.removeListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.removeListener(_onDenoiseChanged);
+    GpuResampleConfigStore.instance.removeListener(_onResampleConfigChanged);
     _enhancementQueue.dispose();
     // 离开阅读器：背景层不该继续挂着一份属于这本书的颜色。
     ReaderAmbientStore.instance.clear();

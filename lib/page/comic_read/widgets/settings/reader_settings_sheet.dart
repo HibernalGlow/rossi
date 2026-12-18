@@ -27,6 +27,8 @@ import 'package:venire_design_system/venire_design_system.dart'
         kMaxNarrowNavigationWidth,
         kMinNarrowNavigationWidth;
 import 'package:venire_shapes/venire_shapes.dart';
+import 'package:zephyr/gpu/gpu_resample_config.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/sections/gpu_resample_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_tuning_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/current_page_image_info_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/reader_toolbar_customization_section.dart';

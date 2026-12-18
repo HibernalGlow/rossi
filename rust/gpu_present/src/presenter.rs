@@ -429,6 +429,9 @@ pub struct Presenter {
     original_preview: enhance::Bypass,
     /// 本次呈现实际用了哪一轨，作为 `usedEnhanced` 报给 Dart 核对。
     last_used_enhanced: bool,
+    /// 当前生效的 GPU 重采样滤波与色彩配置（与 macOS/WGPU 端保持协议一致）。
+    resample_filter: crate::wgpu_resampler::ResampleFilter,
+    resample_color: crate::wgpu_resampler::ResampleColorConfig,
     /// 每页**原图**的像素尺寸。增强图是 4× 的，它的 `source_width` 是放大后的值，
     /// 拿它喂布局会让页被放大四倍，所以布局一律用这里记着的原图尺寸。
     raw_source_sizes: HashMap<usize, (u32, u32)>,

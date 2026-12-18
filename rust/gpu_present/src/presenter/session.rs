@@ -93,4 +93,14 @@ impl Presenter {
     pub fn prefetch_enabled(&self) -> bool {
         self.hub.enabled.load(Ordering::Relaxed)
     }
+
+    /// 同步 GPU 重采样滤波与色彩配置（与 macOS 侧 `setResampleConfig` 保持协议对齐）。
+    pub fn set_resample_config(
+        &mut self,
+        filter: crate::wgpu_resampler::ResampleFilter,
+        color: crate::wgpu_resampler::ResampleColorConfig,
+    ) {
+        self.resample_filter = filter;
+        self.resample_color = color.normalized();
+    }
 }

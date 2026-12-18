@@ -508,6 +508,38 @@ pub extern "C" fn rossi_gpu_present_set_original_preview(
     }
 }
 
+/// 动态更新 GPU 重采样滤波器、线性光 mip 降采样与灰阶 ICC TRC Gamma 配置（与 macOS C ABI 对齐）。
+#[no_mangle]
+pub extern "C" fn rossi_gpu_present_set_resample_config(
+    presenter: *mut c_void,
+    filter_mode: i32,
+    linear_light_mipmaps: i32,
+    luma_trc_gamma_x100: i32,
+) -> i32 {
+    let Some(holder) = (unsafe { borrow(presenter) }) else {
+        return -1;
+    };
+    let mut guard = lock_slot(&holder.slot);
+    if let Slot::Ready(inner) = &mut *guard {
+        let filter = crate::wgpu_resampler::ResampleFilter::from_mode_i32(filter_mode);
+        let luma_trc_gamma = if luma_trc_gamma_x100 > 0 {
+            luma_trc_gamma_x100 as f32 / 100.0
+        } else {
+            0.0
+        };
+        inner.set_resample_config(
+            filter,
+            crate::wgpu_resampler::ResampleColorConfig {
+                linear_light_mipmaps: linear_light_mipmaps != 0,
+                luma_trc_gamma,
+            },
+        );
+        0
+    } else {
+        -1
+    }
+}
+
 /// 句柄类型在本 crate 之外的等价物 —— C ABI 直接用 `void*`。
 #[allow(dead_code)]
 fn _assert_handle_layout(handle: HANDLE) -> *mut c_void {

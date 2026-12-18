@@ -137,6 +137,9 @@ class GpuPresentBridge {
                                         size_t path_len, uint32_t target_width,
                                         uint32_t target_height, uint8_t* err_buf, size_t err_len);
   using SetOriginalPreviewFn = int32_t (*)(void* presenter, int32_t active);
+  using SetResampleConfigFn = int32_t (*)(void* presenter, int32_t filter_mode,
+                                          int32_t linear_light_mipmaps,
+                                          int32_t luma_trc_gamma_x100);
   // 查后台创建进度。它是唯一一个"不要求呈现器已就绪"的入口 —— 正相反，
   // 它存在的全部意义就是回答"就绪了没有"，所以在未就绪时它必须能调。
   using StatusFn = int32_t (*)(void* presenter, uint8_t* err_buf, size_t err_len);
@@ -252,6 +255,7 @@ class GpuPresentBridge {
   // 可选符号：缺它只是没有超分替换/原图对比，不该把整条 GPU 路判死。
   SetEnhancedImageFn set_enhanced_image_ = nullptr;
   SetOriginalPreviewFn set_original_preview_ = nullptr;
+  SetResampleConfigFn set_resample_config_ = nullptr;
 
   int64_t texture_id_ = -1;
   std::unique_ptr<flutter::MethodChannel<flutter::EncodableValue>> channel_;

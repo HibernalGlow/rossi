@@ -213,6 +213,39 @@ extension GpcInferencePart on GpuPresentController {
           }
         }
       }
+      if (shouldUpscaleNow &&
+          !_isDenoiseEnabled &&
+          inputSize != null &&
+          targetW > 0 &&
+          targetH > 0) {
+        final rawScale = engineProfile?.scale ?? 4;
+        final gateScale = rawScale > 0 ? rawScale : 2;
+        final gate = evaluateSuperResolutionUpscaleGate(
+          sourceWidth: inputSize.width.round(),
+          sourceHeight: inputSize.height.round(),
+          targetWidth: targetW,
+          targetHeight: targetH,
+          scaleFactor: gateScale,
+        );
+        if (!gate.shouldRun) {
+          shouldUpscaleNow = false;
+          final reason = switch (gate.decision) {
+            SuperResolutionUpscaleGateDecision.skipInsufficientDisplayGain =>
+              '拟合显示尺寸 ${gate.fittedDisplayWidth}x${gate.fittedDisplayHeight} '
+                  '不足原图 ${inputSize.width.round()}x${inputSize.height.round()} 的 1.1x',
+            SuperResolutionUpscaleGateDecision.skipOutputExceedsPixelCap =>
+              '${gateScale}x 输出像素 ${(gate.outputPixels / 1000000).toStringAsFixed(1)} MP '
+                  '超过 48 MP 上限',
+            SuperResolutionUpscaleGateDecision.skipInvalidDimensions =>
+              '输入或视口尺寸非法',
+            SuperResolutionUpscaleGateDecision.run => '',
+          };
+          SuperResolutionLog.add('第 ${index + 1} 页：超分门控跳过；$reason');
+          _upscaleAttempts[index] = GpuPresentController._maxUpscaleAttempts;
+          _markPhase(index, SuperResolutionPagePhase.skipped);
+          return;
+        }
+      }
       final tileSize = isConditional
           ? (conditionTileSize ?? 0)
           : await RealSrSettings.loadTileSize();

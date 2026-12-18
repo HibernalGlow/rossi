@@ -118,6 +118,24 @@ impl MacPresenter {
         self.hub.set_enabled(enabled);
     }
 
+    /// 动态更新 GPU 重采样滤波器与线性光 mip / 灰阶 ICC TRC 配置，
+    /// 并清空旧配置产出的预渲染视口帧（保留已解码像素以便即刻重绘）。
+    pub fn set_resample_config(
+        &mut self,
+        filter: crate::wgpu_resampler::ResampleFilter,
+        color: crate::wgpu_resampler::ResampleColorConfig,
+    ) {
+        {
+            let mut r = self.resampler.lock().unwrap_or_else(|p| p.into_inner());
+            r.set_default_filter(filter);
+            r.set_color_config(color);
+        }
+        if let Ok(mut c) = self.shared_cache.cache.lock() {
+            c.clear_pre_rendered();
+        }
+        self.hub.wake();
+    }
+
     pub fn generation(&self) -> u64 {
         self.generation
     }

@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
+import 'package:zephyr/gpu/gpu_resample_config.dart';
 
 /// GPU 上屏路径的当前状态。
 ///
@@ -256,6 +257,24 @@ class GpuPresentBridge {
       <String, Object?>{'enabled': enabled},
     );
     return accepted ?? false;
+  }
+
+  /// 下发 GPU 重采样滤波（Lanczos3 / AreaBox）、线性光 mip 与灰阶 ICC Gamma 配置。
+  Future<bool> setResampleConfig(GpuResampleConfig config) async {
+    if (!isPlatformSupported) return false;
+    try {
+      final bool? accepted = await channel.invokeMethod<bool>(
+        'setResampleConfig',
+        <String, Object?>{
+          'filterMode': config.filterMode.modeCode,
+          'linearLightMipmaps': config.linearLightMipmaps,
+          'lumaGammaX100': config.lumaGamma.gammaX100,
+        },
+      );
+      return accepted ?? false;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<GpuPresentStats> stats() async {

@@ -308,6 +308,14 @@ impl PageCache {
         self.pinned = None;
     }
 
+    /// 仅清空已预渲染的视口帧（保留已解码像素与调色板），用于切换重采样滤波或色彩配置后立即重绘。
+    pub(super) fn clear_pre_rendered(&mut self) {
+        for entry in &mut self.entries {
+            entry.pre_rendered_raw.clear();
+            entry.pre_rendered_enhanced.clear();
+        }
+    }
+
     /// 响应系统内存压力：安全释放非当前页的解码像素与多余缓存条目，绝不丢弃当前页（pinned）。
     pub(super) fn trim_memory(&mut self, critical: bool) {
         if critical {

@@ -46,6 +46,23 @@ class _ReaderSettingsPictureTab extends StatelessWidget {
             const ImageTuningSection(),
           SizedBox(height: spacing),
           if (isCompact)
+            ListenableBuilder(
+              listenable: GpuResampleConfigStore.instance,
+              builder: (context, _) {
+                final active =
+                    GpuResampleConfigStore.instance.config.activeFeatureCount;
+                return SettingsFoldout(
+                  title: 'GPU 缩放与灰阶',
+                  icon: AppGlyphs.aspectRatio,
+                  summary: active > 0 ? '已启用 $active 项' : '默认',
+                  child: const GpuResampleSection(),
+                );
+              },
+            )
+          else
+            const GpuResampleSection(),
+          SizedBox(height: spacing),
+          if (isCompact)
             SettingsFoldout(
               title: '媒体格式',
               icon: AppGlyphs.photos,

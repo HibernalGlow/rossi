@@ -235,6 +235,8 @@ impl Presenter {
             enhanced: enhance::EnhancedStore::default(),
             original_preview: enhance::Bypass::new(),
             last_used_enhanced: false,
+            resample_filter: crate::wgpu_resampler::ResampleFilter::default(),
+            resample_color: crate::wgpu_resampler::ResampleColorConfig::default(),
             raw_source_sizes: HashMap::new(),
             adapter_name,
             adapter_matched,

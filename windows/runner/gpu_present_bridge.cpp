@@ -357,6 +357,8 @@ bool GpuPresentBridge::LoadSymbols() {
       ::GetProcAddress(library_, "rossi_gpu_present_set_enhanced_image"));
   set_original_preview_ = reinterpret_cast<SetOriginalPreviewFn>(
       ::GetProcAddress(library_, "rossi_gpu_present_set_original_preview"));
+  set_resample_config_ = reinterpret_cast<SetResampleConfigFn>(
+      ::GetProcAddress(library_, "rossi_gpu_present_set_resample_config"));
 #pragma warning(pop)
 
   if (create_ == nullptr || destroy_ == nullptr || handle_ == nullptr ||
@@ -1084,6 +1086,35 @@ void GpuPresentBridge::HandleMethodCall(
     std::lock_guard<std::mutex> guard(mutex_);
     result->Success(
         flutter::EncodableValue(set_original_preview_(presenter_, active ? 1 : 0) == 0));
+    return;
+  }
+
+  // 动态同步 GPU 重采样滤波（Lanczos3 / AreaBox）、线性光 mip 与灰阶 ICC Gamma 配置。
+  if (method == "setResampleConfig") {
+    int64_t filter_mode = 1;
+    bool linear_light_mipmaps = false;
+    int64_t luma_gamma_x100 = 0;
+    const auto* arguments = call.arguments();
+    if (const auto* map = arguments != nullptr ? std::get_if<flutter::EncodableMap>(arguments)
+                                              : nullptr) {
+      TryGetInt(*map, "filterMode", &filter_mode);
+      TryGetInt(*map, "lumaGammaX100", &luma_gamma_x100);
+      const auto it = map->find(flutter::EncodableValue("linearLightMipmaps"));
+      if (it != map->end()) {
+        if (const auto* value = std::get_if<bool>(&it->second)) {
+          linear_light_mipmaps = *value;
+        }
+      }
+    }
+    if (set_resample_config_ == nullptr) {
+      result->Error("unsupported", "这个 rossi_gpu_present.dll 没有 set_resample_config 导出");
+      return;
+    }
+    std::lock_guard<std::mutex> guard(mutex_);
+    const int32_t rc = set_resample_config_(
+        presenter_, static_cast<int32_t>(filter_mode),
+        linear_light_mipmaps ? 1 : 0, static_cast<int32_t>(luma_gamma_x100));
+    result->Success(flutter::EncodableValue(rc == 0));
     return;
   }
 

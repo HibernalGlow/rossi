@@ -55,8 +55,8 @@ private final class MetalZeroCopyResampler {
         var h_offset_x: Float = 0
         var sample_lod: Float
         var residual_scale: Float
-        var _pad3: Float = 0
-        var _pad4: Float = 0
+        var mip_linear_light: UInt32 = 0
+        var luma_trc_gamma: Float = 0
     }
 
     struct SourceKey: Hashable {
@@ -111,8 +111,8 @@ private final class MetalZeroCopyResampler {
         float h_offset_x;
         float sample_lod;
         float residual_scale;
-        float _pad3;
-        float _pad4;
+        uint mip_linear_light;
+        float luma_trc_gamma;
     };
 
     constant float PI = 3.14159265358979323846f;
@@ -129,6 +129,43 @@ private final class MetalZeroCopyResampler {
         float ax = abs(x);
         if (ax >= a) return 0.0f;
         return sinc(ax) * sinc(ax / a);
+    }
+
+    inline float srgb_channel_to_linear(float c) {
+        float v = clamp(c, 0.0f, 1.0f);
+        return v <= 0.04045f ? (v / 12.92f) : pow((v + 0.055f) / 1.055f, 2.4f);
+    }
+
+    inline float linear_channel_to_srgb(float l) {
+        float v = clamp(l, 0.0f, 1.0f);
+        return v <= 0.0031308f ? (v * 12.92f) : (1.055f * pow(v, 1.0f / 2.4f) - 0.055f);
+    }
+
+    inline float3 srgb_to_linear(float3 rgb) {
+        return float3(
+            srgb_channel_to_linear(rgb.r),
+            srgb_channel_to_linear(rgb.g),
+            srgb_channel_to_linear(rgb.b)
+        );
+    }
+
+    inline float3 linear_to_srgb(float3 rgb) {
+        return float3(
+            linear_channel_to_srgb(rgb.r),
+            linear_channel_to_srgb(rgb.g),
+            linear_channel_to_srgb(rgb.b)
+        );
+    }
+
+    inline float4 expand_source(float4 c, uint is_luma8, float gamma) {
+        if (is_luma8 != 0u) {
+            float y = c.r;
+            if (gamma > 0.0f) {
+                y = linear_channel_to_srgb(pow(clamp(y, 0.0f, 1.0f), gamma));
+            }
+            return float4(y, y, y, 1.0f);
+        }
+        return c;
     }
 
     vertex VertexOut vs_main(uint vid [[vertex_id]]) {
@@ -159,10 +196,7 @@ private final class MetalZeroCopyResampler {
         for (int dx = -radius; dx <= radius; dx++) {
             int sx = clamp(base_x + dx, 0, max_w);
             float wx = lanczos_n((float(dx) - (src_x - float(base_x))) * r, LANCZOS_A);
-            float4 c = srcTex.read(uint2(sx, sy), lod);
-            if (u.is_luma8 != 0u) {
-                c = float4(c.r, c.r, c.r, 1.0f);
-            }
+            float4 c = expand_source(srcTex.read(uint2(sx, sy), lod), u.is_luma8, u.luma_trc_gamma);
             acc += c * wx;
             total_w += wx;
         }
@@ -206,14 +240,66 @@ private final class MetalZeroCopyResampler {
         return total_w > 0.0001f ? clamp(acc / total_w, 0.0f, 1.0f) : float4(0.0f);
     }
 
-    // Mip 生成：与 wgpu 侧 `fs_mip` 逐像素对齐的 2x2 盒式降采样。
-    //
-    // 不用硬件 `generateMipmaps(for:)`：实测在**奇数边长**上两者不等价
-    // （2508x3541 的第 1 级有 24 行最大差到 112/255，偶数边长则完全一致），
-    // 而 mip 内容是整条缩小链的输入，这点差异会一路放大到成图上
-    // （2508x3541 → 2560x1600 时最大 41/255）。macOS 必须和其余平台出同一张图，
-    // 所以这里照抄 wgpu 的采样几何：以上一级的归一化 uv 为中心，按 ±0.5 texel
-    // 取四点做线性采样，再等权平均。
+    // 无负瓣 2D 面积平均（AreaBox）：与 wgpu `filter_mode == 3u` 数学等价。
+    fragment float4 fs_area_box(
+        VertexOut in [[stage_in]],
+        texture2d<float> srcTex [[texture(0)]],
+        constant Uniforms& u [[buffer(0)]],
+        sampler lin [[sampler(0)]]
+    ) {
+        float px = in.position.x;
+        float py = in.position.y;
+        float min_x = u.render_offset_x;
+        float max_x = min_x + u.render_width;
+        float min_y = u.render_offset_y;
+        float max_y = min_y + u.render_height;
+        if (px < min_x || px >= max_x || py < min_y || py >= max_y) {
+            return float4(0.0f);
+        }
+
+        float2 local_uv = clamp(float2((px - min_x) / u.render_width, (py - min_y) / u.render_height), 0.0f, 1.0f);
+        if (u.scale >= 1.0f) {
+            return expand_source(srcTex.sample(lin, local_uv), u.is_luma8, u.luma_trc_gamma);
+        }
+
+        float step_x = u.src_width / max(u.render_width, 1.0f);
+        float step_y = u.src_height / max(u.render_height, 1.0f);
+        float center_x = local_uv.x * u.src_width;
+        float center_y = local_uv.y * u.src_height;
+        float x0 = center_x - 0.5f * step_x;
+        float x1 = center_x + 0.5f * step_x;
+        float y0 = center_y - 0.5f * step_y;
+        float y1 = center_y + 0.5f * step_y;
+
+        int max_w = int(u.src_width) - 1;
+        int max_h = int(u.src_height) - 1;
+        int ix0 = clamp(int(floor(x0)), 0, max_w);
+        int ix1 = clamp(int(ceil(x1)) - 1, 0, max_w);
+        int iy0 = clamp(int(floor(y0)), 0, max_h);
+        int iy1 = clamp(int(ceil(y1)) - 1, 0, max_h);
+        uint lod = uint(u.sample_lod);
+
+        float4 acc = float4(0.0f);
+        float total_w = 0.0f;
+        for (int sy = iy0; sy <= iy1; sy++) {
+            float wy = max(0.0f, min(y1, float(sy + 1)) - max(y0, float(sy)));
+            if (wy <= 0.0f) continue;
+            for (int sx = ix0; sx <= ix1; sx++) {
+                float wx = max(0.0f, min(x1, float(sx + 1)) - max(x0, float(sx)));
+                float w = wx * wy;
+                if (w <= 0.0f) continue;
+                float4 c = expand_source(srcTex.read(uint2(sx, sy), lod), u.is_luma8, u.luma_trc_gamma);
+                acc += c * w;
+                total_w += w;
+            }
+        }
+        if (total_w > 0.0001f) {
+            return clamp(acc / total_w, 0.0f, 1.0f);
+        }
+        return expand_source(srcTex.sample(lin, local_uv), u.is_luma8, u.luma_trc_gamma);
+    }
+
+    // Mip 生成：与 wgpu 侧 `fs_mip` 逐像素对齐的 2x2 盒式降采样（可选物理线性光平均）。
     fragment float4 fs_mip(
         VertexOut in [[stage_in]],
         texture2d<float> srcTex [[texture(0)]],
@@ -227,7 +313,25 @@ private final class MetalZeroCopyResampler {
         float4 b = srcTex.sample(lin, uv + float2(half_texel.x, -half_texel.y));
         float4 c = srcTex.sample(lin, uv + float2(-half_texel.x, half_texel.y));
         float4 d = srcTex.sample(lin, uv + float2(half_texel.x, half_texel.y));
-        return (a + b + c + d) * 0.25f;
+        if (u.mip_linear_light == 0u) {
+            return (a + b + c + d) * 0.25f;
+        }
+        if (u.is_luma8 != 0u) {
+            float ya = srgb_channel_to_linear(a.r);
+            float yb = srgb_channel_to_linear(b.r);
+            float yc = srgb_channel_to_linear(c.r);
+            float yd = srgb_channel_to_linear(d.r);
+            float y = linear_channel_to_srgb((ya + yb + yc + yd) * 0.25f);
+            return float4(y, y, y, 1.0f);
+        }
+        float3 rgb = linear_to_srgb((
+            srgb_to_linear(a.rgb) +
+            srgb_to_linear(b.rgb) +
+            srgb_to_linear(c.rgb) +
+            srgb_to_linear(d.rgb)
+        ) * 0.25f);
+        float alpha = (a.a + b.a + c.a + d.a) * 0.25f;
+        return float4(rgb, alpha);
     }
     """
 
@@ -236,9 +340,13 @@ private final class MetalZeroCopyResampler {
     private let textureCache: CVMetalTextureCache
     private let pipeH: MTLRenderPipelineState
     private let pipeV: MTLRenderPipelineState
+    private let pipeAreaBox: MTLRenderPipelineState
     private let pipeMip: MTLRenderPipelineState
     private let pipeMipR8: MTLRenderPipelineState
     private let linearSampler: MTLSamplerState
+    private var activeFilterMode: UInt32 = 1
+    private var linearLightMipmaps: Bool = false
+    private var lumaTrcGamma: Float = 0.0
 
     private var sourceCache: [CachedSourceTex] = []
     private let maxSourceSlots = 3
@@ -273,6 +381,7 @@ private final class MetalZeroCopyResampler {
             guard let vs = library.makeFunction(name: "vs_main"),
                   let fh = library.makeFunction(name: "fs_lanczos_h"),
                   let fv = library.makeFunction(name: "fs_lanczos_v"),
+                  let fa = library.makeFunction(name: "fs_area_box"),
                   let fm = library.makeFunction(name: "fs_mip") else {
                 return nil
             }
@@ -285,6 +394,11 @@ private final class MetalZeroCopyResampler {
             descV.vertexFunction = vs
             descV.fragmentFunction = fv
             descV.colorAttachments[0].pixelFormat = .bgra8Unorm
+
+            let descArea = MTLRenderPipelineDescriptor()
+            descArea.vertexFunction = vs
+            descArea.fragmentFunction = fa
+            descArea.colorAttachments[0].pixelFormat = .bgra8Unorm
 
             let descM = MTLRenderPipelineDescriptor()
             descM.vertexFunction = vs
@@ -309,6 +423,7 @@ private final class MetalZeroCopyResampler {
             self.textureCache = texCache
             self.pipeH = try dev.makeRenderPipelineState(descriptor: descH)
             self.pipeV = try dev.makeRenderPipelineState(descriptor: descV)
+            self.pipeAreaBox = try dev.makeRenderPipelineState(descriptor: descArea)
             self.pipeMip = try dev.makeRenderPipelineState(descriptor: descM)
             self.pipeMipR8 = try dev.makeRenderPipelineState(descriptor: descMR8)
             self.linearSampler = sampler
@@ -336,6 +451,26 @@ private final class MetalZeroCopyResampler {
         while frameCacheOrder.count > maxCachedFrames {
             let evicted = frameCacheOrder.removeFirst()
             frameCache.removeValue(forKey: evicted)
+        }
+    }
+
+    func setResampleConfig(filterMode: UInt32, linearLightMipmaps: Bool, lumaTrcGamma: Float) {
+        let normalizedFilter: UInt32 = (filterMode == 3) ? 3 : 1
+        let normalizedGamma: Float = (lumaTrcGamma.isFinite && lumaTrcGamma > 0.0) ? lumaTrcGamma : 0.0
+        let mipDomainChanged = self.linearLightMipmaps != linearLightMipmaps
+        let anyChanged = self.activeFilterMode != normalizedFilter
+            || mipDomainChanged
+            || self.lumaTrcGamma != normalizedGamma
+        self.activeFilterMode = normalizedFilter
+        self.linearLightMipmaps = linearLightMipmaps
+        self.lumaTrcGamma = normalizedGamma
+        if anyChanged {
+            frameCacheOrder.removeAll()
+            frameCache.removeAll()
+            if mipDomainChanged {
+                sourceCache.removeAll()
+            }
+            CVMetalTextureCacheFlush(textureCache, 0)
         }
     }
 
@@ -486,7 +621,9 @@ private final class MetalZeroCopyResampler {
                 filter_mode: 0,
                 is_luma8: isLuma8 ? 1 : 0,
                 sample_lod: 0,
-                residual_scale: 0.5
+                residual_scale: 0.5,
+                mip_linear_light: linearLightMipmaps ? 1 : 0,
+                luma_trc_gamma: lumaTrcGamma
             )
 
             let rpd = MTLRenderPassDescriptor()
@@ -619,36 +756,53 @@ private final class MetalZeroCopyResampler {
                     target_width: Float(targetWidth),
                     target_height: Float(targetHeight),
                     scale: scale,
-                    filter_mode: 1,
+                    filter_mode: activeFilterMode,
                     is_luma8: isLuma8 ? 1 : 0,
                     h_offset_x: hOffsetX,
                     sample_lod: 0,
-                    residual_scale: tileResidual
+                    residual_scale: tileResidual,
+                    mip_linear_light: linearLightMipmaps ? 1 : 0,
+                    luma_trc_gamma: lumaTrcGamma
                 )
 
-                let rpdH = MTLRenderPassDescriptor()
-                rpdH.colorAttachments[0].texture = midTex
-                rpdH.colorAttachments[0].loadAction = .dontCare
-                rpdH.colorAttachments[0].storeAction = .store
-                guard let encH = cb.makeRenderCommandEncoder(descriptor: rpdH) else { return false }
-                encH.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(tileMidW), height: Double(tileMipH), znear: 0, zfar: 1))
-                encH.setRenderPipelineState(pipeH)
-                encH.setFragmentTexture(sampledTex, index: 0)
-                encH.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
-                encH.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                encH.endEncoding()
+                if activeFilterMode == 3 {
+                    let rpdA = MTLRenderPassDescriptor()
+                    rpdA.colorAttachments[0].texture = dstTex
+                    rpdA.colorAttachments[0].loadAction = .load
+                    rpdA.colorAttachments[0].storeAction = .store
+                    guard let encA = cb.makeRenderCommandEncoder(descriptor: rpdA) else { return false }
+                    encA.setScissorRect(MTLScissorRect(x: offsetX + dx0, y: offsetY + dy0, width: dw, height: dh))
+                    encA.setRenderPipelineState(pipeAreaBox)
+                    encA.setFragmentTexture(sampledTex, index: 0)
+                    encA.setFragmentSamplerState(linearSampler, index: 0)
+                    encA.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+                    encA.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    encA.endEncoding()
+                } else {
+                    let rpdH = MTLRenderPassDescriptor()
+                    rpdH.colorAttachments[0].texture = midTex
+                    rpdH.colorAttachments[0].loadAction = .dontCare
+                    rpdH.colorAttachments[0].storeAction = .store
+                    guard let encH = cb.makeRenderCommandEncoder(descriptor: rpdH) else { return false }
+                    encH.setViewport(MTLViewport(originX: 0, originY: 0, width: Double(tileMidW), height: Double(tileMipH), znear: 0, zfar: 1))
+                    encH.setRenderPipelineState(pipeH)
+                    encH.setFragmentTexture(sampledTex, index: 0)
+                    encH.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+                    encH.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    encH.endEncoding()
 
-                let rpdV = MTLRenderPassDescriptor()
-                rpdV.colorAttachments[0].texture = dstTex
-                rpdV.colorAttachments[0].loadAction = .load
-                rpdV.colorAttachments[0].storeAction = .store
-                guard let encV = cb.makeRenderCommandEncoder(descriptor: rpdV) else { return false }
-                encV.setScissorRect(MTLScissorRect(x: offsetX + dx0, y: offsetY + dy0, width: dw, height: dh))
-                encV.setRenderPipelineState(pipeV)
-                encV.setFragmentTexture(midTex, index: 0)
-                encV.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
-                encV.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-                encV.endEncoding()
+                    let rpdV = MTLRenderPassDescriptor()
+                    rpdV.colorAttachments[0].texture = dstTex
+                    rpdV.colorAttachments[0].loadAction = .load
+                    rpdV.colorAttachments[0].storeAction = .store
+                    guard let encV = cb.makeRenderCommandEncoder(descriptor: rpdV) else { return false }
+                    encV.setScissorRect(MTLScissorRect(x: offsetX + dx0, y: offsetY + dy0, width: dw, height: dh))
+                    encV.setRenderPipelineState(pipeV)
+                    encV.setFragmentTexture(midTex, index: 0)
+                    encV.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+                    encV.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+                    encV.endEncoding()
+                }
 
                 dx0 += dstStep
             }
@@ -763,34 +917,51 @@ private final class MetalZeroCopyResampler {
             target_width: Float(targetWidth),
             target_height: Float(targetHeight),
             scale: scale,
-            filter_mode: 1,
+            filter_mode: activeFilterMode,
             is_luma8: isLuma8 ? 1 : 0,
             sample_lod: 0,
-            residual_scale: residualScale
+            residual_scale: residualScale,
+            mip_linear_light: linearLightMipmaps ? 1 : 0,
+            luma_trc_gamma: lumaTrcGamma
         )
 
-        let rpdH = MTLRenderPassDescriptor()
-        rpdH.colorAttachments[0].texture = midTex
-        rpdH.colorAttachments[0].loadAction = .dontCare
-        rpdH.colorAttachments[0].storeAction = .store
-        guard let encH = commandBuffer.makeRenderCommandEncoder(descriptor: rpdH) else { return false }
-        encH.setRenderPipelineState(pipeH)
-        encH.setFragmentTexture(srcTex, index: 0)
-        encH.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
-        encH.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encH.endEncoding()
+        if activeFilterMode == 3 {
+            let rpdA = MTLRenderPassDescriptor()
+            rpdA.colorAttachments[0].texture = dstTex
+            rpdA.colorAttachments[0].loadAction = .clear
+            rpdA.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+            rpdA.colorAttachments[0].storeAction = .store
+            guard let encA = commandBuffer.makeRenderCommandEncoder(descriptor: rpdA) else { return false }
+            encA.setRenderPipelineState(pipeAreaBox)
+            encA.setFragmentTexture(srcTex, index: 0)
+            encA.setFragmentSamplerState(linearSampler, index: 0)
+            encA.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+            encA.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encA.endEncoding()
+        } else {
+            let rpdH = MTLRenderPassDescriptor()
+            rpdH.colorAttachments[0].texture = midTex
+            rpdH.colorAttachments[0].loadAction = .dontCare
+            rpdH.colorAttachments[0].storeAction = .store
+            guard let encH = commandBuffer.makeRenderCommandEncoder(descriptor: rpdH) else { return false }
+            encH.setRenderPipelineState(pipeH)
+            encH.setFragmentTexture(srcTex, index: 0)
+            encH.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+            encH.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encH.endEncoding()
 
-        let rpdV = MTLRenderPassDescriptor()
-        rpdV.colorAttachments[0].texture = dstTex
-        rpdV.colorAttachments[0].loadAction = .clear
-        rpdV.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
-        rpdV.colorAttachments[0].storeAction = .store
-        guard let encV = commandBuffer.makeRenderCommandEncoder(descriptor: rpdV) else { return false }
-        encV.setRenderPipelineState(pipeV)
-        encV.setFragmentTexture(midTex, index: 0)
-        encV.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
-        encV.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
-        encV.endEncoding()
+            let rpdV = MTLRenderPassDescriptor()
+            rpdV.colorAttachments[0].texture = dstTex
+            rpdV.colorAttachments[0].loadAction = .clear
+            rpdV.colorAttachments[0].clearColor = MTLClearColorMake(0, 0, 0, 0)
+            rpdV.colorAttachments[0].storeAction = .store
+            guard let encV = commandBuffer.makeRenderCommandEncoder(descriptor: rpdV) else { return false }
+            encV.setRenderPipelineState(pipeV)
+            encV.setFragmentTexture(midTex, index: 0)
+            encV.setFragmentBytes(&uniforms, length: MemoryLayout<Uniforms>.size, index: 0)
+            encV.drawPrimitives(type: .triangle, vertexStart: 0, vertexCount: 3)
+            encV.endEncoding()
+        }
 
         commandBuffer.commit()
         commandBuffer.waitUntilCompleted()
@@ -842,6 +1013,7 @@ class GpuPresentBridgeMac: NSObject, FlutterTexture {
     private typealias FnPrepare = @convention(c) (UnsafeMutableRawPointer?, UInt32, UInt32, UInt32, UnsafeMutablePointer<UInt8>?, Int) -> Int32
     private typealias FnResize = @convention(c) (UnsafeMutableRawPointer?, UInt32, UInt32, UnsafeMutablePointer<UInt8>?, Int) -> Int32
     private typealias FnSetPrefetch = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
+    private typealias FnSetResampleConfig = @convention(c) (UnsafeMutableRawPointer?, Int32, Int32, Int32) -> Int32
     private typealias FnSetOriginalPreview = @convention(c) (UnsafeMutableRawPointer?, Int32) -> Int32
     private typealias FnSetEnhancedImage = @convention(c) (UnsafeMutableRawPointer?, UInt32, UnsafePointer<UInt8>?, Int, UInt32, UInt32, UnsafeMutablePointer<UInt8>?, Int) -> Int32
     private typealias FnGeneration = @convention(c) (UnsafeMutableRawPointer?) -> UInt64
@@ -858,6 +1030,7 @@ class GpuPresentBridgeMac: NSObject, FlutterTexture {
     private var fnPrepare: FnPrepare?
     private var fnResize: FnResize?
     private var fnSetPrefetch: FnSetPrefetch?
+    private var fnSetResampleConfig: FnSetResampleConfig?
     private var fnSetOriginalPreview: FnSetOriginalPreview?
     private var fnSetEnhancedImage: FnSetEnhancedImage?
     private var fnGeneration: FnGeneration?
@@ -991,6 +1164,7 @@ class GpuPresentBridgeMac: NSObject, FlutterTexture {
         fnPrepare = unsafeBitCast(dlsym(h, "rossi_gpu_present_prepare"), to: FnPrepare?.self)
         fnResize = unsafeBitCast(dlsym(h, "rossi_gpu_present_resize"), to: FnResize?.self)
         fnSetPrefetch = unsafeBitCast(dlsym(h, "rossi_gpu_present_set_prefetch"), to: FnSetPrefetch?.self)
+        fnSetResampleConfig = unsafeBitCast(dlsym(h, "rossi_gpu_present_set_resample_config"), to: FnSetResampleConfig?.self)
         fnSetOriginalPreview = unsafeBitCast(dlsym(h, "rossi_gpu_present_set_original_preview"), to: FnSetOriginalPreview?.self)
         fnSetEnhancedImage = unsafeBitCast(dlsym(h, "rossi_gpu_present_set_enhanced_image"), to: FnSetEnhancedImage?.self)
         fnGeneration = unsafeBitCast(dlsym(h, "rossi_gpu_present_generation"), to: FnGeneration?.self)
@@ -1053,6 +1227,31 @@ class GpuPresentBridgeMac: NSObject, FlutterTexture {
                 result(true)
             } else {
                 result(false)
+            }
+
+        case "setResampleConfig":
+            guard let args = call.arguments as? [String: Any] else {
+                result(FlutterError(code: "bad-arguments", message: "setResampleConfig 需要参数字典", details: nil))
+                return
+            }
+            let filterMode = (args["filterMode"] as? Int) ?? 1
+            let linearLightMipmaps = (args["linearLightMipmaps"] as? Bool) ?? false
+            let lumaGammaX100 = (args["lumaGammaX100"] as? Int) ?? 0
+            let gammaFloat: Float = lumaGammaX100 > 0 ? Float(lumaGammaX100) / 100.0 : 0.0
+            workerQueue.async(kind: .ordered) { [weak self] _ in
+                guard let self = self, !self.isDisposed else { return }
+                self.metalResampler?.setResampleConfig(
+                    filterMode: UInt32(max(1, filterMode)),
+                    linearLightMipmaps: linearLightMipmaps,
+                    lumaTrcGamma: gammaFloat
+                )
+                var accepted = self.metalResampler != nil
+                if let pres = self.presenter, let setCfg = self.fnSetResampleConfig {
+                    if setCfg(pres, Int32(filterMode), linearLightMipmaps ? 1 : 0, Int32(lumaGammaX100)) == 0 {
+                        accepted = true
+                    }
+                }
+                result(accepted)
             }
 
         case "setOriginalPreview":
