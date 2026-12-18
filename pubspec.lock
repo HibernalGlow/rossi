@@ -865,8 +865,8 @@ packages:
     dependency: transitive
     description:
       path: "upstream/fushi/packages/fushi_failures"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -874,8 +874,8 @@ packages:
     dependency: transitive
     description:
       path: "upstream/fushi/packages/fushi_ffi_view"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -883,17 +883,17 @@ packages:
     dependency: transitive
     description:
       path: "packages/fushi_video_player"
-      ref: "7d515b4e5a908a85597253b63a70a74449b36983"
-      resolved-ref: "7d515b4e5a908a85597253b63a70a74449b36983"
-      url: "https://github.com/HibernalGlow/playback-kit.git"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.1.0"
   fushi_web_core:
     dependency: transitive
     description:
       path: "upstream/fushi/packages/fushi_web_core"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -1553,8 +1553,8 @@ packages:
     dependency: transitive
     description:
       path: "packages/otoban_browser"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -1562,8 +1562,8 @@ packages:
     dependency: transitive
     description:
       path: "packages/otoban_reader_document"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -1571,8 +1571,8 @@ packages:
     dependency: transitive
     description:
       path: "packages/otoban_web_core"
-      ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
-      resolved-ref: "4b6a7e13c4234859a11e3428b0d089642856fdad"
+      ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
+      resolved-ref: a83230a802fb15e9f03ff411863b91234dd8e6f7
       url: "https://github.com/HibernalGlow/Otoban.git"
     source: git
     version: "0.0.0"
@@ -2262,6 +2262,14 @@ packages:
       url: "https://pub.dev"
     source: hosted
     version: "1.4.0"
+  undo:
+    dependency: transitive
+    description:
+      name: undo
+      sha256: "5c30ec5f993549b3179a8ca1480e16c219e9c9cbccb7b3561752b043b4d439e0"
+      url: "https://pub.dev"
+    source: hosted
+    version: "1.6.0"
   universal_io:
     dependency: transitive
     description:
@@ -2456,6 +2464,13 @@ packages:
     dependency: "direct main"
     description:
       path: "../../flutter/packages/venire_side_detail"
+      relative: true
+    source: path
+    version: "0.0.0"
+  venire_undo:
+    dependency: "direct overridden"
+    description:
+      path: "../../flutter/packages/venire_undo"
       relative: true
     source: path
     version: "0.0.0"
