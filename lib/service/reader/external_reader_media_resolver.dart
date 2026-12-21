@@ -84,6 +84,26 @@ final class ExternalReaderMediaResolver {
     return resolved;
   }
 
+  /// 仅查本地缓存的缩略图解析：优先走来源侧提供的纯缓存 [thumbnailFileResolver]，
+  /// 避免在等待原图期间发 RPC 或重新下载缩略图；旧调用方未提供时才回退 [tryResolveLocal]。
+  static Future<String?> tryResolveCachedThumbnail({
+    required String url,
+    required String source,
+    required String comicId,
+  }) async {
+    final entry = ExternalReaderMediaRegistry.instance.lookup(source, comicId);
+    if (entry == null) return null;
+    final thumbResolver = entry.thumbnailFileResolver;
+    if (thumbResolver != null) {
+      final resolved = await thumbResolver(url);
+      if (resolved == null || resolved.isEmpty) return null;
+      final file = File(resolved);
+      if (!await file.exists() || await file.length() == 0) return null;
+      return resolved;
+    }
+    return tryResolveLocal(url: url, source: source, comicId: comicId);
+  }
+
   /// 该来源是否已被登记为外部来源（决定是否绕开插件运行时）。
   static bool isExternal(String source, String comicId) {
     return ExternalReaderMediaRegistry.instance.lookup(source, comicId) !=

@@ -119,7 +119,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
   @override
   void initState() {
     super.initState();
-    _resolveThumbnailIfAvailable();
+    _thumbnailLocalPath = _readInitialThumbnailPath();
+    if (_thumbnailLocalPath == null) {
+      _resolveThumbnailIfAvailable();
+    }
   }
 
   @override
@@ -128,29 +131,44 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
     if (oldWidget.pictureInfo.url != widget.pictureInfo.url ||
         oldWidget.pictureInfo.cartoonId != widget.pictureInfo.cartoonId ||
         oldWidget.index != widget.index) {
-      _thumbnailLocalPath = null;
-      _resolveThumbnailIfAvailable();
+      _thumbnailLocalPath = _readInitialThumbnailPath();
+      if (_thumbnailLocalPath == null) {
+        _resolveThumbnailIfAvailable();
+      }
     }
+  }
+
+  String? _readInitialThumbnailPath() {
+    if (widget.pictureInfo.extern['isLocalGpu'] == true) return null;
+    final fromExtern =
+        (widget.pictureInfo.extern['thumbnailPath'] as String?)?.trim() ?? '';
+    if (fromExtern.isNotEmpty) return fromExtern;
+    final entry = ExternalReaderMediaRegistry.instance.lookup(
+      widget.pictureInfo.from,
+      widget.pictureInfo.cartoonId,
+    );
+    final mapped = entry?.pageThumbnailPaths[widget.index]?.trim() ?? '';
+    return mapped.isNotEmpty ? mapped : null;
   }
 
   void _resolveThumbnailIfAvailable() {
     if (widget.pictureInfo.extern['isLocalGpu'] == true) return;
     final from = widget.pictureInfo.from;
     final cartoonId = widget.pictureInfo.cartoonId;
+    final entry = ExternalReaderMediaRegistry.instance.lookup(from, cartoonId);
     var thumbUrl =
         (widget.pictureInfo.extern['thumbnailUrl'] as String?)?.trim() ?? '';
     if (thumbUrl.isEmpty && widget.index == 0) {
-      thumbUrl =
-          ExternalReaderMediaRegistry.instance
-              .lookup(from, cartoonId)
-              ?.coverUrl
-              ?.trim() ??
-          '';
+      thumbUrl = entry?.coverUrl?.trim() ?? '';
     }
-    if (thumbUrl.isEmpty || thumbUrl == widget.pictureInfo.url.trim()) return;
+    final hasCacheOnlyResolver = entry?.thumbnailFileResolver != null;
+    if (!hasCacheOnlyResolver &&
+        (thumbUrl.isEmpty || thumbUrl == widget.pictureInfo.url.trim())) {
+      return;
+    }
     final gen = ++_thumbnailResolveGen;
     unawaited(
-      ExternalReaderMediaResolver.tryResolveLocal(
+      ExternalReaderMediaResolver.tryResolveCachedThumbnail(
         url: thumbUrl,
         source: from,
         comicId: cartoonId,
@@ -559,6 +577,10 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                     fit: BoxFit.contain,
                     alignment: widget.imageAlignment,
                     gaplessPlayback: true,
+                    errorBuilder: (_, _, _) => placeholder(
+                      backgroundColor: backgroundColor,
+                      foregroundColor: foregroundColor,
+                    ),
                   ),
                 ),
                 if (loading)
@@ -606,7 +628,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                   resolvedPath,
                   backgroundColor: backgroundColor,
                 );
-                if (!hasThumb || isAnimatedOrVideo) return resolved;
+                if (!hasThumb || isAnimatedOrVideo || resolvedPath == thumbPath) {
+                  return resolved;
+                }
                 return Stack(
                   fit: StackFit.expand,
                   children: [buildThumbUnderlay(loading: false), resolved],
@@ -707,6 +731,13 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
         return 0;
       }
     }();
+    if (!isNetwork && sizeBytes == 0 && !File(videoPath).existsSync()) {
+      debugPrint(
+        '[RossiReader] unresolved non-network video path: '
+        'from=${widget.pictureInfo.from} comicId=${widget.pictureInfo.cartoonId} '
+        'path=$videoPath',
+      );
+    }
     final Widget surface = FutureBuilder<VideoSettings>(
       future: _videoSettingsLoadFuture,
       builder: (context, snapshot) => ValueListenableBuilder<VideoSettings>(
@@ -893,7 +924,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
           // 成品页与原图同像素尺寸，所以这一刀对它同样成立。
           slice: widget.slice,
           isAnimated: isAnimated,
-          fadeIn: _thumbnailLocalPath != null && !isAnimated,
+          fadeIn: _thumbnailLocalPath != null && _thumbnailLocalPath != imagePath && !isAnimated,
           onTrimResolved: (_) => _scheduleMagnifierReport(),
         ),
       ),

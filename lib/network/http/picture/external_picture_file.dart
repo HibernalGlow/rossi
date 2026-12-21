@@ -1,6 +1,7 @@
 import 'package:zephyr/network/http/picture/picture_result.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/external_reader_media_resolver.dart';
 import 'package:zephyr/video/model/video_media_kind.dart' show isVideoName;
 
@@ -16,12 +17,13 @@ final class ExternalPictureFile {
     required String url,
     Map<String, String> fallbackHeaders = const {},
     bool streamVideo = true,
+    bool isVideo = false,
   }) async {
     if (ExternalReaderMediaResolver.isPlaceholder(url, store.from)) {
       return '404';
     }
     final path = await store.canonicalCachePath();
-    final key = (path, '$url|$streamVideo');
+    final key = (path, '$url|$streamVideo|$isVideo');
     final current = _pending[key];
     if (current != null) return current;
     final operation = _resolve(
@@ -30,6 +32,7 @@ final class ExternalPictureFile {
       path,
       fallbackHeaders,
       streamVideo: streamVideo,
+      isVideo: isVideo,
     );
     _pending[key] = operation;
     try {
@@ -45,6 +48,7 @@ final class ExternalPictureFile {
     String path,
     Map<String, String> fallbackHeaders, {
     required bool streamVideo,
+    required bool isVideo,
   }) async {
     final existing = await store.findExisting();
     if (existing != null) return existing.path;
@@ -62,8 +66,16 @@ final class ExternalPictureFile {
     }
     // 外站视频页直接交回 URL，由 VideoPageSurface 在线流式播放（带来源 headers）。
     // 整段 fetchBytes 会把「点开视频」变成「等整段下载」，大文件还会撑爆内存。
-    if (streamVideo &&
-        (isVideoName(uri.path) || uri.queryParameters['venire_media'] == 'video')) {
+    final entry = ExternalReaderMediaRegistry.instance.lookup(
+      store.from,
+      store.cartoonId,
+    );
+    final isVideoTarget =
+        isVideo ||
+        (entry?.videoUrls.contains(url) ?? false) ||
+        isVideoName(uri.path) ||
+        uri.queryParameters['venire_media'] == 'video';
+    if (streamVideo && isVideoTarget) {
       return url;
     }
     final bytes = await ExternalReaderMediaResolver.fetchBytes(

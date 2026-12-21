@@ -10,6 +10,7 @@ import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/network/server/breeze_server_client.dart';
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
+import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/rust/rust_loader.dart';
 import 'package:zephyr/util/storage/get_path.dart';
@@ -147,6 +148,84 @@ void main() {
     expect(resolved, videoUrl);
     expect(await Directory(cacheRoot.path).list().toList(), isEmpty);
   });
+
+  test(
+    'external telegram-video:// URL resolves via imageFileResolver to local file',
+    () async {
+      final virtualUrl = Uri(
+        scheme: 'telegram-video',
+        host: '42',
+        path: '/12.mp4',
+        queryParameters: const {'venire_media': 'video'},
+      ).toString();
+      final downloadedVideo = File('${workspace.path}/tg_42_12.mp4')
+        ..writeAsBytesSync(const [0, 0, 0, 24, 102, 116, 121, 112]);
+      ExternalReaderMediaRegistry.instance.register(
+        ExternalReaderMediaEntry(
+          sourceId: 'telegram',
+          comicId: '42:12',
+          title: 'Telegram video',
+          pageUrls: [virtualUrl],
+          videoUrls: {virtualUrl},
+          imageFileResolver: (url) async =>
+              url == virtualUrl ? downloadedVideo.path : null,
+        ),
+      );
+
+      final resolved = await getCachePicture(
+        from: 'telegram',
+        url: virtualUrl,
+        path: '42:12_p0.mp4',
+        cartoonId: '42:12',
+        chapterId: '42:12::pages',
+        storageChapterId: '42:12',
+        pictureType: PictureType.page,
+        extern: const {'isExternal': true, 'isVideo': true},
+        applyRealSr: true,
+        usePlugin: false,
+      );
+
+      expect(resolved, downloadedVideo.path);
+    },
+  );
+
+  test(
+    'external loopback video stream without query marker passes through when marked as video',
+    () async {
+      final streamUrl = Uri(
+        scheme: 'http',
+        host: '127.0.0.1',
+        port: 49152,
+        path: '/session/media',
+      ).toString();
+      ExternalReaderMediaRegistry.instance.register(
+        ExternalReaderMediaEntry(
+          sourceId: 'telegram',
+          comicId: '42:13',
+          title: 'Telegram stream',
+          pageUrls: [streamUrl],
+          videoUrls: {streamUrl},
+          imageFileResolver: (_) async => null,
+        ),
+      );
+
+      final resolved = await getCachePicture(
+        from: 'telegram',
+        url: streamUrl,
+        path: '42:13_p0.mp4',
+        cartoonId: '42:13',
+        chapterId: '42:13::pages',
+        storageChapterId: '42:13',
+        pictureType: PictureType.page,
+        extern: const {'isExternal': true, 'isVideo': true},
+        applyRealSr: true,
+        usePlugin: false,
+      );
+
+      expect(resolved, streamUrl);
+      expect(await Directory(cacheRoot.path).list().toList(), isEmpty);
+    },
+  );
 
   tearDown(() async {
     DownloadServiceManager.instance = DownloadServiceManager(

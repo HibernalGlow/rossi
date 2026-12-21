@@ -49,6 +49,13 @@ bool _isVideoMediaUrl(String value) {
       uri?.queryParameters['venire_media'] == 'video';
 }
 
+bool _isHttpUrl(String value) {
+  final uri = Uri.tryParse(value.trim());
+  return uri != null &&
+      (uri.scheme == 'http' || uri.scheme == 'https') &&
+      uri.host.isNotEmpty;
+}
+
 void _throwIfDownloadCancelled(String taskGroupKey) {
   if (taskGroupKey.isNotEmpty && isDownloadCancelSignaled(taskGroupKey)) {
     throw const DownloadTaskCancelledException();
@@ -201,12 +208,11 @@ Future<String> getCachePicture({
   );
   if (url.contains("nopic-Male.gif")) return "nopic-Male.gif";
 
-  // Some virtual video endpoints have no video extension. Keep their explicit
-  // media marker through the reader pipeline so they never reach image/SR code.
-  if (_isVideoMediaUrl(url)) return url;
-
+  final isExplicitVideo = extern?['isVideo'] == true || _isVideoMediaUrl(url);
   final directPath = path.trim();
   if (directPath.isEmpty) {
+    // Some HTTP(S) streaming video endpoints have no local cache path.
+    if (isExplicitVideo && _isHttpUrl(url)) return url;
     return '404';
   }
 
@@ -253,7 +259,11 @@ Future<String> getCachePicture({
   if (breezeDownload != null) return breezeDownload;
 
   if (ExternalReaderMediaResolver.isExternal(resolvedFrom, cartoonId)) {
-    final file = await ExternalPictureFile.resolve(store: assetStore, url: url);
+    final file = await ExternalPictureFile.resolve(
+      store: assetStore,
+      url: url,
+      isVideo: extern?['isVideo'] == true,
+    );
     if (file == '404') return file;
     // The external queue promotes this same file through ExternalPictureFile.
     // The reader only renders it; it must not also write to the download root.
@@ -268,6 +278,10 @@ Future<String> getCachePicture({
     }
     return file;
   }
+
+  // Non-external HTTP(S) video endpoints stream directly without hitting image
+  // download or super-resolution code.
+  if (isExplicitVideo && _isHttpUrl(url)) return url;
 
   final newCacheFilePath = await assetStore.canonicalCachePath();
 

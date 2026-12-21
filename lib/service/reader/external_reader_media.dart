@@ -59,9 +59,11 @@ final class ExternalReaderMediaEntry {
     required this.comicId,
     required this.title,
     required this.pageUrls,
+    this.pageThumbnailPaths = const {},
     this.videoUrls = const {},
     this.headers = const {},
     this.imageFileResolver,
+    this.thumbnailFileResolver,
     this.mediaHeadersResolver,
     this.artistName,
     this.coverUrl,
@@ -88,9 +90,11 @@ final class ExternalReaderMediaEntry {
   final String comicId;
   final String title;
   final List<String> pageUrls;
+  final Map<int, String> pageThumbnailPaths;
   final Set<String> videoUrls;
   final Map<String, String> headers;
   final ExternalReaderFileResolver? imageFileResolver;
+  final ExternalReaderFileResolver? thumbnailFileResolver;
   final ExternalMediaHeadersResolver? mediaHeadersResolver;
   final String? artistName;
   final String? coverUrl;
@@ -321,6 +325,8 @@ class ExternalReaderMediaRegistry {
               'isExternal': true,
               if (isVideo) 'isVideo': true,
               if (isAnimated) 'isAnimated': true,
+              if ((entry.pageThumbnailPaths[i] ?? '').trim().isNotEmpty)
+                'thumbnailPath': entry.pageThumbnailPaths[i]!.trim(),
               if (i == 0 && (entry.coverUrl ?? '').trim().isNotEmpty)
                 'thumbnailUrl': entry.coverUrl!.trim(),
             },
