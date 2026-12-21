@@ -93,6 +93,7 @@ extension _ComicReadInitPart on _ComicReadPageState {
       onToggleMenu: _toggleVisibility,
       onSwitchBook:
           _bookNavigation?.switchBook ?? _shelfBookNavigation?.switchBook,
+      onSwitchChapter: (previous) => _switchChapterByAction(previous: previous),
       onToggleDesktopFullscreen: _lifecycleController.toggleDesktopFullscreen,
       onRefreshState: () => _refreshState(() {}),
       isScrollLockedByMultiTouch: () => _isScrollLockedByMultiTouch,
@@ -123,6 +124,8 @@ extension _ComicReadInitPart on _ComicReadPageState {
             ? seamlessCubit.canLoadNextChapter()
             : _jumpChapter.haveNext;
       },
+      onBoundaryChapterSwitch: (previous) =>
+          _handleBoundaryChapterSwitch(previous: previous),
     );
   }
 

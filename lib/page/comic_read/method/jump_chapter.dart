@@ -13,6 +13,7 @@ import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/service/reader/external_reader_chapters.dart';
+import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/toast.dart';
 
@@ -64,10 +65,17 @@ class JumpChapter {
   Future<void> jumpToChapter(BuildContext context, bool isPrev) async {
     final session = externalSession;
     if (session != null) {
+      final beforeId = session.current.id;
       await _openExternalChapter(
         context,
         () => session.openAdjacent(previous: isPrev),
       );
+      if (session.current.id != beforeId) {
+        SwitchToastService.instance.notifyChapterSwitch(
+          previous: isPrev,
+          chapterName: session.current.name,
+        );
+      }
       return;
     }
     final router = AutoRouter.of(context);
@@ -140,6 +148,10 @@ class JumpChapter {
     chapterExtern = ChapterExtern.from(useChapter.extern);
 
     if (!context.mounted) return;
+    SwitchToastService.instance.notifyChapterSwitch(
+      previous: isPrev,
+      chapterName: target.name,
+    );
     router.replace(
       ComicReadRoute(
         key: Key(Uuid().v4()),
@@ -177,8 +189,7 @@ class JumpChapter {
       isMounted: () => context.mounted,
       onLog: (op, error, stack) =>
           logger.w('$op failed: $error', stackTrace: stack),
-      formatMessage: (_) =>
-          session?.collection.loadFailedLabel ?? '章节加载失败',
+      formatMessage: (_) => session?.collection.loadFailedLabel ?? '章节加载失败',
       onNotify: (message) => showErrorToast(message, context: context),
       notice: _noticeGuard,
       noticeScope: scope,

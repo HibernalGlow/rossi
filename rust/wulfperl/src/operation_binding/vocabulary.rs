@@ -240,6 +240,8 @@ pub mod action {
     pub const PAGE_RIGHT: &str = "reader.page-right";
     pub const NEXT_BOOK: &str = "reader.next-book";
     pub const PREVIOUS_BOOK: &str = "reader.previous-book";
+    pub const NEXT_CHAPTER: &str = "reader.next-chapter";
+    pub const PREVIOUS_CHAPTER: &str = "reader.previous-chapter";
 
     // ── zoom ───────────────────────────────────────────────────────────────
     pub const ZOOM_IN: &str = "reader.zoom-in";
@@ -414,7 +416,7 @@ macro_rules! action_def {
 }
 
 /// Rossi 动作注册表（子集，见模块头注释）。
-pub const ACTION_CATALOG: [ActionDefinition; 60] = [
+pub const ACTION_CATALOG: [ActionDefinition; 62] = [
     action_def!(
         action::CONFIRM_RADIAL_MENU,
         "确认轮盘选项",
@@ -616,6 +618,18 @@ pub const ACTION_CATALOG: [ActionDefinition; 60] = [
     action_def!(
         action::PREVIOUS_BOOK,
         "上一个书籍",
+        ActionCategory::Navigation,
+        true
+    ),
+    action_def!(
+        action::NEXT_CHAPTER,
+        "下一章",
+        ActionCategory::Navigation,
+        true
+    ),
+    action_def!(
+        action::PREVIOUS_CHAPTER,
+        "上一章",
         ActionCategory::Navigation,
         true
     ),
@@ -892,6 +906,16 @@ mod tests {
             );
         }
         assert_eq!(action_definition("reader.nope"), None);
+
+        let next_chapter =
+            action_definition(action::NEXT_CHAPTER).expect("next-chapter registered");
+        assert_eq!(next_chapter.category, ActionCategory::Navigation);
+        assert!(next_chapter.implemented);
+
+        let prev_chapter =
+            action_definition(action::PREVIOUS_CHAPTER).expect("previous-chapter registered");
+        assert_eq!(prev_chapter.category, ActionCategory::Navigation);
+        assert!(prev_chapter.implemented);
     }
 
     #[test]

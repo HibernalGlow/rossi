@@ -2398,8 +2398,8 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '阅读器切换提示'
 	String get notifyTopicReaderSwitch => '阅读器切换提示';
 
-	/// zh-CN: '切书 / 翻页 / 触到最后一页那三条开关，在工作台的「切换提示」卡片里'
-	String get notifyTopicReaderSwitchHint => '切书 / 翻页 / 触到最后一页那三条开关，在工作台的「切换提示」卡片里';
+	/// zh-CN: '切书 / 切章 / 翻页 / 触到边界那四条开关，在工作台的「切换提示」卡片里'
+	String get notifyTopicReaderSwitchHint => '切书 / 切章 / 翻页 / 触到边界那四条开关，在工作台的「切换提示」卡片里';
 
 	/// zh-CN: '自动同步完成'
 	String get notifyTopicSyncAutoSuccess => '自动同步完成';
@@ -4793,6 +4793,10 @@ class Translations$reader$zh_CN {
 	String jumpToChapterMessage({required Object chapter}) => '是否要跳转到${chapter}？';
 
 	/// zh-CN: '跳转章节前确认'
+	String get pageTurnBoundarySwitchChapter => '翻页末尾触发上下章';
+
+	String get pageTurnBoundarySwitchChapterSubtitle => '在首页或末页继续翻页、过卷或拉动时自动切换上一章／下一章';
+
 	String get confirmChapterJump => '跳转章节前确认';
 
 	/// zh-CN: '默认关闭：点击上一章／下一章或过卷时直接跳转'
@@ -9579,6 +9583,10 @@ class Translations$workspace$zh_CN {
 
 	/// zh-CN: '已开 $activeCount / 3 项'
 	String switchToastActiveOf3({required Object activeCount}) => '已开 ${activeCount} / 3 项';
+	String switchToastActiveOf4({required Object activeCount}) => '已开 ${activeCount} / 4 项';
+	String get chapterSwitchToast => '切章提示';
+	String get toastOnChapterSwitch => '切换章节时显示提示';
+	String get toastOnChapterSwitchSubtitle => '切换上一章／下一章或翻页末尾跨章时提示';
 
 	/// zh-CN: '峰值 $value'
 	String peakAllocated({required Object value}) => '峰值 ${value}';
@@ -13867,7 +13875,7 @@ extension on Translations {
 			'settings.notifyTopicAction' => '操作反馈',
 			'settings.notifyTopicActionHint' => '点了按钮之后的回应，永远会显示，否则读起来像按钮坏了',
 			'settings.notifyTopicReaderSwitch' => '阅读器切换提示',
-			'settings.notifyTopicReaderSwitchHint' => '切书 / 翻页 / 触到最后一页那三条开关，在工作台的「切换提示」卡片里',
+			'settings.notifyTopicReaderSwitchHint' => '切书 / 切章 / 翻页 / 触到边界那四条开关，在工作台的「切换提示」卡片里',
 			'settings.notifyTopicSyncAutoSuccess' => '自动同步完成',
 			'settings.notifyTopicSyncAutoSuccessHint' => '每 5 分钟一次的定期同步；同一句话 10 分钟内最多响一次',
 			'settings.notifyTopicSyncAutoFailure' => '自动同步失败',
@@ -14657,6 +14665,8 @@ extension on Translations {
 			'reader.backToHome' => '返回首页',
 			'reader.jumpToChapterTitle' => '跳转',
 			'reader.jumpToChapterMessage' => ({required Object chapter}) => '是否要跳转到${chapter}？',
+			'reader.pageTurnBoundarySwitchChapter' => '翻页末尾触发上下章',
+			'reader.pageTurnBoundarySwitchChapterSubtitle' => '在首页或末页继续翻页、过卷或拉动时自动切换上一章／下一章',
 			'reader.confirmChapterJump' => '跳转章节前确认',
 			'reader.confirmChapterJumpSubtitle' => '默认关闭：点击上一章／下一章或过卷时直接跳转',
 			'reader.selectChapter' => '选择章节',
@@ -16170,6 +16180,10 @@ extension on Translations {
 			'workspace.insertTarget' => ({required Object name}) => '插入至：${name}',
 			'workspace.activeSwitchCount' => ({required Object activeCount}) => '${activeCount} 项开启',
 			'workspace.switchToastActiveOf3' => ({required Object activeCount}) => '已开 ${activeCount} / 3 项',
+			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '已开 ${activeCount} / 4 项',
+			'workspace.chapterSwitchToast' => '切章提示',
+			'workspace.toastOnChapterSwitch' => '切换章节时显示提示',
+			'workspace.toastOnChapterSwitchSubtitle' => '切换上一章／下一章或翻页末尾跨章时提示',
 			'workspace.peakAllocated' => ({required Object value}) => '峰值 ${value}',
 			'workspace.failedWith' => ({required Object error}) => '失败 · ${error}',
 			'workspace.registeredCount' => ({required Object n}) => '共 ${n} 个在册',

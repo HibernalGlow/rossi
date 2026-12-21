@@ -14,9 +14,11 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
         ? seamlessCubit.canLoadNextChapter()
         : _jumpChapter.haveNext;
 
+    final allowBoundarySwitch = readSetting.pageTurnBoundarySwitchChapter;
+
     return VerticalPullNavigator(
-      havePrev: canLoadPrev,
-      haveNext: canLoadNext,
+      havePrev: allowBoundarySwitch && canLoadPrev,
+      haveNext: allowBoundarySwitch && canLoadNext,
       onPrev: () async {
         if (!mounted) return;
         if (seamlessEnabled) {
@@ -29,6 +31,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
               result.targetGlobalSlot!,
               prependedSlotCount: result.prependedSlotCount,
             );
+            SwitchToastService.instance.notifyChapterSwitch(previous: true);
           }
           return;
         }
@@ -46,6 +49,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
               result.targetGlobalSlot!,
               prependedSlotCount: result.prependedSlotCount,
             );
+            SwitchToastService.instance.notifyChapterSwitch(previous: false);
           }
           return;
         }
@@ -188,6 +192,7 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
                   result.targetGlobalSlot!,
                   prependedSlotCount: result.prependedSlotCount,
                 );
+                SwitchToastService.instance.notifyChapterSwitch(previous: true);
               }
             }
           : null,
@@ -201,6 +206,9 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
                 await _jumpToGlobalSlot(
                   result.targetGlobalSlot!,
                   prependedSlotCount: result.prependedSlotCount,
+                );
+                SwitchToastService.instance.notifyChapterSwitch(
+                  previous: false,
                 );
               }
             }
@@ -221,5 +229,100 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
             }
           : (_) {},
     );
+  }
+
+  Future<void> _switchChapterByAction({required bool previous}) async {
+    if (_isChapterSwitching || !mounted) return;
+    _isChapterSwitching = true;
+    try {
+      await _jumpChapterWithOptionalConfirm(
+        previous: previous,
+        userInitiated: true,
+      );
+    } finally {
+      _isChapterSwitching = false;
+    }
+  }
+
+  Future<void> _handleBoundaryChapterSwitch({required bool previous}) async {
+    if (_isChapterSwitching || !mounted) return;
+    _isChapterSwitching = true;
+    try {
+      final readSetting = ref.readEffectiveReadSetting();
+      final seamlessCubit = context.read<ReaderSeamlessCubit>();
+      if (seamlessCubit.isSeamlessEnabled()) {
+        final canLoad = previous
+            ? seamlessCubit.canLoadPreviousChapter()
+            : seamlessCubit.canLoadNextChapter();
+        if (!canLoad) {
+          if (previous) {
+            SwitchToastService.instance.notifyFirstPage();
+          } else {
+            SwitchToastService.instance.notifyLastPage();
+          }
+          return;
+        }
+        final result = await seamlessCubit.triggerBoundary(
+          previous: previous,
+          readSetting: readSetting,
+        );
+        if (!mounted) return;
+        if (result.targetGlobalSlot != null) {
+          await _jumpToGlobalSlot(
+            result.targetGlobalSlot!,
+            prependedSlotCount: result.prependedSlotCount,
+          );
+          SwitchToastService.instance.notifyChapterSwitch(previous: previous);
+        } else if (!previous && result.didLoad) {
+          final currentSlot = context.read<ReaderCubit>().state.currentSlot;
+          final totalSlots = seamlessCubit.resolveTotalSlots(readSetting);
+          if (currentSlot + 1 < totalSlots) {
+            await _jumpToGlobalSlot(currentSlot + 1);
+            SwitchToastService.instance.notifyChapterSwitch(previous: false);
+          }
+        }
+        return;
+      }
+      await _jumpChapterWithOptionalConfirm(
+        previous: previous,
+        userInitiated: false,
+      );
+    } finally {
+      _isChapterSwitching = false;
+    }
+  }
+
+  Future<void> _jumpChapterWithOptionalConfirm({
+    required bool previous,
+    bool userInitiated = false,
+  }) async {
+    final hasTarget = previous ? _jumpChapter.havePrev : _jumpChapter.haveNext;
+    if (!hasTarget) {
+      if (userInitiated) {
+        SwitchToastService.instance.notifyChapterBoundary(
+          previous: previous,
+          userInitiated: true,
+        );
+      } else if (previous) {
+        SwitchToastService.instance.notifyFirstPage();
+      } else {
+        SwitchToastService.instance.notifyLastPage();
+      }
+      return;
+    }
+    if (ReaderChapterJumpPreference.confirmBeforeJump.value) {
+      final confirmed = await buttonDialog(
+        context,
+        t.reader.jumpToChapterTitle,
+        t.reader.jumpToChapterMessage(
+          chapter: previous ? t.reader.previousChapter : t.reader.nextChapter,
+        ),
+        useRootNavigator: comicInfo is ExternalReaderChapterLaunch
+            ? false
+            : null,
+      );
+      if (!confirmed || !mounted) return;
+    }
+    await _jumpChapter.jumpToChapter(context, previous);
   }
 }

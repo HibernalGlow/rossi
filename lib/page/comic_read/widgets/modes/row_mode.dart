@@ -240,19 +240,22 @@ class _RowModeWidgetState extends State<RowModeWidget> {
           final currentPixels = metrics.pixels;
           final maxPixels = metrics.maxScrollExtent;
           final threshold = MediaQuery.sizeOf(context).width / offset;
+          final allowBoundarySwitch = readSetting.pageTurnBoundarySwitchChapter;
 
           if (currentPixels < 0) {
-            if (currentPixels < -threshold && widget.havePrev) {
+            if (currentPixels < -threshold &&
+                allowBoundarySwitch &&
+                widget.havePrev) {
               jumpToPrev();
             }
           }
 
           if (currentPixels > maxPixels) {
             if (currentPixels > maxPixels + threshold) {
-              if (widget.haveNext) {
+              if (allowBoundarySwitch && widget.haveNext) {
                 jumpToNext();
               } else {
-                // 已到本书最后一页：越界回弹的每帧都会走到这里，
+                // 已到本书最后一页或已关闭翻页末尾切章：越界回弹的每帧都会走到这里，
                 // 由 SwitchToastService 内部 500ms 去重压回一条。
                 SwitchToastService.instance.notifyLastPage();
               }

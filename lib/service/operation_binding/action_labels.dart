@@ -16,6 +16,8 @@ import 'package:zephyr/service/operation_binding/operation_binding_store.dart';
 String actionLabel(BindingActionInfo entry) => switch (entry.id) {
   BindingAction.nextPage => t.settings.operationBindingActionNextPage,
   BindingAction.previousPage => t.settings.operationBindingActionPreviousPage,
+  BindingAction.nextChapter => t.reader.nextChapter,
+  BindingAction.previousChapter => t.reader.previousChapter,
   BindingAction.firstPage => t.settings.operationBindingActionFirstPage,
   BindingAction.lastPage => t.settings.operationBindingActionLastPage,
   BindingAction.pageLeft => t.settings.operationBindingActionPageLeft,

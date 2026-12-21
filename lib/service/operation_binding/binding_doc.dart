@@ -45,6 +45,8 @@ abstract final class BindingAction {
   static const previousPage = 'reader.previous-page';
   static const nextBook = 'reader.next-book';
   static const previousBook = 'reader.previous-book';
+  static const nextChapter = 'reader.next-chapter';
+  static const previousChapter = 'reader.previous-chapter';
   static const firstPage = 'reader.first-page';
   static const lastPage = 'reader.last-page';
   static const pageLeft = 'reader.page-left';

@@ -887,7 +887,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get notifyTopicAction => 'Action feedback';
 	@override String get notifyTopicActionHint => 'The reply after you tap something. Always shown, otherwise the button reads as broken';
 	@override String get notifyTopicReaderSwitch => 'Reader switch toasts';
-	@override String get notifyTopicReaderSwitchHint => 'Book / page / last-page switches live on the workspace\'s "Switch toast" card';
+	@override String get notifyTopicReaderSwitchHint => 'Book / chapter / page / boundary switches live on the workspace\'s "Switch toast" card';
 	@override String get notifyTopicSyncAutoSuccess => 'Auto sync succeeded';
 	@override String get notifyTopicSyncAutoSuccessHint => 'The periodic sync every 5 minutes; identical text is merged within 10 minutes';
 	@override String get notifyTopicSyncAutoFailure => 'Auto sync failed';
@@ -1708,6 +1708,8 @@ class _Translations$reader$en_US extends Translations$reader$zh_CN {
 	@override String get backToHome => 'Back to home';
 	@override String get jumpToChapterTitle => 'Jump';
 	@override String jumpToChapterMessage({required Object chapter}) => 'Jump to ${chapter}?';
+	@override String get pageTurnBoundarySwitchChapter => 'Switch chapters at page boundaries';
+	@override String get pageTurnBoundarySwitchChapterSubtitle => 'Switch to the previous or next chapter when turning, overscrolling, or pulling past the first or last page';
 	@override String get confirmChapterJump => 'Confirm before jumping chapters';
 	@override String get confirmChapterJumpSubtitle => 'Off by default: jump immediately from chapter buttons or overscroll';
 	@override String get selectChapter => 'Select chapter';
@@ -3478,6 +3480,10 @@ class _Translations$workspace$en_US extends Translations$workspace$zh_CN {
 	@override String insertTarget({required Object name}) => 'Insert into: ${name}';
 	@override String activeSwitchCount({required Object activeCount}) => '${activeCount} switches on';
 	@override String switchToastActiveOf3({required Object activeCount}) => '${activeCount} of 3 switches on';
+	@override String switchToastActiveOf4({required Object activeCount}) => '${activeCount} of 4 switches on';
+	@override String get chapterSwitchToast => 'Chapter-switch toast';
+	@override String get toastOnChapterSwitch => 'Show a toast when switching chapters';
+	@override String get toastOnChapterSwitchSubtitle => 'Pops when jumping chapters or crossing a chapter boundary';
 	@override String peakAllocated({required Object value}) => 'Peak ${value}';
 	@override String failedWith({required Object error}) => 'Failed · ${error}';
 	@override String registeredCount({required Object n}) => '${n} registered in total';
@@ -5479,7 +5485,7 @@ extension on TranslationsEnUs {
 			'settings.notifyTopicAction' => 'Action feedback',
 			'settings.notifyTopicActionHint' => 'The reply after you tap something. Always shown, otherwise the button reads as broken',
 			'settings.notifyTopicReaderSwitch' => 'Reader switch toasts',
-			'settings.notifyTopicReaderSwitchHint' => 'Book / page / last-page switches live on the workspace\'s "Switch toast" card',
+			'settings.notifyTopicReaderSwitchHint' => 'Book / chapter / page / boundary switches live on the workspace\'s "Switch toast" card',
 			'settings.notifyTopicSyncAutoSuccess' => 'Auto sync succeeded',
 			'settings.notifyTopicSyncAutoSuccessHint' => 'The periodic sync every 5 minutes; identical text is merged within 10 minutes',
 			'settings.notifyTopicSyncAutoFailure' => 'Auto sync failed',
@@ -6268,6 +6274,8 @@ extension on TranslationsEnUs {
 			'reader.backToHome' => 'Back to home',
 			'reader.jumpToChapterTitle' => 'Jump',
 			'reader.jumpToChapterMessage' => ({required Object chapter}) => 'Jump to ${chapter}?',
+			'reader.pageTurnBoundarySwitchChapter' => 'Switch chapters at page boundaries',
+			'reader.pageTurnBoundarySwitchChapterSubtitle' => 'Switch to the previous or next chapter when turning, overscrolling, or pulling past the first or last page',
 			'reader.confirmChapterJump' => 'Confirm before jumping chapters',
 			'reader.confirmChapterJumpSubtitle' => 'Off by default: jump immediately from chapter buttons or overscroll',
 			'reader.selectChapter' => 'Select chapter',
@@ -7781,6 +7789,10 @@ extension on TranslationsEnUs {
 			'workspace.insertTarget' => ({required Object name}) => 'Insert into: ${name}',
 			'workspace.activeSwitchCount' => ({required Object activeCount}) => '${activeCount} switches on',
 			'workspace.switchToastActiveOf3' => ({required Object activeCount}) => '${activeCount} of 3 switches on',
+			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '${activeCount} of 4 switches on',
+			'workspace.chapterSwitchToast' => 'Chapter-switch toast',
+			'workspace.toastOnChapterSwitch' => 'Show a toast when switching chapters',
+			'workspace.toastOnChapterSwitchSubtitle' => 'Pops when jumping chapters or crossing a chapter boundary',
 			'workspace.peakAllocated' => ({required Object value}) => 'Peak ${value}',
 			'workspace.failedWith' => ({required Object error}) => 'Failed · ${error}',
 			'workspace.registeredCount' => ({required Object n}) => '${n} registered in total',

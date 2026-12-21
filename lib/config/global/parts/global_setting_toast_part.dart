@@ -95,6 +95,9 @@ abstract class SwitchToastSettingState with _$SwitchToastSettingState {
     /// 切换书籍（含首次进入一本书）时显示提示。上游同款：默认关。
     @Default(false) bool enableBook,
 
+    /// 切换章节（含翻页末尾自动跨章）时显示提示。默认开。
+    @Default(true) bool enableChapter,
+
     /// 翻页时显示提示。
     @Default(false) bool enablePage,
 

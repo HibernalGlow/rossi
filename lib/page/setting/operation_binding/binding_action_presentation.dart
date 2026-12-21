@@ -87,8 +87,12 @@ Glyph bindingActionIcon(String id) => switch (id) {
   'reader.last-page' => ReaderActionGlyphs.lastPage,
   'reader.page-left' => AppGlyphs.arrowBack,
   'reader.page-right' => AppGlyphs.arrowForward,
-  'reader.previous-book' || 'video.previous-chapter' => AppGlyphs.skipPrevious,
-  'reader.next-book' || 'video.next-chapter' => AppGlyphs.skipNext,
+  'reader.previous-book' ||
+  'reader.previous-chapter' ||
+  'video.previous-chapter' => AppGlyphs.skipPrevious,
+  'reader.next-book' ||
+  'reader.next-chapter' ||
+  'video.next-chapter' => AppGlyphs.skipNext,
   'reader.zoom-in' => AppGlyphs.zoomIn,
   'reader.zoom-out' => ReaderActionGlyphs.zoomOut,
   'reader.fit-window' => AppGlyphs.fitScreen,

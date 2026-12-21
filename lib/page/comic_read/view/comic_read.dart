@@ -47,7 +47,10 @@ import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scop
 import 'package:zephyr/icons/icons.dart';
 import 'package:venire_design_system/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
+import 'package:zephyr/page/comic_read/widgets/dialogs/button_dialog.dart';
+import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
@@ -293,6 +296,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   int _einkTurnCount = 0;
   bool _isScrollLockedByMultiTouch = false;
   bool _isUserScrollActive = false; // 用户是否正在拖拽/惯性滚动列表
+  bool _isChapterSwitching = false;
   bool get _isHistory =>
       _type == ComicEntryType.history ||
       _type == ComicEntryType.historyAndDownload;

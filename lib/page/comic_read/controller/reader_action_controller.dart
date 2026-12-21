@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
@@ -25,6 +27,7 @@ class ReaderActionController {
   /// 由宿主在构造时传入，用于在最后一页再次向前翻页时给出边界提示。
   /// 未提供时视为「可继续」，退化为改造前的静默行为。
   final bool Function()? canAdvanceNext;
+  final Future<void> Function(bool previous)? onBoundaryChapterSwitch;
 
   ReaderActionController({
     required this.context,
@@ -34,6 +37,7 @@ class ReaderActionController {
     this.onBeforeTurnPage,
     this.isUserScrolling,
     this.canAdvanceNext,
+    this.onBoundaryChapterSwitch,
   });
 
   ReadSettingState get _readSetting => ref.readEffectiveReadSetting();
@@ -319,29 +323,36 @@ class ReaderActionController {
     if (onBeforeTurnPage?.call(isNext) ?? false) return;
     if (!pageController.hasClients) return;
 
-    // 已在最后一页、也没有下一话可续时，不再静默吞掉前进：
-    // 受 enableBoundaryToast 控制的「已是最后一页」提示走 SwitchToastService。
-    if (isNext) {
-      final total = _totalSlots;
-      final current = _currentSlot;
-      if (total > 0 &&
-          current >= total - 1 &&
-          !(canAdvanceNext?.call() ?? true)) {
-        SwitchToastService.instance.notifyLastPage();
-        return;
-      }
-    }
-
     final totalSlots = _totalSlots;
     if (totalSlots <= 0) return;
     // 明确维护目标：动画中途取 page.round() 会反复翻向同一页。
     final current =
         _pendingPageTarget ?? pageController.page?.round() ?? _currentSlot;
-    // 带动画的首尾越界仍交给 RowMode 的章节衔接；无动画沿用原来的夹取。
-    final targetSlot = (current + (isNext ? 1 : -1)).clamp(
-      _noAnimation ? 0 : -1,
-      _noAnimation ? totalSlots - 1 : totalSlots,
-    );
+
+    if (isNext && current >= totalSlots - 1) {
+      if (_readSetting.pageTurnBoundarySwitchChapter &&
+          (canAdvanceNext?.call() ?? true)) {
+        if (onBoundaryChapterSwitch != null) {
+          unawaited(onBoundaryChapterSwitch!(false));
+          return;
+        }
+      } else {
+        SwitchToastService.instance.notifyLastPage();
+        return;
+      }
+    }
+
+    if (!isNext && current <= 0) {
+      if (_readSetting.pageTurnBoundarySwitchChapter &&
+          onBoundaryChapterSwitch != null) {
+        unawaited(onBoundaryChapterSwitch!(true));
+        return;
+      }
+      SwitchToastService.instance.notifyFirstPage();
+      return;
+    }
+
+    final targetSlot = (current + (isNext ? 1 : -1)).clamp(0, totalSlots - 1);
     if (targetSlot == current) return;
     final generation = ++_pageTurnGeneration;
     if (_noAnimation) {

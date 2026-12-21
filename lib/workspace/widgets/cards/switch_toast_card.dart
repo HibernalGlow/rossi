@@ -75,6 +75,7 @@ class _SwitchToastCardState extends State<SwitchToastCard> {
 
   static int _activeTriggerCount(SwitchToastSettingState s) =>
       (s.enableBook ? 1 : 0) +
+      (s.enableChapter ? 1 : 0) +
       (s.enablePage ? 1 : 0) +
       (s.enableBoundaryToast ? 1 : 0);
 
@@ -104,7 +105,7 @@ class _SwitchToastCardState extends State<SwitchToastCard> {
             ExpressiveStatusPill(
               text: activeCount == 0
                   ? t.workspace.triggersAllOff
-                  : t.workspace.switchToastActiveOf3(activeCount: activeCount),
+                  : t.workspace.switchToastActiveOf4(activeCount: activeCount),
               icon: activeCount == 0 ? AppGlyphs.bellOff : AppGlyphs.bell,
               dot: false,
               compact: true,
@@ -116,6 +117,14 @@ class _SwitchToastCardState extends State<SwitchToastCard> {
               ExpressiveStatusPill(
                 text: t.workspace.bookSwitchToast,
                 icon: AppGlyphs.book,
+                dot: false,
+                compact: true,
+                tone: ExpressiveTone.primary,
+              ),
+            if (setting.enableChapter)
+              ExpressiveStatusPill(
+                text: t.workspace.chapterSwitchToast,
+                icon: AppGlyphs.skipNext,
                 dot: false,
                 compact: true,
                 tone: ExpressiveTone.primary,
@@ -175,6 +184,19 @@ class _SwitchToastCardState extends State<SwitchToastCard> {
                       .read<GlobalSettingCubit>()
                       .updateSwitchToastSetting(
                         (c) => c.copyWith(enableBook: v),
+                      ),
+                ),
+                ExpressiveToggleTile(
+                  title: t.workspace.toastOnChapterSwitch,
+                  subtitle: t.workspace.toastOnChapterSwitchSubtitle,
+                  icon: AppGlyphs.skipNext,
+                  shape: ExpressiveButtonShape.softBurst,
+                  activeTone: ExpressiveTone.primary,
+                  value: setting.enableChapter,
+                  onChanged: (v) => context
+                      .read<GlobalSettingCubit>()
+                      .updateSwitchToastSetting(
+                        (c) => c.copyWith(enableChapter: v),
                       ),
                 ),
                 ExpressiveToggleTile(

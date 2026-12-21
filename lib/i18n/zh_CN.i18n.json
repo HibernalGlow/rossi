@@ -763,7 +763,7 @@
     "notifyTopicAction": "操作反馈",
     "notifyTopicActionHint": "点了按钮之后的回应，永远会显示，否则读起来像按钮坏了",
     "notifyTopicReaderSwitch": "阅读器切换提示",
-    "notifyTopicReaderSwitchHint": "切书 / 翻页 / 触到最后一页那三条开关，在工作台的「切换提示」卡片里",
+    "notifyTopicReaderSwitchHint": "切书 / 切章 / 翻页 / 触到边界那四条开关，在工作台的「切换提示」卡片里",
     "notifyTopicSyncAutoSuccess": "自动同步完成",
     "notifyTopicSyncAutoSuccessHint": "每 5 分钟一次的定期同步；同一句话 10 分钟内最多响一次",
     "notifyTopicSyncAutoFailure": "自动同步失败",
@@ -1557,6 +1557,8 @@
     "backToHome": "返回首页",
     "jumpToChapterTitle": "跳转",
     "jumpToChapterMessage": "是否要跳转到$chapter？",
+    "pageTurnBoundarySwitchChapter": "翻页末尾触发上下章",
+    "pageTurnBoundarySwitchChapterSubtitle": "在首页或末页继续翻页、过卷或拉动时自动切换上一章／下一章",
     "confirmChapterJump": "跳转章节前确认",
     "confirmChapterJumpSubtitle": "默认关闭：点击上一章／下一章或过卷时直接跳转",
     "selectChapter": "选择章节",
@@ -3844,7 +3846,11 @@
     "noMoreHistory": "没有更早的记录了",
     "continueNextHint": "接着上次的看",
     "openAll": "全部",
-    "toolsStandaloneHint": "与阅读设置同步"
+    "toolsStandaloneHint": "与阅读设置同步",
+    "switchToastActiveOf4": "已开 $activeCount / 4 项",
+    "chapterSwitchToast": "切章提示",
+    "toastOnChapterSwitch": "切换章节时显示提示",
+    "toastOnChapterSwitchSubtitle": "切换上一章／下一章或翻页末尾跨章时提示"
   },
   "ocr": {
     "title": "漫画翻译（成品页）",

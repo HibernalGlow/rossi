@@ -764,7 +764,7 @@
     "notifyTopicAction": "Action feedback",
     "notifyTopicActionHint": "The reply after you tap something. Always shown, otherwise the button reads as broken",
     "notifyTopicReaderSwitch": "Reader switch toasts",
-    "notifyTopicReaderSwitchHint": "Book / page / last-page switches live on the workspace's \"Switch toast\" card",
+    "notifyTopicReaderSwitchHint": "Book / chapter / page / boundary switches live on the workspace's \"Switch toast\" card",
     "notifyTopicSyncAutoSuccess": "Auto sync succeeded",
     "notifyTopicSyncAutoSuccessHint": "The periodic sync every 5 minutes; identical text is merged within 10 minutes",
     "notifyTopicSyncAutoFailure": "Auto sync failed",
@@ -1557,6 +1557,8 @@
     "backToHome": "Back to home",
     "jumpToChapterTitle": "Jump",
     "jumpToChapterMessage": "Jump to $chapter?",
+    "pageTurnBoundarySwitchChapter": "Switch chapters at page boundaries",
+    "pageTurnBoundarySwitchChapterSubtitle": "Switch to the previous or next chapter when turning, overscrolling, or pulling past the first or last page",
     "confirmChapterJump": "Confirm before jumping chapters",
     "confirmChapterJumpSubtitle": "Off by default: jump immediately from chapter buttons or overscroll",
     "selectChapter": "Select chapter",
@@ -3844,7 +3846,11 @@
     "noMoreHistory": "No earlier records",
     "continueNextHint": "Pick up where you left off",
     "openAll": "All",
-    "toolsStandaloneHint": "Synced with reading settings"
+    "toolsStandaloneHint": "Synced with reading settings",
+    "switchToastActiveOf4": "$activeCount of 4 switches on",
+    "chapterSwitchToast": "Chapter-switch toast",
+    "toastOnChapterSwitch": "Show a toast when switching chapters",
+    "toastOnChapterSwitchSubtitle": "Pops when jumping chapters or crossing a chapter boundary"
   },
   "ocr": {
     "title": "Manga Translation (Finished Pages)",

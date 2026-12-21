@@ -35,6 +35,7 @@ class ReaderActionDispatcher {
     required this.onConfirmRadialMenu,
     this.onBeforePageTurn,
     this.onSwitchBook,
+    this.onSwitchChapter,
   });
 
   final BuildContext context;
@@ -55,6 +56,7 @@ class ReaderActionDispatcher {
   /// 本来就不该被归位打断，所以它不补。
   final VoidCallback? onBeforePageTurn;
   final Future<void> Function(bool forward)? onSwitchBook;
+  final Future<void> Function(bool previous)? onSwitchChapter;
 
   ReadSettingState get _readSetting =>
       context.read<GlobalSettingCubit>().state.readSetting;
@@ -162,6 +164,13 @@ class ReaderActionDispatcher {
         final switchBook = onSwitchBook;
         if (switchBook == null) return false;
         unawaited(switchBook(actionId == BindingAction.nextBook));
+        return true;
+
+      case BindingAction.nextChapter:
+      case BindingAction.previousChapter:
+        final switchChapter = onSwitchChapter;
+        if (switchChapter == null) return false;
+        unawaited(switchChapter(actionId == BindingAction.previousChapter));
         return true;
 
       case BindingAction.pageLeft:

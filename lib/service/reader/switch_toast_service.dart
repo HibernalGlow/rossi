@@ -16,6 +16,7 @@
 
 import 'package:flutter/foundation.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/service/notify/notify_topic.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
 import 'package:zephyr/util/toast/switch_toast_template.dart';
 import 'package:zephyr/widgets/toast.dart';
@@ -125,10 +126,48 @@ class SwitchToastService {
     // 上游把 title 加粗、description 跟在下面；Rossi 的 ToastCard 同款两行。
     // 只剩一条时不占用标题位 —— 提示条对空正文会直接丢弃（见 ToastOverlayController）。
     if (description.isEmpty) {
-      showInfoToast(resolvedTitle);
+      notifyAmbient(NotifyTopic.readerSwitch, resolvedTitle);
     } else {
-      showInfoToast(description, title: resolvedTitle);
+      notifyAmbient(
+        NotifyTopic.readerSwitch,
+        description,
+        title: resolvedTitle,
+      );
     }
+  }
+
+  /// 阅读器切到上一章 / 下一章（含翻页末尾跨章）时调用；受
+  /// [SwitchToastSettingState.enableChapter] 控制，统一走 [NotifyTopic.readerSwitch]。
+  void notifyChapterSwitch({required bool previous, String? chapterName}) {
+    final settings = _settings;
+    if (!settings.enableChapter) return;
+    final direction = previous ? '已切换到上一章' : '已切换到下一章';
+    final name = chapterName?.trim() ?? '';
+    if (name.isEmpty) {
+      _publishRaw(direction);
+    } else {
+      _publishRaw(name, title: direction);
+    }
+  }
+
+  /// 章节边界提示（已无上一章 / 已无下一章）。
+  ///
+  /// 当用户通过操作绑定显式触发切章时传 `userInitiated: true`，绕过
+  /// [SwitchToastSettingState.enableBoundaryToast] 的静音，给予明确操作反馈。
+  void notifyChapterBoundary({
+    required bool previous,
+    bool userInitiated = false,
+  }) {
+    final settings = _settings;
+    if (!userInitiated && !settings.enableBoundaryToast) return;
+    _publishRaw(previous ? '已经是第一章' : '已经是最后一章', userInitiated: userInitiated);
+  }
+
+  /// 阅读器在「第一页 / 首页越界」边界处调用；受 [SwitchToastSettingState.enableBoundaryToast] 控制。
+  void notifyFirstPage() {
+    final settings = _settings;
+    if (!settings.enableBoundaryToast) return;
+    _publishRaw('已经是第一页');
   }
 
   /// 阅读器在「最后一页 / 末页越界」边界处调用；受 [SwitchToastSettingState.enableBoundaryToast] 控制。
@@ -143,8 +182,12 @@ class SwitchToastService {
     _publishRaw(message);
   }
 
-  void _publishRaw(String message) {
-    final key = message;
+  void _publishRaw(
+    String message, {
+    String? title,
+    bool userInitiated = false,
+  }) {
+    final key = title == null ? message : '$title\n$message';
     final now = DateTime.now();
     if (key == _lastKey &&
         _lastShownAt != null &&
@@ -153,7 +196,12 @@ class SwitchToastService {
     }
     _lastKey = key;
     _lastShownAt = now;
-    showInfoToast(message);
+    notifyAmbient(
+      NotifyTopic.readerSwitch,
+      message,
+      title: title,
+      userInitiated: userInitiated,
+    );
   }
 
   /// 变量表与上游 `switchToastContext` 对齐；Rossi 拿不到的键

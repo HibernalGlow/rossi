@@ -614,6 +614,8 @@ _ReadSettingState _$ReadSettingStateFromJson(
   sidePaddingEnabled: json['sidePaddingEnabled'] as bool? ?? false,
   sidePaddingPercent: (json['sidePaddingPercent'] as num?)?.toInt() ?? 10,
   showChapterTransitionCard: json['showChapterTransitionCard'] as bool? ?? true,
+  pageTurnBoundarySwitchChapter:
+      json['pageTurnBoundarySwitchChapter'] as bool? ?? true,
   volumeKeyPageTurn: json['volumeKeyPageTurn'] as bool? ?? true,
   volumeKeyPageTurnDistancePercent:
       (json['volumeKeyPageTurnDistancePercent'] as num?)?.toInt() ?? 72,
@@ -754,6 +756,7 @@ Map<String, dynamic> _$ReadSettingStateToJson(
   'sidePaddingEnabled': instance.sidePaddingEnabled,
   'sidePaddingPercent': instance.sidePaddingPercent,
   'showChapterTransitionCard': instance.showChapterTransitionCard,
+  'pageTurnBoundarySwitchChapter': instance.pageTurnBoundarySwitchChapter,
   'volumeKeyPageTurn': instance.volumeKeyPageTurn,
   'volumeKeyPageTurnDistancePercent': instance.volumeKeyPageTurnDistancePercent,
   'doubleTapZoom': instance.doubleTapZoom,
@@ -1011,6 +1014,7 @@ _SwitchToastSettingState _$SwitchToastSettingStateFromJson(
   Map<String, dynamic> json,
 ) => _SwitchToastSettingState(
   enableBook: json['enableBook'] as bool? ?? false,
+  enableChapter: json['enableChapter'] as bool? ?? true,
   enablePage: json['enablePage'] as bool? ?? false,
   enableBoundaryToast: json['enableBoundaryToast'] as bool? ?? false,
   bookTitleTemplate: json['bookTitleTemplate'] as String? ?? '已切换到 {{book.displayName}}（第 {{book.currentPageDisplay}} / {{book.totalPages}} 页）',
@@ -1028,6 +1032,7 @@ Map<String, dynamic> _$SwitchToastSettingStateToJson(
   _SwitchToastSettingState instance,
 ) => <String, dynamic>{
   'enableBook': instance.enableBook,
+  'enableChapter': instance.enableChapter,
   'enablePage': instance.enablePage,
   'enableBoundaryToast': instance.enableBoundaryToast,
   'bookTitleTemplate': instance.bookTitleTemplate,

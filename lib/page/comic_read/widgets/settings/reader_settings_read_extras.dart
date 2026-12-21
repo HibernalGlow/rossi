@@ -42,6 +42,15 @@ class _ReaderReadExtras extends StatelessWidget {
             (current) => current.copyWith(readWhileDownloading: value),
           ),
         ),
+        _SettingsSwitchTile(
+          title: t.reader.pageTurnBoundarySwitchChapter,
+          subtitle: t.reader.pageTurnBoundarySwitchChapterSubtitle,
+          value: setting.pageTurnBoundarySwitchChapter,
+          onChanged: (value) => context.updateEffectiveReadSetting(
+            setting,
+            (current) => current.copyWith(pageTurnBoundarySwitchChapter: value),
+          ),
+        ),
         if (!context.isEditingPerComic)
           _SettingsSwitchTile(
             title: t.reader.confirmChapterJump,

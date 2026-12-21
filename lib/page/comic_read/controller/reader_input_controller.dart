@@ -50,6 +50,7 @@ class ReaderInputController {
     required this.buildColumnMode,
     required this.buildRowMode,
     this.onSwitchBook,
+    this.onSwitchChapter,
   });
 
   final WidgetRef ref;
@@ -62,6 +63,7 @@ class ReaderInputController {
   final TransformationController transformationController;
   final VoidCallback onToggleMenu;
   final Future<void> Function(bool forward)? onSwitchBook;
+  final Future<void> Function(bool previous)? onSwitchChapter;
   final Future<void> Function() _onToggleDesktopFullscreen;
   final VoidCallback onRefreshState;
   final bool Function() isScrollLockedByMultiTouch;
@@ -108,6 +110,7 @@ class ReaderInputController {
         onConfirmRadialMenu: ReaderRadialMenu.confirm,
         onBeforePageTurn: restoreScaleForPageTurnAction,
         onSwitchBook: onSwitchBook,
+        onSwitchChapter: onSwitchChapter,
       );
 
   /// 当前可用的绑定表（裸数组 JSON）。`null` = 不走绑定表：
