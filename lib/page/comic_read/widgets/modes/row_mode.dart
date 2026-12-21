@@ -65,6 +65,7 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
   @override
   void dispose() {
     _pageChangedTimer?.cancel();
+    ReaderActivityGate.instance.setScrolling(false);
     super.dispose();
   }
 

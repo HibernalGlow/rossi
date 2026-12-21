@@ -58,6 +58,12 @@ class _ColumnModeWidgetState extends ConsumerState<ColumnModeWidget> {
   bool get _isDoublePage => widget.enableDoublePage;
 
   @override
+  void dispose() {
+    widget.onUserScrollActiveChanged(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final scrollConfig = ref.watch(
       localPreferenceProvider.select(

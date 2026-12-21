@@ -166,7 +166,7 @@ class EpisodeDownloadController {
     final downloadedIds = await DownloadServiceManager.instance
         .downloadedChapterIds(from: from, comicId: comicId);
     final tasks = await database.downloadTasks.listByComicId(comicId);
-    if (recordKey != _recordKey || comicId != _comicId) return;
+    if (recordKey != _recordKey || comicId != _comicId || _paused) return;
     _updateStatus(
       downloadedIds: downloadedIds,
       taskSnaps: _buildTaskSnaps(tasks),

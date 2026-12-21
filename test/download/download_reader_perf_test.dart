@@ -1,9 +1,12 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/page/comic_info/widgets/episode_download_controller.dart';
+import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/download/reader_activity_gate.dart';
+import 'package:zephyr/service/reader/reader_history_service.dart';
 
 import '../test_helper.dart';
 
@@ -149,5 +152,90 @@ void main() {
     gate.exitReader();
     expect(gate.isReaderActive, isFalse);
     expect(gate.effectiveDownloadConcurrency(5), 5);
+  });
+
+  test('ReaderHistoryService.stop 在周期写库进行中仍补写最终页码', () async {
+    final service = ReaderHistoryService.instance;
+    await service.loadHistory(
+      source: 'test_plugin',
+      comicId: 'hist-stop-flush',
+      comicInfo: {
+        'comicInfo': {
+          'id': 'hist-stop-flush',
+          'title': '测试历史补写',
+          'titleMeta': const [],
+          'description': '',
+          'cover': {'id': '', 'url': '', 'name': ''},
+          'metadata': const [],
+        },
+      },
+    );
+    service.markLoaded();
+
+    var currentPage = 3;
+    service.startPeriodicSave(
+      () => HistorySnapshot(
+        pageIndex: currentPage,
+        chapterOrder: 1,
+        epInfo: NormalComicEpInfo(epId: 'ep-1', epName: '第1话'),
+      ),
+    );
+
+    // 等首个 500ms 周期触发写入。
+    await Future<void>.delayed(const Duration(milliseconds: 580));
+    // 立即翻页并调用 stop()，即使上一轮 write 仍在 worker 中也应补写最终页码。
+    currentPage = 9;
+    service.stop();
+
+    UnifiedComicHistory? persisted;
+    for (var i = 0; i < 40; i++) {
+      await Future<void>.delayed(const Duration(milliseconds: 50));
+      persisted = await database.histories.getByKey(
+        'test_plugin:hist-stop-flush',
+      );
+      if (persisted?.pageIndex == 9) break;
+    }
+    expect(persisted, isNotNull);
+    expect(persisted!.pageIndex, 9);
+  });
+
+  test('EpisodeDownloadController 暂停后忽略滞后初始化结果，恢复时拉取最新状态', () async {
+    await database.downloadTasks.put(
+      DownloadTask()
+        ..comicId = 'pause-comic'
+        ..comicName = '暂停测试漫画'
+        ..isCompleted = false
+        ..isDownloading = false
+        ..status = '等待中'
+        ..taskInfo = _taskJson(
+          from: 'test_plugin',
+          comicId: 'pause-comic',
+          comicName: '暂停测试漫画',
+          chapterId: 'ep-1',
+          order: 1,
+        ),
+    );
+
+    final controller = EpisodeDownloadController();
+    addTearDown(controller.dispose);
+
+    controller.attach(
+      from: 'test_plugin',
+      comicId: 'pause-comic',
+      comicTitle: '暂停测试漫画',
+      allowDownload: true,
+    );
+    // 立即进入后台暂停：滞后的 _loadInitial 不应把旧快照推进 statusCubit。
+    controller.pause();
+    await Future<void>.delayed(const Duration(milliseconds: 80));
+    expect(controller.statusCubit.state.taskSnaps, isEmpty);
+
+    // 恢复后应主动拉取最新任务快照。
+    controller.resume();
+    for (var i = 0; i < 30; i++) {
+      if (controller.statusCubit.state.taskSnaps.isNotEmpty) break;
+      await Future<void>.delayed(const Duration(milliseconds: 30));
+    }
+    expect(controller.statusCubit.state.taskSnaps.containsKey('ep-1'), isTrue);
   });
 }

@@ -60,6 +60,8 @@ class DownloadQueueManager {
   String _downloadingTaskKey = "";
 
   bool _isProcessing = false;
+  bool _processQueueRunning = false;
+  bool _recheckQueueAfterRun = false;
   StreamSubscription? _watchSubscription;
   Timer? _startupResumeTimer;
   bool _startupResumeWaiting = false;
@@ -346,199 +348,213 @@ class DownloadQueueManager {
 
   /// 统一的队列处理入口
   Future<void> _processQueue({bool bypassStartupResumeDelay = false}) async {
-    final allPendingTasks = await _runnableTasks();
-    final pendingTasks = bypassStartupResumeDelay || !_startupResumeWaiting
-        ? allPendingTasks
-        : allPendingTasks
-              .where((task) => !_startupResumeTaskIds.contains(task.id))
-              .toList();
-    logger.d('_processQueue: 发现 ${pendingTasks.length} 个待处理任务');
+    if (_processQueueRunning) {
+      _recheckQueueAfterRun = true;
+      return;
+    }
+    _processQueueRunning = true;
+    var scheduleNext = false;
+    try {
+      final allPendingTasks = await _runnableTasks();
+      final pendingTasks = bypassStartupResumeDelay || !_startupResumeWaiting
+          ? allPendingTasks
+          : allPendingTasks
+                .where((task) => !_startupResumeTaskIds.contains(task.id))
+                .toList();
+      logger.d('_processQueue: 发现 ${pendingTasks.length} 个待处理任务');
 
-    if (pendingTasks.isEmpty) {
-      if (_startupResumeWaiting && allPendingTasks.isNotEmpty) {
+      if (pendingTasks.isEmpty) {
+        if (_startupResumeWaiting && allPendingTasks.isNotEmpty) {
+          _isProcessing = false;
+          return;
+        }
+        if (BreezePlatform.isMacOS) {
+          MacOSActivity.stop();
+        }
         _isProcessing = false;
+        if (BreezePlatform.isAndroid) {
+          await ForegroundTaskService.instance.stop();
+        } else if (BreezePlatform.isOhos) {
+          await OhosBackgroundTaskService.instance.stop();
+        } else if (BreezePlatform.isIOS) {
+          await IosBackgroundKeepAliveService.instance.stop();
+        }
         return;
       }
+
       if (BreezePlatform.isMacOS) {
-        MacOSActivity.stop();
+        MacOSActivity.start();
       }
-      _isProcessing = false;
-      if (BreezePlatform.isAndroid) {
-        await ForegroundTaskService.instance.stop();
-      } else if (BreezePlatform.isOhos) {
-        await OhosBackgroundTaskService.instance.stop();
+      if (BreezePlatform.isOhos) {
+        await OhosBackgroundTaskService.instance.start();
       } else if (BreezePlatform.isIOS) {
-        await IosBackgroundKeepAliveService.instance.stop();
+        await IosBackgroundKeepAliveService.instance.start();
       }
-      return;
-    }
+      _isProcessing = true;
 
-    if (BreezePlatform.isMacOS) {
-      MacOSActivity.start();
-    }
-    if (BreezePlatform.isOhos) {
-      await OhosBackgroundTaskService.instance.start();
-    } else if (BreezePlatform.isIOS) {
-      await IosBackgroundKeepAliveService.instance.start();
-    }
-    _isProcessing = true;
-
-    final reporter = DownloadNotificationReporter();
-    reporter.setOnUpdate((comicName, message, percent) {
-      _progressController.add(
-        DownloadProgress(
-          comicName: comicName,
-          message: message,
-          percent: percent,
-        ),
+      final reporter = DownloadNotificationReporter();
+      reporter.setOnUpdate((comicName, message, percent) {
+        _progressController.add(
+          DownloadProgress(
+            comicName: comicName,
+            message: message,
+            percent: percent,
+          ),
+        );
+      });
+      final dbTask = pendingTasks.first;
+      final task = dbTask.taskInfo;
+      logger.d(
+        '_processQueue: 处理任务 id=${dbTask.id}, comicId=${dbTask.comicId}, taskInfo=${task != null}',
       );
-    });
-    final dbTask = pendingTasks.first;
-    final task = dbTask.taskInfo;
-    logger.d(
-      '_processQueue: 处理任务 id=${dbTask.id}, comicId=${dbTask.comicId}, taskInfo=${task != null}',
-    );
 
-    if (task == null) {
-      logger.w("任务 ${dbTask.comicName} 无任务信息，直接清理");
-      await database.downloadTasks.removeById(dbTask.id);
-      Future.microtask(() => _processQueue());
-      return;
-    }
+      if (task == null) {
+        logger.w("任务 ${dbTask.comicName} 无任务信息，直接清理");
+        await database.downloadTasks.removeById(dbTask.id);
+        scheduleNext = true;
+        return;
+      }
 
-    final taskKey = task.taskKey;
-    if (_downloadingTaskKey == taskKey) {
-      logger.w("重复添加任务 ${task.comicName}");
-      _isProcessing = false;
-      Future.microtask(() => _processQueue());
-      return;
-    }
+      final taskKey = task.taskKey;
+      if (_downloadingTaskKey == taskKey) {
+        logger.w("重复添加任务 ${task.comicName}");
+        _isProcessing = false;
+        scheduleNext = true;
+        return;
+      }
 
-    _downloadingTaskKey = taskKey;
-    prepareDownloadCancelSignal(taskKey);
+      _downloadingTaskKey = taskKey;
+      prepareDownloadCancelSignal(taskKey);
 
-    dbTask.isDownloading = true;
-    dbTask.status = t.download.statusStartDownload;
-    dbTask.taskInfo = task.copyWith(
-      stateCode: 'running',
-      phaseCode: 'preparingRuntime',
-      attempt: task.attempt + 1,
-      lastErrorCode: '',
-      lastErrorMessage: '',
-    );
-    logger.d("dbTask.status: ${dbTask.status}");
-    await database.downloadTasks.put(dbTask);
+      dbTask.isDownloading = true;
+      dbTask.status = t.download.statusStartDownload;
+      dbTask.taskInfo = task.copyWith(
+        stateCode: 'running',
+        phaseCode: 'preparingRuntime',
+        attempt: task.attempt + 1,
+        lastErrorCode: '',
+        lastErrorMessage: '',
+      );
+      logger.d("dbTask.status: ${dbTask.status}");
+      await database.downloadTasks.put(dbTask);
 
-    final displayName = _taskDisplayName(task);
-    _progressController.add(
-      DownloadProgress(
-        comicName: displayName,
-        message: t.download.statusStartDownload,
-      ),
-    );
-
-    try {
-      reporter.updateComicName(displayName);
-      await unifiedDownloadTask(reporter, task, taskId: dbTask.id);
-
-      logger.d("任务 $displayName 完成");
-
+      final displayName = _taskDisplayName(task);
       _progressController.add(
         DownloadProgress(
           comicName: displayName,
-          message: t.download.notificationCompleteTitle,
-          isCompleted: true,
-          percent: 100,
+          message: t.download.statusStartDownload,
         ),
       );
 
-      if (!BreezePlatform.isAndroid) {
-        showSuccessToast(
-          t.download.toastDownloadComplete(comicName: displayName),
-        );
-      }
-      await reporter.sendNotification(
-        t.download.notificationCompleteTitle,
-        t.download.toastDownloadComplete(comicName: displayName),
-      );
+      try {
+        reporter.updateComicName(displayName);
+        await unifiedDownloadTask(reporter, task, taskId: dbTask.id);
 
-      if (!(await shouldKeepDownloadHistory())) {
-        await clearCompletedTasks();
-        logger.d('_processQueue: 任务完成并按设置清理历史');
-      }
-    } catch (e, s) {
-      if (await _isTaskCancelledOrMarked(dbTask.id, e)) {
-        logger.i('任务已取消: $displayName');
-        await _removeCancelledTaskRecord(dbTask.id, taskKey);
+        logger.d("任务 $displayName 完成");
 
         _progressController.add(
           DownloadProgress(
             comicName: displayName,
-            message: t.download.statusCancelling,
+            message: t.download.notificationCompleteTitle,
+            isCompleted: true,
+            percent: 100,
           ),
         );
-      } else {
-        if (await _isTaskGoneOrCompleted(dbTask.id)) {
-          logger.i('任务状态已变更，跳过失败回写: $displayName');
+
+        if (!BreezePlatform.isAndroid) {
+          showSuccessToast(
+            t.download.toastDownloadComplete(comicName: displayName),
+          );
+        }
+        await reporter.sendNotification(
+          t.download.notificationCompleteTitle,
+          t.download.toastDownloadComplete(comicName: displayName),
+        );
+
+        if (!(await shouldKeepDownloadHistory())) {
+          await clearCompletedTasks();
+          logger.d('_processQueue: 任务完成并按设置清理历史');
+        }
+      } catch (e, s) {
+        if (await _isTaskCancelledOrMarked(dbTask.id, e)) {
+          logger.i('任务已取消: $displayName');
           await _removeCancelledTaskRecord(dbTask.id, taskKey);
+
           _progressController.add(
             DownloadProgress(
               comicName: displayName,
               message: t.download.statusCancelling,
             ),
           );
-          return;
-        }
+        } else {
+          if (await _isTaskGoneOrCompleted(dbTask.id)) {
+            logger.i('任务状态已变更，跳过失败回写: $displayName');
+            await _removeCancelledTaskRecord(dbTask.id, taskKey);
+            _progressController.add(
+              DownloadProgress(
+                comicName: displayName,
+                message: t.download.statusCancelling,
+              ),
+            );
+            return;
+          }
 
-        logger.e("任务 $displayName 失败", error: e, stackTrace: s);
+          logger.e("任务 $displayName 失败", error: e, stackTrace: s);
 
-        await _taskRepository.flushTaskWrites(taskKey);
-        final currentDbTask = await database.downloadTasks.getById(dbTask.id);
-        if (currentDbTask == null || currentDbTask.isCompleted) return;
-        final currentPayload =
-            _taskRepository.readPayload(currentDbTask) ?? task;
-        currentDbTask.isDownloading = false;
-        currentDbTask.status = t.download.notificationFailedTitle;
-        currentDbTask.taskInfo = currentPayload.copyWith(
-          stateCode: 'failed',
-          phaseCode: 'retryWaiting',
-          lastErrorCode: e.runtimeType.toString(),
-          lastErrorMessage: e.toString(),
-        );
-        await database.downloadTasks.put(currentDbTask);
+          await _taskRepository.flushTaskWrites(taskKey);
+          final currentDbTask = await database.downloadTasks.getById(dbTask.id);
+          if (currentDbTask == null || currentDbTask.isCompleted) return;
+          final currentPayload =
+              _taskRepository.readPayload(currentDbTask) ?? task;
+          currentDbTask.isDownloading = false;
+          currentDbTask.status = t.download.notificationFailedTitle;
+          currentDbTask.taskInfo = currentPayload.copyWith(
+            stateCode: 'failed',
+            phaseCode: 'retryWaiting',
+            lastErrorCode: e.runtimeType.toString(),
+            lastErrorMessage: e.toString(),
+          );
+          await database.downloadTasks.put(currentDbTask);
 
-        _progressController.add(
-          DownloadProgress(
-            comicName: displayName,
-            message: t.download.notificationFailedTitle,
-            isFailed: true,
-          ),
-        );
+          _progressController.add(
+            DownloadProgress(
+              comicName: displayName,
+              message: t.download.notificationFailedTitle,
+              isFailed: true,
+            ),
+          );
 
-        final failureDialogShown = await _showFailureRetryDialog(
-          task: currentDbTask,
-          error: e,
-        );
-        if (!failureDialogShown && !BreezePlatform.isAndroid) {
-          showErrorToast(
+          final failureDialogShown = await _showFailureRetryDialog(
+            task: currentDbTask,
+            error: e,
+          );
+          if (!failureDialogShown && !BreezePlatform.isAndroid) {
+            showErrorToast(
+              t.download.toastDownloadFailed(
+                comicName: displayName,
+                error: normalizeSearchErrorMessage(e),
+              ),
+            );
+          }
+          await reporter.sendNotification(
+            t.download.notificationFailedTitle,
             t.download.toastDownloadFailed(
               comicName: displayName,
               error: normalizeSearchErrorMessage(e),
             ),
           );
         }
-        await reporter.sendNotification(
-          t.download.notificationFailedTitle,
-          t.download.toastDownloadFailed(
-            comicName: displayName,
-            error: normalizeSearchErrorMessage(e),
-          ),
-        );
+      } finally {
+        clearDownloadCancelSignal(taskKey);
+        _downloadingTaskKey = "";
+        scheduleNext = true;
       }
     } finally {
-      clearDownloadCancelSignal(taskKey);
-      _downloadingTaskKey = "";
-      Future.microtask(() => _processQueue());
+      _processQueueRunning = false;
+      if (scheduleNext || _recheckQueueAfterRun) {
+        _recheckQueueAfterRun = false;
+        Future.microtask(() => _processQueue());
+      }
     }
   }
 
@@ -764,6 +780,10 @@ class DownloadQueueManager {
 
     Future<void> handleTaskTableChanged() async {
       if (_isProcessing) return;
+      if (_processQueueRunning) {
+        _recheckQueueAfterRun = true;
+        return;
+      }
       if (checkingQueue) {
         checkPending = true;
         return;
@@ -773,12 +793,20 @@ class DownloadQueueManager {
         while (true) {
           checkPending = false;
           if (_isProcessing) break;
+          if (_processQueueRunning) {
+            _recheckQueueAfterRun = true;
+            break;
+          }
 
           if (!_startupResumeWaiting) {
             final incompleteCount = await database.downloadTasks
                 .countIncomplete();
-            if (incompleteCount > 0 && !_isProcessing) {
+            if (incompleteCount > 0 &&
+                !_isProcessing &&
+                !_processQueueRunning) {
               unawaited(_processQueue());
+            } else if (incompleteCount > 0 && _processQueueRunning) {
+              _recheckQueueAfterRun = true;
             }
           } else {
             final tasks = await database.downloadTasks.listIncomplete();
@@ -788,8 +816,12 @@ class DownloadQueueManager {
             final hasNewTaskDuringStartupDelay = pendingTasks.any(
               (task) => !_startupResumeTaskIds.contains(task.id),
             );
-            if (hasNewTaskDuringStartupDelay && !_isProcessing) {
+            if (hasNewTaskDuringStartupDelay &&
+                !_isProcessing &&
+                !_processQueueRunning) {
               unawaited(_processQueue(bypassStartupResumeDelay: true));
+            } else if (hasNewTaskDuringStartupDelay && _processQueueRunning) {
+              _recheckQueueAfterRun = true;
             }
           }
 
@@ -806,7 +838,10 @@ class DownloadQueueManager {
         )
         .listen((_) => unawaited(handleTaskTableChanged()));
 
-    if (!_startupResumeWaiting && startupTasks.isNotEmpty && !_isProcessing) {
+    if (!_startupResumeWaiting &&
+        startupTasks.isNotEmpty &&
+        !_isProcessing &&
+        !_processQueueRunning) {
       unawaited(_processQueue());
     }
   }
@@ -817,6 +852,7 @@ class DownloadQueueManager {
     _startupResumeTimer?.cancel();
     _startupResumeTimer = null;
     _startupResumeWaiting = false;
+    _recheckQueueAfterRun = false;
     _startupResumeTaskIds.clear();
   }
 
