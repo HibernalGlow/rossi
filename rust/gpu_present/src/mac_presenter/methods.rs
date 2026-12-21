@@ -640,6 +640,7 @@ impl MacPresenter {
         target_width: u32,
         target_height: u32,
         mark_current: bool,
+        preview: Option<&mut dyn FnMut(&PagePixels, u64)>,
     ) -> Result<(Arc<PagePixels>, u64, bool, bool, f64)> {
         let t_decode = Instant::now();
         let _foreground = if mark_current {
@@ -725,7 +726,12 @@ impl MacPresenter {
                 // 必须走 native：这条是**冷缓存第一次**取页，每本书的第 1 页都落在这里。
                 // 用 `page_pixels`（RGBA）会把灰阶页展开成 4 通道，R8 直通对它等于没生效 ——
                 // 而首屏那页正是最该省内存的一页。缓存本来就能存 luma（预取那边早就在存）。
-                let p = Arc::new(source.page_pixels_native(index)?);
+                let p = Arc::new(match preview.filter(|_| mark_current) {
+                    Some(emit) => source.page_pixels_with_preview(index, &mut |page| {
+                        emit(page, self.source_epoch)
+                    })?,
+                    None => source.page_pixels_native(index)?,
+                });
                 let mut c = self
                     .shared_cache
                     .cache

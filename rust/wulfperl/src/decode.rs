@@ -309,6 +309,13 @@ pub fn decode_rgba_scaled(bytes: &[u8], target_width: Option<u32>) -> Result<Pag
 /// - 原生 8-bit 灰阶漫画页保留为 1 通道 Luma8（`R8Unorm`，RAM/VRAM/上传带宽直降 75%）；
 /// - 彩色或带透明通道页输出 4 通道 RGBA8。
 pub fn decode_native(bytes: &[u8]) -> Result<PagePixels> {
+    native_with_preview(bytes, None)
+}
+
+pub(crate) fn native_with_preview(
+    bytes: &[u8],
+    _preview: Option<&mut dyn FnMut(&PagePixels)>,
+) -> Result<PagePixels> {
     if is_jpeg(bytes) {
         if jpeg_is_grayscale(bytes) {
             if let Ok(pixels) = try_decode_jpeg_luma8(bytes) {
@@ -319,6 +326,14 @@ pub fn decode_native(bytes: &[u8]) -> Result<PagePixels> {
         }
     }
 
+    #[cfg(feature = "jxl-rs-mt")]
+    let image = if crate::jxl_backend::sniff_jxl(bytes) {
+        let decoded = crate::jxl_backend::decode_threaded(bytes, true, _preview)?;
+        crate::exif_orientation::orient_still(decoded, bytes)
+    } else {
+        decode(bytes)?
+    };
+    #[cfg(not(feature = "jxl-rs-mt"))]
     let image = decode(bytes)?;
     let (source_width, source_height) = (image.width(), image.height());
     if let DynamicImage::ImageLuma8(gray) = image {
@@ -331,7 +346,7 @@ pub fn decode_native(bytes: &[u8]) -> Result<PagePixels> {
             rgba: gray.into_raw(),
         });
     }
-    let rgba = image.to_rgba8();
+    let rgba = image.into_rgba8();
     let (width, height) = rgba.dimensions();
     Ok(PagePixels {
         width,

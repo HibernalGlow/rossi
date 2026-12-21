@@ -47,6 +47,16 @@ pub const ACTIVE_BACKEND: &str = if cfg!(feature = "jxl-rs-mt") {
 /// 只支持 8-bit 整型输出（漫画页全是）；Float / 16-bit 显式报错，不静默降级。
 #[cfg(feature = "jxl-rs-mt")]
 pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
+    decode_threaded(bytes, false, None)
+}
+
+#[cfg(feature = "jxl-rs-mt")]
+pub(crate) fn decode_threaded(
+    bytes: &[u8],
+    native: bool,
+    preview: Option<&mut dyn FnMut(&crate::PagePixels)>,
+) -> Result<DynamicImage> {
+    use crate::jxl_progressive;
     use jxl::api::{
         JxlColorType, JxlDataFormat, JxlDecoder as ApiJxlDecoder, JxlDecoderOptions,
         JxlOutputBuffer, JxlParallelRunner, JxlParallelRunnerFun, JxlPixelFormat, ProcessingResult,
@@ -93,7 +103,10 @@ pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
         }
     }
 
-    let mut input: &[u8] = bytes; // &[u8] 自带 JxlBitstreamInput 实现
+    let boundary = preview
+        .as_ref()
+        .and_then(|_| jxl_progressive::lf_end(bytes));
+    let mut input = &bytes[..boundary.unwrap_or(bytes.len())];
     let mut runner = RayonRunner;
 
     let decoder = ApiJxlDecoder::<states::Initialized>::new(JxlDecoderOptions::default());
@@ -118,6 +131,7 @@ pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
             match (g, a) {
                 (true, false) => (image::ColorType::L8, JxlColorType::Grayscale),
                 (true, true) => (image::ColorType::La8, JxlColorType::GrayscaleAlpha),
+                (false, false) if native => (image::ColorType::Rgba8, JxlColorType::Rgba),
                 (false, false) => (image::ColorType::Rgb8, JxlColorType::Rgb),
                 (false, true) => (image::ColorType::Rgba8, JxlColorType::Rgba),
             }
@@ -134,14 +148,42 @@ pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
     let bytes_per_row = width as usize * bpp;
     let mut buf = vec![0u8; bytes_per_row * height as usize];
     {
+        let frame = match decoder.process(&mut input, Some(&mut runner))? {
+            ProcessingResult::NeedsMoreInput { mut fallback, .. } if boundary.is_some() => {
+                let end = boundary.unwrap();
+                if color_type == image::ColorType::Rgba8 && input.is_empty() {
+                    let mut output = [JxlOutputBuffer::new(
+                        &mut buf,
+                        height as usize,
+                        bytes_per_row,
+                    )];
+                    if fallback
+                        .flush_pixels(&mut output, Some(&mut runner))
+                        .unwrap_or(false)
+                        && let Some(pixels) = jxl_progressive::compact(&buf, width, height)
+                        && let Some(emit) = preview
+                    {
+                        emit(&pixels);
+                    }
+                }
+                input = &bytes[end - input.len()..];
+                fallback.process(&mut input, Some(&mut runner))?
+            }
+            result => {
+                if let Some(end) = boundary {
+                    input = &bytes[end - input.len()..];
+                }
+                result
+            }
+        };
+        let ProcessingResult::Complete {
+            result: mut frame_decoder,
+        } = frame
+        else {
+            bail!("JXL 输入被截断（帧头未读完）");
+        };
         let mut output = JxlOutputBuffer::new(&mut buf, height as usize, bytes_per_row);
         let outputs = std::slice::from_mut(&mut output);
-        // 不带 output buffers 再 process 一次：拿「帧信息已就绪」的帧解码器。
-        // NeedsMoreInput 的 fallback 是同状态，可重试。
-        let mut frame_decoder = match decoder.process(&mut input, Some(&mut runner))? {
-            ProcessingResult::Complete { result } => result,
-            ProcessingResult::NeedsMoreInput { .. } => bail!("JXL 输入被截断（帧头未读完）"),
-        };
         loop {
             match frame_decoder.process(&mut input, outputs, Some(&mut runner))? {
                 ProcessingResult::Complete { .. } => break,

@@ -78,6 +78,8 @@ pub mod zip_loader;
 pub mod final_pipeline;
 #[cfg(any(feature = "jxl-rs-mt", feature = "jxl-rs-1t", feature = "jxl-oxide"))]
 pub mod jxl_backend;
+#[cfg(feature = "jxl-rs-mt")]
+mod jxl_progressive;
 pub mod local_adjust;
 pub mod margin_fit;
 pub mod media_formats;
@@ -357,6 +359,16 @@ impl LocalSource {
     pub fn page_pixels_native(&self, index: usize) -> Result<PagePixels> {
         self.ensure_core_decodable(index)?;
         decode_native(&self.page_bytes(index)?)
+    }
+
+    /// 前台取页。临时预览仅在同步回调内有效，返回值始终为完整页。
+    pub fn page_pixels_with_preview(
+        &self,
+        index: usize,
+        preview: &mut dyn FnMut(&PagePixels),
+    ) -> Result<PagePixels> {
+        self.ensure_core_decodable(index)?;
+        decode::native_with_preview(&self.page_bytes(index)?, Some(preview))
     }
 
     /// 取一页的像素（RGBA8），按 `target_width` 降采样。

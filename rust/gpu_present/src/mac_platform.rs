@@ -258,6 +258,37 @@ pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
     err_buf: *mut u8,
     err_len: usize,
 ) -> i32 {
+    rossi_gpu_present_acquire_page_pixels_progressive(
+        presenter,
+        index,
+        target_width,
+        target_height,
+        mark_current,
+        out_words,
+        out_words_len,
+        err_buf,
+        err_len,
+        None,
+        std::ptr::null_mut(),
+    )
+}
+
+/// 可选前台预览。回调在当前线程同步执行，借用到返回为止（owner=0）。
+/// 此时仍持有呈现器锁，回调不得重入。最终结果的所有权与原 ABI 相同。
+#[no_mangle]
+pub extern "C" fn rossi_gpu_present_acquire_page_pixels_progressive(
+    presenter: *mut c_void,
+    index: u32,
+    target_width: u32,
+    target_height: u32,
+    mark_current: i32,
+    out_words: *mut u64,
+    out_words_len: usize,
+    err_buf: *mut u8,
+    err_len: usize,
+    on_preview: Option<extern "C" fn(*mut c_void, *const u64, usize)>,
+    context: *mut c_void,
+) -> i32 {
     ffi_guard_i32(err_buf, err_len, -1, || {
         let Some(holder) = (unsafe { borrow(presenter) }) else {
             write_err(err_buf, err_len, "presenter 指针为空");
@@ -272,11 +303,34 @@ pub extern "C" fn rossi_gpu_present_acquire_page_pixels(
             write_err(err_buf, err_len, "呈现器尚未就绪");
             return -1;
         };
+        let mut emit = |pixels: &PagePixels, epoch: u64| {
+            if let Some(callback) = on_preview {
+                let words: [u64; BORROWED_PIXELS_WORDS] = [
+                    pixels.rgba.as_ptr() as usize as u64,
+                    pixels.width.into(),
+                    pixels.height.into(),
+                    pixels.source_width.into(),
+                    pixels.source_height.into(),
+                    0,
+                    epoch,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
+                callback(context, words.as_ptr(), words.len());
+            }
+        };
         match inner.acquire_page_pixels(
             index as usize,
             target_width,
             target_height,
             mark_current != 0,
+            if on_preview.is_some() {
+                Some(&mut emit)
+            } else {
+                None
+            },
         ) {
             Ok((pixels, epoch, used_enhanced, decode_hit, decode_ms)) => {
                 let rgba_ptr = pixels.rgba.as_ptr() as usize as u64;
