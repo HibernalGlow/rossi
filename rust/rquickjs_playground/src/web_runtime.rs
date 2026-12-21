@@ -496,6 +496,8 @@ pub fn install_host_bindings(
     }
     globals.set("__sourcemap_lookup", Func::from(sourcemap_lookup))?;
     crate::html::js_binding::install(ctx)?;
+    crate::xml::js_binding::install(ctx)?;
+    crate::regex::js_binding::install(ctx)?;
     Ok(())
 }
 

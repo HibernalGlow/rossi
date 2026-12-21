@@ -4,9 +4,11 @@ pub mod fetch;
 pub mod fetch_timeout;
 pub mod fs;
 pub mod native;
+pub mod regex;
 pub mod runtime;
 pub mod support;
 pub mod task_runtime;
+pub mod xml;
 
 use serde_json::{Map, Value, json};
 use std::path::PathBuf;
