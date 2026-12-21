@@ -488,7 +488,7 @@ class _CoverCaption extends StatelessWidget {
       child: DecoratedBox(
         decoration: BoxDecoration(
           gradient: LinearGradient(
-            colors: [Colors.transparent, Colors.black.withValues(alpha: .62)],
+            colors: [Colors.transparent, Colors.black.withValues(alpha: .72)],
             begin: Alignment.topCenter,
             end: Alignment.bottomCenter,
             stops: const [0, .85],
@@ -506,10 +506,11 @@ class _CoverCaption extends StatelessWidget {
               fontSize: context.calmMetrics.caption,
               fontWeight: FontWeight.w500,
               height: 1.3,
+              // Impeller 下 CJK 文字带 blurRadius > 0 的阴影会触发大量离屏模糊 RenderPass。
               shadows: const [
                 Shadow(
                   offset: Offset(0, 1),
-                  blurRadius: 2,
+                  blurRadius: 0,
                   color: Color(0x80000000),
                 ),
               ],
