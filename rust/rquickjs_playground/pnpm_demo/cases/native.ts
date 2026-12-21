@@ -1,5 +1,9 @@
 export default async function main() {
-  const nativeApi = globalThis.native;
+  const nativeApi = (globalThis as unknown as {
+    native?: {
+      chain: (steps: string[], input: Uint8Array) => Promise<Uint8Array>;
+    };
+  }).native;
   if (!nativeApi) {
     return { ok: false, reason: "runtime-native-missing" };
   }

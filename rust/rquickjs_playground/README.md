@@ -428,7 +428,7 @@ const copy = structuredClone({ a: 1, b: [2, 3] });
 ### 例子
 
 ```ts
-import { hostRuntime } from "../types/runtime-api";
+import { hostRuntime } from "breeze-plugin-kit";
 
 const md5 = await hostRuntime.md5Hex("text");
 const sha1 = await hostRuntime.sha1Hex("text");
