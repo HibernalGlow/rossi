@@ -1,0 +1,5 @@
+{
+  "entry": "App.tsx",
+  "capabilities": { "host": ["panel.event"] },
+  "dependencies": { "rossi-pages": { "path": ".." } }
+}

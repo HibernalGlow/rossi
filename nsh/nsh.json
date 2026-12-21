@@ -1,0 +1,11 @@
+{
+  "name": "rossi-pages",
+  "version": "0.1.0",
+  "nsh": "=0.10.1",
+  "exports": { "rossi-pages": "index.tsx" },
+  "dependencies": {
+    "venire-contracts": { "path": "../../../nsh/packages/contracts" },
+    "venire-design": { "path": "../../../nsh/packages/design-system" },
+    "venire-shell": { "path": "../../../nsh/packages/shell-ui" }
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "rossi-pages",
+      "version": "0.1.0",
+      "path": "..",
+      "exports": {
+        "rossi-pages": "index.tsx"
+      },
+      "dependencies": [
+        "venire-contracts",
+        "venire-design",
+        "venire-shell"
+      ]
+    },
+    {
+      "name": "venire-contracts",
+      "version": "0.1.0",
+      "path": "../../../../nsh/packages/contracts",
+      "exports": {
+        "venire-contracts": "index.ts"
+      }
+    },
+    {
+      "name": "venire-design",
+      "version": "0.1.0",
+      "path": "../../../../nsh/packages/design-system",
+      "exports": {
+        "venire-design": "index.tsx"
+      },
+      "dependencies": [
+        "venire-contracts"
+      ]
+    },
+    {
+      "name": "venire-shell",
+      "version": "0.1.0",
+      "path": "../../../../nsh/packages/shell-ui",
+      "exports": {
+        "venire-shell": "index.tsx"
+      },
+      "dependencies": [
+        "venire-contracts",
+        "venire-design"
+      ]
+    }
+  ]
+}
