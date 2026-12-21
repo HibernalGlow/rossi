@@ -95,6 +95,12 @@ pub fn decode(bytes: &[u8]) -> Result<DynamicImage> {
         return crate::jxl_backend::decode_dispatch(bytes)
             .map(|image| crate::exif_orientation::orient_still(image, bytes));
     }
+    #[cfg(feature = "avif")]
+    if bytes.get(4..12) == Some(b"ftypavif")
+        && let Some(image) = crate::avif_native::decode(bytes)?
+    {
+        return Ok(crate::exif_orientation::orient_still(image, bytes));
+    }
     image::load_from_memory(bytes)
         .map(|image| crate::exif_orientation::orient_still(image, bytes))
         .with_context(|| {

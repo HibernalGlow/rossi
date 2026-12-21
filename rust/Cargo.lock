@@ -7401,6 +7401,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "base64 0.22.1",
+ "dav1d",
  "fast_image_resize",
  "flate2",
  "image",
@@ -7409,6 +7410,7 @@ dependencies = [
  "jxl-image-rs-integration",
  "jxl-oxide",
  "local-adjust-core",
+ "mp4parse",
  "ndarray",
  "operation_binding_core",
  "prettyplease 0.2.37",

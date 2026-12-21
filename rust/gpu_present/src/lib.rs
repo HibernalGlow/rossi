@@ -55,6 +55,8 @@ mod platform;
 #[cfg(target_os = "windows")]
 pub use platform::*;
 
+pub mod pixel_budget;
+pub mod tile_geometry;
 pub mod wgpu_resampler;
 
 /// 阅读背景「自适应取色」的采样器（从已解码像素里顺手采边色）。

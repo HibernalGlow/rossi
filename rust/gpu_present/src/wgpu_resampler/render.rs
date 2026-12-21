@@ -51,6 +51,25 @@ impl WgpuResampler {
         Ok(())
     }
 
+    /// 复用 [`PagePixels`] 身份直写目标 [`wgpu::TextureView`]，同源缩放/平移时跳过源纹理重传，
+    /// 并返回完整分段计时（供 GPUI / 外部 TextureView 呈现路径校验零重传）。
+    pub fn render_page_to_view_with_filter(
+        &mut self,
+        pixels: &Arc<wulfperl::decode::PagePixels>,
+        target_view: &wgpu::TextureView,
+        target_w: u32,
+        target_h: u32,
+        filter: ResampleFilter,
+    ) -> Result<ResampleTimings> {
+        self.render_to_view_timed(
+            SourceInput::Page(pixels),
+            target_view,
+            target_w,
+            target_h,
+            filter,
+        )
+    }
+
     fn render_to_view_timed(
         &mut self,
         source_input: SourceInput<'_>,
@@ -214,133 +233,108 @@ impl WgpuResampler {
             self.queue.submit(std::iter::once(clear_enc.finish()));
         }
 
-        let mip_lod = if scale < 1.0 {
-            (1.0 / scale).log2().floor().max(0.0)
-        } else {
-            0.0
-        };
-        let tile_limit = max_dim.min(4096).max(512);
-        let max_tile_lod = full_mip_levels(tile_limit, tile_limit).saturating_sub(1) as f32;
-        let sample_lod = mip_lod.min(max_tile_lod);
-        let residual_scale = (scale * (2.0f32).powf(sample_lod)).min(1.0);
-        let mip_shift = sample_lod.max(0.0) as u32;
+        let plan = crate::tile_geometry::plan_tiles(
+            src_w,
+            src_h,
+            target_w,
+            target_h,
+            max_dim,
+            crate::tile_geometry::MipRoundingPolicy::RossiFloorShift,
+            None,
+        );
+        let mip_shift = plan.mip_shift;
         let last_sampled_level = if filter.uses_mipmaps() { mip_shift } else { 0 };
         let filter_mode = filter.filter_mode_u32();
-
-        let align = 1u32 << mip_shift.min(10);
-        let align_mask = align - 1;
-        let halo_mip = ((3.0 / residual_scale).ceil() as u32 + 2).min(12);
-        let halo_src = (halo_mip << mip_shift.min(10)).min(tile_limit / 4);
-        let max_inner_src = tile_limit.saturating_sub(halo_src * 2).max(256);
-        let dst_step = ((max_inner_src as f32 * scale).floor() as u32).max(1);
         let kx = render_w as f32 / (src_w >> mip_shift).max(1) as f32;
         let ky = render_h as f32 / (src_h >> mip_shift).max(1) as f32;
         let tile_residual = (scale * (2.0f32).powf(mip_shift as f32)).min(1.0);
 
         let mut tile_buf: Vec<u8> = Vec::new();
-        let mut dy0 = 0u32;
-        while dy0 < render_h {
-            let dh = (render_h - dy0).min(dst_step);
-            let mut dx0 = 0u32;
-            while dx0 < render_w {
-                let dw = (render_w - dx0).min(dst_step);
+        for tile in &plan.tiles {
+            let dx0 = tile.dst.x0;
+            let dy0 = tile.dst.y0;
+            let dw = tile.dst.width();
+            let dh = tile.dst.height();
+            let sx0 = tile.src.x0;
+            let sy0 = tile.src.y0;
+            let tile_sw = tile.src.width().max(1);
+            let tile_sh = tile.src.height().max(1);
+            let tile_row_bytes = tile_sw as usize * bpp;
+            tile_buf.resize(tile_row_bytes * tile_sh as usize, 0);
 
-                let raw_sx0 = ((dx0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
-                let raw_sy0 = ((dy0 as f32 / scale).floor() as u32).saturating_sub(halo_src);
-                let sx0 = raw_sx0 & !align_mask;
-                let sy0 = raw_sy0 & !align_mask;
-                // 右/下边界按 `2^lod` 向上对齐，与 macOS Metal 分块几何严格一致。
-                let want_sx1 = (((dx0 + dw) as f32 / scale).ceil() as u32) + halo_src;
-                let want_sy1 = (((dy0 + dh) as f32 / scale).ceil() as u32) + halo_src;
-                let sx1 = ((want_sx1 + align_mask) & !align_mask)
-                    .min(src_w)
-                    .min(sx0 + tile_limit);
-                let sy1 = ((want_sy1 + align_mask) & !align_mask)
-                    .min(src_h)
-                    .min(sy0 + tile_limit);
-
-                let tile_sw = sx1.saturating_sub(sx0).max(1);
-                let tile_sh = sy1.saturating_sub(sy0).max(1);
-                let tile_row_bytes = tile_sw as usize * bpp;
-                tile_buf.resize(tile_row_bytes * tile_sh as usize, 0);
-
-                for row in 0..tile_sh as usize {
-                    let src_start = (sy0 as usize + row) * src_row_bytes + sx0 as usize * bpp;
-                    let src_end = (src_start + tile_row_bytes).min(raw.len());
-                    if src_start < src_end {
-                        let copy_len = src_end - src_start;
-                        let dst_start = row * tile_row_bytes;
-                        tile_buf[dst_start..dst_start + copy_len]
-                            .copy_from_slice(&raw[src_start..src_end]);
-                    }
+            for row in 0..tile_sh as usize {
+                let src_start = (sy0 as usize + row) * src_row_bytes + sx0 as usize * bpp;
+                let src_end = (src_start + tile_row_bytes).min(raw.len());
+                if src_start < src_end {
+                    let copy_len = src_end - src_start;
+                    let dst_start = row * tile_row_bytes;
+                    tile_buf[dst_start..dst_start + copy_len]
+                        .copy_from_slice(&raw[src_start..src_end]);
                 }
-
-                let tile_mip_w = (tile_sw >> mip_shift).max(1);
-                let tile_mip_h = (tile_sh >> mip_shift).max(1);
-
-                self.get_or_create_source_texture_with_format(
-                    tile_sw,
-                    tile_sh,
-                    last_sampled_level + 1,
-                    is_luma8,
-                );
-                let tile_input = SourceInput::Slice {
-                    rgba: &tile_buf,
-                    width: tile_sw,
-                    height: tile_sh,
-                    is_luma8,
-                };
-                self.upload_source(tile_input, tile_sw, tile_sh, &mut timings);
-
-                let mut encoder =
-                    self.device
-                        .create_command_encoder(&wgpu::CommandEncoderDescriptor {
-                            label: Some("rossi_tiled_pass_encoder"),
-                        });
-                let (mip_enc_ms, mip_gen) =
-                    self.encode_mipmaps(&mut encoder, tile_sw, tile_sh, last_sampled_level);
-                timings.mipmap_encode_ms += mip_enc_ms;
-                timings.mipmap_generated_levels += mip_gen;
-
-                let tile_render_w_f = (tile_mip_w as f32 * kx).max(1.0);
-                let tile_render_h_f = (tile_mip_h as f32 * ky).max(1.0);
-                let tile_offset_x = offset_x as f32 + (sx0 >> mip_shift) as f32 * kx;
-                let tile_offset_y = offset_y as f32 + (sy0 >> mip_shift) as f32 * ky;
-                let h_offset_x = (offset_x + dx0) as f32 - tile_offset_x;
-                let tile_mid_w = dw.max(1);
-
-                let render_encode = Instant::now();
-                self.encode_render_passes(
-                    &mut encoder,
-                    target_view,
-                    tile_mip_w,
-                    tile_mip_h,
-                    tile_offset_x,
-                    tile_offset_y,
-                    tile_render_w_f,
-                    tile_render_h_f,
-                    tile_mid_w,
-                    target_w,
-                    target_h,
-                    scale,
-                    filter_mode,
-                    is_luma8,
-                    h_offset_x,
-                    mip_shift as f32,
-                    tile_residual,
-                    filter,
-                    Some((offset_x + dx0, offset_y + dy0, dw, dh)),
-                    false,
-                );
-                timings.render_encode_ms += render_encode.elapsed().as_secs_f64() * 1000.0;
-
-                let render_submit = Instant::now();
-                self.queue.submit(std::iter::once(encoder.finish()));
-                timings.render_submit_ms += render_submit.elapsed().as_secs_f64() * 1000.0;
-
-                dx0 += dst_step;
             }
-            dy0 += dst_step;
+
+            let tile_mip_w = tile.mip_w;
+            let tile_mip_h = tile.mip_h;
+
+            self.get_or_create_source_texture_with_format(
+                tile_sw,
+                tile_sh,
+                last_sampled_level + 1,
+                is_luma8,
+            );
+            let tile_input = SourceInput::Slice {
+                rgba: &tile_buf,
+                width: tile_sw,
+                height: tile_sh,
+                is_luma8,
+            };
+            self.upload_source(tile_input, tile_sw, tile_sh, &mut timings);
+
+            let mut encoder =
+                self.device
+                    .create_command_encoder(&wgpu::CommandEncoderDescriptor {
+                        label: Some("rossi_tiled_pass_encoder"),
+                    });
+            let (mip_enc_ms, mip_gen) =
+                self.encode_mipmaps(&mut encoder, tile_sw, tile_sh, last_sampled_level);
+            timings.mipmap_encode_ms += mip_enc_ms;
+            timings.mipmap_generated_levels += mip_gen;
+
+            let tile_render_w_f = (tile_mip_w as f32 * kx).max(1.0);
+            let tile_render_h_f = (tile_mip_h as f32 * ky).max(1.0);
+            let tile_offset_x = offset_x as f32 + (sx0 >> mip_shift) as f32 * kx;
+            let tile_offset_y = offset_y as f32 + (sy0 >> mip_shift) as f32 * ky;
+            let h_offset_x = (offset_x + dx0) as f32 - tile_offset_x;
+            let tile_mid_w = dw.max(1);
+
+            let render_encode = Instant::now();
+            self.encode_render_passes(
+                &mut encoder,
+                target_view,
+                tile_mip_w,
+                tile_mip_h,
+                tile_offset_x,
+                tile_offset_y,
+                tile_render_w_f,
+                tile_render_h_f,
+                tile_mid_w,
+                target_w,
+                target_h,
+                scale,
+                filter_mode,
+                is_luma8,
+                h_offset_x,
+                mip_shift as f32,
+                tile_residual,
+                filter,
+                Some((offset_x + dx0, offset_y + dy0, dw, dh)),
+                false,
+            );
+            timings.render_encode_ms += render_encode.elapsed().as_secs_f64() * 1000.0;
+
+            let render_submit = Instant::now();
+            self.queue.submit(std::iter::once(encoder.finish()));
+            timings.render_submit_ms += render_submit.elapsed().as_secs_f64() * 1000.0;
         }
         Ok(timings)
     }

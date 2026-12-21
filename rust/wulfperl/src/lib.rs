@@ -37,10 +37,14 @@
 //! 预取的**执行**（谁来解、解完存哪、淘汰谁）仍然在 Reader 层 —— 那是「谁拥有 `pixels`」
 //! 的问题，不是判决问题。判据 D 的依据不变。
 
+#[cfg(feature = "avif")]
+mod avif_native;
 pub mod book_navigation;
 pub mod catalog;
 pub mod compute_budget;
 pub mod decode;
+#[cfg(any(feature = "avif", feature = "jxl-rs-mt"))]
+mod decode_pool;
 pub mod entry_name;
 pub mod exif_orientation;
 pub mod fast_resize;
