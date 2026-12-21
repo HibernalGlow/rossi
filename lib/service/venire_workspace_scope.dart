@@ -32,6 +32,16 @@ final class VenireHostPreset {
   final bool active;
 }
 
+/// 仅传当前快照内的行号与名称。路径、FRB 会话和打开操作留在文件卡片。
+typedef VenireImagePicker = Future<int?> Function(
+  BuildContext context, {
+  required Map<int, String> images,
+  Future<bool> Function(int)? checkAccess,
+  required String revision,
+  required String title,
+  required String cancel,
+});
+
 /// 由上层 `module_rossi` 注入的 Venire 宿主控制契约。
 /// 当 `rossi_standalone` 独立运行时为 null，相关入口自动隐藏，保持零耦合。
 final class VenireHostBridge {
@@ -48,8 +58,10 @@ final class VenireHostBridge {
     this.useDynamicColor,
     this.onSetUseDynamicColor,
     this.resolveExternalPanel,
+    this.pickImage,
   });
 
+  final VenireImagePicker? pickImage;
   final List<VenireHostTarget> targets;
   final String activeModuleId;
   final ValueChanged<String> onSwitchModule;

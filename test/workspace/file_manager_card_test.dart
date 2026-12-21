@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:io';
 
+import 'package:auto_route/auto_route.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
@@ -8,7 +9,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/src/rust/api/local.dart';
@@ -30,6 +34,7 @@ part 'parts/file_manager_card_test_tabs_part.dart';
 part 'parts/file_manager_card_test_layout_part.dart';
 part 'parts/file_manager_card_test_search_part.dart';
 part 'parts/file_manager_card_test_entry_tabs_part.dart';
+part 'parts/file_manager_card_test_picker_reader_part.dart';
 
 // Fake only the FRB boundary. Render the real card with the same Material
 // library as main.dart and no Scaffold/Material supplied by its host.
@@ -63,6 +68,66 @@ void main() {
   // 宿主函数的局部变量对 part 不可见，所以把「当前这一个 api」以取值函数的形式递进去
   // （直接传实例会传错 —— `setUp` 每个用例换一个新的）。
   _selectionTapTests(() => api);
+
+  testWidgets('图片选择只把本次可见的指定图交给原打开入口', (tester) async {
+    api.snapshot = _snapshot(entries: [
+      _entry('skip.cbz'),
+      _entry('01.png', image: true),
+      _entry('02.png', image: true),
+    ]);
+    const key = ValueKey('rossi.pick-image');
+    await _pumpCard(tester, width: 700);
+    expect(find.byKey(key), findsNothing);
+    await tester.pumpWidget(const SizedBox.shrink());
+    final picks = <Map<int, String>>[];
+    await _pumpCard(tester, width: 700, picker: (context,
+        {required images, checkAccess, required revision, required title, required cancel}) async {
+      picks.add(images);
+      return switch (picks.length) {
+        1 => null,
+        2 => 0,
+        3 => throw StateError('host offline'),
+        _ => 2,
+      };
+    });
+    for (var i = 0; i < 4; i++) {
+      await tester.tap(find.byKey(key));
+      await tester.pumpAndSettle();
+      expect(picks.last, {1: '01.png', 2: '02.png'});
+      expect(api.openedImages, i < 3 ? isEmpty : equals(['/books/02.png']));
+      expect(tester.takeException(), isNull);
+    }
+  });
+  testWidgets('图片选择中禁止重复请求，卡片移除后忽略旧回执', (tester) async {
+    api.snapshot = _snapshot(entries: [_entry('02.png', image: true)]);
+    final reply = Completer<int?>();
+    var calls = 0;
+    await _pumpCard(
+      tester,
+      width: 700,
+      picker: (context, {
+        required images,
+        checkAccess,
+        required revision,
+        required title,
+        required cancel,
+      }) {
+        calls++;
+        return reply.future;
+      },
+    );
+    final button = find.byKey(const ValueKey('rossi.pick-image'));
+    await tester.tap(button);
+    await tester.pump();
+    expect(tester.widget<TextButton>(button).onPressed, isNull);
+    expect(calls, 1);
+    await tester.pumpWidget(const SizedBox.shrink());
+    reply.complete(0);
+    await tester.pumpAndSettle();
+    expect(api.openedImages, isEmpty);
+    expect(tester.takeException(), isNull);
+  });
+  _pickerReaderTests(() => api);
   _tabMenuTests(() => api);
   _layoutTests(() => api);
   _searchTests(() => api);

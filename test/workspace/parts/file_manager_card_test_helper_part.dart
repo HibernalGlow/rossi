@@ -45,6 +45,7 @@ Offset _padPoint(WidgetTester tester, Offset normalized) {
 Future<GlobalSettingCubit> _pumpCard(
   WidgetTester tester, {
   double width = 340,
+  VenireImagePicker? picker,
   GlobalSettingCubit? settings,
   // 遍历进行中的用例要自己控制帧（进度条一直在动，`pumpAndSettle` 永远不落地）。
   bool settle = true,
@@ -53,6 +54,17 @@ Future<GlobalSettingCubit> _pumpCard(
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final cubit = settings ?? _TestGlobalSettingCubit();
+  Widget card = FileManagerCard(isExpanded: true, onToggle: () {});
+  if (picker != null) {
+    card = VenireWorkspaceScope(
+      bridge: VenireHostBridge(
+        targets: const [], activeModuleId: 'rossi', onSwitchModule: (_) {},
+        isDarkMode: false, onToggleThemeMode: () {}, presets: const [],
+        onSelectPreset: (_) {}, pickImage: picker,
+      ),
+      child: card,
+    );
+  }
   await tester.pumpWidget(
     BlocProvider<GlobalSettingCubit>.value(
       value: cubit,
@@ -62,7 +74,7 @@ Future<GlobalSettingCubit> _pumpCard(
           child: SizedBox(
             width: width,
             child: SingleChildScrollView(
-              child: FileManagerCard(isExpanded: true, onToggle: () {}),
+              child: card,
             ),
           ),
         ),
@@ -71,6 +83,92 @@ Future<GlobalSettingCubit> _pumpCard(
   );
   if (settle) await tester.pumpAndSettle();
   return cubit;
+}
+
+class _CardTestRouter extends RootStackRouter {
+  _CardTestRouter({required this.homeBuilder, required this.launched});
+
+  final WidgetBuilder homeBuilder;
+  final List<ComicReadRouteArgs> launched;
+
+  @override
+  List<AutoRoute> get routes => [
+    AutoRoute(
+      page: PageInfo('FileCardTestHome', builder: (data) => Builder(builder: homeBuilder)),
+      initial: true,
+    ),
+    AutoRoute(
+      page: PageInfo(
+        ComicReadRoute.name,
+        builder: (data) {
+          final args = data.argsAs<ComicReadRouteArgs>();
+          launched.add(args);
+          return Scaffold(
+            body: Center(
+              child: TextButton(
+                key: const ValueKey('test-reader-close'),
+                onPressed: () => data.router.maybePop(),
+                child: Text('READER:${args.comicId}'),
+              ),
+            ),
+          );
+        },
+      ),
+    ),
+  ];
+}
+
+Future<({GlobalSettingCubit cubit, List<ComicReadRouteArgs> launched})>
+_pumpCardWithRouter(
+  WidgetTester tester, {
+  double width = 700,
+  VenireImagePicker? picker,
+  GlobalSettingCubit? settings,
+}) async {
+  tester.view.physicalSize = const Size(1000, 1100);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
+  final cubit = settings ?? _TestGlobalSettingCubit();
+  final launched = <ComicReadRouteArgs>[];
+  final router = _CardTestRouter(
+    launched: launched,
+    homeBuilder: (_) {
+      Widget card = FileManagerCard(isExpanded: true, onToggle: () {});
+      if (picker != null) {
+        card = VenireWorkspaceScope(
+          bridge: VenireHostBridge(
+            targets: const [],
+            activeModuleId: 'rossi',
+            onSwitchModule: (_) {},
+            isDarkMode: false,
+            onToggleThemeMode: () {},
+            presets: const [],
+            onSelectPreset: (_) {},
+            pickImage: picker,
+          ),
+          child: card,
+        );
+      }
+      return Scaffold(
+        body: Align(
+          alignment: Alignment.topLeft,
+          child: SizedBox(
+            width: width,
+            child: SingleChildScrollView(child: card),
+          ),
+        ),
+      );
+    },
+  );
+  await tester.pumpWidget(const SizedBox.shrink());
+  await tester.pumpWidget(
+    BlocProvider<GlobalSettingCubit>.value(
+      value: cubit,
+      child: MaterialApp.router(routerConfig: router.config()),
+    ),
+  );
+  await tester.pumpAndSettle();
+  return (cubit: cubit, launched: launched);
 }
 
 Future<void> _openTree(WidgetTester tester) async {

@@ -1665,8 +1665,12 @@ Future<void> _importExternalComic(BuildContext context) async {
         ? await pickLocalComicDirectory()
         : await pickLocalComicArchive();
     if (picked == null) return;
-    if (!context.mounted) return;
+    if (!context.mounted) {
+      await cleanupLocalComicPickCache(picked.cleanupRoot);
+      return;
+    }
     showSuccessToast(t.bookshelf.importExternalStarted);
+    localComicImportMetrics.recordCommitImport();
 
     final result = await importLocalComic(
       sourcePath: picked.path,

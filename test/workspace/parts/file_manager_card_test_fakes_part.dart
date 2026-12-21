@@ -25,6 +25,7 @@ class _TestGlobalSettingCubit extends GlobalSettingCubit {
 }
 
 class _FileManagerApi implements RustLibApi {
+  final openedImages = <String>[];
   FileManagerSnapshot snapshot = _snapshot();
 
   /// 文件操作那一份会话快照（选中集合 / 剪贴板 / 撤销栈，见 ADR-0017）。
@@ -80,6 +81,13 @@ class _FileManagerApi implements RustLibApi {
 
   /// `fileManagerSearchProgress` 的替身读数（下一次轮询读到的「已扫条数」）。
   int searchProgress = 0;
+
+  /// 非空时，`openEntry` / `openArchive` 回执携带 `openedPath` 与相邻书导航上下文，
+  /// 用于验证卡片将指定图片、归档或穿透书籍移交给旧 `ComicReadRoute` 并在退出后恢复原位。
+  String? openEntryOpenedPath;
+  String? openEntryBookNavigationJson;
+  String? openArchiveOpenedPath;
+  String? openArchiveBookNavigationJson;
 
   @override
   dynamic noSuchMethod(Invocation invocation) {
@@ -147,8 +155,24 @@ class _FileManagerApi implements RustLibApi {
         history.clear();
         return Future.value(0);
       case #crateApiFileManagerEntryOpsFileManagerOpenEntry:
+        openedImages.add(invocation.namedArguments[#path] as String);
+        final forceEnter =
+            invocation.namedArguments[#forceEnter] as bool? ?? false;
+        return Future.value(
+          FileManagerActionResult(
+            snapshot: snapshot,
+            openedPath: forceEnter ? null : openEntryOpenedPath,
+            bookNavigationJson: forceEnter ? null : openEntryBookNavigationJson,
+          ),
+        );
       case #crateApiFileManagerEntryOpsFileManagerOpenArchive:
-        return Future.value(FileManagerActionResult(snapshot: snapshot));
+        return Future.value(
+          FileManagerActionResult(
+            snapshot: snapshot,
+            openedPath: openArchiveOpenedPath,
+            bookNavigationJson: openArchiveBookNavigationJson,
+          ),
+        );
       case #crateApiLocalThumbnailGetFileManagerEntryThumbnail:
         return Future.value(null);
 

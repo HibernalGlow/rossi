@@ -1700,6 +1700,7 @@ Future<void> _importChapters(BuildContext context, ComicEditCubit cubit) async {
         ? await pickLocalComicDirectory()
         : await pickLocalComicArchive();
     if (picked == null) return;
+    localComicImportMetrics.recordCommitImport();
     await cubit.importChaptersFromPath(
       sourcePath: picked.path,
       isDirectory: picked.isDirectory,
@@ -1723,16 +1724,20 @@ Future<void> _importImages(
   final chapterId = await _pickChapterForImport(context, state);
   if (chapterId == null) return;
 
-  const typeGroup = XTypeGroup(
-    label: 'images',
-    extensions: <String>['jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp'],
+  final picked = await pickLocalComicImages(
+    targetChapterId: chapterId,
+    allowedExtensions: localComicImageExtensions,
   );
-  final files = await openFiles(acceptedTypeGroups: const [typeGroup]);
-  if (files.isEmpty) return;
-  await cubit.importImagesToChapter(
-    chapterId,
-    files.map((file) => File(file.path)).toList(),
-  );
+  if (picked == null || picked.paths.isEmpty) return;
+  try {
+    localComicImportMetrics.recordCommitImport();
+    await cubit.importImagesToChapter(
+      chapterId,
+      picked.paths.map(File.new).toList(growable: false),
+    );
+  } finally {
+    await cleanupLocalComicPickCache(picked.cleanupRoot);
+  }
 }
 
 /// 导入图片前先选目标章节，默认当前章节。

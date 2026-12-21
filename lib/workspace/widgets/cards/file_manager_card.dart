@@ -6,6 +6,7 @@ import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter/foundation.dart' show kDebugMode;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
@@ -17,6 +18,7 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/platform/desktop/reveal_in_file_manager.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
+import 'package:zephyr/service/venire_workspace_scope.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/type/enum.dart';
@@ -92,6 +94,9 @@ class FileManagerCard extends StatefulWidget {
   final VoidCallback? onHide;
   final bool isStandalone;
 
+  /// Integration fixture directory. Never changes the regular tab history.
+  final String? debugDirectory;
+
   const FileManagerCard({
     super.key,
     required this.isExpanded,
@@ -100,6 +105,7 @@ class FileManagerCard extends StatefulWidget {
     this.onMoveDown,
     this.onHide,
     this.isStandalone = false,
+    this.debugDirectory,
   });
 
   @override
@@ -168,6 +174,53 @@ class _FileManagerCardState extends State<FileManagerCard> {
   FileManagerSnapshot? _snapshot;
   String? _error;
   bool _busy = false;
+  bool _picking = false;
+
+  Future<void> _pickImage(
+    FileManagerSnapshot snapshot,
+    VenireImagePicker picker,
+  ) async {
+    if (_picking || _busy || snapshot != _snapshot) return;
+    final serial = _requestSerial;
+    final images = Map<int, String>.unmodifiable({
+      for (final (index, entry) in snapshot.entries.indexed)
+        if (entry.isImage && !entry.isDir) index: entry.name,
+    });
+    if (images.isEmpty) return;
+    setState(() => _picking = true);
+    try {
+      final index = await picker(
+        context,
+        images: images,
+        checkAccess: Platform.isAndroid
+            ? (id) async {
+                if (!mounted || _disposed || serial != _requestSerial ||
+                    !identical(snapshot, _snapshot) || !images.containsKey(id)) {
+                  return false;
+                }
+                // Resolve the row here. No path or URI enters the NSH runtime.
+                const channel = MethodChannel('com.zephyr.breeze/file_picker');
+                return await channel.invokeMethod<bool>('canReadPickerImage', {
+                  'path': snapshot.entries[id].path,
+                }) == true;
+              }
+            : null,
+        revision: '${snapshot.sessionId}/${snapshot.activeTabId}/${snapshot.generation}',
+        title: t.workspace.imagesLabel,
+        cancel: t.common.cancel,
+      );
+      if (!mounted || _disposed || _busy || index == null ||
+          serial != _requestSerial || !identical(snapshot, _snapshot) ||
+          !images.containsKey(index) || !TickerMode.valuesOf(context).enabled ||
+          ModalRoute.of(context)?.isCurrent == false) return;
+      await _openEntry(snapshot.entries[index]);
+    } catch (error) {
+      debugPrint('Image picker unavailable: $error');
+    } finally {
+      if (mounted) setState(() => _picking = false);
+    }
+  }
+
   int _requestSerial = 0;
   bool _disposed = false;
 
@@ -292,6 +345,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
 
   /// 「自动恢复上次打开的页签」的落盘开关（全局设置）。
   bool get _persistedRestoreTabs =>
+      !(kDebugMode && widget.debugDirectory != null) &&
       context.read<GlobalSettingCubit>().state.fileManagerSetting.restoreTabs;
 
   /// 「新建页签默认连子目录一起搜」的落盘开关（全局设置）。
@@ -313,6 +367,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
   /// 最近的、还在的父目录（一个都没有才落到默认目录），
   /// 于是「主页目录被删了」表现为「停在它原来的位置」，而不是开卡即报错。
   String? get _startPath {
+    if (kDebugMode && widget.debugDirectory != null) return widget.debugDirectory;
     final setting = context.read<GlobalSettingCubit>().state.fileManagerSetting;
     if (!setting.openHomeOnStart || !setting.homeEnabled) return null;
     return setting.homePath.isEmpty ? null : setting.homePath;
@@ -415,6 +470,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
       }
       return SizedBox(height: 180, child: loadingWidget);
     }
+    final picker = VenireWorkspaceScope.maybeOf(context)?.pickImage;
     final controls = ActionBubbleRegion(
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -427,6 +483,18 @@ class _FileManagerCardState extends State<FileManagerCard> {
           ],
           _buildToolbar(context, snapshot),
           _buildBreadcrumbRow(context, snapshot),
+          if (picker != null &&
+              snapshot.entries.any((e) => e.isImage && !e.isDir))
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: TextButton(
+                key: const ValueKey('rossi.pick-image'),
+                onPressed: _busy || _picking
+                    ? null
+                    : () => _pickImage(snapshot, picker),
+                child: Text(t.workspace.imagesLabel),
+              ),
+            ),
           const SizedBox(height: 6),
           ExpressiveReveal(
             visible: _searchExpanded || snapshot.searchQuery.isNotEmpty,

@@ -107,6 +107,7 @@ FileManagerTab _tab(
 FileManagerEntry _entry(
   String name, {
   bool directory = false,
+  bool image = false,
   int children = 0,
   String? searchDirectory,
   bool penetratable = false,
@@ -115,8 +116,8 @@ FileManagerEntry _entry(
   path: path ?? '/books/$name',
   name: name,
   isDir: directory,
-  isArchive: !directory,
-  isImage: false,
+  isArchive: !directory && !image,
+  isImage: image,
   isVideo: false,
   isAudio: false,
   size: BigInt.from(1024),

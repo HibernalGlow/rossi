@@ -34,7 +34,7 @@ extension _FileManagerCardSessionPart on _FileManagerCardState {
       // 「根目录」角色在这里不存在 —— 沙箱读不了 `/`）要先拿到「所有文件
       // 访问」才有内容可列。申请放在建会话之前，授权一次终身有效；用户
       // 拒绝时不再重试弹窗，核心会在列目录时报出真实的权限错误。
-      if (Platform.isAndroid) {
+      if (Platform.isAndroid && !(kDebugMode && widget.debugDirectory != null)) {
         await requestExportPermission();
       }
       final home = _persistedHomePath;
@@ -419,6 +419,7 @@ extension _FileManagerCardSessionPart on _FileManagerCardState {
   /// 开关的值**现读**而不是在 build 里订阅：恢复那一半要等新会话才生效，
   /// 记录这一半应该用户一关掉就立刻停手 —— 别把一个他不想要的名额留在盘上。
   void _rememberOpenTabs(FileManagerSnapshot snapshot) {
+    if (kDebugMode && widget.debugDirectory != null) return;
     final tabs = snapshot.tabs;
     _tabMemory.remember(
       enabled: _persistedRestoreTabs,
