@@ -23,6 +23,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_state.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/platform/eink/eink_refresh.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/type/enum.dart';
@@ -202,6 +203,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   @override
   void initState() {
     super.initState();
+    ReaderActivityGate.instance.enterReader();
     observerController = ListObserverController(controller: scrollController);
     _type = widget.type;
     // 绑定本漫独立阅读设置（仅 readMode），供有效值计算使用。
@@ -251,6 +253,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
 
   @override
   void dispose() {
+    ReaderActivityGate.instance.exitReader();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_lifecycleController.dispose());
     _volumeKeyPageTurnSubscription?.close();

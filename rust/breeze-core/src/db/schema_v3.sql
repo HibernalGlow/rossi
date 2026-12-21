@@ -191,6 +191,8 @@ CREATE TABLE IF NOT EXISTS "DownloadTask" (
   "status" TEXT NOT NULL DEFAULT '',
   "dbTaskInfoStr" TEXT
 );
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_incomplete_id" ON "DownloadTask" ("isCompleted", "id");
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_comicId" ON "DownloadTask" ("comicId");
 
 CREATE TABLE IF NOT EXISTS "PluginConfig" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,

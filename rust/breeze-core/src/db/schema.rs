@@ -55,6 +55,12 @@ CREATE INDEX IF NOT EXISTS "ix_SearchSubscription_hasUpdate" ON "SearchSubscript
 PRAGMA user_version = 4;
 "#;
 
+/// 纯二级索引补齐：不升级 `user_version`，保持与 v4 数据库完全双向兼容。
+const ENSURE_DOWNLOAD_TASK_INDEXES_SQL: &str = r#"
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_incomplete_id" ON "DownloadTask" ("isCompleted", "id");
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_comicId" ON "DownloadTask" ("comicId");
+"#;
+
 /// 读取 `PRAGMA user_version`。
 pub fn read_user_version(handle: i64) -> Result<i64> {
     let db = sql::get(handle)?;
@@ -117,6 +123,8 @@ pub fn ensure_schema(handle: i64) -> Result<()> {
         db.execute_script(MIGRATE_TO_V4_SQL)
             .context("migrate SQLite schema to v4")?;
     }
+    db.execute_script(ENSURE_DOWNLOAD_TASK_INDEXES_SQL)
+        .context("ensure DownloadTask indexes")?;
     Ok(())
 }
 
@@ -129,6 +137,8 @@ mod tests {
         assert!(DATABASE_SCHEMA_SQL.contains("PRAGMA user_version = 4;"));
         assert!(DATABASE_SCHEMA_SQL.contains(r#"CREATE TABLE IF NOT EXISTS "PluginScript""#));
         assert!(DATABASE_SCHEMA_SQL.contains(r#""ux_SearchSubscription_uniqueKey""#));
+        assert!(DATABASE_SCHEMA_SQL.contains(r#""ix_DownloadTask_incomplete_id""#));
+        assert!(DATABASE_SCHEMA_SQL.contains(r#""ix_DownloadTask_comicId""#));
         assert!(CURRENT_SCHEMA_VERSION == 4);
     }
 

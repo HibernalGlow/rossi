@@ -14,6 +14,7 @@ import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_slot_builder.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_transition_style.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
@@ -92,7 +93,10 @@ class _RowModeWidgetState extends ConsumerState<RowModeWidget> {
       onNotification: (ScrollNotification notification) {
         if (notification is ScrollStartNotification &&
             notification.dragDetails != null) {
+          ReaderActivityGate.instance.setScrolling(true);
           widget.onPageDragStart?.call();
+        } else if (notification is ScrollEndNotification) {
+          ReaderActivityGate.instance.setScrolling(false);
         }
 
         void jumpToPrev() {

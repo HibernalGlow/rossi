@@ -2,6 +2,8 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/config/global/global_setting.dart';
+import 'package:zephyr/database/repositories/download_task_repository.dart'
+    as db_repo;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -504,10 +506,59 @@ class DownloadQueueManager {
     logger.d('addTask: 已添加任务 id=$id, taskKey=${task.taskKey}');
   }
 
-  /// 批量添加单章节任务（多选下载）。逐个走 [addTask] 的判重逻辑。
+  /// 批量添加单章节任务（多选下载）。
+  ///
+  /// 单次查库去重 + `putMany` 单事务批量落库，将入队复杂度从 O(N²) 降为 O(N)，
+  /// 避免批量加入数百章时连续触发数百次 `db.changes` 与全表重查风暴。
   Future<void> addTasks(List<DownloadTaskJson> tasks) async {
+    if (tasks.isEmpty) return;
+    if (tasks.length == 1) {
+      await addTask(tasks.first);
+      return;
+    }
+
+    final existingIncomplete = await _taskRepository.getAll(
+      incompleteOnly: true,
+    );
+    final existingByKey = <String, DownloadTask>{};
+    for (final existing in existingIncomplete) {
+      existingByKey[downloadTaskKeyOf(existing)] = existing;
+    }
+
+    final seenInputKeys = <String>{};
+    final toRetryIds = <int>[];
+    final toInsert = <DownloadTask>[];
+
     for (final task in tasks) {
-      await addTask(task);
+      final key = task.taskKey;
+      if (!seenInputKeys.add(key)) continue;
+
+      final existing = existingByKey[key];
+      if (existing != null) {
+        final payload = _taskRepository.readPayload(existing);
+        if (payload?.stateCode == 'failed') {
+          toRetryIds.add(existing.id);
+        }
+        continue;
+      }
+
+      toInsert.add(
+        DownloadTask()
+          ..comicId = task.comicId
+          ..comicName = task.comicName
+          ..isCompleted = false
+          ..isDownloading = false
+          ..status = t.download.statusWaiting
+          ..taskInfo = task,
+      );
+    }
+
+    if (toInsert.isNotEmpty) {
+      await database.downloadTasks.putMany(toInsert);
+      logger.d('addTasks: 单事务批量添加 ${toInsert.length} 个下载任务');
+    }
+    for (final taskId in toRetryIds) {
+      await retryTask(taskId);
     }
   }
 
@@ -573,25 +624,59 @@ class DownloadQueueManager {
       });
     }
 
-    _watchSubscription = database.downloadTasks.watchIncomplete().listen((
-      tasks,
-    ) {
-      final pendingTasks = tasks.where((task) => !task.isDownloading).toList();
-      if (pendingTasks.isNotEmpty && !_isProcessing) {
-        final hasNewTaskDuringStartupDelay =
-            _startupResumeWaiting &&
-            pendingTasks.any(
+    // 只监听表级变更通知，不通过 watchIncomplete() 在每次进度写库时全表解码：
+    // 队列正在执行任务（_isProcessing == true）时直接跳过，彻底消除数百章排队时的
+    // 主线程全表双重 jsonDecode 风暴。
+    var checkingQueue = false;
+    var checkPending = false;
+
+    Future<void> handleTaskTableChanged() async {
+      if (_isProcessing) return;
+      if (checkingQueue) {
+        checkPending = true;
+        return;
+      }
+      checkingQueue = true;
+      try {
+        while (true) {
+          checkPending = false;
+          if (_isProcessing) break;
+
+          if (!_startupResumeWaiting) {
+            final incompleteCount = await database.downloadTasks
+                .countIncomplete();
+            if (incompleteCount > 0 && !_isProcessing) {
+              unawaited(_processQueue());
+            }
+          } else {
+            final tasks = await database.downloadTasks.listIncomplete();
+            final pendingTasks = tasks
+                .where((task) => !task.isDownloading)
+                .toList();
+            final hasNewTaskDuringStartupDelay = pendingTasks.any(
               (task) => !_startupResumeTaskIds.contains(task.id),
             );
-        if (!_startupResumeWaiting || hasNewTaskDuringStartupDelay) {
-          unawaited(
-            _processQueue(
-              bypassStartupResumeDelay: hasNewTaskDuringStartupDelay,
-            ),
-          );
+            if (hasNewTaskDuringStartupDelay && !_isProcessing) {
+              unawaited(_processQueue(bypassStartupResumeDelay: true));
+            }
+          }
+
+          if (!checkPending) break;
         }
+      } finally {
+        checkingQueue = false;
       }
-    });
+    }
+
+    _watchSubscription = database.changes
+        .where(
+          (tables) => tables.contains(db_repo.DownloadTaskRepository.table),
+        )
+        .listen((_) => unawaited(handleTaskTableChanged()));
+
+    if (!_startupResumeWaiting && startupTasks.isNotEmpty && !_isProcessing) {
+      unawaited(_processQueue());
+    }
   }
 
   void stopWatchingTasks() {

@@ -357,9 +357,12 @@ String downloadTaskKeyOf(DownloadTask task) {
 Future<void> _applyDownloadTaskWrite(Map<String, dynamic> args) async {
   final task = await database.downloadTasks.getById(args['id'] as int);
   if (task == null) return;
+  final nextCompleted = args['isCompleted'] as bool?;
+  // 任务已被取消或完成时，忽略在途的普通进度/状态写，防止脏覆盖。
+  if (nextCompleted == null && task.isCompleted) return;
   task.status = (args['status'] as String?) ?? task.status;
   task.isDownloading = (args['isDownloading'] as bool?) ?? task.isDownloading;
-  task.isCompleted = (args['isCompleted'] as bool?) ?? task.isCompleted;
+  task.isCompleted = nextCompleted ?? task.isCompleted;
   final payload = args['payload'] as DownloadTaskJson?;
   if (payload != null) {
     task.taskInfo = payload;

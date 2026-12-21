@@ -1,8 +1,10 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart' show visibleForTesting;
 import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global.dart';
+import 'package:zephyr/database/database.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/plugin/qjs_download_runtime.dart';
 import 'package:zephyr/object_box/model.dart';
@@ -26,7 +28,6 @@ import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/service/download/image_download.dart';
 import 'package:zephyr/network/sync/sync_device_id.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
-import 'package:zephyr/util/async/worker_pool.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 
 /// 单章节下载任务。
@@ -54,10 +55,7 @@ Future<void> unifiedDownloadTask(
       false;
   bool shouldRetryUntilSuccess() => retryUntilSuccess;
 
-  Timer? progressTimer;
-  bool running = true;
-  // 1s Timer 与逐图 ensureTaskRunning 都会读库；状态未变时跳过写、存活检查
-  // 1s 节流。取消仍走同步的 cancel signal，不依赖这里。
+  // 逐图 ensureTaskRunning 的存活检查 1s 节流；取消仍走同步的 cancel signal。
   String? lastEnqueuedStatus;
   DateTime? lastLivenessCheck;
 
@@ -67,43 +65,27 @@ Future<void> unifiedDownloadTask(
     return current;
   }
 
-  Future<void> writeTaskStatus(String status) async {
-    if (status == lastEnqueuedStatus) return;
-    lastEnqueuedStatus = status;
-    final dbTask = await findCurrentTask();
-    if (dbTask == null || dbTask.isCompleted) return;
-    // 高频状态同步走后台写，避免阻塞下载循环。
-    await taskRepository.putTaskWriteBackground(
-      taskKey: taskKey,
-      taskId: dbTask.id,
-      status: status,
-    );
+  Future<DownloadTaskJson> currentPayload() async {
+    final current = await database.downloadTasks.getById(taskId);
+    return taskRepository.readPayload(current ?? DownloadTask()) ?? task;
   }
 
-  void updateTaskStatus(String status) {
-    unawaited(writeTaskStatus(status));
-  }
+  var cachedPayload = await currentPayload();
 
   Future<void> updateCheckpoint(
     DownloadTaskJson Function(DownloadTaskJson payload) update, {
     String? status,
   }) async {
-    final dbTask = await database.downloadTasks.getById(taskId);
-    if (dbTask == null) return;
-    // payload 在主线程拼好，写库时只覆盖 payload / status；串行排队保证有序。
-    final payload = taskRepository.readPayload(dbTask) ?? task;
-    final next = update(payload);
+    cachedPayload = update(cachedPayload);
+    if (status != null) {
+      lastEnqueuedStatus = status;
+    }
     await taskRepository.putTaskWriteBackground(
       taskKey: taskKey,
-      taskId: dbTask.id,
+      taskId: taskId,
       status: status,
-      payload: next,
+      payload: cachedPayload,
     );
-  }
-
-  Future<DownloadTaskJson> currentPayload() async {
-    final current = await database.downloadTasks.getById(taskId);
-    return taskRepository.readPayload(current ?? DownloadTask()) ?? task;
   }
 
   Future<void> ensureTaskRunning() async {
@@ -132,7 +114,7 @@ Future<void> unifiedDownloadTask(
   const adapter = DownloadChapterAdapter();
   final chapter = adapter.fromTaskRef(task.chapterRef);
   // 上次尝试已落盘的图片路径：恢复时会快速复用，取消时需要一并清理。
-  final completedPaths = <String>{...(await currentPayload()).imagePaths};
+  final completedPaths = <String>{...cachedPayload.imagePaths};
   // 真 404 而跳过的图片路径：落库时打标记，不计失败。
   final skippedPaths = <String>{};
 
@@ -159,18 +141,25 @@ Future<void> unifiedDownloadTask(
       taskGroupKey: taskKey,
     );
 
-    // 本地已有本漫画记录时跳过详情和封面，直下本章。
-    var existing = await taskRepository.findDownloadRecord(from, comicId);
+    // 在后台 isolate 探测已有记录并提取轻量详情与目录快照，避免在 UI 线程反序列化
+    // 数 MB 的 chapters / detailJson（含 downloadChapters 全量图片列表）。
+    // 注意：必须通过独立顶层函数派发 isolate 闭包，绝不能在 unifiedDownloadTask
+    // 内部直接写匿名闭包，否则 Dart 会共享整个函数的 Context（包含 reporter ->
+    // DownloadQueueManager -> Timer 等不可跨 isolate 发送对象）导致 SendPort 报错。
+    final comicKey = buildDownloadTaskKey(from, comicId);
+    final existingSnapshot = await _inspectExistingDownload(
+      _InspectExistingDownloadTask(downloadKey: comicKey, chapter: chapter),
+    );
     // 这次选了别的下载文件夹：先把已有链接搬过去，让书架立刻反映新位置，
     // 而不是等整本章节下完（中途失败会留下两个位置）。
     await _relocateExistingDownloadIfNeeded(
-      comicKey: buildDownloadTaskKey(from, comicId),
-      existing: existing,
+      comicKey: comicKey,
+      hasExistingRecord: existingSnapshot.exists,
       targetFolderPaths: task.targetFolderPaths,
     );
     late normal.NormalComicAllInfo normalInfo;
     List<Map<String, dynamic>>? onlineCatalog;
-    if (existing == null) {
+    if (!existingSnapshot.exists || existingSnapshot.normalInfo == null) {
       await updateCheckpoint(
         (payload) => payload.copyWith(
           phaseCode: 'fetchingComicInfo',
@@ -179,7 +168,6 @@ Future<void> unifiedDownloadTask(
         ),
         status: t.download.statusFetchingComicInfo,
       );
-      updateTaskStatus(t.download.statusFetchingComicInfo);
       reporter.updateMessage(t.download.statusFetchingComicInfo);
       final detail = await getComicDetailByPlugin(
         comicId,
@@ -188,7 +176,6 @@ Future<void> unifiedDownloadTask(
       );
       comicId = detail.comicId;
 
-      updateTaskStatus(t.download.statusDownloadingCover);
       await updateCheckpoint(
         (payload) => payload.copyWith(phaseCode: 'downloadingCover'),
         status: t.download.statusDownloadingCover,
@@ -232,36 +219,24 @@ Future<void> unifiedDownloadTask(
         );
       }
     } else {
-      normalInfo = normal.NormalComicAllInfo.fromJson(
-        jsonDecode(existing.detailJson) as Map<String, dynamic>,
-      );
+      normalInfo = existingSnapshot.normalInfo!;
+      onlineCatalog = existingSnapshot.onlineCatalog;
       // 追加：本章不在目录快照里说明快照过期，重拉一次刷新。失败不阻塞下载。
-      onlineCatalog = readChapterCatalogMaps(existing);
-      final catalogChapters = readChapterCatalog(existing);
-      final inCatalog = catalogChapters.any(
-        (entry) => downloadChapterIdentityMatches(entry, chapter),
-      );
-      if (!inCatalog) {
+      if (!existingSnapshot.inCatalog) {
         try {
           final fresh = await getComicDetailByPlugin(
             comicId,
             from,
             pluginId: pluginId,
           );
-          onlineCatalog = buildChapterCatalog(fresh.normalInfo.eps);
-          final decoded = jsonDecode(existing.detailJson);
-          if (decoded is Map) {
-            final detailMap = Map<String, dynamic>.from(decoded);
-            final extern = Map<String, dynamic>.from(
-              detailMap['extern'] as Map? ?? const {},
-            );
-            extern['chapterCatalog'] = onlineCatalog;
-            detailMap['extern'] = extern;
-            existing
-              ..detailJson = jsonEncode(detailMap)
-              ..updatedAt = DateTime.now().toUtc();
-            await database.downloads.put(existing);
-          }
+          final refreshedCatalog = buildChapterCatalog(fresh.normalInfo.eps);
+          onlineCatalog = refreshedCatalog;
+          await _refreshDownloadCatalog(
+            _RefreshCatalogTask(
+              downloadKey: comicKey,
+              onlineCatalog: refreshedCatalog,
+            ),
+          );
           logger.i('下载目录快照已刷新: $from:$comicId');
         } catch (e) {
           logger.w('下载目录快照刷新失败，继续下载: $from:$comicId', error: e);
@@ -269,14 +244,7 @@ Future<void> unifiedDownloadTask(
       }
     }
 
-    progressTimer = Timer.periodic(const Duration(seconds: 1), (_) {
-      if (running) {
-        updateTaskStatus(reporter.message);
-      }
-    });
-
     await ensureTaskRunning();
-    updateTaskStatus(t.download.statusFetchingChapterInfo);
     reporter.updateMessage(t.download.statusFetchingChapterInfo);
     await updateCheckpoint(
       (payload) => payload.copyWith(
@@ -286,6 +254,7 @@ Future<void> unifiedDownloadTask(
         reusedImages: 0,
         totalImages: 0,
       ),
+      status: t.download.statusFetchingChapterInfo,
     );
 
     final requestChapterId = chapter.effectiveRequestId;
@@ -320,16 +289,17 @@ Future<void> unifiedDownloadTask(
       );
     }
 
+    final initialProgressMessage = t.download.statusDownloadProgress(
+      percent: 0,
+    );
     await updateCheckpoint(
       (payload) => payload.copyWith(
         phaseCode: 'downloadingChapter',
         totalImages: jobs.length,
       ),
+      status: initialProgressMessage,
     );
-    reporter.updateMessage(
-      t.download.statusDownloadProgress(percent: 0),
-      percent: 0,
-    );
+    reporter.updateMessage(initialProgressMessage, percent: 0);
 
     var lastPersistedImages = 0;
     var lastPersistedAt = DateTime.now();
@@ -357,22 +327,21 @@ Future<void> unifiedDownloadTask(
               final currentPercent = jobs.isEmpty
                   ? 100
                   : (completed / jobs.length * 100).floor();
+              final message = t.download.statusDownloadProgress(
+                percent: currentPercent,
+              );
               if (currentPercent > lastReportedPercent ||
                   completed == jobs.length) {
                 lastReportedPercent = currentPercent;
-                final message = t.download.statusDownloadProgress(
-                  percent: currentPercent,
-                );
-                // 进度只走内存 + 通知流，不写库（1s Timer 负责同步 status）。
-                // 之前这里每张图写库，主线程约 13ms，是卡顿主因。
+                // 实时进度只走内存通知流，避免高频写库引发 DownloadTask 表变更风暴。
                 reporter.updateMessage(message, percent: currentPercent);
               }
 
               final now = DateTime.now();
               final shouldPersist =
                   completed == jobs.length ||
-                  completed - lastPersistedImages >= 5 ||
-                  now.difference(lastPersistedAt) >= const Duration(seconds: 1);
+                  completed - lastPersistedImages >= 10 ||
+                  now.difference(lastPersistedAt) >= const Duration(seconds: 3);
               if (!shouldPersist) return;
               lastPersistedImages = completed;
               lastPersistedAt = now;
@@ -383,6 +352,7 @@ Future<void> unifiedDownloadTask(
                   totalImages: jobs.length,
                   imagePaths: completedPaths.toList(),
                 ),
+                status: message == lastEnqueuedStatus ? null : message,
               );
             },
       );
@@ -426,9 +396,6 @@ Future<void> unifiedDownloadTask(
     // 检查点之间的取消同样要清理散图。
     await deleteChapterFiles();
     rethrow;
-  } finally {
-    running = false;
-    progressTimer?.cancel();
   }
 }
 
@@ -462,13 +429,312 @@ Future<void> _saveUnifiedDownloadChapter({
   /// 用户在下载前选择的下载书架文件夹路径（空列表 = 未指定）。
   List<String> targetFolderPaths = const <String>[],
 }) async {
-  final now = DateTime.now().toUtc();
   final key = buildDownloadTaskKey(from, comicId);
-  final existing = await database.downloads.getByKey(key);
   final downloadPath = await getDownloadPath();
-  // JSON 拼装是纯计算，走后台 isolate；主线程只做 put。
+  final storageRoot = p.join(
+    downloadPath,
+    encodePath(path: normalizePluginId(from)),
+    encodePath(path: comicId),
+  );
+  final targetFolderSyncIds = await _resolveTargetFolderSyncIds(
+    targetFolderPaths,
+  );
+  // 读旧记录、合并章节 JSON、序列化整行与提交事务全部在后台 isolate 执行，
+  // 避免数百章漫画的数 MB chapters/detailJson 在主线程同步编解码导致阅读滑动卡顿。
+  final commitTask = _SaveUnifiedDownloadChapterTask(
+    key: key,
+    from: from,
+    comicId: comicId,
+    storageRoot: storageRoot,
+    mainVersion: mainVersion,
+    deviceId: syncDeviceId,
+    targetFolderSyncIds: targetFolderSyncIds,
+    normalInfoJson: normalInfo.toJson(),
+    selected: <String, dynamic>{
+      'id': selectedChapter.id,
+      'displayName': selectedChapter.displayName,
+      'order': selectedChapter.order,
+      'requestId': selectedChapter.requestId,
+      'storageId': selectedChapter.storageId,
+      'groupTitle': selectedChapter.groupTitle,
+      'extern': Map<String, dynamic>.from(selectedChapter.extern),
+    },
+    docs: chapterResponse.chapter.docs.map((d) => d.toMap()).toList(),
+    epId: chapterResponse.chapter.epId,
+    epName: chapterResponse.chapter.epName,
+    onlineCatalog: onlineCatalog,
+    skippedPaths: skippedPaths.toList(),
+  );
+  await _commitUnifiedDownloadChapter(commitTask);
+}
+
+/// 顶层隔离派发：仅捕获纯数据 [task]，避免外层函数共享 Context 带入不可发送对象。
+Future<_ExistingDownloadSnapshot> _inspectExistingDownload(
+  _InspectExistingDownloadTask task,
+) {
+  return database.runInIsolateWithDb(
+    (db) => _inspectExistingDownloadInIsolate(db, task),
+  );
+}
+
+Future<void> _refreshDownloadCatalog(_RefreshCatalogTask task) {
+  return database.runInIsolateWithDb(
+    (db) => _refreshDownloadCatalogInIsolate(db, task),
+  );
+}
+
+Future<void> _commitUnifiedDownloadChapter(
+  _SaveUnifiedDownloadChapterTask task,
+) {
+  return database.runInIsolateWithDb(
+    (db) => _saveUnifiedDownloadChapterInIsolate(db, task),
+  );
+}
+
+@visibleForTesting
+Future<({bool exists, bool hasNormalInfo, bool inCatalog, int catalogLength})>
+inspectExistingDownloadForTest({
+  required String downloadKey,
+  required DownloadChapter chapter,
+}) async {
+  final snapshot = await _inspectExistingDownload(
+    _InspectExistingDownloadTask(downloadKey: downloadKey, chapter: chapter),
+  );
+  return (
+    exists: snapshot.exists,
+    hasNormalInfo: snapshot.normalInfo != null,
+    inCatalog: snapshot.inCatalog,
+    catalogLength: snapshot.onlineCatalog?.length ?? 0,
+  );
+}
+
+@visibleForTesting
+Future<void> refreshDownloadCatalogForTest({
+  required String downloadKey,
+  required List<Map<String, dynamic>> onlineCatalog,
+}) {
+  return _refreshDownloadCatalog(
+    _RefreshCatalogTask(downloadKey: downloadKey, onlineCatalog: onlineCatalog),
+  );
+}
+
+@visibleForTesting
+Future<void> saveUnifiedDownloadChapterForTest({
+  required String from,
+  required String comicId,
+  required normal.NormalComicAllInfo normalInfo,
+  required DownloadChapter selectedChapter,
+  required UnifiedPluginChapterResponse chapterResponse,
+  List<Map<String, dynamic>>? onlineCatalog,
+  Set<String> skippedPaths = const {},
+  List<String> targetFolderPaths = const <String>[],
+}) {
+  return _saveUnifiedDownloadChapter(
+    from: from,
+    comicId: comicId,
+    normalInfo: normalInfo,
+    selectedChapter: selectedChapter,
+    chapterResponse: chapterResponse,
+    onlineCatalog: onlineCatalog,
+    skippedPaths: skippedPaths,
+    targetFolderPaths: targetFolderPaths,
+  );
+}
+
+class _InspectExistingDownloadTask {
+  const _InspectExistingDownloadTask({
+    required this.downloadKey,
+    required this.chapter,
+  });
+
+  final String downloadKey;
+  final DownloadChapter chapter;
+}
+
+class _ExistingDownloadSnapshot {
+  const _ExistingDownloadSnapshot({
+    required this.exists,
+    required this.normalInfo,
+    required this.onlineCatalog,
+    required this.inCatalog,
+  });
+
+  final bool exists;
+  final normal.NormalComicAllInfo? normalInfo;
+  final List<Map<String, dynamic>>? onlineCatalog;
+  final bool inCatalog;
+}
+
+/// 在后台 isolate 检查已有下载记录并提取轻量元数据（剥离 downloadChapters 图片大数组）。
+Future<_ExistingDownloadSnapshot> _inspectExistingDownloadInIsolate(
+  Database db,
+  _InspectExistingDownloadTask task,
+) async {
+  final detailJson = await db.downloads.getDetailJson(task.downloadKey);
+  if (detailJson == null) {
+    return const _ExistingDownloadSnapshot(
+      exists: false,
+      normalInfo: null,
+      onlineCatalog: null,
+      inCatalog: false,
+    );
+  }
+  if (detailJson.trim().isEmpty) {
+    return const _ExistingDownloadSnapshot(
+      exists: true,
+      normalInfo: null,
+      onlineCatalog: null,
+      inCatalog: false,
+    );
+  }
+  final Object? decoded;
+  try {
+    decoded = jsonDecode(detailJson);
+  } catch (_) {
+    return const _ExistingDownloadSnapshot(
+      exists: true,
+      normalInfo: null,
+      onlineCatalog: null,
+      inCatalog: false,
+    );
+  }
+  if (decoded is! Map) {
+    return const _ExistingDownloadSnapshot(
+      exists: true,
+      normalInfo: null,
+      onlineCatalog: null,
+      inCatalog: false,
+    );
+  }
+  final detailMap = Map<String, dynamic>.from(decoded);
+  final rawExtern = detailMap['extern'];
+  final extern = rawExtern is Map
+      ? Map<String, dynamic>.from(rawExtern)
+      : <String, dynamic>{};
+
+  final rawCatalog = extern['chapterCatalog'];
+  final onlineCatalog = <Map<String, dynamic>>[];
+  final catalogChapters = <DownloadChapter>[];
+  if (rawCatalog is List) {
+    for (final item in rawCatalog) {
+      if (item is Map) {
+        final map = Map<String, dynamic>.from(item);
+        onlineCatalog.add(map);
+        final logicalKey = map['logicalKey']?.toString().trim() ?? '';
+        final id = map['id']?.toString().trim() ?? '';
+        final requestId = map['requestId']?.toString().trim() ?? '';
+        final resolvedId = logicalKey.isNotEmpty
+            ? logicalKey
+            : (id.isNotEmpty ? id : requestId);
+        catalogChapters.add(
+          DownloadChapter(
+            id: resolvedId,
+            displayName: map['name']?.toString() ?? '',
+            order: int.tryParse(map['order']?.toString() ?? '') ?? 0,
+            requestId: requestId.isNotEmpty ? requestId : null,
+            groupTitle: map['groupTitle']?.toString() ?? '',
+            extern: const <String, dynamic>{},
+            images: const <DownloadImage>[],
+          ),
+        );
+      }
+    }
+  }
+  final inCatalog = catalogChapters.any(
+    (entry) => downloadChapterIdentityMatches(entry, task.chapter),
+  );
+
+  // 剥离大体积的 downloadChapters 与 recommend，只把轻量元信息带回主 isolate。
+  extern.remove('downloadChapters');
+  detailMap['extern'] = extern;
+  detailMap['recommend'] = const <dynamic>[];
+  normal.NormalComicAllInfo? normalInfo;
+  try {
+    normalInfo = normal.NormalComicAllInfo.fromJson(detailMap);
+  } catch (_) {
+    normalInfo = null;
+  }
+
+  return _ExistingDownloadSnapshot(
+    exists: true,
+    normalInfo: normalInfo,
+    onlineCatalog: onlineCatalog.isEmpty ? null : onlineCatalog,
+    inCatalog: inCatalog,
+  );
+}
+
+class _RefreshCatalogTask {
+  const _RefreshCatalogTask({
+    required this.downloadKey,
+    required this.onlineCatalog,
+  });
+
+  final String downloadKey;
+  final List<Map<String, dynamic>> onlineCatalog;
+}
+
+Future<void> _refreshDownloadCatalogInIsolate(
+  Database db,
+  _RefreshCatalogTask task,
+) async {
+  final existing = await db.downloads.getByKey(task.downloadKey);
+  if (existing == null) return;
+  final decoded = jsonDecode(existing.detailJson);
+  if (decoded is! Map) return;
+  final detailMap = Map<String, dynamic>.from(decoded);
+  final extern = Map<String, dynamic>.from(
+    detailMap['extern'] as Map? ?? const {},
+  );
+  extern['chapterCatalog'] = task.onlineCatalog;
+  detailMap['extern'] = extern;
+  existing
+    ..detailJson = jsonEncode(detailMap)
+    ..updatedAt = DateTime.now().toUtc();
+  await db.downloads.put(existing);
+}
+
+class _SaveUnifiedDownloadChapterTask {
+  const _SaveUnifiedDownloadChapterTask({
+    required this.key,
+    required this.from,
+    required this.comicId,
+    required this.storageRoot,
+    required this.mainVersion,
+    required this.deviceId,
+    required this.targetFolderSyncIds,
+    required this.normalInfoJson,
+    required this.selected,
+    required this.docs,
+    required this.epId,
+    required this.epName,
+    required this.onlineCatalog,
+    required this.skippedPaths,
+  });
+
+  final String key;
+  final String from;
+  final String comicId;
+  final String storageRoot;
+  final String mainVersion;
+  final String deviceId;
+  final List<String?> targetFolderSyncIds;
+  final Map<String, dynamic> normalInfoJson;
+  final Map<String, dynamic> selected;
+  final List<Map<String, dynamic>> docs;
+  final String epId;
+  final String epName;
+  final List<Map<String, dynamic>>? onlineCatalog;
+  final List<String> skippedPaths;
+}
+
+Future<void> _saveUnifiedDownloadChapterInIsolate(
+  Database db,
+  _SaveUnifiedDownloadChapterTask task,
+) async {
+  final now = DateTime.now().toUtc();
+  final existing = await db.downloads.getByKey(task.key);
   final buildArgs = <String, dynamic>{
-    'normalInfo': normalInfo.toJson(),
+    'normalInfo': task.normalInfoJson,
     'existing': existing == null
         ? null
         : {
@@ -478,32 +744,23 @@ Future<void> _saveUnifiedDownloadChapter({
             'titleOverride': existing.titleOverride,
             'coverOverride': comicImageOrNullToField(existing.coverOverride),
           },
-    'selected': {
-      'id': selectedChapter.id,
-      'displayName': selectedChapter.displayName,
-      'order': selectedChapter.order,
-      'requestId': selectedChapter.requestId,
-      'storageId': selectedChapter.storageId,
-      'groupTitle': selectedChapter.groupTitle,
-      'extern': Map<String, dynamic>.from(selectedChapter.extern),
-    },
-    'docs': chapterResponse.chapter.docs.map((d) => d.toMap()).toList(),
-    'epId': chapterResponse.chapter.epId,
-    'epName': chapterResponse.chapter.epName,
-    'from': from,
-    'comicId': comicId,
-    'mainVersion': mainVersion,
-    'onlineCatalog': onlineCatalog,
-    'skippedPaths': skippedPaths.toList(),
+    'selected': task.selected,
+    'docs': task.docs,
+    'epId': task.epId,
+    'epName': task.epName,
+    'from': task.from,
+    'comicId': task.comicId,
+    'mainVersion': task.mainVersion,
+    'onlineCatalog': task.onlineCatalog,
+    'skippedPaths': task.skippedPaths,
   };
-  final built = await runInIsolate(_buildDownloadRecordJson, buildArgs);
+  final built = _buildDownloadRecordJson(buildArgs);
 
-  // 记录落库 + 根目录下载链接同事务提交。
   final record = UnifiedComicDownload(
     id: existing?.id ?? 0,
-    uniqueKey: key,
-    source: from,
-    comicId: comicId,
+    uniqueKey: task.key,
+    source: task.from,
+    comicId: task.comicId,
     title: built['title'] as String,
     description: built['description'] as String,
     cover: comicImageFromField(built['cover']),
@@ -523,22 +780,18 @@ Future<void> _saveUnifiedDownloadChapter({
     allowDownload: built['allowDownload'] as bool,
     chapters: built['chapters'] as String,
     detailJson: built['detail'] as String,
-    storageRoot: p.join(
-      downloadPath,
-      encodePath(path: normalizePluginId(from)),
-      encodePath(path: comicId),
-    ),
+    storageRoot: task.storageRoot,
     createdAt: existing?.createdAt ?? now,
     updatedAt: now,
     downloadedAt: now,
     deleted: false,
     schemaVersion: 2,
   );
-  await database.downloadTasks.saveDownloadRecordWithLinks(
+  await db.downloadTasks.saveDownloadRecordWithLinks(
     record: record,
-    linkComicKey: key,
-    targetFolderSyncIds: await _resolveTargetFolderSyncIds(targetFolderPaths),
-    deviceId: syncDeviceId,
+    linkComicKey: task.key,
+    targetFolderSyncIds: task.targetFolderSyncIds,
+    deviceId: task.deviceId,
   );
 }
 
@@ -549,10 +802,10 @@ Future<void> _saveUnifiedDownloadChapter({
 /// 是否真的需要搬，避免每次续传都重复写链接。
 Future<void> _relocateExistingDownloadIfNeeded({
   required String comicKey,
-  required UnifiedComicDownload? existing,
+  required bool hasExistingRecord,
   required List<String> targetFolderPaths,
 }) async {
-  if (existing == null || targetFolderPaths.isEmpty) return;
+  if (!hasExistingRecord || targetFolderPaths.isEmpty) return;
   final targetPath = targetFolderPaths.first.trim();
   try {
     final currentPath = await ComicLinkService.firstActivePath(
@@ -698,9 +951,8 @@ Map<String, dynamic> _buildDownloadRecordJson(Map<String, dynamic> args) {
           jsonDecode(existingRaw['cover'] as String) as Map,
         ),
       );
-    } catch (e, st) {
-      logger.e(e, stackTrace: st);
-      // 旧记录封面 JSON 损坏时继续使用当前详情的空封面。
+    } catch (_) {
+      // 旧记录封面 JSON 损坏时继续使用当前详情的空封面（isolate 内不调用 logger）。
     }
   }
   final creatorMap = _normalizeStoredCreatorMap(

@@ -255,7 +255,9 @@ class DownloadAssetStore {
     final temporaryFile = File(temporaryPath);
     try {
       await ensureParentDirectory(finalPath);
-      await temporaryFile.writeAsBytes(data, flush: true);
+      // 已使用 .part 临时文件 + 校验长度 + 原子 rename 保证完整性；
+      // 去掉每张图强制 fsync，避免高并发下载拖慢阅读器读图与 SQLite WAL。
+      await temporaryFile.writeAsBytes(data);
       if (await temporaryFile.length() <= 0) {
         throw StateError('临时图片文件为空');
       }

@@ -11,6 +11,7 @@ import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dar
 import 'package:zephyr/service/download/download_asset_store.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/src/rust/api/simple.dart';
@@ -563,7 +564,11 @@ Future<DownloadPictureResult> downloadPictureResult({
     );
   }
   // 导出等只读场景传 applyRealSr=false，避免改动已落盘文件。
-  if (pictureType == PictureType.page && applyRealSr) {
+  // 阅读页活跃时暂停后台下载侧自动超分，防止 GPU/CPU 争抢导致滑动掉帧；
+  // 后续阅读该页时 getCachePicture 仍会按需补做超分。
+  if (pictureType == PictureType.page &&
+      applyRealSr &&
+      !ReaderActivityGate.instance.isReaderActive) {
     await RealSrSuperResolution.upscaleAndConvertToWebp(downloadFilePath);
   }
   return DownloadPictureResult(

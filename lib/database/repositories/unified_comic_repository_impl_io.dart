@@ -216,9 +216,29 @@ class SqliteUnifiedComicHistoryRepository
     return id;
   }
 
-  /// 阅读器周期保存专用：新行插入时把 id 返回给调用方自行赋值。
+  /// 阅读器周期保存专用：在 worker 池完成 JSON 序列化与写库，避免主线程卡顿；
+  /// 新行插入时把 id 返回给调用方自行赋值。
   @override
-  Future<int> putInWorker(UnifiedComicHistory value) => put(value);
+  Future<int> putInWorker(UnifiedComicHistory value) async {
+    if (db.inTransaction) return put(value);
+    final id = await _runPutHistoryInWorker(db, value);
+    value.id = id;
+    return id;
+  }
+
+  static Future<int> _runPutHistoryInWorker(
+    BreezeDatabase db,
+    UnifiedComicHistory value,
+  ) {
+    return db.runInWorkerWithDb(
+      (workerDb) => _putHistoryInWorker(workerDb, value),
+    );
+  }
+
+  static Future<int> _putHistoryInWorker(
+    BreezeDatabase db,
+    UnifiedComicHistory value,
+  ) => SqliteUnifiedComicHistoryRepository(db).put(value);
 
   @override
   Future<List<int>> putMany(List<UnifiedComicHistory> values) async {

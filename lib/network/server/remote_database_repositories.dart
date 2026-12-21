@@ -1616,6 +1616,21 @@ class RemoteDownloadTaskRepository implements DownloadTaskRepository {
   }
 
   @override
+  Stream<List<DownloadTask>> watchIncompleteByComicId(String comicId) async* {
+    final trimmed = comicId.trim();
+    yield <DownloadTask>[
+      for (final task in _incomplete)
+        if (task.comicId.trim() == trimmed) task,
+    ];
+    await for (final tasks in _changes.stream) {
+      yield <DownloadTask>[
+        for (final task in tasks)
+          if (!task.isCompleted && task.comicId.trim() == trimmed) task,
+      ];
+    }
+  }
+
+  @override
   Stream<List<DownloadTask>> watchCompleted() async* {
     yield _completed;
     await for (final tasks in _changes.stream) {

@@ -1,9 +1,9 @@
-import 'package:pool/pool.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/network/http/plugin/unified_comic_plugin.dart';
 import 'package:zephyr/service/download/download_progress_reporter.dart';
 import 'package:zephyr/service/download/download_retry.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/main.dart';
 
@@ -160,8 +160,8 @@ Future<DownloadImageJobsResult> downloadImageJobs({
     );
   }
 
-  final pool = Pool(concurrency ?? 5);
-  final workerCount = concurrency ?? 5;
+  final workerCount = (concurrency ?? 5).clamp(1, 32);
+  var activeWorkers = 0;
   var progress = 0;
   var downloaded = 0;
   var reused = 0;
@@ -174,64 +174,79 @@ Future<DownloadImageJobsResult> downloadImageJobs({
   Future<void> runWorker() async {
     try {
       while (firstError == null) {
-        await ensureTaskRunning();
-        DownloadImageJob? job;
-        await pool.withResource(() async {
-          if (nextIndex >= jobs.length) {
-            return;
-          }
-          job = jobs[nextIndex];
-          nextIndex += 1;
-        });
-        final currentJob = job;
-        if (currentJob == null) {
+        if (nextIndex >= jobs.length) {
           return;
         }
+        await ensureTaskRunning();
+
+        final gate = ReaderActivityGate.instance;
+        final limit = gate.effectiveDownloadConcurrency(workerCount);
+        if (activeWorkers >= limit) {
+          await gate.waitForReaderStateChange();
+          continue;
+        }
+        await gate.yieldIfScrolling();
+        await ensureTaskRunning();
+        if (firstError != null || nextIndex >= jobs.length) {
+          return;
+        }
+        if (activeWorkers >= gate.effectiveDownloadConcurrency(workerCount)) {
+          await gate.waitForReaderStateChange();
+          continue;
+        }
+
+        final currentJob = jobs[nextIndex];
+        nextIndex += 1;
+        activeWorkers += 1;
         var jobSkipped = false;
         try {
-          final result = await _downloadSingleJob(
-            from: from,
-            job: currentJob,
-            qjsRuntimeName: qjsRuntimeName,
-            qjsTaskGroupKey: qjsTaskGroupKey,
-            ensureTaskRunning: ensureTaskRunning,
-            shouldRetryUntilSuccess: shouldRetryUntilSuccess,
-            onError: onError,
-            pictureType: PictureType.page,
-          );
-          progress++;
-          if (result.status == DownloadPictureResultStatus.existing) {
-            reused++;
-          } else {
-            downloaded++;
-          }
-        } on DownloadImageJobException catch (e) {
-          // 真 404 / 空数据：记跳过，不失败整章。
-          if (e.result.status == DownloadPictureResultStatus.notFound ||
-              e.result.status == DownloadPictureResultStatus.emptyData) {
+          try {
+            final result = await _downloadSingleJob(
+              from: from,
+              job: currentJob,
+              qjsRuntimeName: qjsRuntimeName,
+              qjsTaskGroupKey: qjsTaskGroupKey,
+              ensureTaskRunning: ensureTaskRunning,
+              shouldRetryUntilSuccess: shouldRetryUntilSuccess,
+              onError: onError,
+              pictureType: PictureType.page,
+            );
             progress++;
-            skipped++;
-            jobSkipped = true;
-          } else {
-            rethrow;
+            if (result.status == DownloadPictureResultStatus.existing) {
+              reused++;
+            } else {
+              downloaded++;
+            }
+          } on DownloadImageJobException catch (e) {
+            // 真 404 / 空数据：记跳过，不失败整章。
+            if (e.result.status == DownloadPictureResultStatus.notFound ||
+                e.result.status == DownloadPictureResultStatus.emptyData) {
+              progress++;
+              skipped++;
+              jobSkipped = true;
+            } else {
+              rethrow;
+            }
           }
-        }
-        if (onProgress != null) {
-          await onProgress(
-            progress,
-            downloaded,
-            reused,
-            currentJob,
-            jobSkipped,
-          );
-        }
-        final currentPercent = (progress / jobs.length * 100).floor();
-        if (onProgress == null && currentPercent > lastReportedPercent) {
-          lastReportedPercent = currentPercent;
-          updateProgress(
-            t.download.statusDownloadProgress(percent: currentPercent),
-            percent: currentPercent,
-          );
+          if (onProgress != null) {
+            await onProgress(
+              progress,
+              downloaded,
+              reused,
+              currentJob,
+              jobSkipped,
+            );
+          }
+          final currentPercent = (progress / jobs.length * 100).floor();
+          if (onProgress == null && currentPercent > lastReportedPercent) {
+            lastReportedPercent = currentPercent;
+            updateProgress(
+              t.download.statusDownloadProgress(percent: currentPercent),
+              percent: currentPercent,
+            );
+          }
+        } finally {
+          activeWorkers -= 1;
         }
         await ensureTaskRunning();
       }

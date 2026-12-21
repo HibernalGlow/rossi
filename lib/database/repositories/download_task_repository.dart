@@ -56,5 +56,8 @@ abstract interface class DownloadTaskRepository {
 
   Stream<List<DownloadTask>> watchIncomplete();
 
+  /// 只订阅指定漫画的未完成任务，避免详情页因其他漫画进度拉取全表。
+  Stream<List<DownloadTask>> watchIncompleteByComicId(String comicId);
+
   Stream<List<DownloadTask>> watchCompleted();
 }

@@ -21,6 +21,17 @@ class ChapterTaskSnap {
   final bool isDownloading;
   final bool isFailed;
   final double? progress;
+
+  @override
+  bool operator ==(Object other) {
+    return other is ChapterTaskSnap &&
+        other.isDownloading == isDownloading &&
+        other.isFailed == isFailed &&
+        other.progress == progress;
+  }
+
+  @override
+  int get hashCode => Object.hash(isDownloading, isFailed, progress);
 }
 
 /// 章节下载状态：已下载 id 集合 + 未完成任务快照表。
@@ -49,6 +60,32 @@ class EpisodeDownloadStatusState {
       taskSnaps: taskSnaps ?? this.taskSnaps,
     );
   }
+
+  bool _sameIds(Set<String> other) {
+    if (identical(downloadedIds, other)) return true;
+    if (downloadedIds.length != other.length) return false;
+    return downloadedIds.containsAll(other);
+  }
+
+  bool _sameSnaps(Map<String, ChapterTaskSnap> other) {
+    if (identical(taskSnaps, other)) return true;
+    if (taskSnaps.length != other.length) return false;
+    for (final entry in taskSnaps.entries) {
+      if (other[entry.key] != entry.value) return false;
+    }
+    return true;
+  }
+
+  @override
+  bool operator ==(Object other) {
+    return other is EpisodeDownloadStatusState &&
+        _sameIds(other.downloadedIds) &&
+        _sameSnaps(other.taskSnaps);
+  }
+
+  @override
+  int get hashCode =>
+      Object.hash(Object.hashAllUnordered(downloadedIds), taskSnaps.length);
 
   bool isDownloaded(DownloadChapter chapter) {
     // O(1)：已下载集合里存的就是 DownloadChapter.id，章节的

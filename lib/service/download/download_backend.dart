@@ -96,10 +96,8 @@ class LocalDownloadBackend implements DownloadBackend {
   DownloadBackendKind get kind => DownloadBackendKind.local;
 
   @override
-  Future<void> enqueueAll(List<DownloadTaskJson> tasks) async {
-    for (final task in tasks) {
-      await DownloadQueueManager.instance.addTask(task);
-    }
+  Future<void> enqueueAll(List<DownloadTaskJson> tasks) {
+    return DownloadQueueManager.instance.addTasks(tasks);
   }
 
   @override

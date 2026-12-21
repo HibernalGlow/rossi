@@ -45,6 +45,11 @@ class ReaderHistoryService {
   bool _isLoading = true;
   HistorySnapshot Function()? _snapshotProvider;
   String? _markedChapterId;
+  String? _lastSavedChapterId;
+  int? _lastSavedChapterOrder;
+  int? _lastSavedPageIndex;
+  DateTime? _lastPersistedAt;
+  String _lastStatusText = '';
 
   ComicImage _cachedCover = const ComicImage(id: '', url: '', name: '');
   Creator _cachedCreator = const Creator(
@@ -75,6 +80,11 @@ class ReaderHistoryService {
     );
     _isLoading = true;
     _markedChapterId = null;
+    _lastSavedChapterId = null;
+    _lastSavedChapterOrder = null;
+    _lastSavedPageIndex = null;
+    _lastPersistedAt = null;
+    _lastStatusText = '';
 
     _history = await database.histories.getByKey('$source:$comicId');
 
@@ -155,13 +165,18 @@ class ReaderHistoryService {
     });
   }
 
-  /// 立即停止周期性保存。
-  void stop() => _timer?.cancel();
+  /// 立即停止周期性保存；若有尚未落盘的位置变化，补做一次最终保存。
+  void stop() {
+    _timer?.cancel();
+    _timer = null;
+    unawaited(_writeHistory(force: true));
+  }
 
-  Future<void> _writeHistory() async {
+  Future<void> _writeHistory({bool force = false}) async {
     if (_isLoading || _comicInfo == null) return;
     if (_isInserting) return;
-    if (_lastUpdateTime != null &&
+    if (!force &&
+        _lastUpdateTime != null &&
         DateTime.now().difference(_lastUpdateTime!).inMilliseconds < 100) {
       return;
     }
@@ -171,15 +186,34 @@ class ReaderHistoryService {
 
     await _markChapterRead(snapshot.epInfo, snapshot.chapterOrder);
 
-    final currentTime = DateTime.now().toLocal().toString().substring(0, 19);
-    _statusController.add(
-      '${snapshot.chapterOrder > 0 ? '${snapshot.chapterOrder}-' : ''}'
-      '${snapshot.epInfo.epName} / ${snapshot.pageIndex - 1} / $currentTime',
-    );
+    final now = DateTime.now();
+    final currentTime = now.toLocal().toString().substring(0, 19);
+    final statusText =
+        '${snapshot.chapterOrder > 0 ? '${snapshot.chapterOrder}-' : ''}'
+        '${snapshot.epInfo.epName} / ${snapshot.pageIndex - 1} / $currentTime';
+    if (statusText != _lastStatusText) {
+      _lastStatusText = statusText;
+      _statusController.add(statusText);
+    }
+
+    final positionChanged =
+        snapshot.epInfo.epId != _lastSavedChapterId ||
+        snapshot.chapterOrder != _lastSavedChapterOrder ||
+        snapshot.pageIndex != _lastSavedPageIndex;
+    final refreshIntervalReached =
+        _lastPersistedAt == null ||
+        now.difference(_lastPersistedAt!) >= const Duration(seconds: 30);
+    // 位置没变化且未到定时刷新窗口时跳过写库，避免每 500ms 空转写 SQLite
+    // 与后台下载争抢主连接锁和 UI 线程。
+    if (!positionChanged && !refreshIntervalReached && !force) {
+      return;
+    }
+    if (!positionChanged && force && _lastPersistedAt != null) {
+      return;
+    }
 
     _isInserting = true;
     try {
-      final now = DateTime.now();
       if (_lastOverrideRefresh == null ||
           now.difference(_lastOverrideRefresh!).inSeconds >= 10) {
         await _refreshDownloadOverrides();
@@ -237,6 +271,10 @@ class ReaderHistoryService {
       final id = await database.histories.putInWorker(entity);
       if (entity.id != id) entity.id = id;
       _history = entity;
+      _lastSavedChapterId = snapshot.epInfo.epId;
+      _lastSavedChapterOrder = snapshot.chapterOrder;
+      _lastSavedPageIndex = snapshot.pageIndex;
+      _lastPersistedAt = now;
     } catch (e, s) {
       logger.w('后台写入历史记录失败', error: e);
       logger.d(s);
