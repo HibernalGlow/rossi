@@ -98,6 +98,43 @@ class _DownloadTaskViewState extends ConsumerState<_DownloadTaskView> {
     super.dispose();
   }
 
+  Future<void> _confirmCancelAll(
+    BuildContext context, {
+    required int count,
+  }) async {
+    final bloc = context.read<DowloadTaskBloc>();
+    final confirmed = await showCalmDialog<bool>(
+      context,
+      title: t.download.cancelAll,
+      icon: Icons.cancel_outlined,
+      tone: CalmTone.danger,
+      bodyBuilder: (dialogContext) => Text(
+        t.download.cancelAllConfirm(count: count),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.body,
+          color: dialogContext.calm.text2,
+          height: 1.5,
+        ),
+      ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.common.ok,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
+    );
+    if (confirmed == true) {
+      bloc.add(const DowloadTaskEvent.cancelAll());
+      showInfoToast(t.download.tasksCancelled);
+    }
+  }
+
   Future<void> _confirmClearCompleted(BuildContext context) async {
     final bloc = context.read<DowloadTaskBloc>();
     final confirmed = await showCalmDialog<bool>(
@@ -156,6 +193,12 @@ class _DownloadTaskViewState extends ConsumerState<_DownloadTaskView> {
 
     return BlocBuilder<DowloadTaskBloc, DowloadTaskState>(
       builder: (context, state) {
+        final queueTasks = state.when(
+          initial: () => const <DownloadTask>[],
+          loaded: (tasks, _) => tasks
+              .where((task) => !_isCompleted(task) && !_isCancelled(task))
+              .toList(),
+        );
         final serverCompleted = state.when(
           initial: () => const <DownloadTask>[],
           loaded: (tasks, _) => tasks.where(_isCompleted).toList(),
@@ -167,6 +210,14 @@ class _DownloadTaskViewState extends ConsumerState<_DownloadTaskView> {
           title: t.download.title,
           maxContentWidth: 768,
           actions: [
+            if (_tab == 0)
+              CalmIconButton(
+                icon: Icons.cancel_outlined,
+                tooltip: t.download.cancelAll,
+                onPressed: queueTasks.isNotEmpty
+                    ? () => _confirmCancelAll(context, count: queueTasks.length)
+                    : null,
+              ),
             if (_tab == 1)
               CalmIconButton(
                 icon: Icons.delete_sweep_outlined,
@@ -602,11 +653,21 @@ class _ComicDownloadGroupCard extends StatelessWidget {
                       iconSize: m.isMobile ? 16 : 14,
                       onPressed: () {
                         final bloc = context.read<DowloadTaskBloc>();
-                        for (final task in group.tasks) {
-                          bloc.add(DowloadTaskEvent.taskDeleted(task.id));
-                        }
+                        bloc.add(
+                          DowloadTaskEvent.tasksDeleted(
+                            group.tasks.map((task) => task.id).toList(),
+                          ),
+                        );
                         showInfoToast(t.download.taskDeleted);
                       },
+                    )
+                  else
+                    CalmIconButton(
+                      icon: Icons.close_rounded,
+                      tooltip: t.download.cancelGroup,
+                      size: m.isMobile ? 30 : 26,
+                      iconSize: m.isMobile ? 16 : 14,
+                      onPressed: () => _confirmCancelGroup(context),
                     ),
                   Padding(
                     padding: const EdgeInsets.only(top: 2),
@@ -745,6 +806,50 @@ class _ComicDownloadGroupCard extends StatelessWidget {
       return (t.download.failed, CalmBadgeTone.danger);
     }
     return (t.download.statusWaiting, CalmBadgeTone.warning);
+  }
+
+  Future<void> _confirmCancelGroup(BuildContext context) async {
+    final bloc = context.read<DowloadTaskBloc>();
+    final title = group.comicName.trim().isEmpty
+        ? group.comicId
+        : group.comicName;
+    final confirmed = await showCalmDialog<bool>(
+      context,
+      title: t.download.cancelGroup,
+      icon: Icons.cancel_outlined,
+      tone: CalmTone.danger,
+      bodyBuilder: (dialogContext) => Text(
+        t.download.cancelGroupConfirm(
+          comicName: title,
+          count: group.chapterCount,
+        ),
+        style: TextStyle(
+          fontSize: dialogContext.calmMetrics.body,
+          color: dialogContext.calm.text2,
+          height: 1.5,
+        ),
+      ),
+      actionsBuilder: (dialogContext) => [
+        CalmButton(
+          label: t.common.cancel,
+          variant: CalmButtonVariant.ghost,
+          onPressed: () => Navigator.of(dialogContext).pop(false),
+        ),
+        CalmButton(
+          label: t.common.ok,
+          variant: CalmButtonVariant.danger,
+          onPressed: () => Navigator.of(dialogContext).pop(true),
+        ),
+      ],
+    );
+    if (confirmed == true) {
+      bloc.add(
+        DowloadTaskEvent.groupCancelled(
+          group.tasks.map((task) => task.id).toList(),
+        ),
+      );
+      showInfoToast(t.download.tasksCancelled);
+    }
   }
 }
 

@@ -119,31 +119,11 @@ Future<void> deleteWholeComicDownload({
   required String comicId,
 }) async {
   final uniqueKey = buildDownloadTaskKey(from, comicId);
-  // 先取消同漫画的所有排队任务，否则 worker 跑起来会重建下载记录。
-  final pending = (await database.downloadTasks.listByComicId(comicId.trim()))
-      .where((task) => !task.isCompleted)
-      .toList();
-  for (final task in pending) {
-    String? chapterKey;
-    try {
-      final payload = task.taskInfo;
-      if (payload != null && payload.from.trim() == from.trim()) {
-        chapterKey = payload.chapterKey;
-      }
-    } catch (e, st) {
-      logger.e(e, stackTrace: st);
-      chapterKey = null;
-    }
-    if (chapterKey == null || chapterKey.isEmpty) {
-      await database.downloadTasks.removeById(task.id);
-      continue;
-    }
-    await DownloadQueueManager.instance.cancelChapterTask(
-      from: from,
-      comicId: comicId,
-      chapterKey: chapterKey,
-    );
-  }
+  // 先批量取消同漫画的所有排队/下载中任务，否则 worker 跑起来会重建下载记录。
+  await DownloadQueueManager.instance.cancelComicTasks(
+    from: from,
+    comicId: comicId,
+  );
   final record = await const DownloadTaskRepository().findDownloadRecord(
     from,
     comicId,

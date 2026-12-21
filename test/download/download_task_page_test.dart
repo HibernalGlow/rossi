@@ -223,4 +223,77 @@ void main() {
 
     await tester.runAsync(TestDatabaseHelper.tearDownTestDatabase);
   });
+
+  testWidgets('下载队列支持按漫画整组取消与顶部全部取消', (tester) async {
+    tester.view.physicalSize = const Size(420, 800);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+
+    await tester.runAsync(() async {
+      await TestDatabaseHelper.setUpTestDatabase();
+      await database.downloadTasks.putMany([
+        _task(
+          id: 1,
+          comicId: 'comic-a',
+          comicName: '漫画甲',
+          chapterTitle: '第 1 话',
+        ),
+        _task(
+          id: 2,
+          comicId: 'comic-a',
+          comicName: '漫画甲',
+          chapterTitle: '第 2 话',
+        ),
+        _task(
+          id: 3,
+          comicId: 'comic-b',
+          comicName: '漫画乙',
+          chapterTitle: '第 1 话',
+        ),
+      ]);
+    });
+
+    await tester.pumpWidget(
+      ProviderScope(
+        child: MaterialApp(
+          theme: CalmTheme.build(
+            brightness: Brightness.light,
+            layoutMode: CalmLayoutMode.phone,
+          ),
+          home: const DownloadTaskPage(),
+        ),
+      ),
+    );
+    await _flushDbAndUi(tester);
+
+    expect(find.text('漫画甲'), findsOneWidget);
+    expect(find.text('漫画乙'), findsOneWidget);
+
+    // 点第一本漫画组头的「取消该漫画的全部任务」按钮。
+    await tester.tap(find.byTooltip(t.download.cancelGroup).first);
+    await tester.pumpAndSettle();
+    expect(
+      find.text(t.download.cancelGroupConfirm(comicName: '漫画甲', count: 2)),
+      findsOneWidget,
+    );
+    await tester.tap(find.text(t.common.ok));
+    await tester.pumpAndSettle();
+    await _flushDbAndUi(tester);
+
+    expect(find.text('漫画甲'), findsNothing);
+    expect(find.text('漫画乙'), findsOneWidget);
+
+    // 点顶栏「取消全部」按钮清空剩余队列。
+    await tester.tap(find.byTooltip(t.download.cancelAll));
+    await tester.pumpAndSettle();
+    expect(find.text(t.download.cancelAllConfirm(count: 1)), findsOneWidget);
+    await tester.tap(find.text(t.common.ok));
+    await tester.pumpAndSettle();
+    await _flushDbAndUi(tester);
+
+    expect(find.text('漫画乙'), findsNothing);
+    expect(find.text(t.download.noTasks), findsOneWidget);
+
+    await tester.runAsync(TestDatabaseHelper.tearDownTestDatabase);
+  });
 }

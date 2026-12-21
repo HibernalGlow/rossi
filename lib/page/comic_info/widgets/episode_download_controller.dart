@@ -273,6 +273,15 @@ class EpisodeDownloadController {
         .toList();
   }
 
+  /// 选中的可取消下载章节（下载中或排队中）。
+  List<DownloadChapter> cancellableOf(List<DownloadChapter> chapters) {
+    return chapters.where((chapter) {
+      final status = statusOf(chapter);
+      return status == ChapterDownloadStatus.downloading ||
+          status == ChapterDownloadStatus.queued;
+    }).toList();
+  }
+
   Future<void> downloadSingle(
     BuildContext context,
     DownloadChapter chapter,
@@ -372,6 +381,33 @@ class EpisodeDownloadController {
       comicId: _comicId,
       chapterKey: chapter.id,
     );
+  }
+
+  /// 批量取消选中的下载中 / 排队中章节。
+  Future<void> cancelChapters(
+    BuildContext context,
+    List<DownloadChapter> chapters,
+  ) async {
+    final targets = cancellableOf(chapters);
+    if (targets.isEmpty) return;
+    final confirmed = await _confirm(
+      context,
+      t.download.cancelDownload,
+      targets.length == 1
+          ? t.download.cancelTaskConfirm(
+              comicName: _chapterLabel(targets.first),
+            )
+          : t.download.cancelSelectedConfirm(count: targets.length),
+    );
+    if (!confirmed) return;
+    await DownloadServiceManager.instance.cancelChapters(
+      from: _from,
+      comicId: _comicId,
+      chapterKeys: targets.map((chapter) => chapter.id),
+    );
+    if (context.mounted) {
+      showInfoToast(t.download.tasksCancelled);
+    }
   }
 
   /// 删除单个已下载章节。返回 true 表示整本记录被删（调用方需 pop 页面）。

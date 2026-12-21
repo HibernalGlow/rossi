@@ -1910,6 +1910,13 @@ class _Translations$download$en_US extends Translations$download$zh_CN {
 	@override String get deleteLastChapterContent => 'Deleting this chapter will also delete the download record. Continue?';
 	@override String get cancelTask => 'Cancel Task';
 	@override String cancelTaskConfirm({required Object comicName}) => 'Cancel download of ${comicName}?';
+	@override String get cancelDownload => 'Cancel download';
+	@override String get cancelAll => 'Cancel all';
+	@override String cancelAllConfirm({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.';
+	@override String get cancelGroup => 'Cancel all tasks for this comic';
+	@override String cancelGroupConfirm({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.';
+	@override String cancelSelectedConfirm({required Object count}) => 'Cancel downloading the ${count} selected chapters?';
+	@override String get tasksCancelled => 'Download tasks cancelled';
 	@override String get paused => 'Paused';
 	@override String get completed => 'Completed';
 	@override String get failed => 'Failed';
@@ -3562,9 +3569,18 @@ extension on TranslationsEnUs {
 			'download.deleteLastChapterContent' => 'Deleting this chapter will also delete the download record. Continue?',
 			'download.cancelTask' => 'Cancel Task',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => 'Cancel download of ${comicName}?',
+			'download.cancelDownload' => 'Cancel download',
+			'download.cancelAll' => 'Cancel all',
+			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
+			'download.cancelGroup' => 'Cancel all tasks for this comic',
+			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
+			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
+			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',
 			'download.failed' => 'Failed',
+			_ => null,
+		} ?? switch (path) {
 			'download.startAll' => 'Start all',
 			'download.pauseAll' => 'Pause all',
 			'download.clearCompleted' => 'Clear completed',
@@ -3572,8 +3588,6 @@ extension on TranslationsEnUs {
 			'download.statusDownloadingCover' => 'Downloading cover...',
 			'download.statusFetchingChapterInfo' => 'Fetching chapter info...',
 			'download.statusFetchingChapterInfoProgress' => ({required Object completed, required Object total, required Object percent}) => 'Fetching chapter info... (${completed}/${total}, ${percent}%)',
-			_ => null,
-		} ?? switch (path) {
 			'download.statusDownloadProgress' => ({required Object percent}) => 'Current chapter download progress: ${percent}%',
 			'download.statusDownloadProgressComplete' => 'Current chapter download progress: 100%',
 			'download.statusComicProgress' => ({required Object completedChapters, required Object totalChapters, required Object currentChapterCompletedImages, required Object currentChapterTotalImages}) => 'Comic progress: ${completedChapters}/${totalChapters} chapters, current chapter: ${currentChapterCompletedImages}/${currentChapterTotalImages} pages',

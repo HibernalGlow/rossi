@@ -32,11 +32,16 @@ class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
       started: () => _watchTasks(),
       tasksUpdated: (tasks) => _handleTasksUpdated(tasks, emit),
       serverTasksUpdated: (tasks) => _handleServerTasksUpdated(tasks, emit),
-      taskDeleted: (taskId) => unawaited(_deleteTask(taskId)),
+      taskDeleted: (taskId) => unawaited(_deleteTasks(<int>[taskId])),
+      tasksDeleted: (taskIds) => unawaited(_deleteTasks(taskIds)),
       taskRetried: (taskId) => unawaited(_retryTask(taskId)),
       cancelCurrentTask: () => _cancelCurrentTask(),
       taskCancelled: (taskId) =>
           unawaited(DownloadServiceManager.instance.cancelTaskById(taskId)),
+      groupCancelled: (taskIds) =>
+          unawaited(DownloadServiceManager.instance.cancelTasksByIds(taskIds)),
+      cancelAll: () =>
+          unawaited(DownloadServiceManager.instance.cancelAllTasks()),
       clearCompleted: () => unawaited(_clearCompletedTasks()),
     );
   }
@@ -81,25 +86,51 @@ class DowloadTaskBloc extends Bloc<DowloadTaskEvent, DowloadTaskState> {
     return <DownloadTask>[..._localTasks, ..._serverTasks];
   }
 
-  Future<void> _deleteTask(int taskId) async {
-    if (taskId < 0) {
-      await DownloadServiceManager.instance.deleteTaskById(taskId);
-      return;
+  Future<void> _deleteTasks(List<int> taskIds) async {
+    if (taskIds.isEmpty) return;
+    final localIds = <int>[];
+    final serverIds = <int>[];
+    for (final id in taskIds.toSet()) {
+      if (id < 0) {
+        serverIds.add(id);
+      } else if (id > 0) {
+        localIds.add(id);
+      }
     }
-    final task = await database.downloadTasks.getById(taskId);
-    if (task == null) return;
-    String? taskKey;
-    try {
-      taskKey = task.taskInfo?.taskKey;
-    } catch (e, st) {
-      logger.e(e, stackTrace: st);
-      taskKey = null;
+
+    for (final id in serverIds) {
+      await DownloadServiceManager.instance.deleteTaskById(id);
     }
-    // 先排空在途后台写再删，防止旧写复活已删除的任务。
-    if (taskKey != null) {
-      await const DownloadTaskRepository().flushTaskWrites(taskKey);
+
+    if (localIds.isEmpty) return;
+    final incompleteIds = <int>[];
+    final completedIds = <int>[];
+    for (final id in localIds) {
+      final task = await database.downloadTasks.getById(id);
+      if (task == null) continue;
+      if (task.isCompleted) {
+        String? taskKey;
+        try {
+          taskKey = task.taskInfo?.taskKey;
+        } catch (e, st) {
+          logger.e(e, stackTrace: st);
+          taskKey = null;
+        }
+        if (taskKey != null) {
+          await const DownloadTaskRepository().flushTaskWrites(taskKey);
+        }
+        completedIds.add(id);
+      } else {
+        incompleteIds.add(id);
+      }
     }
-    await database.downloadTasks.removeById(taskId);
+
+    if (incompleteIds.isNotEmpty) {
+      await DownloadQueueManager.instance.cancelTasksByIds(incompleteIds);
+    }
+    if (completedIds.isNotEmpty) {
+      await database.downloadTasks.removeByIds(completedIds);
+    }
   }
 
   Future<void> _retryTask(int taskId) async {

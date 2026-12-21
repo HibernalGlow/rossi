@@ -4969,6 +4969,27 @@ class Translations$download$zh_CN {
 	/// zh-CN: '确定要取消下载 $comicName 吗？'
 	String cancelTaskConfirm({required Object comicName}) => '确定要取消下载 ${comicName} 吗？';
 
+	/// zh-CN: '取消下载'
+	String get cancelDownload => '取消下载';
+
+	/// zh-CN: '取消全部'
+	String get cancelAll => '取消全部';
+
+	/// zh-CN: '确定要取消全部 $count 个下载任务吗？已完成的章节不会被删除。'
+	String cancelAllConfirm({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。';
+
+	/// zh-CN: '取消该漫画的全部任务'
+	String get cancelGroup => '取消该漫画的全部任务';
+
+	/// zh-CN: '确定要取消 $comicName 的全部 $count 个下载任务吗？已完成的章节不会被删除。'
+	String cancelGroupConfirm({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。';
+
+	/// zh-CN: '确定要取消下载已选中的 $count 个章节吗？'
+	String cancelSelectedConfirm({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？';
+
+	/// zh-CN: '已取消下载任务'
+	String get tasksCancelled => '已取消下载任务';
+
 	/// zh-CN: '已暂停'
 	String get paused => '已暂停';
 
@@ -6755,8 +6776,17 @@ extension on Translations {
 			'download.deleteLastChapterContent' => '删除当前章节后，会删除下载记录，是否确认删除？',
 			'download.cancelTask' => '取消任务',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => '确定要取消下载 ${comicName} 吗？',
+			'download.cancelDownload' => '取消下载',
+			'download.cancelAll' => '取消全部',
+			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
+			'download.cancelGroup' => '取消该漫画的全部任务',
+			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
+			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
+			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',
 			'download.completed' => '已完成',
+			_ => null,
+		} ?? switch (path) {
 			'download.failed' => '失败',
 			'download.startAll' => '全部开始',
 			'download.pauseAll' => '全部暂停',
@@ -6764,8 +6794,6 @@ extension on Translations {
 			'download.statusFetchingComicInfo' => '获取漫画信息中...',
 			'download.statusDownloadingCover' => '下载封面中...',
 			'download.statusFetchingChapterInfo' => '获取章节信息中...',
-			_ => null,
-		} ?? switch (path) {
 			'download.statusFetchingChapterInfoProgress' => ({required Object completed, required Object total, required Object percent}) => '获取章节信息中... (${completed}/${total}, ${percent}%)',
 			'download.statusDownloadProgress' => ({required Object percent}) => '当前章节下载进度: ${percent}%',
 			'download.statusDownloadProgressComplete' => '当前章节下载进度: 100%',

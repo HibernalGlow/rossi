@@ -1883,6 +1883,7 @@ class _SelectionActionBar extends StatelessWidget {
         .where((c) => controller.selectedIds.contains(c.id))
         .toList();
     final downloadable = controller.downloadableOf(selected);
+    final cancellable = controller.cancellableOf(selected);
     final deletable = controller.downloadedOf(selected);
     final allSelected =
         chapters.isNotEmpty && selected.length >= chapters.length;
@@ -1943,6 +1944,16 @@ class _SelectionActionBar extends StatelessWidget {
                               );
                             },
                     ),
+                    if (cancellable.isNotEmpty)
+                      CalmButton(
+                        label: t.download.cancelDownload,
+                        icon: Icons.cancel_outlined,
+                        variant: CalmButtonVariant.danger,
+                        size: CalmButtonSize.xs,
+                        onPressed: () async {
+                          await controller.cancelChapters(context, selected);
+                        },
+                      ),
                     CalmButton(
                       label: t.common.delete,
                       icon: Icons.delete_outline_rounded,
