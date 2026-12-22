@@ -37,6 +37,21 @@ void main() {
     );
   }
 
+  group('localComicFavoritePickerSelection', () {
+    test('未收藏时默认勾选第一个目标（根目录）', () {
+      expect(localComicFavoritePickerSelection(const {}), {
+        kComicFolderRootPath,
+      });
+    });
+
+    test('已有归属时保留原勾选不变', () {
+      expect(localComicFavoritePickerSelection(const {'/f1', '/f2'}), {
+        '/f1',
+        '/f2',
+      });
+    });
+  });
+
   group('setLocalComicFavoriteFolders', () {
     test('未收藏时长按建收藏并挂到所选文件夹，不只挂根目录', () async {
       const from = 'test';

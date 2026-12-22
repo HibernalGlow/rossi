@@ -140,6 +140,11 @@ Future<Set<String>> localComicFavoriteFolderPaths({
   return paths;
 }
 
+/// 长按选文件夹弹窗的初始勾选：已有归属保持原样，未收藏时默认勾选第一个
+/// 目标（根目录），直接确定即可收入根目录。
+Set<String> localComicFavoritePickerSelection(Set<String> storedPaths) =>
+    storedPaths.isEmpty ? const <String>{kComicFolderRootPath} : storedPaths;
+
 Future<Map<String, String>> _favoriteFolderPathMap() async {
   final folders = await ComicFolderService.listAllFolders(
     ComicFolderType.favorite,
