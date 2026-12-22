@@ -1627,6 +1627,18 @@ class Translations$bookshelf$zh_CN {
 	/// zh-CN: '新建文件夹'
 	String get newFolder => '新建文件夹';
 
+	/// zh-CN: '文件夹排序'
+	String get reorderFolders => '文件夹排序';
+
+	/// zh-CN: '恢复默认'
+	String get resetFolderOrder => '恢复默认';
+
+	/// zh-CN: '拖动右侧手柄或长按行调整当前目录的文件夹顺序'
+	String get reorderFoldersHint => '拖动右侧手柄或长按行调整当前目录的文件夹顺序';
+
+	/// zh-CN: '置顶'
+	String get pinFolderToTop => '置顶';
+
 	/// zh-CN: '更换封面'
 	String get changeFolderCover => '更换封面';
 
@@ -5745,6 +5757,10 @@ extension on Translations {
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
 			'bookshelf.searchList' => '搜索列表',
 			'bookshelf.newFolder' => '新建文件夹',
+			'bookshelf.reorderFolders' => '文件夹排序',
+			'bookshelf.resetFolderOrder' => '恢复默认',
+			'bookshelf.reorderFoldersHint' => '拖动右侧手柄或长按行调整当前目录的文件夹顺序',
+			'bookshelf.pinFolderToTop' => '置顶',
 			'bookshelf.changeFolderCover' => '更换封面',
 			'bookshelf.folderCoverAuto' => '自动（使用最新加入的漫画）',
 			'bookshelf.folderCoverEmpty' => '该文件夹里还没有漫画',
@@ -5756,12 +5772,12 @@ extension on Translations {
 			'bookshelf.importExternalFolderHint' => '扫描文件夹中的图片与压缩包',
 			'bookshelf.importExternalArchive' => '选择压缩包',
 			'bookshelf.importExternalArchiveHint' => '支持 CBZ / CBR / CB7 / CBT',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
 			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
 			'bookshelf.removeFromFolder' => '移出文件夹',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.deleteFavorite' => '删除收藏',
 			'bookshelf.deleteHistory' => '删除历史记录',
 			'bookshelf.deleteDownload' => '删除下载记录',
@@ -6270,12 +6286,12 @@ extension on Translations {
 			'comments.postComment' => '发表评论',
 			'comments.postCommentHint' => '输入评论内容',
 			'comments.postReply' => '回复评论',
+			_ => null,
+		} ?? switch (path) {
 			'comments.postReplyHint' => '输入回复内容',
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
 			'comments.postSuccess' => '发布成功',
-			_ => null,
-		} ?? switch (path) {
 			'comments.postFailed' => ({required Object error}) => '发布失败: ${error}',
 			'comments.anonymous' => '匿名用户',
 			'cache.title' => '缓存设置',
@@ -6784,12 +6800,12 @@ extension on Translations {
 			'download.cancelAll' => '取消全部',
 			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelGroup' => '取消该漫画的全部任务',
+			_ => null,
+		} ?? switch (path) {
 			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
 			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',
-			_ => null,
-		} ?? switch (path) {
 			'download.completed' => '已完成',
 			'download.failed' => '失败',
 			'download.startAll' => '全部开始',

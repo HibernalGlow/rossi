@@ -91,6 +91,7 @@ const FOLDER_COLUMNS: &[&str] = &[
     "syncId",
     "parentSyncId",
     "coverComicUniqueKey",
+    "sortOrder",
 ];
 
 const LINK_COLUMNS: &[&str] = &[

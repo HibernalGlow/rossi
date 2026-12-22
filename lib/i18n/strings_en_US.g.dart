@@ -630,6 +630,10 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String gridColumnsCount({required Object count}) => '${count} columns';
 	@override String get searchList => 'Search list';
 	@override String get newFolder => 'New folder';
+	@override String get reorderFolders => 'Reorder folders';
+	@override String get resetFolderOrder => 'Reset order';
+	@override String get reorderFoldersHint => 'Drag the handle or long-press a row to reorder folders here';
+	@override String get pinFolderToTop => 'Move to top';
 	@override String get changeFolderCover => 'Change cover';
 	@override String get folderCoverAuto => 'Auto (newest comic)';
 	@override String get folderCoverEmpty => 'No comics in this folder yet';
@@ -2538,6 +2542,10 @@ extension on TranslationsEnUs {
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
 			'bookshelf.searchList' => 'Search list',
 			'bookshelf.newFolder' => 'New folder',
+			'bookshelf.reorderFolders' => 'Reorder folders',
+			'bookshelf.resetFolderOrder' => 'Reset order',
+			'bookshelf.reorderFoldersHint' => 'Drag the handle or long-press a row to reorder folders here',
+			'bookshelf.pinFolderToTop' => 'Move to top',
 			'bookshelf.changeFolderCover' => 'Change cover',
 			'bookshelf.folderCoverAuto' => 'Auto (newest comic)',
 			'bookshelf.folderCoverEmpty' => 'No comics in this folder yet',
@@ -2548,12 +2556,12 @@ extension on TranslationsEnUs {
 			'bookshelf.importExternalFolder' => 'Choose folder',
 			'bookshelf.importExternalFolderHint' => 'Scan images and archives in a folder',
 			'bookshelf.importExternalArchive' => 'Choose archive',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
 			'bookshelf.importUncategorized' => 'Uncategorized',
 			'bookshelf.folderHint' => 'Bookshelf hints',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.removeFromFolder' => 'Remove from folder',
 			'bookshelf.deleteFavorite' => 'Remove favorite',
 			'bookshelf.deleteHistory' => 'Delete history',
@@ -3062,12 +3070,12 @@ extension on TranslationsEnUs {
 			'comments.postCommentHint' => 'Enter comment content',
 			'comments.postReply' => 'Reply',
 			'comments.postReplyHint' => 'Enter reply content',
+			_ => null,
+		} ?? switch (path) {
 			'comments.cancel' => 'Cancel',
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
 			'comments.postFailed' => ({required Object error}) => 'Failed to post: ${error}',
-			_ => null,
-		} ?? switch (path) {
 			'comments.anonymous' => 'Anonymous',
 			'cache.title' => 'Cache settings',
 			'cache.currentCache' => 'Current cache',
@@ -3576,12 +3584,12 @@ extension on TranslationsEnUs {
 			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
 			'download.cancelGroup' => 'Cancel all tasks for this comic',
 			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
+			_ => null,
+		} ?? switch (path) {
 			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',
-			_ => null,
-		} ?? switch (path) {
 			'download.failed' => 'Failed',
 			'download.startAll' => 'Start all',
 			'download.pauseAll' => 'Pause all',

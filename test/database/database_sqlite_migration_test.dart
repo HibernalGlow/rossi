@@ -160,6 +160,57 @@ PRAGMA user_version = 2;
     }
   });
 
+  test('v4 ComicFolder rows migrate to sortOrder', () async {
+    final temp = await Directory.systemTemp.createTemp('breeze_migrate_');
+    final path = p.join(temp.path, 'breeze.sqlite3');
+    final legacyDir = p.join(temp.path, 'missing_objectbox');
+    var db = await openAppDatabase(path: path, legacyObjectBoxDir: legacyDir);
+    try {
+      // 造一个 v4 库：去掉 sortOrder 列，写入旧文件夹。
+      await db.executeScript('''
+ALTER TABLE "ComicFolder" DROP COLUMN "sortOrder";
+PRAGMA user_version = 4;
+''');
+      await db.execute(
+        'INSERT INTO "ComicFolder" '
+        '("uniqueKey","name","typeData","versionVectorJson","deletedAt",'
+        '"createdAt","updatedAt","syncId","parentSyncId","coverComicUniqueKey") '
+        'VALUES (?,?,?,?,?,?,?,?,?,?)',
+        <Object?>[
+          '|migrate-v4|favorite',
+          'migrate-v4',
+          'favorite',
+          '{"test":1}',
+          null,
+          1000,
+          1000,
+          'migrate-v4-sync',
+          '',
+          null,
+        ],
+      );
+    } finally {
+      await db.close();
+    }
+
+    db = await openAppDatabase(path: path, legacyObjectBoxDir: legacyDir);
+    try {
+      final version = await db.query('PRAGMA user_version');
+      expect(version.single['user_version'], currentSchemaVersion);
+      final columns = await db.query('PRAGMA table_info("ComicFolder")');
+      expect(columns.map((row) => row['name']), contains('sortOrder'));
+      final rows = await db.query(
+        'SELECT "name", "sortOrder" FROM "ComicFolder" WHERE "syncId" = ?',
+        <Object?>['migrate-v4-sync'],
+      );
+      expect(rows.single['name'], 'migrate-v4');
+      expect(rows.single['sortOrder'], isNull);
+    } finally {
+      await db.close();
+      await temp.delete(recursive: true);
+    }
+  });
+
   test('archives and verifies legacy ObjectBox data.mdb', () async {
     final temp = await Directory.systemTemp.createTemp('breeze_archive_');
     final dataFile = File(p.join(temp.path, 'data.mdb'));

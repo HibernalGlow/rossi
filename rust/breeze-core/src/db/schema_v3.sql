@@ -311,7 +311,8 @@ CREATE TABLE IF NOT EXISTS "ComicFolder" (
   "updatedAt" INTEGER NOT NULL DEFAULT 0,
   "syncId" TEXT NOT NULL DEFAULT '',
   "parentSyncId" TEXT,
-  "coverComicUniqueKey" TEXT
+  "coverComicUniqueKey" TEXT,
+  "sortOrder" INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "ux_ComicFolder_uniqueKey" ON "ComicFolder" ("uniqueKey");
 CREATE INDEX IF NOT EXISTS "ix_ComicFolder_syncId" ON "ComicFolder" ("syncId");
@@ -421,4 +422,4 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ux_SearchSubscription_uniqueKey" ON "SearchSu
 CREATE INDEX IF NOT EXISTS "ix_SearchSubscription_hasUpdate" ON "SearchSubscription" ("hasUpdate");
 
 -- 所有表/索引创建成功后才标记版本，失败时下次启动会重试。
-PRAGMA user_version = 4;
+PRAGMA user_version = 5;

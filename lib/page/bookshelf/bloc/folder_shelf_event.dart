@@ -23,6 +23,10 @@ sealed class FolderShelfEvent with _$FolderShelfEvent {
       FolderShelfDeleteFolder;
   const factory FolderShelfEvent.renameFolder(String path, String newName) =
       FolderShelfRenameFolder;
+  const factory FolderShelfEvent.reorderFolders(List<String> orderedSyncIds) =
+      FolderShelfReorderFolders;
+  const factory FolderShelfEvent.resetFolderOrder() =
+      FolderShelfResetFolderOrder;
   const factory FolderShelfEvent.enterSelectionMode() =
       FolderShelfEnterSelectionMode;
   const factory FolderShelfEvent.exitSelectionMode() =

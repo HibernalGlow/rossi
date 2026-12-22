@@ -606,4 +606,35 @@ void main() {
     final filtered = await _load('favorite', sources: ['src-a']);
     expect(filtered.folderCovers['/Source']?.id, sourceA.comicId);
   });
+
+  for (final type in [ComicFolderType.favorite, ComicFolderType.download]) {
+    test('${type.name} 书架加载遵守文件夹手动排序并支持恢复默认', () async {
+      final a = await ComicFolderService.createFolder('', 'Alpha', type);
+      a.createdAt = 1000;
+      await database.folders.put(a);
+      final b = await ComicFolderService.createFolder('', 'Beta', type);
+      b.createdAt = 2000;
+      await database.folders.put(b);
+      final c = await ComicFolderService.createFolder('', 'Gamma', type);
+      c.createdAt = 3000;
+      await database.folders.put(c);
+
+      await ComicFolderService.reorderChildFolders('', [
+        b.syncId,
+        c.syncId,
+        a.syncId,
+      ], type);
+
+      final desc = await _load(type.name, sort: 'dd');
+      expect(desc.folders.map((f) => f.name), ['Beta', 'Gamma', 'Alpha']);
+      final asc = await _load(type.name, sort: 'da');
+      expect(asc.folders.map((f) => f.name), ['Beta', 'Gamma', 'Alpha']);
+
+      await ComicFolderService.resetChildFolderOrder('', type);
+      final resetDesc = await _load(type.name, sort: 'dd');
+      expect(resetDesc.folders.map((f) => f.name), ['Gamma', 'Beta', 'Alpha']);
+      final resetAsc = await _load(type.name, sort: 'da');
+      expect(resetAsc.folders.map((f) => f.name), ['Alpha', 'Beta', 'Gamma']);
+    });
+  }
 }

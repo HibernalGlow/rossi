@@ -20,6 +20,7 @@ pub const SPEC: EntitySpec = EntitySpec {
         ("syncId", ColumnKind::Text),
         ("parentSyncId", ColumnKind::Text),
         ("coverComicUniqueKey", ColumnKind::Text),
+        ("sortOrder", ColumnKind::Int),
     ],
 };
 
@@ -91,7 +92,7 @@ pub fn list_children(
     }
 }
 
-/// 某类型下所有未软删除的文件夹，按 `createdAt` 排序。
+/// 某类型下所有未软删除的文件夹，优先按 `sortOrder` 升序，未设置时按 `createdAt` 排序。
 pub fn list_active_by_type(handle: i64, type_data: &str, ascending: bool) -> Result<Vec<Value>> {
     let dir = direction(ascending);
     repos::select_models(
@@ -99,13 +100,13 @@ pub fn list_active_by_type(handle: i64, type_data: &str, ascending: bool) -> Res
         &SPEC,
         &format!(
             "SELECT * FROM \"ComicFolder\" WHERE \"typeData\"=? AND \"deletedAt\" IS NULL \
-             ORDER BY \"createdAt\" {dir}, \"id\" {dir}"
+             ORDER BY (\"sortOrder\" IS NULL) ASC, \"sortOrder\" ASC, \"createdAt\" {dir}, \"id\" {dir}"
         ),
         &[Value::from(type_data)],
     )
 }
 
-/// 某路径下未软删除的直接子文件夹，按 `createdAt` 排序。
+/// 某路径下未软删除的直接子文件夹，优先按 `sortOrder` 升序，未设置时按 `createdAt` 排序。
 pub fn list_active_children(
     handle: i64,
     parent_sync_id: Option<&str>,
@@ -119,7 +120,8 @@ pub fn list_active_children(
             &SPEC,
             &format!(
                 "SELECT * FROM \"ComicFolder\" WHERE \"typeData\"=? AND \"deletedAt\" IS NULL \
-                 AND \"parentSyncId\"=? ORDER BY \"createdAt\" {dir}, \"id\" {dir}"
+                 AND \"parentSyncId\"=? \
+                 ORDER BY (\"sortOrder\" IS NULL) ASC, \"sortOrder\" ASC, \"createdAt\" {dir}, \"id\" {dir}"
             ),
             &[Value::from(type_data), Value::from(parent)],
         ),
@@ -128,7 +130,8 @@ pub fn list_active_children(
             &SPEC,
             &format!(
                 "SELECT * FROM \"ComicFolder\" WHERE \"typeData\"=? AND \"deletedAt\" IS NULL \
-                 AND {} ORDER BY \"createdAt\" {dir}, \"id\" {dir}",
+                 AND {} \
+                 ORDER BY (\"sortOrder\" IS NULL) ASC, \"sortOrder\" ASC, \"createdAt\" {dir}, \"id\" {dir}",
                 root_clause("parentSyncId")
             ),
             &[Value::from(type_data)],

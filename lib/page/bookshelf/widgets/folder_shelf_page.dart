@@ -29,6 +29,7 @@ import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/page/bookshelf/widgets/create_folder_dialog.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_cover_picker.dart';
+import 'package:zephyr/page/bookshelf/widgets/folder_order_dialog.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_target_picker.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_empty_view.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_grid_shimmer.dart';
@@ -470,7 +471,8 @@ class _FolderShelfPageContentState
           previous.selectionMode != current.selectionMode ||
           previous.currentPath != current.currentPath ||
           previous.hideFolders != current.hideFolders ||
-          previous.mode != current.mode,
+          previous.mode != current.mode ||
+          (previous.folders.length > 1) != (current.folders.length > 1),
       // 返回拦截 entry 与 error 提示共用 listener：error、选择模式、
       // 路径变化都要同步 entry 的持有/释放。
       listenWhen: (previous, current) =>
@@ -1024,6 +1026,12 @@ class _FolderShelfPageContentState
             icon: Icons.create_new_folder_outlined,
             onTap: () => _showCreateFolderDialog(context),
           ),
+        if (!state.hideFolders && state.folders.length > 1)
+          (
+            label: t.bookshelf.reorderFolders,
+            icon: Icons.reorder_rounded,
+            onTap: () => _showFolderOrderDialog(context),
+          ),
         if (state.mode == ShelfPageMode.download) ...[
           (
             label: t.bookshelf.importExternalComic,
@@ -1522,6 +1530,7 @@ class _FolderShelfPageContentState
     String folderPath,
     Offset position,
   ) {
+    final canReorder = context.read<FolderShelfBloc>().state.folders.length > 1;
     // 右键 / 长按统一走轻盈上下文菜单（自动避让屏幕边缘）。
     unawaited(
       showCalmContextMenu<String>(
@@ -1547,6 +1556,12 @@ class _FolderShelfPageContentState
             label: t.bookshelf.moveTo,
             icon: Icons.drive_file_move_outline,
           ),
+          if (canReorder)
+            CalmPopupMenuEntry.item(
+              value: 'reorder',
+              label: t.bookshelf.reorderFolders,
+              icon: Icons.reorder_rounded,
+            ),
           CalmPopupMenuEntry.item(
             value: 'cover',
             label: t.bookshelf.changeFolderCover,
@@ -1576,6 +1591,8 @@ class _FolderShelfPageContentState
             unawaited(_confirmDissolve(context, {folderPath}));
           case 'rename':
             unawaited(_showRenameFolderDialog(context, folder, folderPath));
+          case 'reorder':
+            unawaited(_showFolderOrderDialog(context));
           case 'move':
             unawaited(
               _showTargetFolderDialog(
@@ -1599,6 +1616,32 @@ class _FolderShelfPageContentState
         }
       }),
     );
+  }
+
+  /// 打开当前目录的文件夹手动排序弹窗，并在确认后写入排序。
+  Future<void> _showFolderOrderDialog(BuildContext context) async {
+    final bloc = context.read<FolderShelfBloc>();
+    final state = bloc.state;
+    if (state.mode == ShelfPageMode.history ||
+        state.hideFolders ||
+        state.folders.length < 2) {
+      return;
+    }
+    final result = await showFolderOrderDialog(
+      context,
+      folders: state.folders,
+      currentPath: state.currentPath,
+      subtitle: state.breadcrumbSegments.join(' / '),
+      folderComicCounts: state.folderComicCounts,
+      folderCovers: state.folderCovers,
+    );
+    if (result == null || !context.mounted) return;
+    switch (result) {
+      case FolderOrderApply(:final orderedSyncIds):
+        bloc.add(FolderShelfReorderFolders(orderedSyncIds));
+      case FolderOrderReset():
+        bloc.add(const FolderShelfResetFolderOrder());
+    }
   }
 
   /// 选择文件夹封面：从文件夹内漫画里挑一本，或恢复自动封面。
