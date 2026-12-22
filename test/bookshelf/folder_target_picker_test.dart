@@ -129,6 +129,49 @@ void main() {
       expect(find.byIcon(Icons.folder_rounded), findsOneWidget);
     });
 
+    testWidgets('新建文件夹入口位于根目录行右侧', (tester) async {
+      await tester.pumpWidget(
+        MaterialApp(
+          key: UniqueKey(),
+          home: Builder(
+            builder: (context) => Scaffold(
+              body: Center(
+                child: ElevatedButton(
+                  onPressed: () => showFolderTargetPicker(
+                    context,
+                    type: ComicFolderType.favorite,
+                    allowCreateFolder: true,
+                    initialFolders: [_folder('f1', '文件夹', createdAt: 10)],
+                    initialFolderCovers: const {},
+                  ),
+                  child: const Text('open'),
+                ),
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.tap(find.text('open'));
+      await tester.pumpAndSettle();
+
+      final rootTile = find.byWidgetPredicate(
+        (w) => w is CalmListTile && w.title == t.common.root,
+      );
+      expect(rootTile, findsOneWidget);
+      expect(
+        find.descendant(
+          of: rootTile,
+          matching: find.byIcon(Icons.create_new_folder_outlined),
+        ),
+        findsOneWidget,
+      );
+      // 原先列表上方的独立「新建收藏夹」按钮已移除。
+      expect(
+        find.widgetWithText(CalmButton, t.bookshelf.createFolder),
+        findsNothing,
+      );
+    });
+
     testWidgets('搜索框按名称与路径过滤文件夹，支持空结果提示与选择确认', (tester) async {
       final folders = [
         _folder('p1', '日本', createdAt: 30),
