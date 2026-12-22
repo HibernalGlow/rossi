@@ -2,9 +2,11 @@ import 'dart:convert';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/bloc/get_comic_info_bloc.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/type/enum.dart';
 
 import '../test_helper.dart';
@@ -12,10 +14,11 @@ import '../test_helper.dart';
 Map<String, dynamic> _detail({
   required String title,
   required String coverPath,
+  String id = 'c1',
   List<Map<String, dynamic>> eps = const <Map<String, dynamic>>[],
 }) => <String, dynamic>{
   'comicInfo': <String, dynamic>{
-    'id': 'c1',
+    'id': id,
     'title': title,
     'titleMeta': <dynamic>[],
     'creator': <String, dynamic>{
@@ -234,5 +237,53 @@ void main() {
     expect(state.readChapterIds, contains('ch1'));
     final expectedTime = readAt.toLocal().toString().substring(0, 19);
     expect(cubit.state, '3-第1话 / 4 / $expectedTime');
+  });
+
+  test('本地导入漫画从收藏与历史入口读取下载记录', () async {
+    const localId = 'local_1';
+    final record = createTestDownload('$kLocalComicPluginId:$localId')
+      ..source = kLocalComicPluginId
+      ..comicId = localId
+      ..detailJson = jsonEncode(
+        _detail(id: localId, title: 'Local', coverPath: 'local.jpg'),
+      );
+    await database.downloads.put(record);
+
+    for (final type in <ComicEntryType>[
+      ComicEntryType.favorite,
+      ComicEntryType.history,
+    ]) {
+      final bloc = GetComicInfoBloc(StringSelectCubit());
+      addTearDown(bloc.close);
+      bloc.add(
+        GetComicInfoEvent(
+          comicId: localId,
+          from: kLocalComicPluginId,
+          type: type,
+        ),
+      );
+      final state = await bloc.stream.firstWhere(
+        (s) => s.status == GetComicInfoStatus.success,
+      );
+      expect(state.allInfo!.comicInfo.title, 'Local');
+      expect(state.comicInfo, isA<UnifiedComicDownload>());
+      expect(state.comicId, localId);
+    }
+  });
+
+  test('本地导入记录缺失时直接失败，不回退幽灵插件', () async {
+    final bloc = GetComicInfoBloc(StringSelectCubit());
+    addTearDown(bloc.close);
+    bloc.add(
+      const GetComicInfoEvent(
+        comicId: 'local_missing',
+        from: kLocalComicPluginId,
+        type: ComicEntryType.favorite,
+      ),
+    );
+    final state = await bloc.stream.firstWhere(
+      (s) => s.status == GetComicInfoStatus.failure,
+    );
+    expect(state.result, contains(t.comicEdit.notFound));
   });
 }

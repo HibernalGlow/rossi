@@ -23,6 +23,7 @@ import 'package:zephyr/provider/comic_follow_provider.dart';
 import 'package:zephyr/provider/global_setting_provider.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/ui/ui.dart';
@@ -63,6 +64,9 @@ class ComicInfoPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolvedFrom = from.trim();
+    // 本地导入的漫画没有插件详情接口，统一按下载入口处理：
+    // 详情、章节与阅读都直接读本地下载记录。
+    final resolvedType = resolveLocalComicEntryType(resolvedFrom, type);
     final detail = MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => StringSelectCubit()),
@@ -72,7 +76,7 @@ class ComicInfoPage extends StatelessWidget {
                 GetComicInfoEvent(
                   comicId: comicId,
                   from: resolvedFrom,
-                  type: type,
+                  type: resolvedType,
                   extern: extern,
                 ),
               ),
@@ -81,7 +85,7 @@ class ComicInfoPage extends StatelessWidget {
       child: _ComicInfo(
         coverFlight: coverFlight,
         comicId: comicId,
-        type: type,
+        type: resolvedType,
         from: resolvedFrom,
         extern: extern,
         collectionTargetId: collectionTargetId,
@@ -704,7 +708,11 @@ class _ComicInfoState extends ConsumerState<_ComicInfo>
             FadeTransition(opacity: _contentOpacity, child: child);
         final refreshable = RefreshIndicator(
           onRefresh: () async {
-            _type = ComicEntryType.normal;
+            // 本地漫画没有线上详情可刷新，保持下载入口语义继续读本地记录。
+            _type = resolveLocalComicEntryType(
+              widget.from,
+              ComicEntryType.normal,
+            );
             _isReversed = ref
                 .read(globalSettingNotifierProvider)
                 .bookshelfSetting

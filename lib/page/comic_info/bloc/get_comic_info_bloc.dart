@@ -3,11 +3,13 @@ import 'dart:async';
 import 'package:bloc/bloc.dart';
 import 'package:bloc_concurrency/bloc_concurrency.dart';
 import 'package:zephyr/cubit/string_select.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/comic_info.dart';
 import 'package:zephyr/page/comic_info/json/normal/normal_comic_all_info.dart'
     as normal;
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/service/download/download_chapter_isolate.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
 import 'package:zephyr/type/enum.dart';
@@ -91,7 +93,12 @@ class GetComicInfoBloc extends Bloc<GetComicInfoBlocEvent, GetComicInfoState> {
       dynamic comicInfo;
       normal.NormalComicAllInfo? downloadedInfo;
 
-      if (event.type == ComicEntryType.download) {
+      // 下载入口与本地导入漫画都直接读本地记录：前者只有已下载章节，
+      // 后者没有可调用的插件 getComicDetail。
+      final readLocalDownload =
+          event.type == ComicEntryType.download ||
+          isLocalComicPluginId(event.from);
+      if (readLocalDownload) {
         // 记录读取、detailJson 解析与目录排序都在后台 isolate 内完成。
         final task = DownloadComicInfoTask(
           downloadKey: '${event.from}:$inputComicId',
@@ -101,6 +108,12 @@ class GetComicInfoBloc extends Bloc<GetComicInfoBlocEvent, GetComicInfoState> {
         );
         comicInfo = downloaded.record;
         downloadedInfo = downloaded.info;
+      }
+
+      if (comicInfo == null && isLocalComicPluginId(event.from)) {
+        // 本地导入没有插件详情接口，记录被删后不再回退 QJS（幽灵插件只有
+        // getInfo），否则只会得到难以理解的 target is not function。
+        throw StateError(t.comicEdit.notFound);
       }
 
       if (comicInfo == null) {

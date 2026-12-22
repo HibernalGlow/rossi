@@ -41,6 +41,7 @@ import 'package:zephyr/page/comic_info/method/get_plugin_detail.dart';
 import 'package:zephyr/page/comic_info/widgets/chapter_download_picker.dart';
 import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/service/download/download_battery_hint.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
@@ -1140,7 +1141,11 @@ class _FolderShelfPageContentState
                       info: comic,
                       type: comicType,
                       detailed: detailed,
-                      canDownload: state.mode == ShelfPageMode.favorite,
+                      // 本地导入漫画本身已是下载记录，再拉插件详情只会
+                      // 报「target is not function」。
+                      canDownload:
+                          state.mode == ShelfPageMode.favorite &&
+                          !isLocalComicPluginId(_pluginIdOf(comic)),
                       onComicAction: (info, position) =>
                           _showComicActions(context, info, position),
                       onDownload: (info) =>
@@ -1672,7 +1677,8 @@ class _FolderShelfPageContentState
             icon: Icons.checklist_rounded,
           ),
           if (context.read<FolderShelfBloc>().state.mode ==
-              ShelfPageMode.favorite)
+                  ShelfPageMode.favorite &&
+              !isLocalComicPluginId(_pluginIdOf(info)))
             CalmPopupMenuEntry.item(
               value: 'download',
               label: t.download.downloadChapters,
