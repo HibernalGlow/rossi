@@ -252,6 +252,7 @@
     "manualDownload": "Sync now",
     "manualUploadSuccess": "Uploaded to cloud",
     "manualDownloadSuccess": "Synced from cloud",
+    "manualDownloadNoComicData": "No usable comic data on the cloud yet (not uploaded, or incomplete)",
     "manualSyncFailed": "Manual sync failed",
     "appBehavior": "App behavior",
     "splashPage": "Startup page",

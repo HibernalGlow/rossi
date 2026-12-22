@@ -366,6 +366,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get manualDownload => 'Sync now';
 	@override String get manualUploadSuccess => 'Uploaded to cloud';
 	@override String get manualDownloadSuccess => 'Synced from cloud';
+	@override String get manualDownloadNoComicData => 'No usable comic data on the cloud yet (not uploaded, or incomplete)';
 	@override String get manualSyncFailed => 'Manual sync failed';
 	@override String get appBehavior => 'App behavior';
 	@override String get splashPage => 'Startup page';
@@ -2282,6 +2283,7 @@ extension on TranslationsEnUs {
 			'settings.manualDownload' => 'Sync now',
 			'settings.manualUploadSuccess' => 'Uploaded to cloud',
 			'settings.manualDownloadSuccess' => 'Synced from cloud',
+			'settings.manualDownloadNoComicData' => 'No usable comic data on the cloud yet (not uploaded, or incomplete)',
 			'settings.manualSyncFailed' => 'Manual sync failed',
 			'settings.appBehavior' => 'App behavior',
 			'settings.splashPage' => 'Startup page',
@@ -2550,9 +2552,9 @@ extension on TranslationsEnUs {
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
 			'bookshelf.importUncategorized' => 'Uncategorized',
 			'bookshelf.folderHint' => 'Bookshelf hints',
-			'bookshelf.removeFromFolder' => 'Remove from folder',
 			_ => null,
 		} ?? switch (path) {
+			'bookshelf.removeFromFolder' => 'Remove from folder',
 			'bookshelf.deleteFavorite' => 'Remove favorite',
 			'bookshelf.deleteHistory' => 'Delete history',
 			'bookshelf.deleteDownload' => 'Delete download record',
@@ -3064,9 +3066,9 @@ extension on TranslationsEnUs {
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
 			'comments.postFailed' => ({required Object error}) => 'Failed to post: ${error}',
-			'comments.anonymous' => 'Anonymous',
 			_ => null,
 		} ?? switch (path) {
+			'comments.anonymous' => 'Anonymous',
 			'cache.title' => 'Cache settings',
 			'cache.currentCache' => 'Current cache',
 			'cache.clearCache' => 'Clear cache',
@@ -3578,9 +3580,9 @@ extension on TranslationsEnUs {
 			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',
-			'download.failed' => 'Failed',
 			_ => null,
 		} ?? switch (path) {
+			'download.failed' => 'Failed',
 			'download.startAll' => 'Start all',
 			'download.pauseAll' => 'Pause all',
 			'download.clearCompleted' => 'Clear completed',

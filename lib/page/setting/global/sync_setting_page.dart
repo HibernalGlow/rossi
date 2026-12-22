@@ -107,6 +107,7 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
     } catch (e, s) {
       logger.w('刷新全局设置失败', error: e, stackTrace: s);
     }
+    eventBus.fire(const NoticeComicDataChanged());
   }
 
   /// 在服务端执行一次同步。
@@ -417,7 +418,7 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
     final globalSettingStore = GlobalSettingStore.instance;
     setState(() => _downloading = true);
     try {
-      await manualDownloadFromCloud(
+      final appliedComicData = await manualDownloadFromCloud(
         state: globalSettingStore.state,
         globalSettingStore: globalSettingStore,
         comicFollowNotifier: ref.read(comicFollowNotifierProvider.notifier),
@@ -425,7 +426,12 @@ class _SyncSettingPageState extends ConsumerState<SyncSettingPage> {
           searchSubscriptionNotifierProvider.notifier,
         ),
       );
-      if (mounted) showSuccessToast(t.settings.manualDownloadSuccess);
+      if (!mounted) return;
+      if (appliedComicData) {
+        showSuccessToast(t.settings.manualDownloadSuccess);
+      } else {
+        showInfoToast(t.settings.manualDownloadNoComicData);
+      }
     } catch (e, s) {
       logger.e('手动下载失败', error: e, stackTrace: s);
       if (mounted) {

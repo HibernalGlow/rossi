@@ -47,6 +47,7 @@ import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/ui/ui.dart';
+import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
@@ -198,18 +199,70 @@ class _FolderShelfPageContentState
   /// 帧后恢复回调是否已排：同一帧只排一次。
   bool _restoreScheduled = false;
 
+  /// 云同步写入数据库后，只在列表完全为空时补一次加载。
+  /// 已有内容时绝不自动重载，避免清掉用户的滚动与分页进度。
+  StreamSubscription<NoticeComicDataChanged>? _comicDataChangedSubscription;
+  StreamSubscription<FolderShelfState>? _shelfStateSubscription;
+  bool _pendingComicDataReload = false;
+
   @override
   void initState() {
     super.initState();
-    _lastPath = context.read<FolderShelfBloc>().state.currentPath;
+    final bloc = context.read<FolderShelfBloc>();
+    _lastPath = bloc.state.currentPath;
     _pathMotion.addStatusListener(_handlePathMotionStatus);
     if (_isDesktop) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     }
+    _comicDataChangedSubscription = eventBus
+        .on<NoticeComicDataChanged>()
+        .listen((_) => _handleComicDataChanged(bloc));
+    _shelfStateSubscription = bloc.stream.listen((state) {
+      if (!_pendingComicDataReload || state.isLoading || state.isLoadingMore) {
+        return;
+      }
+      _pendingComicDataReload = false;
+      _reloadEmptyShelfAfterComicDataChanged(bloc);
+    });
+  }
+
+  void _handleComicDataChanged(FolderShelfBloc bloc) {
+    if (!mounted) return;
+    final state = bloc.state;
+    if (state.isLoading || state.isLoadingMore) {
+      // 首屏还在查库：等这次查询结束后再判断是否为空。
+      _pendingComicDataReload = true;
+      return;
+    }
+    _reloadEmptyShelfAfterComicDataChanged(bloc);
+  }
+
+  void _reloadEmptyShelfAfterComicDataChanged(FolderShelfBloc bloc) {
+    if (!mounted) return;
+    final state = bloc.state;
+    if (state.isLoading || state.isLoadingMore) {
+      _pendingComicDataReload = true;
+      return;
+    }
+    // 只补加载完全为空的根列表：已有内容、分页、选择或搜索时保持现状，
+    // 避免同步触发重载把用户翻到一半的列表清回第一页。
+    if (state.comics.isNotEmpty || state.folders.isNotEmpty) return;
+    if (state.currentPath.isNotEmpty || state.selectionMode) return;
+    final keyword = state.search?.keyword.trim() ?? '';
+    if (keyword.isNotEmpty) return;
+    bloc.add(
+      FolderShelfLoadRequested(
+        search: widget.search,
+        hideFolders: widget.hideFolders,
+        hideFolderComics: widget.hideFolderComics,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _comicDataChangedSubscription?.cancel();
+    _shelfStateSubscription?.cancel();
     if (_isDesktop) {
       HardwareKeyboard.instance.removeHandler(_handleKeyEvent);
     }

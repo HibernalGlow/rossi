@@ -223,6 +223,7 @@ class ComicSyncCore {
       adapter,
       syncRootFiles,
       remoteMd5,
+      passphrase: passphrase,
     );
     if (remoteData == null) {
       return;
@@ -1274,7 +1275,8 @@ class ComicSyncCore {
   static final RegExp _settingsDataRegex = RegExp(r'^settings_(\d+)\.bin$');
 }
 
-Future<void> runComicSync(
+/// 返回是否把云端漫画数据合并进了本机。
+Future<bool> runComicSync(
   ComicSyncRemoteAdapter adapter, {
   String passphrase = '',
 }) async {
@@ -1311,15 +1313,17 @@ Future<void> runComicSync(
       keepComicPath:
           '${ComicSyncCore.syncRemoteRootName}/${ComicSyncCore.buildComicDataFileName()}',
     );
-    return;
+    return false;
   }
 
   final remoteData = await _selectLatestRemoteComicData(
     adapter,
     syncRootFiles,
     remoteMd5,
+    passphrase: passphrase,
   );
 
+  var appliedRemote = false;
   if (remoteData != null) {
     final Map<String, dynamic> cloudData;
     try {
@@ -1331,6 +1335,7 @@ Future<void> runComicSync(
       throw const SyncDecryptionException();
     }
     final count = await ComicSyncCore.mergeUnifiedData(database, cloudData);
+    appliedRemote = true;
     logger.d(
       '[sync][comic] decision=apply_remote remoteFile=${remoteData.path} mergedCount=$count',
     );
@@ -1342,7 +1347,7 @@ Future<void> runComicSync(
   final currentMd5 = ComicSyncCore.calculateMd5(currentPayload);
   if (currentMd5 == remoteMd5 && remoteData != null) {
     logger.d('[sync][comic] decision=skip_upload reason=post_merge_md5_equal');
-    return;
+    return appliedRemote;
   }
 
   final uploadFile = ComicSyncCore.buildComicDataFileName();
@@ -1356,6 +1361,7 @@ Future<void> runComicSync(
     allSyncRootFiles: await adapter.listRemoteDataFiles(),
     keepComicPath: keepComicPath,
   );
+  return appliedRemote;
 }
 
 /// 手动上传：以本机漫画数据为准，直接覆盖云端（不做合并）。
@@ -1401,6 +1407,7 @@ Future<bool> downloadComicData(
     adapter,
     syncRootFiles,
     remoteMd5,
+    passphrase: passphrase,
   );
   if (remoteData == null) {
     logger.d('[sync][comic] manual_download skipped reason=remote_missing');
@@ -1459,26 +1466,55 @@ Future<void> _cleanupRemoteComicFiles(
   }
 }
 
+/// 选出可用云端漫画文件。
+///
+/// 优先返回内容 md5 与 `comic.md5` 一致的文件。md5 文件缺失或写入中断时，
+/// 再用「能否成功解密」做完整性校验，避免云端明明有数据却静默地什么都不做。
 Future<_RemoteFileData?> _selectLatestRemoteComicData(
   ComicSyncRemoteAdapter adapter,
   List<String> remotePaths,
-  String remoteMd5,
-) async {
+  String remoteMd5, {
+  required String passphrase,
+}) async {
   final sortedFiles = ComicSyncCore.sortComicFilesByTimestampDesc(remotePaths);
-  if (sortedFiles.isEmpty || remoteMd5.isEmpty) {
+  if (sortedFiles.isEmpty) {
     return null;
   }
 
-  for (final remotePath in sortedFiles) {
+  final candidates = <_RemoteFileData>[];
+  for (var i = 0; i < sortedFiles.length; i++) {
+    // md5 缺失时只回退校验最新的几个文件，避免把整段同步历史都下载一遍。
+    if (remoteMd5.isEmpty && i >= 3) {
+      break;
+    }
+    final remotePath = sortedFiles[i];
     try {
       final remoteBytes = await adapter.downloadRemoteFile(remotePath);
-      final fileMd5 = ComicSyncCore.calculateMd5(remoteBytes);
-      if (fileMd5 == remoteMd5) {
-        return _RemoteFileData(path: remotePath, bytes: remoteBytes);
+      final data = _RemoteFileData(path: remotePath, bytes: remoteBytes);
+      if (remoteMd5.isNotEmpty &&
+          ComicSyncCore.calculateMd5(remoteBytes) == remoteMd5) {
+        return data;
       }
-      logger.w('远端漫画文件 md5 不匹配，尝试更旧版本: $remotePath');
+      if (candidates.length < 3) {
+        candidates.add(data);
+      } else {
+        logger.w('远端漫画文件 md5 不匹配，尝试更旧版本: $remotePath');
+      }
     } catch (e) {
       logger.w('远端漫画文件下载失败，尝试更旧版本: $remotePath, error: $e');
+    }
+  }
+
+  for (final candidate in candidates) {
+    try {
+      await ComicSyncCore.decodeCompressedPayload(
+        candidate.bytes,
+        passphrase: passphrase,
+      );
+      logger.w('远端漫画文件 md5 缺失或不匹配，但解密校验通过，使用: ${candidate.path}');
+      return candidate;
+    } catch (_) {
+      // 换下一个候选继续校验。
     }
   }
 

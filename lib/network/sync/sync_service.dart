@@ -17,6 +17,7 @@ import 'package:zephyr/network/sync/plugin_sync_merge.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/webdav_sync_service.dart';
+import 'package:zephyr/util/event/event.dart';
 
 const String _settingsSyncSchemaVersion = 'v3';
 
@@ -69,7 +70,13 @@ Future<void> autoSync(
     return;
   }
 
-  await runComicSync(adapter, passphrase: state.syncSetting.encryptionKey);
+  final appliedRemoteComicData = await runComicSync(
+    adapter,
+    passphrase: state.syncSetting.encryptionKey,
+  );
+  if (appliedRemoteComicData) {
+    eventBus.fire(const NoticeComicDataChanged());
+  }
 
   // 同步后重新加载追更列表与搜索订阅，确保内存状态与数据库一致。
   await comicFollowNotifier?.loadFromDatabase();
@@ -132,7 +139,8 @@ Future<void> manualUploadToCloud({
 /// 手动下载：漫画数据合并到本机；设置/插件按逐项同步逻辑应用较新值。
 ///
 /// 包含漫画数据，以及开关已启用的设置 / 插件配置。
-Future<void> manualDownloadFromCloud({
+/// 返回云端是否有可用的漫画数据被合并；`false` 表示云端还没有上传过漫画。
+Future<bool> manualDownloadFromCloud({
   required GlobalSettingState state,
   GlobalSettingStore? globalSettingStore,
   ComicFollowNotifier? comicFollowNotifier,
@@ -143,7 +151,13 @@ Future<void> manualDownloadFromCloud({
     throw StateError('未配置同步服务，请先选择并配置 WebDAV 或 S3');
   }
 
-  await downloadComicData(adapter, passphrase: state.syncSetting.encryptionKey);
+  final appliedComicData = await downloadComicData(
+    adapter,
+    passphrase: state.syncSetting.encryptionKey,
+  );
+  if (appliedComicData) {
+    eventBus.fire(const NoticeComicDataChanged());
+  }
   if (state.syncSetting.syncSettings || state.syncSetting.syncPlugins) {
     await _syncSettings(
       adapter,
@@ -157,6 +171,7 @@ Future<void> manualDownloadFromCloud({
   // 同步后重新加载追更列表与搜索订阅，确保内存状态与数据库一致。
   await comicFollowNotifier?.loadFromDatabase();
   await searchSubscriptionNotifier?.loadFromDatabase();
+  return appliedComicData;
 }
 
 /// 只验证云端设置文件能否用当前密钥解密，不合并、不上传。

@@ -856,6 +856,9 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '已从云端同步到本机'
 	String get manualDownloadSuccess => '已从云端同步到本机';
 
+	/// zh-CN: '云端还没有可用的漫画数据（尚未上传或数据不完整）'
+	String get manualDownloadNoComicData => '云端还没有可用的漫画数据（尚未上传或数据不完整）';
+
 	/// zh-CN: '手动同步失败'
 	String get manualSyncFailed => '手动同步失败';
 
@@ -5488,6 +5491,7 @@ extension on Translations {
 			'settings.manualDownload' => '立即同步',
 			'settings.manualUploadSuccess' => '已上传到云端',
 			'settings.manualDownloadSuccess' => '已从云端同步到本机',
+			'settings.manualDownloadNoComicData' => '云端还没有可用的漫画数据（尚未上传或数据不完整）',
 			'settings.manualSyncFailed' => '手动同步失败',
 			'settings.appBehavior' => '应用行为',
 			'settings.splashPage' => '开屏页',
@@ -5756,9 +5760,9 @@ extension on Translations {
 			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
 			'bookshelf.removeFromFolder' => '移出文件夹',
-			'bookshelf.deleteFavorite' => '删除收藏',
 			_ => null,
 		} ?? switch (path) {
+			'bookshelf.deleteFavorite' => '删除收藏',
 			'bookshelf.deleteHistory' => '删除历史记录',
 			'bookshelf.deleteDownload' => '删除下载记录',
 			'bookshelf.confirmDeleteSelected' => ({required Object count}) => '确定要删除选中的 ${count} 条记录吗？',
@@ -6270,9 +6274,9 @@ extension on Translations {
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
 			'comments.postSuccess' => '发布成功',
-			'comments.postFailed' => ({required Object error}) => '发布失败: ${error}',
 			_ => null,
 		} ?? switch (path) {
+			'comments.postFailed' => ({required Object error}) => '发布失败: ${error}',
 			'comments.anonymous' => '匿名用户',
 			'cache.title' => '缓存设置',
 			'cache.currentCache' => '当前缓存',
@@ -6784,9 +6788,9 @@ extension on Translations {
 			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
 			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',
-			'download.completed' => '已完成',
 			_ => null,
 		} ?? switch (path) {
+			'download.completed' => '已完成',
 			'download.failed' => '失败',
 			'download.startAll' => '全部开始',
 			'download.pauseAll' => '全部暂停',

@@ -487,6 +487,7 @@ class _NavigationBarState extends ConsumerState<NavigationBar> {
     } catch (e, stackTrace) {
       logger.w('刷新全局设置失败', error: e, stackTrace: stackTrace);
     }
+    eventBus.fire(const NoticeComicDataChanged());
   }
 
   void _goToLoginPage(String from, {String? message}) {

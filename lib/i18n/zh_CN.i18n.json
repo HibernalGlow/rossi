@@ -252,6 +252,7 @@
     "manualDownload": "立即同步",
     "manualUploadSuccess": "已上传到云端",
     "manualDownloadSuccess": "已从云端同步到本机",
+    "manualDownloadNoComicData": "云端还没有可用的漫画数据（尚未上传或数据不完整）",
     "manualSyncFailed": "手动同步失败",
     "appBehavior": "应用行为",
     "splashPage": "开屏页",
