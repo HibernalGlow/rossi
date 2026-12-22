@@ -8,7 +8,7 @@ import 'package:zephyr/workspace/widgets/cards/plugin_shortcuts_card.dart';
 import 'package:zephyr/workspace/widgets/cards/download_shelf_card.dart';
 import 'package:zephyr/workspace/widgets/cards/favorite_shelf_card.dart';
 import 'package:zephyr/workspace/widgets/cards/history_shelf_card.dart';
-import 'package:zephyr/workspace/widgets/cards/file_manager_card.dart';
+import 'package:zephyr/workspace/widgets/cards/file_manager_surface.dart';
 import 'package:zephyr/workspace/widgets/cards/page_list_card.dart';
 import 'package:zephyr/workspace/widgets/cards/book_information_card.dart';
 import 'package:zephyr/workspace/widgets/cards/image_information_card.dart';
@@ -268,14 +268,7 @@ class WorkspaceCardRegistry {
       icon: AppGlyphs.folderCopy,
       defaultPanelId: WorkspacePanelId.fileManager,
       defaultOrder: 0,
-      builder: (context, chrome) => FileManagerCard(
-        isExpanded: chrome.expanded,
-        onToggle: chrome.onToggle,
-        onMoveUp: chrome.onMoveUp,
-        onMoveDown: chrome.onMoveDown,
-        onHide: chrome.onHide,
-        isStandalone: chrome.standalone,
-      ),
+      builder: (context, chrome) => FileManagerSurface(chrome: chrome),
     ),
     // ── 页面导航面板：无标题栏 MD3 小组件三件套（搜索栏 / 展示栏 / 跳转栏） ──
     WorkspaceCardDefinition(

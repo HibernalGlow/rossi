@@ -105,20 +105,35 @@ extension _FileManagerCardOpenPart on _FileManagerCardState {
     String? entryHint,
   ) async {
     if (!mounted) return;
-    await context.pushRoute(
-      ComicReadRoute(
-        comicId: path,
-        order: 0,
-        from: 'local_file_manager',
-        epsNumber: 1,
-        type: ComicEntryType.normal,
-        comicInfo: path,
-        chapterExtern: {
-          LocalBookNavigationController.contextKey: ?navigationJson,
-          LocalBookNavigationController.entryHintKey: ?entryHint,
-        },
-        stringSelectCubit: StringSelectCubit(),
-      ),
+    await openFileManagerReader(
+      context,
+      path,
+      entryHint,
+      navigationJson: navigationJson,
     );
   }
+}
+
+/// Shared by the native and Flutter file surfaces, including archive page hints.
+Future<void> openFileManagerReader(
+  BuildContext context,
+  String path,
+  String? entryHint, {
+  String? navigationJson,
+}) async {
+  await context.pushRoute(
+    ComicReadRoute(
+      comicId: path,
+      order: 0,
+      from: 'local_file_manager',
+      epsNumber: 1,
+      type: ComicEntryType.normal,
+      comicInfo: path,
+      chapterExtern: {
+        LocalBookNavigationController.contextKey: ?navigationJson,
+        LocalBookNavigationController.entryHintKey: ?entryHint,
+      },
+      stringSelectCubit: StringSelectCubit(),
+    ),
+  );
 }

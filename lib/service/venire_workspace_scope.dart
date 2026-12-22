@@ -32,6 +32,16 @@ final class VenireHostPreset {
   final bool active;
 }
 
+/// The host owns the platform view. Standalone Rossi has no native dependency.
+typedef VenireSkwirFileViewBuilder = Widget Function({
+  required String? initialPath,
+  required bool penetrationEnabled,
+  required void Function(String source, String? initialPageName) onOpenEntry,
+  required ValueChanged<String> onLocationChanged,
+  required VoidCallback onFailed,
+  required VoidCallback onClose,
+});
+
 /// 由上层 `module_rossi` 注入的 Venire 宿主控制契约。
 /// 当 `rossi_standalone` 独立运行时为 null，相关入口自动隐藏，保持零耦合。
 final class VenireHostBridge {
@@ -48,8 +58,12 @@ final class VenireHostBridge {
     this.useDynamicColor,
     this.onSetUseDynamicColor,
     this.resolveExternalPanel,
+    this.isSkwirFileViewAvailable,
+    this.buildSkwirFileView,
   });
 
+  final Future<bool> Function()? isSkwirFileViewAvailable;
+  final VenireSkwirFileViewBuilder? buildSkwirFileView;
   final List<VenireHostTarget> targets;
   final String activeModuleId;
   final ValueChanged<String> onSwitchModule;
