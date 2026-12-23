@@ -27,6 +27,42 @@ use super::{
 };
 
 #[test]
+#[ignore = "requires MANGA_COLORIZER_MODEL_PATH"]
+fn probe_manga_colorizer_model_metadata() {
+    let path = PathBuf::from(std::env::var_os("MANGA_COLORIZER_MODEL_PATH").unwrap());
+    let mut session = ort::session::Session::builder()
+        .unwrap()
+        .commit_from_file(path)
+        .unwrap();
+    for input in session.inputs() {
+        println!("INPUT name={} dtype={:?}", input.name(), input.dtype());
+    }
+    for output in session.outputs() {
+        println!("OUTPUT name={} dtype={:?}", output.name(), output.dtype());
+    }
+    let l =
+        ort::value::Tensor::from_array(([1usize, 1, 512, 512], vec![0.5f32; 512 * 512])).unwrap();
+    let sam0 = ort::value::Tensor::from_array(([1usize, 256, 64, 64], vec![0.0f32; 256 * 64 * 64]))
+        .unwrap();
+    let sam1 = ort::value::Tensor::from_array(([1usize, 256, 32, 32], vec![0.0f32; 256 * 32 * 32]))
+        .unwrap();
+    let tags = ort::value::Tensor::from_array(([1usize, 1024], vec![0.0f32; 1024])).unwrap();
+    let outputs = session
+        .run(ort::inputs![
+            "L_bw" => l,
+            "sam_level0" => sam0,
+            "sam_level1" => sam1,
+            "wd14_embedding" => tags,
+        ])
+        .unwrap();
+    let output = outputs["rgb_pred"].try_extract_tensor::<f32>().unwrap();
+    let (shape, data) = output;
+    let min = data.iter().copied().fold(f32::INFINITY, f32::min);
+    let max = data.iter().copied().fold(f32::NEG_INFINITY, f32::max);
+    println!("OUTPUT shape={shape:?} min={min} max={max}");
+}
+
+#[test]
 fn decodes_by_content_when_the_path_has_no_extension() {
     let dir = std::env::temp_dir().join(format!(
         "rossi_decode_input_{}_{}",
@@ -282,4 +318,61 @@ fn onnx_pipeline_bench() {
     eprintln!("WARMUP: {warm}");
     let (_, run1) = super::run_model_on_rgb(&img, model_path, "realcugan_4x", 0).unwrap();
     eprintln!("CACHED: {run1}");
+}
+
+#[tokio::test]
+async fn colorizer_skips_color_and_protects_source() {
+    let folder = tempfile::tempdir().unwrap();
+    let src = folder.path().join("sample.png").display().to_string();
+    let out = folder.path().join("out.png").display().to_string();
+    let rgb = image::RgbImage::from_fn(64, 64, |x, y| {
+        if (x + y) % 2 == 0 {
+            Rgb([255, 0, 0])
+        } else {
+            Rgb([0, 0, 255])
+        }
+    });
+    rgb.save(&src).unwrap();
+    let run = |path: String, mono| {
+        super::manga_colorize_file(src.clone(), path, "missing".into(), 1., 0., mono)
+    };
+    assert!(run(src.clone(), true).await.is_err());
+    assert!(run(out.clone(), true).await.unwrap().is_none());
+    assert!(run(out.clone(), false).await.is_err());
+    assert!(!std::path::Path::new(&out).exists());
+    assert_eq!(image::open(&src).unwrap().to_rgb8(), rgb);
+}
+
+#[tokio::test]
+#[ignore = "requires MANGA_COLORIZER_MODEL_PATH and MANGA_COLORIZER_SAMPLES with box_0003.png through box_0005.png"]
+async fn colorize_sample_pages() {
+    let model = std::env::var("MANGA_COLORIZER_MODEL_PATH").unwrap();
+    let dir = PathBuf::from(std::env::var_os("MANGA_COLORIZER_SAMPLES").unwrap());
+    let output = tempfile::Builder::new()
+        .prefix("mlc-result")
+        .tempdir_in(&dir)
+        .unwrap()
+        .keep();
+    println!("results: {}", output.display());
+    for page in 3..=5 {
+        let name = format!("box_{page:04}.png");
+        let input = dir.join(&name);
+        let target = output.join(&name);
+        let result = super::manga_colorize_file(
+            input.display().to_string(),
+            target.display().to_string(),
+            model.clone(),
+            1.,
+            0.,
+            true,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+        println!("{page}: {result}");
+        assert_eq!(
+            image::image_dimensions(&input).unwrap(),
+            image::image_dimensions(&target).unwrap()
+        );
+    }
 }

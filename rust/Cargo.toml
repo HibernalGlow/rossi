@@ -134,6 +134,7 @@ half = "2.7"
 rayon = "1"
 # Freya 元数据使用同目录暂存文件原子发布。
 tempfile = "3"
+venire-model-runtime = { path = "../../../core/venire_model_runtime", features = ["colorization"] }
 freya_core = { path = "../../../core/freya_core" }
 venire-sync-core = { path = "../../../core/venire_sync_core" }
 # 上游 Breeze 的 RAR 解包后端（默认关：Rossi 走 Wulfperl 的 unrar-patched）。

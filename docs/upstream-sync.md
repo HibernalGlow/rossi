@@ -1027,3 +1027,30 @@ Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/
 
 - 全仓已确认零冲突标记；`dowload_task_bloc.freezed.dart` 与 `strings*.g.dart` 已对齐。
 - 本次执行沙盒仅挂载 `/Users/glow/Base/Code/Freya/Venire`，未挂载 `/Users/glow/.pub-cache`、`/Users/glow/.cargo` 与 `/Volumes/BOX/rossi-target`，因此 `dart analyze`、`flutter test` 与 `cargo test` 需在本机终端补充运行。
+
+## Venire 共享 Manga Light Colorizer 接线（2026-12-23）
+
+Venire OpenSpec change add-shared-manga-colorization owns the shared model contract and records the exact file and function boundaries. Rossi venire branch implementation is kept in the shared ONNX and Reader extension points:
+
+- rust/src/api/mimage_onnx.rs: manga_colorize_file, manga_colorizer_registry, shared ORT session construction, and create-new PNG publication.
+- rust/src/api/mimage_onnx/colorizer.rs: 512 input preparation, output decoding, monochrome gate, Lab fusion, and bounded row-band parallel work.
+- rust/src/api/mimage_onnx/tests.rs: fusion, source protection, colorful-page skip, and opt-in three-page model probe.
+- lib/src/rust/api/mimage_onnx.dart and generated FRB files: generated colorization and registry bridge.
+- lib/page/setting/real_sr/service/manga_colorizer.dart: fixed model store integration, persisted options, install status and serialized jobs.
+- lib/reader/gpu_present_controller.dart, lib/reader/parts/gpu_present_enhance_part.dart, lib/reader/parts/gpu_present_inference_part.dart: Reader scheduling, revision/parameter cache key, fallback, and immutable source handling.
+- lib/page/setting/real_sr/service/online_image_processing.dart: optional colorization as the last cached file stage.
+- lib/page/comic_read/widgets/settings/sections/manga_color_section.dart, Reader picture tab, RealSR settings, and workspace AI card: shared model controls and attribution.
+- ../../core/venire_model_runtime/src/lib.rs: ModelStore::register_existing verifies and registers a preloaded weight without copying it.
+
+The model is the sharky172/manga-light-colorizer generator at revision a7f6e8c30343379c6526c2a1e9340cf28cd6e222, with LFS SHA-256 48284fcf0b7a606270702630f559af88eecf95bc6cdec1ff8bce8663d12b4bb6. Its 191,335,312-byte file stays under .freya/shared/models/onnx/manga-light-colorizer-v6-generator/; SAM is omitted. Only model weights are used; inference scripts are not copied. The model attribution and CC BY-NC-SA 4.0 license are surfaced in the settings card.
+
+On this M4, generator-only CPU inference produced 2560x3615 pages in 2.07s, 1.86s, and 1.69s. A CoreML session completed page 0003 once then hung on the second page, so this model uses CPU on Apple platforms. Three-page color/luminance and Laplacian ratios are recorded in the Venire OpenSpec validation; visual screenshot parity remains unverified.
+
+
+| 页 | 全页亮度相关 | 全页拉普拉斯锐度比 | 800×800 1:1 裁块亮度相关 | 裁块锐度比 | 推理耗时 |
+|---|---:|---:|---:|---:|---:|
+| 0003 | 0.99819 | 0.97457 | 0.99822 | 0.97999 | 1.719s |
+| 0004 | 0.99815 | 0.97133 | 0.99733 | 0.97363 | 1.471s |
+| 0005 | 0.99714 | 0.98299 | 0.99703 | 0.98574 | 1.304s |
+
+裁块坐标为 x=880、y=1400。总耗时依次为 2.069s、1.856s、1.690s。未制作原版/新实现截图并排证据，也未完成人工观感审核。

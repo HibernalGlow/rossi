@@ -29,6 +29,7 @@ static SESSIONS: OnceLock<Mutex<HashMap<String, CachedSession>>> = OnceLock::new
 
 struct CachedSession {
     session: Session,
+    backend: &'static str,
     model_bytes: u64,
     last_used: Instant,
     is_mangajanai: bool,
@@ -328,39 +329,12 @@ fn run_model_on_rgb(
                 sessions.remove(&key);
             }
         }
-        let builder = Session::builder()
-            .map_err(|e| anyhow!("session builder: {e:?}"))?
-            .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
-            .map_err(|e| anyhow!("session optimization: {e:?}"))?
-            .with_intra_threads(1)
-            .map_err(|e| anyhow!("session threads: {e:?}"))?;
-        // OCR may already have initialized the shared ORT environment. Keep
-        // SR's provider and model cache scoped to this session, not the process.
-        #[cfg(any(target_os = "macos", target_os = "ios"))]
-        let builder = builder
-            .with_execution_providers([ep::CoreML::default()
-                .with_compute_units(ep::coreml::ComputeUnits::All)
-                .with_model_cache_dir(coreml_cache_dir(Path::new(model_path)).display())
-                .build()
-                .error_on_failure()])
-            .map_err(|e| anyhow!("session CoreML provider: {e:?}"))?;
-        #[cfg(target_os = "windows")]
-        let builder = builder
-            .with_execution_providers([ep::DirectML::default().build().error_on_failure()])
-            .map_err(|e| anyhow!("session DirectML provider: {e:?}"))?;
-        #[cfg(target_os = "macos")]
-        let mut builder = builder
-            .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
-            .map_err(|e| anyhow!("session arena shrinkage: {e:?}"))?;
-        #[cfg(not(target_os = "macos"))]
-        let mut builder = builder;
-        let session = builder
-            .commit_from_file(model_path)
-            .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))?;
+        let session = build_ort_session(model_path)?;
         ensure_session_sweeper();
         sessions.insert(
             session_key.clone(),
             CachedSession {
+                backend: ONNX_BACKEND,
                 session,
                 model_bytes: meta.len(),
                 last_used: Instant::now(),
@@ -501,6 +475,106 @@ fn run_model_on_rgb(
     );
     Ok((out, summary))
 }
+
+fn build_ort_session(model_path: &str) -> Result<Session> {
+    let builder = Session::builder()
+        .map_err(|e| anyhow!("session builder: {e:?}"))?
+        .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
+        .map_err(|e| anyhow!("session optimization: {e:?}"))?
+        .with_intra_threads(1)
+        .map_err(|e| anyhow!("session threads: {e:?}"))?;
+    // Keep Execution Provider registration aligned with the existing mImage ONNX path.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder
+        .with_execution_providers([ep::CoreML::default()
+            .with_compute_units(ep::coreml::ComputeUnits::All)
+            .with_model_cache_dir(coreml_cache_dir(Path::new(model_path)).display())
+            .build()
+            .error_on_failure()])
+        .map_err(|e| anyhow!("session CoreML provider: {e:?}"))?;
+    #[cfg(target_os = "windows")]
+    let builder = builder
+        .with_execution_providers([ep::DirectML::default().build().error_on_failure()])
+        .map_err(|e| anyhow!("session DirectML provider: {e:?}"))?;
+    #[cfg(target_os = "macos")]
+    let mut builder = builder
+        .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
+        .map_err(|e| anyhow!("session arena shrinkage: {e:?}"))?;
+    #[cfg(not(target_os = "macos"))]
+    let mut builder = builder;
+    builder
+        .commit_from_file(model_path)
+        .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))
+}
+
+#[frb]
+pub async fn manga_colorize_file(
+    input_path: String,
+    output_path: String,
+    model_path: String,
+    chroma_weight: f32,
+    model_luminance_weight: f32,
+    monochrome_only: bool,
+) -> Result<Option<String>> {
+    tokio::task::spawn_blocking(move || {
+        if Path::new(&output_path).try_exists()? || std::fs::symlink_metadata(&output_path).is_ok()
+        {
+            return Err(anyhow!("colorizer requires a new output file"));
+        }
+        let started = Instant::now();
+        let source = decode_input(&input_path)?.into_rgb8();
+        if monochrome_only && !colorizer::is_monochrome(&source) {
+            return Ok(None);
+        }
+        let (output, summary) =
+            colorizer::colorize_rgb(&source, &model_path, chroma_weight, model_luminance_weight)?;
+        write_rgb_fast_png(
+            &output,
+            std::fs::File::create_new(&output_path)?,
+            &output_path,
+        )?;
+        Ok(Some(format!(
+            "{summary} output={}x{} total_ms={}",
+            output.width(),
+            output.height(),
+            started.elapsed().as_millis()
+        )))
+    })
+    .await
+    .map_err(|e| anyhow!(e.to_string()))?
+}
+
+/// Reconcile preloaded and newly downloaded ONNX files with Freya's registry.
+#[frb]
+pub async fn manga_colorizer_registry(
+    models_dir: String,
+    model_id: String,
+    file_name: String,
+    sha256: String,
+    remove: bool,
+) -> Result<()> {
+    tokio::task::spawn_blocking(move || {
+        use venire_model_runtime::{Engine, ModelStore};
+        let store = ModelStore::open(models_dir)?;
+        if remove {
+            store.remove(&model_id)?;
+        } else {
+            store.register_existing(
+                &model_id,
+                Engine::Onnx,
+                &file_name,
+                &sha256,
+                vec!["manga-colorization".into()],
+                Some("rossi".into()),
+            )?;
+        }
+        Ok(())
+    })
+    .await
+    .map_err(|e| anyhow!(e.to_string()))?
+}
+
+mod colorizer;
 
 fn required_mono_inliers(sample_count: usize) -> usize {
     let count = sample_count as f32;
@@ -655,9 +729,13 @@ fn resolve_upscale_with_manga_overlay(
 }
 
 fn save_rgb_fast_png(img: &image::RgbImage, output_path: &str) -> Result<()> {
-    use image::ImageEncoder;
     let file = std::fs::File::create(output_path)
         .with_context(|| format!("create output: {output_path}"))?;
+    write_rgb_fast_png(img, file, output_path)
+}
+
+fn write_rgb_fast_png(img: &image::RgbImage, file: std::fs::File, output_path: &str) -> Result<()> {
+    use image::ImageEncoder;
     let writer = std::io::BufWriter::new(file);
     let encoder = image::codecs::png::PngEncoder::new_with_quality(
         writer,
