@@ -78,6 +78,16 @@ class _SettingsSection extends StatelessWidget {
         content.add(
           toggles.length == 1 ? toggles.single : _settingsToggleGroup(toggles),
         );
+      } else if (child is _SettingsSliderCard) {
+        final sliders = <_SettingsSliderCard>[];
+        while (i < children.length && children[i] is _SettingsSliderCard) {
+          sliders.add(children[i++] as _SettingsSliderCard);
+        }
+        if (sliders.length == 1) {
+          content.add(sliders.single);
+        } else {
+          content.add(_SettingsSliderGrid(sliders: sliders));
+        }
       } else {
         i++;
         final bool isChoiceRow =
@@ -97,12 +107,15 @@ class _SettingsSection extends StatelessWidget {
         content.add(
           choices != null
               ? Padding(
-                  padding: const EdgeInsets.all(12),
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
                   child: _SettingsChoiceGroup(choices: choices),
                 )
-              : child is _SettingsDropdownTile || child is _SettingsSliderCard
+              : child is _SettingsDropdownTile
               ? child
-              : Padding(padding: const EdgeInsets.all(12), child: child),
+              : Padding(
+                  padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+                  child: child,
+                ),
         );
       }
     }
@@ -120,14 +133,12 @@ class _SettingsChoiceChip extends StatelessWidget {
   final bool selected;
   final VoidCallback onTap;
   final Glyph? icon;
-  final bool autoHideText;
 
   const _SettingsChoiceChip({
     required this.title,
     required this.selected,
     required this.onTap,
     this.icon,
-    this.autoHideText = false,
   });
 
   @override
@@ -138,9 +149,8 @@ class _SettingsChoiceChip extends StatelessWidget {
 /// 互斥选项统一使用 Venire [ConnectedButtonGroup.singleSelect] 单行横向连接按钮组，
 /// 消除移动端窄屏下被迫竖向堆叠 3~4 行造成的高度浪费。
 class _SettingsChoiceGroup extends StatelessWidget {
-  const _SettingsChoiceGroup({required this.choices, this.autoHideText});
+  const _SettingsChoiceGroup({required this.choices});
   final List<_SettingsChoiceChip> choices;
-  final bool? autoHideText;
 
   @override
   Widget build(BuildContext context) {
@@ -148,11 +158,11 @@ class _SettingsChoiceGroup extends StatelessWidget {
     final compact = choices.length >= 4;
     return ConnectedButtonGroup.singleSelect<int>(
       equalWidth: true,
-      size: compact ? ConnectedButtonSize.xs : ConnectedButtonSize.s,
-      height: 40,
+      size: ConnectedButtonSize.xs,
+      height: 36,
       style: ConnectedButtonStyle.tonal,
       spacing: 2,
-      collapseLabelsOnOverflow: autoHideText ?? false,
+      collapseLabelsOnOverflow: false,
       selected: selectedIndex >= 0 ? selectedIndex : null,
       options: [
         for (var i = 0; i < choices.length; i++)
@@ -162,7 +172,7 @@ class _SettingsChoiceGroup extends StatelessWidget {
                 ? null
                 : GlyphIcon(
                     choices[i].icon ?? _settingsGlyph(choices[i].title),
-                    size: 16,
+                    size: 15,
                   ),
             label: Text(
               choices[i].title,
@@ -175,6 +185,39 @@ class _SettingsChoiceGroup extends StatelessWidget {
       onChanged: (index) {
         HapticFeedback.selectionClick();
         choices[index].onTap();
+      },
+    );
+  }
+}
+
+/// 连续多个数值滑块在宽屏自动两列并排，窄屏自然堆叠，消除垂直浪费。
+class _SettingsSliderGrid extends StatelessWidget {
+  const _SettingsSliderGrid({required this.sliders});
+  final List<_SettingsSliderCard> sliders;
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, constraints) {
+        if (constraints.maxWidth < 440) {
+          return Column(mainAxisSize: MainAxisSize.min, children: sliders);
+        }
+        final rows = <Widget>[];
+        for (var i = 0; i < sliders.length; i += 2) {
+          if (i + 1 < sliders.length) {
+            rows.add(
+              Row(
+                children: [
+                  Expanded(child: sliders[i]),
+                  Expanded(child: sliders[i + 1]),
+                ],
+              ),
+            );
+          } else {
+            rows.add(sliders[i]);
+          }
+        }
+        return Column(mainAxisSize: MainAxisSize.min, children: rows);
       },
     );
   }
@@ -201,6 +244,35 @@ Glyph _settingsGlyph(String title) {
     t.reader.battery: AppGlyphs.battery6,
     t.reader.time: AppGlyphs.clock,
     t.reader.infoDisplay: AppGlyphs.info,
+    t.reader.infoBarPosition: AppGlyphs.gridPlus,
+    t.reader.infoBarStyle: AppGlyphs.wand,
+    t.reader.verticalPositionTop: AppGlyphs.vAlignTop,
+    t.reader.verticalPositionBottom: AppGlyphs.vAlignBottom,
+    t.reader.horizontalPositionLeft: AppGlyphs.alignLeft,
+    t.reader.horizontalPositionCenter: AppGlyphs.alignCenter,
+    t.reader.horizontalPositionRight: AppGlyphs.alignRight,
+    t.reader.edgePadding: AppGlyphs.resize,
+    t.reader.backgroundOpacity: AppGlyphs.blur,
+    t.reader.fontSize: AppGlyphs.textSize,
+    t.reader.bottomProgressBar: AppGlyphs.linearScale,
+    t.reader.bottomProgressBarGlow: AppGlyphs.sparkle,
+    t.reader.chromeSection: AppGlyphs.cropSquare,
+    t.reader.thumbnailStrip: AppGlyphs.photos,
+    t.reader.transparentTopBar: AppGlyphs.blur,
+    t.reader.pageMode: AppGlyphs.touch,
+    t.reader.fullscreen: AppGlyphs.fullscreen,
+    t.reader.leftHandMode: AppGlyphs.hand,
+    t.reader.rightHandMode: AppGlyphs.hand,
+    t.reader.doubleTapAction: AppGlyphs.touch,
+    t.reader.doubleTapZoom: AppGlyphs.zoomIn,
+    t.reader.doubleTapOpenMenu: AppGlyphs.menu,
+    t.common.off: AppGlyphs.close,
+    t.reader.webtoonTapPageTurn: AppGlyphs.touch,
+    t.reader.volumeKeyPageTurn: AppGlyphs.volumeDown,
+    t.reader.imageDecodeMode: AppGlyphs.photos,
+    t.reader.imageDecodeSmart: AppGlyphs.sparkle,
+    t.reader.imageDecodeScreen: AppGlyphs.cropSquare,
+    t.reader.imageDecodeOriginal: AppGlyphs.photos,
     t.reader.preload: AppGlyphs.cloudDownload,
     t.reader.autoRead: AppGlyphs.playCircle,
     t.reader.background: AppGlyphs.palette,
@@ -210,7 +282,7 @@ Glyph _settingsGlyph(String title) {
     t.reader.einkOptimization: AppGlyphs.contrast,
     t.reader.sidePadding: AppGlyphs.resize,
   };
-  return icons[title] ?? AppGlyphs.sliders;
+  return icons[title] ?? inferSettingsGlyph(title);
 }
 
 class _SettingsSwitchTile extends StatelessWidget {
@@ -267,7 +339,6 @@ class _SettingsSliderCard extends StatelessWidget {
   final int max;
   final int divisions;
   final String suffix;
-  final bool enabled;
   final ValueChanged<int> onChanged;
 
   const _SettingsSliderCard({
@@ -277,7 +348,6 @@ class _SettingsSliderCard extends StatelessWidget {
     required this.max,
     required this.divisions,
     required this.suffix,
-    this.enabled = true,
     required this.onChanged,
   });
 
@@ -289,7 +359,6 @@ class _SettingsSliderCard extends StatelessWidget {
     max: max,
     divisions: divisions,
     suffix: suffix,
-    enabled: enabled,
     onChanged: onChanged,
   );
 }

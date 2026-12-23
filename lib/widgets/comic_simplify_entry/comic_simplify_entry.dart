@@ -312,21 +312,14 @@ class ComicSimplifyEntry extends StatelessWidget {
     final circular = roundedCorner ? kComicCardBorderRadius : 0.0;
     final selected = (isSelected && selectionMode) || isHighlighted;
     final titleText = info.title.let(convertChineseForDisplay);
-    return ClipRRect(
+    final borderDecoration = BoxDecoration(
+      border: Border.all(
+        color: selected ? c.accent : Colors.transparent,
+        width: 3,
+      ),
       borderRadius: BorderRadius.circular(circular),
-      // 选中边框常驻（透明/主色切换）+ 隐式动画：进入多选模式时边框层
-      // 本来就存在，只是颜色从透明变过来，不会出现整表同时弹边框的闪。
-      child: AnimatedContainer(
-        duration: const Duration(milliseconds: 160),
-        curve: Curves.easeOutCubic,
-        foregroundDecoration: BoxDecoration(
-          border: Border.all(
-            color: selected ? c.accent : Colors.transparent,
-            width: 3,
-          ),
-          borderRadius: BorderRadius.circular(circular),
-        ),
-        child: Stack(
+    );
+    final stack = Stack(
           children: [
             CoverWidget(
               fileServer: info.fileServer,
@@ -424,8 +417,22 @@ class ComicSimplifyEntry extends StatelessWidget {
                 ),
               ),
           ],
-        ),
-      ),
+        );
+    // 仅在多选或高亮状态下挂载 AnimatedContainer，日常滚动使用无状态 DecoratedBox。
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(circular),
+      child: (selectionMode || isHighlighted)
+          ? AnimatedContainer(
+              duration: const Duration(milliseconds: 160),
+              curve: Curves.easeOutCubic,
+              foregroundDecoration: borderDecoration,
+              child: stack,
+            )
+          : DecoratedBox(
+              position: DecorationPosition.foreground,
+              decoration: borderDecoration,
+              child: stack,
+            ),
     );
   }
 
@@ -621,31 +628,7 @@ class _DetailedRowBody extends StatelessWidget {
         .where((e) => e.isNotEmpty)
         .take(3)
         .toList();
-    return Center(
-      child: ConstrainedBox(
-        constraints: BoxConstraints(
-          maxWidth: width > kDetailRowMaxWidth ? kDetailRowMaxWidth : width,
-        ),
-        child: AnimatedContainer(
-          duration: const Duration(milliseconds: 160),
-          curve: Curves.easeOutCubic,
-          decoration: BoxDecoration(
-            color: c.surface,
-            borderRadius: BorderRadius.circular(14),
-            boxShadow: c.shadowSm,
-          ),
-          // 选中边框常驻（透明/主色切换）+ 隐式动画：进入多选模式时
-          // 边框层本来就存在，只是颜色从透明变过来，不闪。
-          // 书签揭示的高亮走同一层（网格模式同逻辑）。
-          foregroundDecoration: BoxDecoration(
-            border: Border.all(
-              color: selected ? c.accent : Colors.transparent,
-              width: 2,
-            ),
-            borderRadius: BorderRadius.circular(14),
-          ),
-          padding: const EdgeInsets.all(6),
-          child: Row(
+    final rowContent = Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               ClipRRect(
@@ -704,8 +687,42 @@ class _DetailedRowBody extends StatelessWidget {
                 ),
               ),
             ],
-          ),
+          );
+    return Center(
+      child: ConstrainedBox(
+        constraints: BoxConstraints(
+          maxWidth: width > kDetailRowMaxWidth ? kDetailRowMaxWidth : width,
         ),
+        child: (selectionMode || isHighlighted)
+            ? AnimatedContainer(
+                duration: const Duration(milliseconds: 160),
+                curve: Curves.easeOutCubic,
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: c.shadowSm,
+                ),
+                foregroundDecoration: BoxDecoration(
+                  border: Border.all(
+                    color: selected ? c.accent : Colors.transparent,
+                    width: 2,
+                  ),
+                  borderRadius: BorderRadius.circular(14),
+                ),
+                padding: const EdgeInsets.all(6),
+                child: rowContent,
+              )
+            : DecoratedBox(
+                decoration: BoxDecoration(
+                  color: c.surface,
+                  borderRadius: BorderRadius.circular(14),
+                  boxShadow: c.shadowSm,
+                ),
+                child: Padding(
+                  padding: const EdgeInsets.all(6),
+                  child: rowContent,
+                ),
+              ),
       ),
     );
   }

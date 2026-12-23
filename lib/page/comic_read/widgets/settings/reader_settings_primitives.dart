@@ -3,7 +3,12 @@ import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show
-        ConnectedButtonGroup, ConnectedButtonOption, ConnectedButtonSize, VenireDivider, VenireSlider;
+        ConnectedButtonGroup,
+        ConnectedButtonOption,
+        ConnectedButtonSize,
+        VenireDivider;
+import 'package:venire_settings_kit/venire_settings_kit.dart'
+    show VenireExpressiveScrubPill;
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_disclosure.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
@@ -29,22 +34,28 @@ Glyph inferSettingsGlyph(String title) {
   if (title.contains(t.reader.animated)) return AppGlyphs.motion;
   if (title.contains('滤镜')) return AppGlyphs.moon;
   if (title.contains('墨水屏')) return AppGlyphs.contrast;
-  if (title.contains('超分')) return AppGlyphs.sparkle;
+  if (title.contains('超分') || title.contains('荧光')) return AppGlyphs.sparkle;
   if (title.contains(t.reader.compareOriginal)) return AppGlyphs.split;
   if (title.contains(t.reader.imageProcessing) ||
-      title.contains(t.reader.denoiseShort))
+      title.contains(t.reader.denoiseShort) ||
+      title.contains('样式')) {
     return AppGlyphs.wand;
+  }
   if (title.contains(t.reader.resolution) ||
       title.contains(t.reader.thresholdLabel)) {
     return AppGlyphs.aspectRatio;
   }
-  if (title.contains(t.reader.blockLabel)) return AppGlyphs.gridPlus;
-  if (title.contains(t.reader.autoTranslateShort) || title.contains('翻译'))
+  if (title.contains(t.reader.blockLabel) || title.contains('位置')) {
+    return AppGlyphs.gridPlus;
+  }
+  if (title.contains(t.reader.autoTranslateShort) || title.contains('翻译')) {
     return AppGlyphs.translate;
+  }
   if (title.contains(t.reader.engine)) return AppGlyphs.rocket;
   if (title.contains('语言')) return AppGlyphs.language;
-  if (title.contains(t.reader.inference) || title.contains(t.reader.backend))
+  if (title.contains(t.reader.inference) || title.contains(t.reader.backend)) {
     return AppGlyphs.cpu;
+  }
   if (title.contains(t.reader.weights) ||
       title.contains('下载') ||
       title.contains('模型')) {
@@ -52,6 +63,31 @@ Glyph inferSettingsGlyph(String title) {
   }
   if (title.contains('缓存')) return AppGlyphs.box;
   if (title.contains(t.reader.logLabel)) return AppGlyphs.article;
+  if (title.contains('透明') ||
+      title.contains('Opacity') ||
+      title.contains('opacity')) {
+    return AppGlyphs.blur;
+  }
+  if (title.contains('字体') || title.contains('字号') || title.contains('Font')) {
+    return AppGlyphs.textSize;
+  }
+  if (title.contains('间距') ||
+      title.contains('留白') ||
+      title.contains('边距') ||
+      title.contains('Padding')) {
+    return AppGlyphs.resize;
+  }
+  if (title.contains('延迟') ||
+      title.contains('间隔') ||
+      title.contains('Delay') ||
+      title.contains('Interval')) {
+    return AppGlyphs.hourglass;
+  }
+  if (title.contains('速度') || title.contains('Speed')) return AppGlyphs.speed;
+  if (title.contains('距离') || title.contains('进度')) {
+    return AppGlyphs.linearScale;
+  }
+  if (title.contains('压暗') || title.contains('强度')) return AppGlyphs.contrast;
   return AppGlyphs.sliders;
 }
 
@@ -81,34 +117,46 @@ class SettingsSection extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.theme.colorScheme;
+    final compact = SettingsPresentationScope.maybeOf(context) != null;
     final seed = expressiveBlobSeed(title);
     final tone = expressiveAccentToneForSeed(seed);
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
       children: [
         if (showTitle)
           Padding(
-            padding: const EdgeInsets.fromLTRB(4, 14, 4, 8),
+            padding: compact
+                ? const EdgeInsets.fromLTRB(4, 4, 4, 5)
+                : const EdgeInsets.fromLTRB(4, 12, 4, 7),
             child: Row(
               children: [
                 if (icon != null) ...[
-                  ExpressiveShapeBadge(
-                    icon: icon!,
-                    seed: seed,
-                    size: 28,
-                    glyphSize: 15,
-                    tone: tone,
-                  ),
-                  const SizedBox(width: 8),
+                  if (compact)
+                    GlyphIcon(icon!, size: 15, color: colorScheme.primary)
+                  else
+                    ExpressiveShapeBadge(
+                      icon: icon!,
+                      seed: seed,
+                      size: 26,
+                      glyphSize: 14,
+                      tone: tone,
+                    ),
+                  SizedBox(width: compact ? 6 : 8),
                 ],
                 Expanded(
                   child: Text(
                     title,
-                    style: context.theme.textTheme.titleMedium?.copyWith(
-                      fontWeight: FontWeight.w800,
-                      color: colorScheme.onSurface,
-                    ),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: (compact
+                            ? context.theme.textTheme.titleSmall
+                            : context.theme.textTheme.titleMedium)
+                        ?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: colorScheme.onSurface,
+                        ),
                   ),
                 ),
                 ?trailing,
@@ -117,7 +165,7 @@ class SettingsSection extends StatelessWidget {
           ),
         for (int i = 0; i < children.length; i++) ...[
           children[i],
-          if (i != children.length - 1) const SizedBox(height: 10),
+          if (i != children.length - 1) SizedBox(height: compact ? 6 : 8),
         ],
       ],
     );
@@ -144,43 +192,60 @@ class SettingsCardGroup extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.theme.colorScheme;
-    final expressive = SettingsPresentationScope.maybeOf(context) != null;
+    final inSheet = SettingsPresentationScope.maybeOf(context) != null;
+    final body = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        for (int i = 0; i < children.length; i++) ...[
+          children[i],
+          if (i < children.length - 1 &&
+              children[i] is! SettingsAnimatedCollapse &&
+              children[i + 1] is! SettingsAnimatedCollapse &&
+              !(inSheet &&
+                  children[i] is SettingsSliderCard &&
+                  children[i + 1] is SettingsSliderCard))
+            VenireDivider(
+              height: 1,
+              thickness: 1,
+              indent: inSheet ? 12 : 16,
+              endIndent: inSheet ? 12 : 16,
+              color: colorScheme.outlineVariant.withValues(alpha: 0.18),
+            ),
+        ],
+      ],
+    );
+
+    if (inSheet) {
+      return Material(
+        color: colorScheme.surfaceContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(18),
+          side: BorderSide(
+            color: colorScheme.outlineVariant.withValues(alpha: 0.28),
+            width: 1,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: body,
+      );
+    }
+
     final groupSeed =
         seed ??
         expressiveBlobSeed(
           'group-${children.length}-${children.firstOrNull?.runtimeType}',
         );
-
     return ExpressivePatchBackdrop(
       seed: groupSeed,
       tone: tone,
-      intensity: expressive ? 0.75 : 0.95,
-      borderRadius: expressive ? BorderRadius.circular(24) : expressiveCornerMd,
-      borderSide: expressive
-          ? BorderSide.none
-          : BorderSide(
-              color: colorScheme.outlineVariant.withValues(alpha: 0.42),
-              width: 1,
-            ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          for (int i = 0; i < children.length; i++) ...[
-            children[i],
-            if (i < children.length - 1 &&
-                children[i] is! SettingsAnimatedCollapse &&
-                children[i + 1] is! SettingsAnimatedCollapse)
-              VenireDivider(
-                height: 1,
-                thickness: 1,
-                indent: 16,
-                endIndent: 16,
-                color: colorScheme.outlineVariant.withValues(alpha: 0.22),
-              ),
-          ],
-        ],
+      intensity: 0.95,
+      borderRadius: expressiveCornerMd,
+      borderSide: BorderSide(
+        color: colorScheme.outlineVariant.withValues(alpha: 0.42),
+        width: 1,
       ),
+      child: body,
     );
   }
 }
@@ -543,85 +608,29 @@ class SettingsSliderCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = context.theme.colorScheme;
-    final seed = expressiveBlobSeed(title);
     final effectiveIcon = icon ?? inferSettingsGlyph(title);
-    final tone = expressiveAccentToneForSeed(seed);
 
     return Padding(
-      padding: const EdgeInsets.fromLTRB(14, 10, 14, 6),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              ExpressiveShapeBadge(
-                icon: effectiveIcon,
-                seed: seed,
-                size: 28,
-                glyphSize: 15,
-                tone: tone,
-                active: enabled,
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  title,
-                  style: context.theme.textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w600,
-                    color: enabled
-                        ? null
-                        : colorScheme.onSurfaceVariant.withValues(alpha: 0.6),
-                  ),
-                ),
-              ),
-              const SizedBox(width: 8),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 11,
-                  vertical: 4,
-                ),
-                decoration: ShapeDecoration(
-                  color: enabled
-                      ? colorScheme.secondaryContainer
-                      : colorScheme.surfaceContainerHighest,
-                  shape: const StadiumBorder(),
-                ),
-                child: Text(
-                  '$value $suffix',
-                  style: context.theme.textTheme.labelMedium?.copyWith(
-                    fontWeight: FontWeight.w700,
-                    color: enabled
-                        ? colorScheme.onSecondaryContainer
-                        : colorScheme.onSurfaceVariant,
-                  ),
-                ),
-              ),
-            ],
-          ),
-          SliderTheme(
-            data: SliderTheme.of(context).copyWith(
-              trackHeight: 6,
-              thumbShape: const RoundSliderThumbShape(enabledThumbRadius: 8),
-              overlayShape: const RoundSliderOverlayShape(overlayRadius: 16),
-            ),
-            child: VenireSlider(
-              min: min.toDouble(),
-              max: max.toDouble(),
-              divisions: divisions,
-              value: value.clamp(min, max).toDouble(),
-              label: '$value$suffix',
-              onChanged: !enabled
-                  ? null
-                  : (newValue) {
-                      final nextValue = newValue.round().clamp(min, max);
-                      if (nextValue != value) {
-                        HapticFeedback.selectionClick();
-                        onChanged(nextValue);
-                      }
-                    },
-            ),
-          ),
-        ],
+      padding: const EdgeInsets.fromLTRB(10, 6, 10, 6),
+      child: VenireExpressiveScrubPill(
+        label: title,
+        valueText: '$value $suffix',
+        value: value.clamp(min, max).toDouble(),
+        min: min.toDouble(),
+        max: max.toDouble(),
+        divisions: divisions,
+        enabled: enabled,
+        leading: GlyphIcon(
+          effectiveIcon,
+          size: 14,
+          color: enabled ? colorScheme.primary : colorScheme.onSurfaceVariant,
+        ),
+        onChanged: (newValue) {
+          final nextValue = newValue.round().clamp(min, max);
+          if (nextValue != value) {
+            onChanged(nextValue);
+          }
+        },
       ),
     );
   }

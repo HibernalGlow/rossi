@@ -1,6 +1,5 @@
 import 'dart:async';
 import 'dart:io';
-import 'dart:ui';
 
 import 'package:battery_plus/battery_plus.dart';
 import 'package:connectivity_plus/connectivity_plus.dart';
@@ -254,11 +253,22 @@ class _PageCountWidgetState extends ConsumerState<PageCountWidget> {
   }
 
   void _startTimer() {
-    _timer = Timer.periodic(const Duration(seconds: 1), (timer) {
-      if (mounted) {
+    _scheduleNextMinuteTick();
+  }
+
+  void _scheduleNextMinuteTick() {
+    _timer?.cancel();
+    final now = DateTime.now();
+    final msUntilNextMinute =
+        (60 - now.second) * 1000 - now.millisecond + 50;
+    _timer = Timer(
+      Duration(milliseconds: msUntilNextMinute.clamp(250, 60050)),
+      () {
+        if (!mounted) return;
         _updateTime();
-      }
-    });
+        _scheduleNextMinuteTick();
+      },
+    );
   }
 
   @override
@@ -476,17 +486,10 @@ class _PageInfoPanel extends StatelessWidget {
       ),
     );
 
+    // 避免在活跃漫画画布上方常驻 BackdropFilter（每帧滚动均触发背景回读与模糊）。
     return DecoratedBox(
       decoration: BoxDecoration(borderRadius: radius, boxShadow: shadows),
-      child: ClipRRect(
-        borderRadius: radius,
-        child: alpha < 1.0
-            ? BackdropFilter(
-                filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                child: capsule,
-              )
-            : capsule,
-      ),
+      child: capsule,
     );
   }
 }

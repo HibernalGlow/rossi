@@ -3,8 +3,9 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/motion/expressive_motion.dart';
-import 'package:zephyr/widgets/motion/action_bubble.dart';
 import 'package:venire_design_system/venire_design_system.dart';
+import 'package:venire_settings_kit/venire_settings_kit.dart'
+    show VenireExpressiveToggleChip;
 
 /// 只在阅读设置面板启用渐进说明，共用控件在工作台里仍可直接展示说明。
 class SettingsPresentationScope extends InheritedWidget {
@@ -70,7 +71,7 @@ class _SettingsDetailTileState extends State<SettingsDetailTile> {
         InkWell(
           onTap: widget.enabled ? widget.onTap : null,
           child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 8, 4),
+            padding: const EdgeInsets.fromLTRB(12, 3, 8, 3),
             child: LayoutBuilder(
               builder: (context, constraints) {
                 final stackControl =
@@ -81,13 +82,13 @@ class _SettingsDetailTileState extends State<SettingsDetailTile> {
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
                     ConstrainedBox(
-                      constraints: const BoxConstraints(minHeight: 48),
+                      constraints: const BoxConstraints(minHeight: 38),
                       child: Row(
                         children: [
                           Expanded(
                             child: Text(
                               widget.title,
-                              style: Theme.of(context).textTheme.bodyLarge
+                              style: Theme.of(context).textTheme.bodyMedium
                                   ?.copyWith(
                                     fontWeight: FontWeight.w500,
                                     color: widget.enabled
@@ -102,14 +103,21 @@ class _SettingsDetailTileState extends State<SettingsDetailTile> {
                               child: IconButton(
                                 tooltip: '${t.common.help}: ${widget.title}',
                                 isSelected: expanded,
+                                visualDensity: VisualDensity.compact,
+                                padding: EdgeInsets.zero,
+                                constraints: const BoxConstraints.tightFor(
+                                  width: 32,
+                                  height: 32,
+                                ),
                                 style: IconButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
+                                  tapTargetSize:
+                                      MaterialTapTargetSize.shrinkWrap,
                                   foregroundColor: scheme.onSurfaceVariant,
                                 ),
-                                icon: const GlyphIcon(AppGlyphs.info, size: 18),
+                                icon: const GlyphIcon(AppGlyphs.info, size: 15),
                                 selectedIcon: GlyphIcon(
                                   AppGlyphs.info,
-                                  size: 18,
+                                  size: 15,
                                   color: scheme.primary,
                                 ),
                                 onPressed: () {
@@ -140,11 +148,11 @@ class _SettingsDetailTileState extends State<SettingsDetailTile> {
           alignment: Alignment.topCenter,
           child: expanded
               ? Padding(
-                  padding: const EdgeInsets.fromLTRB(16, 0, 20, 16),
+                  padding: const EdgeInsets.fromLTRB(12, 0, 14, 10),
                   child: Text(
                     widget.description!,
-                    style: Theme.of(context).textTheme.bodyMedium
-                        ?.copyWith(color: scheme.onSurfaceVariant, height: 1.5),
+                    style: Theme.of(context).textTheme.bodySmall
+                        ?.copyWith(color: scheme.onSurfaceVariant, height: 1.4),
                   ),
                 )
               : const SizedBox.shrink(),
@@ -177,15 +185,28 @@ class SettingsFoldout extends StatelessWidget {
         !MediaQuery.disableAnimationsOf(context);
     return Material(
       color: scheme.surfaceContainer,
-      borderRadius: BorderRadius.circular(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(18),
+        side: BorderSide(
+          color: scheme.outlineVariant.withValues(alpha: 0.28),
+        ),
+      ),
       clipBehavior: Clip.antiAlias,
       child: ExpansionTile(
         shape: const Border(),
         collapsedShape: const Border(),
-        tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-        childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 4),
-        leading: icon == null ? null : GlyphIcon(icon!, color: scheme.primary),
-        title: Text(title, style: Theme.of(context).textTheme.titleMedium),
+        dense: true,
+        tilePadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+        childrenPadding: const EdgeInsets.fromLTRB(4, 0, 4, 6),
+        leading: icon == null
+            ? null
+            : GlyphIcon(icon!, size: 17, color: scheme.primary),
+        title: Text(
+          title,
+          style: Theme.of(context).textTheme.titleSmall?.copyWith(
+            fontWeight: FontWeight.w700,
+          ),
+        ),
         subtitle: summary == null
             ? null
             : Text(summary!, style: Theme.of(context).textTheme.bodySmall),
@@ -223,100 +244,29 @@ class SettingsToggleGroup extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
     final showDescriptions =
         SettingsPresentationScope.maybeOf(context)?.showDescriptions ?? false;
-    return ActionBubbleRegion(
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(10, 8, 10, 10),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            LayoutBuilder(
-              builder: (context, constraints) {
-                final minWidth = MediaQuery.textScalerOf(context).scale(136);
-                final columns = (constraints.maxWidth / minWidth).floor().clamp(
-                  1,
-                  options.length,
-                );
-                final width =
-                    (constraints.maxWidth - (columns - 1) * 8) / columns;
-                return Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    for (final option in options)
-                      SizedBox(
-                        width: width,
-                        child: ActionBubbleTarget(
-                          child: VenireElasticButton(
-                            enabled: !MediaQuery.disableAnimationsOf(context),
-                            child: Semantics(
-                              toggled: option.selected,
-                              child: FilledButton.tonal(
-                                style: FilledButton.styleFrom(
-                                  minimumSize: const Size(48, 48),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 10,
-                                  ),
-                                  backgroundColor: option.selected
-                                      ? scheme.secondaryContainer
-                                      : scheme.surfaceContainerHigh,
-                                  foregroundColor: option.selected
-                                      ? scheme.onSecondaryContainer
-                                      : scheme.onSurfaceVariant,
-                                  shape: RoundedSuperellipseBorder(
-                                    borderRadius: BorderRadius.circular(
-                                      option.selected ? 20 : 14,
-                                    ),
-                                  ),
-                                ),
-                                onPressed: () {
-                                  HapticFeedback.selectionClick();
-                                  option.onChanged(!option.selected);
-                                },
-                                child: Row(
-                                  children: [
-                                    GlyphIcon(option.icon, size: 18),
-                                    const SizedBox(width: 8),
-                                    Expanded(
-                                      child: Text(
-                                        option.title,
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                        style: Theme.of(context)
-                                            .textTheme
-                                            .labelLarge
-                                            ?.copyWith(
-                                              fontWeight: option.selected
-                                                  ? FontWeight.w600
-                                                  : FontWeight.w500,
-                                            ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 6),
-                                    GlyphIcon(
-                                      option.selected
-                                          ? AppGlyphs.checkCircle
-                                          : AppGlyphs.addCircle,
-                                      size: 18,
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ),
-                        ),
-                      ),
-                  ],
-                );
-              },
-            ),
-            if (showDescriptions) _descriptions(context),
-          ],
-        ),
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Wrap(
+            spacing: 6,
+            runSpacing: 6,
+            children: [
+              for (final option in options)
+                VenireExpressiveToggleChip(
+                  label: option.title,
+                  glyph: option.icon,
+                  selected: option.selected,
+                  onTap: () => option.onChanged(!option.selected),
+                ),
+            ],
+          ),
+          if (showDescriptions) _descriptions(context),
+        ],
       ),
     );
   }

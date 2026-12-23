@@ -1,5 +1,4 @@
 import 'dart:async';
-import 'dart:ui';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
@@ -112,25 +111,19 @@ class _SliderWidgetState extends State<SliderWidget> {
     if (ExpressiveThemeController.instance.isCalmTheme) {
       final c = context.calm;
       return Expanded(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(24),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-            child: Container(
-              height: barHeight,
-              padding: const EdgeInsets.symmetric(horizontal: 10),
-              decoration: BoxDecoration(
-                color: c.surface.withValues(alpha: 0.94),
-                borderRadius: BorderRadius.circular(24),
-                border: Border.all(color: c.border),
-                boxShadow: c.shadowMd,
-              ),
-              child: _SliderContents(
-                configuration: widget,
-                owner: this,
-                compact: isCompactMobile,
-              ),
-            ),
+        child: Container(
+          height: barHeight,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
+          decoration: BoxDecoration(
+            color: c.surface.withValues(alpha: 0.96),
+            borderRadius: BorderRadius.circular(24),
+            border: Border.all(color: c.border),
+            boxShadow: c.shadowMd,
+          ),
+          child: _SliderContents(
+            configuration: widget,
+            owner: this,
+            compact: isCompactMobile,
           ),
         ),
       );

@@ -307,7 +307,7 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
           child: SizedBox(
             width: 24,
             height: 24,
-            child: M3ELoadingIndicator(size: 20),
+            child: M3ELoadingIndicator(size: 24),
           ),
         ),
       );

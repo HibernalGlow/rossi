@@ -4,7 +4,11 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show
-        ConnectedButtonGroup, ConnectedButtonItem, ConnectedButtonSize, ConnectedButtonStyle, VenireDivider;
+        ConnectedButtonGroup,
+        ConnectedButtonItem,
+        ConnectedButtonSize,
+        ConnectedButtonStyle,
+        VenireDivider;
 import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -254,81 +258,80 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
     final barContent = ListenableBuilder(
       listenable: ReaderToolbarCustomizationStore.instance,
       builder: (context, _) => LayoutBuilder(
-      builder: (context, constraints) {
-        // 只看可用宽度分档：桌面端能把窗口拖到 400 宽，平板能把阅读器
-        // 给到 900 宽，按设备类型判断在这两头都会骗人。
-        final tier = resolveReaderToolbarTier(constraints.maxWidth);
-        final hasExternalActions = ReaderExternalSourceActions.hasActionsFor(
-          widget.from,
-          widget.comicId,
-        );
-        final isExternalSource =
-            ExternalReaderMediaRegistry.instance.isExternalSource(widget.from) ||
-            hasExternalActions;
-        final maxHeight = MediaQuery.sizeOf(context).height;
-        // 顶栏外层有 left: 8 / right: 8 边距，还原回与底栏同口径的阅读器面板宽度，
-        // 避免在 600..615dp 交界处出现顶栏与底栏同时隐藏外部源动作的 16dp 死区。
-        final paneWidth = constraints.maxWidth + 16;
-        final showExternalInTopBar = hasExternalActions && paneWidth >= 600;
-        // 宽松双行策略：
-        // - 常规阅读器在 880..1319dp（含 1060..1280dp）拆为「顶部标题行 + 居中工具行」，
-        //   避免十余颗控件挤在单行压迫标题；>= 1320dp 再合并为单行；
-        // - 带外部源（Ptilo 6 钮）时在 600..1559dp 采用双行，>= 1560dp 再合并为单行。
-        // 处于宽松双行时，窗口/视图让位项直接并入第二行工具岛，不再另起第三行。
-        final usesSpaciousSplitRow =
-            (showExternalInTopBar && paneWidth < 1560) ||
-            (!showExternalInTopBar && paneWidth >= 880 && paneWidth < 1320);
-        final secondaryRow =
-            !(isExternalSource && paneWidth < 600) &&
-            !usesSpaciousSplitRow &&
-            resolveReaderSecondaryRow(
-              tier: tier,
-              maxHeight: maxHeight,
-            );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            _buildPrimaryToolbar(
-              context: context,
-              readSetting: readSetting,
-              cubit: globalSettingCubit,
-              tier: tier,
-              secondaryRow: secondaryRow,
-              fitMode: fitMode,
-              bookTitle: bookTitle,
-              showDownloadEntry: showDownloadEntry,
-              // 芯片要按可用宽度决定写不写分辨率：窄屏硬塞会撑爆这一行。
-              availableWidth: constraints.maxWidth,
-              maxHeight: maxHeight,
-              buildIsland: buildIsland,
-            ),
-            if (secondaryRow)
-              _buildSecondaryToolbar(
+        builder: (context, constraints) {
+          // 只看可用宽度分档：桌面端能把窗口拖到 400 宽，平板能把阅读器
+          // 给到 900 宽，按设备类型判断在这两头都会骗人。
+          final tier = resolveReaderToolbarTier(constraints.maxWidth);
+          final hasExternalActions = ReaderExternalSourceActions.hasActionsFor(
+            widget.from,
+            widget.comicId,
+          );
+          final isExternalSource =
+              ExternalReaderMediaRegistry.instance.isExternalSource(
+                widget.from,
+              ) ||
+              hasExternalActions;
+          final maxHeight = MediaQuery.sizeOf(context).height;
+          // 顶栏外层有 left: 8 / right: 8 边距，还原回与底栏同口径的阅读器面板宽度，
+          // 避免在 600..615dp 交界处出现顶栏与底栏同时隐藏外部源动作的 16dp 死区。
+          final paneWidth = constraints.maxWidth + 16;
+          final showExternalInTopBar = hasExternalActions && paneWidth >= 600;
+          // 宽松双行策略：
+          // - 常规阅读器在 880..1319dp（含 1060..1280dp）拆为「顶部标题行 + 居中工具行」，
+          //   避免十余颗控件挤在单行压迫标题；>= 1320dp 再合并为单行；
+          // - 带外部源（Ptilo 6 钮）时在 600..1559dp 采用双行，>= 1560dp 再合并为单行。
+          // 处于宽松双行时，窗口/视图让位项直接并入第二行工具岛，不再另起第三行。
+          final usesSpaciousSplitRow =
+              (showExternalInTopBar && paneWidth < 1560) ||
+              (!showExternalInTopBar && paneWidth >= 880 && paneWidth < 1320);
+          final secondaryRow =
+              !(isExternalSource && paneWidth < 600) &&
+              !usesSpaciousSplitRow &&
+              resolveReaderSecondaryRow(tier: tier, maxHeight: maxHeight);
+          return Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              _buildPrimaryToolbar(
                 context: context,
                 readSetting: readSetting,
                 cubit: globalSettingCubit,
                 tier: tier,
+                secondaryRow: secondaryRow,
                 fitMode: fitMode,
                 bookTitle: bookTitle,
                 showDownloadEntry: showDownloadEntry,
+                // 芯片要按可用宽度决定写不写分辨率：窄屏硬塞会撑爆这一行。
+                availableWidth: constraints.maxWidth,
+                maxHeight: maxHeight,
+                buildIsland: buildIsland,
               ),
-            // 展开区一次只挂一个面板（neo 的 `ExpandedPanel` 同一互斥口径）。
-            AnimatedSize(
-              duration:
-                  readSetting.noAnimation ||
-                      globalSettingState.eInkSetting.enabled
-                  ? Duration.zero
-                  : ExpressiveMotion.spatialDuration,
-              curve: ExpressiveMotion.spatialCurve,
-              alignment: Alignment.topCenter,
-              child: _buildExpandedPanel(
-                slideshowRunning: slideshow.running,
-                slideshowPaused: slideshow.paused,
+              if (secondaryRow)
+                _buildSecondaryToolbar(
+                  context: context,
+                  readSetting: readSetting,
+                  cubit: globalSettingCubit,
+                  tier: tier,
+                  fitMode: fitMode,
+                  bookTitle: bookTitle,
+                  showDownloadEntry: showDownloadEntry,
+                ),
+              // 展开区一次只挂一个面板（neo 的 `ExpandedPanel` 同一互斥口径）。
+              AnimatedSize(
+                duration:
+                    readSetting.noAnimation ||
+                        globalSettingState.eInkSetting.enabled
+                    ? Duration.zero
+                    : ExpressiveMotion.spatialDuration,
+                curve: ExpressiveMotion.spatialCurve,
+                alignment: Alignment.topCenter,
+                child: _buildExpandedPanel(
+                  slideshowRunning: slideshow.running,
+                  slideshowPaused: slideshow.paused,
+                ),
               ),
-            ),
-          ],
-        );
-      },
+            ],
+          );
+        },
       ),
     );
     // 墨水屏：工具栏滑入滑出的中间帧只会攒成残影，直接出图。
@@ -560,6 +563,18 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
         const _ReaderMenuDivider(),
       ],
       MenuItemButton(
+        leadingIcon: const GlyphIcon(AppGlyphs.palette),
+        onPressed: () => showReaderSettingsSheet(
+          context,
+          changePageIndex: widget.changePageIndex,
+          onLandscapeChanged: widget.onLandscapeChanged,
+          source: widget.from,
+          comicId: widget.comicId,
+          initialTabIndex: 3,
+        ),
+        child: Text(t.realSr.mangaColor),
+      ),
+      MenuItemButton(
         leadingIcon: const GlyphIcon(AppGlyphs.gridPlus),
         onPressed: () => showReaderSettingsSheet(
           context,
@@ -680,6 +695,10 @@ class _ReaderMenuDivider extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
-    return VenireDivider(height: 9, thickness: 1, color: colorScheme.outlineVariant);
+    return VenireDivider(
+      height: 9,
+      thickness: 1,
+      color: colorScheme.outlineVariant,
+    );
   }
 }

@@ -1,14 +1,11 @@
 part of 'reader_settings_sheet.dart';
 
-class _BottomProgressBarSection extends ConsumerWidget {
+class _BottomProgressBarSection extends StatelessWidget {
   const _BottomProgressBarSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final readSetting = ref.watch(
-      globalSettingNotifierProvider.select((state) => state.readSetting),
-    );
-    final settings = ref.read(globalSettingNotifierProvider.notifier);
+  Widget build(BuildContext context) {
+    final readSetting = context.watchTargetReadSetting();
 
     return SettingsSection(
       title: t.reader.bottomProgressBar,
@@ -16,28 +13,36 @@ class _BottomProgressBarSection extends ConsumerWidget {
       children: [
         SettingsCardGroup(
           children: [
-            SettingsSwitchTile(
-              title: t.reader.bottomProgressBar,
-              subtitle: t.reader.bottomProgressBarSubtitle,
-              value: readSetting.showBottomProgressBar,
-              onChanged: (value) {
-                settings.updateReadSetting(
-                  (current) => current.copyWith(showBottomProgressBar: value),
-                );
-              },
-            ),
-            SettingsAnimatedCollapse(
-              isExpanded: readSetting.showBottomProgressBar,
-              child: SettingsSwitchTile(
-                title: t.reader.bottomProgressBarGlow,
-                subtitle: t.reader.bottomProgressBarGlowSubtitle,
-                value: readSetting.bottomProgressBarGlow,
-                onChanged: (value) {
-                  settings.updateReadSetting(
-                    (current) => current.copyWith(bottomProgressBarGlow: value),
-                  );
-                },
-              ),
+            SettingsToggleGroup(
+              options: [
+                SettingsToggleOption(
+                  title: t.reader.bottomProgressBar,
+                  description: t.reader.bottomProgressBarSubtitle,
+                  icon: AppGlyphs.linearScale,
+                  selected: readSetting.showBottomProgressBar,
+                  onChanged: (value) {
+                    context.updateEffectiveReadSetting(
+                      readSetting,
+                      (current) =>
+                          current.copyWith(showBottomProgressBar: value),
+                    );
+                  },
+                ),
+                if (readSetting.showBottomProgressBar)
+                  SettingsToggleOption(
+                    title: t.reader.bottomProgressBarGlow,
+                    description: t.reader.bottomProgressBarGlowSubtitle,
+                    icon: AppGlyphs.sparkle,
+                    selected: readSetting.bottomProgressBarGlow,
+                    onChanged: (value) {
+                      context.updateEffectiveReadSetting(
+                        readSetting,
+                        (current) =>
+                            current.copyWith(bottomProgressBarGlow: value),
+                      );
+                    },
+                  ),
+              ],
             ),
           ],
         ),
@@ -46,15 +51,12 @@ class _BottomProgressBarSection extends ConsumerWidget {
   }
 }
 
-class _ReaderChromeSection extends ConsumerWidget {
+class _ReaderChromeSection extends StatelessWidget {
   const _ReaderChromeSection();
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final readSetting = ref.watch(
-      globalSettingNotifierProvider.select((state) => state.readSetting),
-    );
-    final settings = ref.read(globalSettingNotifierProvider.notifier);
+  Widget build(BuildContext context) {
+    final readSetting = context.watchTargetReadSetting();
 
     return SettingsSection(
       title: t.reader.chromeSection,
@@ -62,47 +64,68 @@ class _ReaderChromeSection extends ConsumerWidget {
       children: [
         SettingsCardGroup(
           children: [
-            SettingsSwitchTile(
-              title: t.reader.thumbnailStrip,
-              subtitle: t.reader.thumbnailStripSubtitle,
-              value: readSetting.showThumbnailStrip,
-              onChanged: (value) {
-                settings.updateReadSetting(
-                  (current) => current.copyWith(showThumbnailStrip: value),
-                );
-              },
-            ),
-            SettingsAnimatedCollapse(
-              isExpanded: readSetting.showThumbnailStrip,
-              child: SettingsSwitchTile(
-                title: t.reader.thumbnailStripOriginalAspectRatio,
-                subtitle: t.reader.thumbnailStripOriginalAspectRatioSubtitle,
-                value: readSetting.thumbnailStripOriginalAspectRatio,
-                onChanged: (value) {
-                  settings.updateReadSetting(
-                    (current) => current.copyWith(
-                      thumbnailStripOriginalAspectRatio: value,
-                    ),
-                  );
-                },
-              ),
-            ),
-            // 顶栏「透明」档：跳过玻璃，只留一层半透明蒙层。
-            // 住在全局设置里，换书 / 换章 / 重启都保持。
-            SettingsSwitchTile(
-              title: t.reader.transparentTopBar,
-              subtitle: t.reader.transparentTopBarSubtitle,
-              value: readSetting.transparentTopBar,
-              onChanged: (value) {
-                settings.updateReadSetting(
-                  (current) => current.copyWith(transparentTopBar: value),
-                );
-              },
+            SettingsToggleGroup(
+              options: [
+                SettingsToggleOption(
+                  title: t.reader.thumbnailStrip,
+                  description: t.reader.thumbnailStripSubtitle,
+                  icon: AppGlyphs.photos,
+                  selected: readSetting.showThumbnailStrip,
+                  onChanged: (value) {
+                    context.updateEffectiveReadSetting(
+                      readSetting,
+                      (current) => current.copyWith(showThumbnailStrip: value),
+                    );
+                  },
+                ),
+                if (readSetting.showThumbnailStrip)
+                  SettingsToggleOption(
+                    title: t.reader.thumbnailStripOriginalAspectRatio,
+                    description:
+                        t.reader.thumbnailStripOriginalAspectRatioSubtitle,
+                    icon: AppGlyphs.aspectRatio,
+                    selected: readSetting.thumbnailStripOriginalAspectRatio,
+                    onChanged: (value) {
+                      context.updateEffectiveReadSetting(
+                        readSetting,
+                        (current) => current.copyWith(
+                          thumbnailStripOriginalAspectRatio: value,
+                        ),
+                      );
+                    },
+                  ),
+                SettingsToggleOption(
+                  title: t.reader.transparentTopBar,
+                  description: t.reader.transparentTopBarSubtitle,
+                  icon: AppGlyphs.blur,
+                  selected: readSetting.transparentTopBar,
+                  onChanged: (value) {
+                    context.updateEffectiveReadSetting(
+                      readSetting,
+                      (current) => current.copyWith(transparentTopBar: value),
+                    );
+                  },
+                ),
+                SettingsToggleOption(
+                  title: t.reader.sidePadding,
+                  description: t.reader.sidePaddingSubtitle,
+                  icon: AppGlyphs.resize,
+                  selected: readSetting.sidePaddingEnabled,
+                  onChanged: (value) {
+                    context.updateEffectiveReadSetting(
+                      readSetting,
+                      (current) => current.copyWith(sidePaddingEnabled: value),
+                    );
+                  },
+                ),
+              ],
             ),
             SettingsAnimatedCollapse(
               isExpanded: readSetting.transparentTopBar,
+              showDivider: false,
               child: SettingsSliderCard(
                 title: t.reader.transparentTopBarOpacity,
+                icon: AppGlyphs.blur,
                 value: clampReaderTopBarOpacityPercent(
                   readSetting.topBarScrimOpacityPercent,
                 ),
@@ -112,27 +135,20 @@ class _ReaderChromeSection extends ConsumerWidget {
                 suffix: t.reader.percent,
                 onChanged: (value) {
                   final percent = clampReaderTopBarOpacityPercent(value);
-                  settings.updateReadSetting(
+                  context.updateEffectiveReadSetting(
+                    readSetting,
                     (current) =>
                         current.copyWith(topBarScrimOpacityPercent: percent),
                   );
                 },
               ),
             ),
-            SettingsSwitchTile(
-              title: t.reader.sidePadding,
-              subtitle: t.reader.sidePaddingSubtitle,
-              value: readSetting.sidePaddingEnabled,
-              onChanged: (value) {
-                settings.updateReadSetting(
-                  (current) => current.copyWith(sidePaddingEnabled: value),
-                );
-              },
-            ),
             SettingsAnimatedCollapse(
               isExpanded: readSetting.sidePaddingEnabled,
+              showDivider: false,
               child: SettingsSliderCard(
                 title: t.reader.sidePaddingPercent,
+                icon: AppGlyphs.resize,
                 value: readSetting.sidePaddingPercent.clamp(0, 30),
                 min: 0,
                 max: 30,
@@ -140,7 +156,8 @@ class _ReaderChromeSection extends ConsumerWidget {
                 suffix: t.reader.percent,
                 onChanged: (value) {
                   final percent = value.clamp(0, 30);
-                  settings.updateReadSetting(
+                  context.updateEffectiveReadSetting(
+                    readSetting,
                     (current) => current.copyWith(sidePaddingPercent: percent),
                   );
                 },

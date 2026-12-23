@@ -7,8 +7,6 @@ import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitiv
 import 'package:zephyr/page/comic_read/widgets/settings/reader_keyboard_repeat_settings.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_disclosure.dart';
 import 'package:material_3_expressive/material_3_expressive.dart';
-import 'package:material_3_expressive/components/bottom_sheets/controllers/m3e_bottom_sheet_scroll_controller.dart'
-    show M3EBottomSheetDragTarget;
 import 'package:zephyr/widgets/spring_lens/spring_lens_value.dart';
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/navigation/navigation_sidebar.dart';
@@ -26,6 +24,8 @@ import 'package:venire_design_system/venire_design_system.dart'
         kDefaultNarrowNavigationWidth,
         kMaxNarrowNavigationWidth,
         kMinNarrowNavigationWidth;
+import 'package:venire_settings_kit/venire_settings_kit.dart'
+    show VenireCompactBentoRow;
 import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/gpu/gpu_resample_config.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/gpu_resample_section.dart';
@@ -34,6 +34,7 @@ import 'package:zephyr/page/comic_read/widgets/settings/sections/current_page_im
 import 'package:zephyr/page/comic_read/widgets/settings/sections/reader_toolbar_customization_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/super_resolution_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_denoise_section.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/sections/manga_color_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/translate_section.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
@@ -42,6 +43,8 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:zephyr/main.dart';
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as flutter_material show Material, MaterialType;
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -56,7 +59,6 @@ import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/reader/reader_top_bar_style.dart';
 import 'package:zephyr/widgets/popup_panel.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
 
 part 'reader_settings_gesture_tab.dart';
 part 'reader_settings_picture_tab.dart';
@@ -363,7 +365,9 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                           28 * (1 - fullProgress),
                         ),
                         clipBehavior: Clip.antiAlias,
-                        child: SafeArea(
+                        child: flutter_material.Material(
+                          type: flutter_material.MaterialType.transparency,
+                          child: SafeArea(
                           top: fraction > .95,
                           child: Column(
                             children: [
@@ -445,6 +449,7 @@ class _ReaderSettingsCardState extends State<_ReaderSettingsCard>
                             ],
                           ),
                         ),
+                        ),
                       ),
                     ),
                   );
@@ -512,14 +517,14 @@ class _SettingsTabContentState extends State<_SettingsTabContent> {
     physics: const ClampingScrollPhysics(
       parent: AlwaysScrollableScrollPhysics(),
     ),
-    padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+    padding: const EdgeInsets.fromLTRB(14, 4, 14, 20),
     child: Listener(
       behavior: HitTestBehavior.opaque,
       onPointerSignal: _onPointerSignal,
       child: Align(
         alignment: Alignment.topCenter,
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 780),
+          constraints: const BoxConstraints(maxWidth: 880),
           child: widget.child,
         ),
       ),

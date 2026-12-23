@@ -13,6 +13,7 @@ import 'package:zephyr/page/comic_read/cubit/reader_state.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/page/comic_read/widgets/chrome/reader_hover_reveal_layer.dart';
 import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
+import 'package:zephyr/page/comic_read/widgets/overlay/reader_pre_translate_progress.dart';
 import 'package:zephyr/reader/reader_ambient_background.dart';
 import 'package:zephyr/video/view/reader_video_controls_scope.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
@@ -214,6 +215,7 @@ class _ComicReadSuccessWidgetState extends State<ComicReadSuccessWidget> {
                         widget.buildAutoReadControl(innerContext),
                         widget.buildEinkControl(innerContext),
                         widget.buildSlideshowControl(innerContext),
+                        const ReaderPreTranslateProgressOverlay(),
                       ],
                     ),
                   ),

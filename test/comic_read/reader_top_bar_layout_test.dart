@@ -100,9 +100,8 @@ Future<void> _paintBar(
           ),
         ),
         builder: (context, child) => MediaQuery(
-          data: MediaQuery.of(
-            context,
-          ).copyWith(textScaler: TextScaler.linear(textScale)),
+          data: MediaQuery.of(context)
+              .copyWith(textScaler: TextScaler.linear(textScale)),
           child: child!,
         ),
         home: RepaintBoundary(
@@ -137,11 +136,24 @@ void main() {
     SharedPreferences.setMockInitialValues({});
 
     if (const String.fromEnvironment('READER_TOP_BAR_PREVIEW_DIR').isNotEmpty) {
-      await (FontLoader(
-            'ReaderToolbarPreview',
-          )..addFont(rootBundle.load('packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf')))
+      await (FontLoader('ReaderToolbarPreview')..addFont(
+            rootBundle.load(
+              'packages/venire_assets/asset/fonts/LXGWWenKaiLite-Regular.ttf',
+            ),
+          ))
           .load();
     }
+  });
+
+  testWidgets('Reader 顶栏菜单提供漫画着色入口', (tester) async {
+    await _paintBar(tester, 600, height: 900);
+    await tester.tap(
+      find.byWidgetPredicate(
+        (w) => w is GlyphIcon && w.glyph == AppGlyphs.more,
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text(t.realSr.mangaColor), findsOneWidget);
   });
 
   for (final width in [
@@ -513,6 +525,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
+      expect(find.text(t.realSr.mangaColor), findsOneWidget);
       expect(find.text('版式工具'), findsOneWidget);
       expect(find.text('旋转设置'), findsOneWidget);
       expect(find.text(t.reader.pinTopBar), findsOneWidget);
@@ -595,7 +608,9 @@ void main() {
       expect(find.text(t.reader.pinTopBar), findsOneWidget);
     });
 
-    testWidgets('中档（900dp）与 1060..1280dp 采用宽松双行，视图与窗口按钮同处第二行不叠第三行', (tester) async {
+    testWidgets('中档（900dp）与 1060..1280dp 采用宽松双行，视图与窗口按钮同处第二行不叠第三行', (
+      tester,
+    ) async {
       for (final width in [900.0, 1060.0, 1280.0]) {
         await _paintBar(tester, width, height: 800);
         expect(rowTwo, findsNothing, reason: '$width 不应再另起第三层二级行');
@@ -668,13 +683,7 @@ void main() {
     // 上面那组测的是「在不在」，这一组测的是「放不放得下」：让位行是 `Wrap`，
     // 换行不算溢出，但 320 那一档一旦有人往里加宽控件就会顶出斜纹。
     const expanded = ReaderTopBarStyleLimits.expandedLayoutMinWidth;
-    for (final width in [
-      320.0,
-      360.0,
-      389.0,
-      expanded - 240,
-      expanded - 1,
-    ]) {
+    for (final width in [320.0, 360.0, 389.0, expanded - 240, expanded - 1]) {
       testWidgets('$width（高 800）不溢出', (tester) async {
         await _paintBar(tester, width, height: 800);
         expect(tester.takeException(), isNull);
@@ -859,9 +868,8 @@ void main() {
           child: MaterialApp(
             theme: ThemeData(
               fontFamily:
-                  const String.fromEnvironment(
-                    'READER_TOP_BAR_PREVIEW_DIR',
-                  ).isEmpty
+                  const String.fromEnvironment('READER_TOP_BAR_PREVIEW_DIR')
+                      .isEmpty
                   ? null
                   : 'ReaderToolbarPreview',
               colorScheme: ColorScheme.fromSeed(
@@ -891,9 +899,7 @@ void main() {
                     ),
                     ComicReadAppBar(
                       title: externalSource ? '小葱' : '第 3 话',
-                      comicTitle: externalSource
-                          ? null
-                          : '这是用来验证省略的一本很长的书名',
+                      comicTitle: externalSource ? null : '这是用来验证省略的一本很长的书名',
                       from: externalSource ? extSource : '',
                       comicId: externalSource ? extComicId : '',
                       changePageIndex: (_) {},
@@ -991,10 +997,7 @@ void main() {
         tester.getRect(find.byType(ReaderBottomToolbar)).width,
         lessThan(200),
       );
-      expect(
-        tester.getRect(find.byType(SliderWidget)).width,
-        greaterThan(450),
-      );
+      expect(tester.getRect(find.byType(SliderWidget)).width, greaterThan(450));
       await _captureTop(tester, 'chrome-compact-720x390');
     });
   });
@@ -1020,9 +1023,8 @@ Future<void> _captureTop(WidgetTester tester, String name) async {
       final image = await boundary.toImage();
       final data = await image.toByteData(format: ui.ImageByteFormat.png);
       await Directory(directory).create(recursive: true);
-      await File(
-        '$directory/$name.png',
-      ).writeAsBytes(data!.buffer.asUint8List());
+      await File('$directory/$name.png')
+          .writeAsBytes(data!.buffer.asUint8List());
       image.dispose();
     });
   } finally {

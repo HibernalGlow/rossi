@@ -471,7 +471,9 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                 children: [
                   if (wideViewGroup != null) ...[
                     wideViewGroup,
-                    const SizedBox(width: ReaderToolbarMetrics.gapBetweenGroups),
+                    const SizedBox(
+                      width: ReaderToolbarMetrics.gapBetweenGroups,
+                    ),
                   ],
                   if (showReadingMode) ...[
                     _buildLayoutGroup(
@@ -480,7 +482,9 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                       cubit: cubit,
                       tier: tier,
                     ),
-                    const SizedBox(width: ReaderToolbarMetrics.gapBetweenGroups),
+                    const SizedBox(
+                      width: ReaderToolbarMetrics.gapBetweenGroups,
+                    ),
                   ],
                   ReaderToolbarGroup(
                     children: [

@@ -26,7 +26,9 @@ class _ReaderSettingsReadTab extends StatelessWidget {
       effective.einkOptimization,
       effective.sidePaddingEnabled,
     ].where((enabled) => enabled).length;
-    final spacing = isCompact ? 12.0 : 16.0;
+    final spacing = isCompact ? 10.0 : 12.0;
+    final showThemeMode =
+        context.read<GlobalSettingCubit>() is! EmbeddedReaderSettingsCubit;
 
     return _SettingsTabContent(
       child: Column(
@@ -39,13 +41,16 @@ class _ReaderSettingsReadTab extends StatelessWidget {
           ),
           SizedBox(height: spacing),
           const _ReaderReadExtras(),
-          if (context.read<GlobalSettingCubit>()
-              is! EmbeddedReaderSettingsCubit) ...[
-            SizedBox(height: spacing),
-            const _ThemeModeSection(),
-          ],
           SizedBox(height: spacing),
-          const _ReadBackgroundSection(),
+          if (showThemeMode)
+            const VenireCompactBentoRow(
+              breakpoint: 580,
+              spacing: 10,
+              left: _ThemeModeSection(),
+              right: _ReadBackgroundSection(),
+            )
+          else
+            const _ReadBackgroundSection(),
           SizedBox(height: spacing),
           if (isCompact)
             SettingsFoldout(
@@ -57,18 +62,15 @@ class _ReaderSettingsReadTab extends StatelessWidget {
           else
             const _AutoReadSection(),
           SizedBox(height: spacing),
-          if (isCompact)
+          if (isCompact) ...[
             SettingsFoldout(
               title: t.reader.preload,
               icon: AppGlyphs.download,
               summary:
                   '预载 ${effective.preloadImageCount} 页 · ${effective.preloadChapterCount} 章',
               child: const _PreloadSection(),
-            )
-          else
-            const _PreloadSection(),
-          SizedBox(height: spacing),
-          if (isCompact)
+            ),
+            SizedBox(height: spacing),
             SettingsFoldout(
               title: t.reader.imageDecodeMode,
               icon: AppGlyphs.photos,
@@ -78,9 +80,14 @@ class _ReaderSettingsReadTab extends StatelessWidget {
                 ReaderImageDecodeMode.original => t.reader.imageDecodeOriginal,
               },
               child: const _ImageDecodeSection(),
-            )
-          else
-            const _ImageDecodeSection(),
+            ),
+          ] else
+            const VenireCompactBentoRow(
+              breakpoint: 580,
+              spacing: 10,
+              left: _PreloadSection(),
+              right: _ImageDecodeSection(),
+            ),
           SizedBox(height: spacing),
           if (isCompact)
             SettingsFoldout(

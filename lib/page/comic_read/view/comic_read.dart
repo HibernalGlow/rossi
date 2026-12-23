@@ -49,8 +49,11 @@ import 'package:zephyr/icons/icons.dart';
 import 'package:venire_design_system/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
 import 'package:zephyr/page/comic_read/widgets/dialogs/button_dialog.dart';
+import 'package:zephyr/network/http/picture/picture.dart';
+import 'package:zephyr/reader/online_translated_page_track.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
 import 'package:zephyr/service/reader/reader_session_coordinator.dart';
+import 'package:zephyr/widgets/picture_bloc/models/picture_info.dart';
 import 'package:zephyr/service/reader/switch_toast_service.dart';
 import 'package:zephyr/service/reader/external_reader_chapters.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
@@ -577,6 +580,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
                         totalSlots: totalSlots,
                         jumpToSlot: (slot) => _jumpToGlobalSlot(slot),
                       );
+                      _syncOnlineTranslatedTrack();
                     },
                   ),
                 );
@@ -586,6 +590,62 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
       ),
     ),
   );
+
+  /// 为在线漫画（Rossi 插件源与 Ptilo 外部画廊）注册当前章节的总页数与按页拉图解析器，
+  /// 使整章预翻译与自动向后预热可在未翻到该页前提前获取本地缓存原图。
+  void _syncOnlineTranslatedTrack() {
+    if (isLocalComicSource(widget.from, comicId)) return;
+    final docs = epInfo.docs;
+    if (docs.isEmpty) return;
+    final chapterId = epInfo.epId.isNotEmpty ? epInfo.epId : widget.chapterId;
+    final first = docs.first;
+    final firstStorageId = first.storageChapterId.trim().isNotEmpty
+        ? first.storageChapterId.trim()
+        : widget.storageChapterId;
+    final scope = onlineTranslatedPageScope(
+      PictureInfo(
+        from: widget.from,
+        url: first.fileServer,
+        path: first.path,
+        cartoonId: comicId,
+        chapterId: chapterId,
+        storageChapterId: firstStorageId,
+        pictureType: PictureType.page,
+        extern: first.extern,
+      ),
+    );
+    if (scope == null) return;
+    final snapshotDocs = List.of(docs, growable: false);
+    final boundFrom = widget.from;
+    final boundComicId = comicId;
+    final boundStorageChapterId = widget.storageChapterId;
+    OnlineTranslatedPageTrack.instance.registerChapter(
+      scope: scope,
+      totalPages: snapshotDocs.length,
+      pagePathResolver: (index) async {
+        if (index < 0 || index >= snapshotDocs.length) return null;
+        final doc = snapshotDocs[index];
+        if (doc.extern['isLocalGpu'] == true || doc.extern['isVideo'] == true) {
+          return null;
+        }
+        final storageId = doc.storageChapterId.trim().isNotEmpty
+            ? doc.storageChapterId.trim()
+            : boundStorageChapterId;
+        final resolved = await getCachePicture(
+          from: boundFrom,
+          url: doc.fileServer,
+          path: doc.path,
+          cartoonId: boundComicId,
+          chapterId: chapterId,
+          storageChapterId: storageId,
+          pictureType: PictureType.page,
+          extern: doc.extern,
+          applyRealSr: false,
+        );
+        return resolved == '404' ? null : resolved;
+      },
+    );
+  }
   @override
   void didChangeMetrics() {
     _handleOrientationMetrics();
