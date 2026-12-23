@@ -31,16 +31,17 @@ class _Settings extends GlobalSettingCubit {
       emit(updates(state));
 }
 
-class _Search extends SearchBloc {
-  _Search(SearchState initial) {
-    emit(initial);
-  }
+class _Search extends Cubit<SearchState> implements SearchBloc {
+  _Search(super.initial);
 
   void publish(SearchState value) => emit(value);
 
   final requests = <SearchEvent>[];
   @override
   void add(SearchEvent event) => requests.add(event);
+
+  @override
+  dynamic noSuchMethod(Invocation invocation) => super.noSuchMethod(invocation);
 }
 
 class _Tabs implements DiscoverTabActions {
@@ -128,7 +129,9 @@ void main() {
     expect(find.byType(LibraryEditorialTile), findsWidgets);
     expect(find.byType(ComicCoverSurface), findsWidgets);
     await tester.tap(find.byTooltip('展开信息').first);
-    await tester.pumpAndSettle();
+    // EmbeddedComicInfo 加载态含无限循环的 M3EProgressIndicator.linear()，不能 pumpAndSettle。
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 400));
     final details = tester.widget<EmbeddedComicInfo>(
       find.byType(EmbeddedComicInfo),
     );
@@ -152,10 +155,7 @@ void main() {
     final toolbar = DiscoverTabToolbarController();
     addTearDown(settings.close);
     addTearDown(() async {
-      if (search.isClosed) return;
-      final closing = search.close();
-      await tester.pump();
-      await closing;
+      if (!search.isClosed) await search.close();
     });
     addTearDown(query.close);
     addTearDown(selection.close);
@@ -201,12 +201,9 @@ void main() {
     await tester.pump(const Duration(milliseconds: 300));
     expect(search.requests, hasLength(1));
     await tester.pumpWidget(const SizedBox());
-    await tester.pumpAndSettle();
-    expect(toolbar.presentation, isNull);
-    // Bloc 的事件流在 widget 测试的虚拟时钟中创建，关闭时也推进其微任务。
-    final closing = search.close();
     await tester.pump();
-    await closing;
+    expect(toolbar.presentation, isNull);
+    await search.close();
   });
 
   testWidgets('长搜索结果只挂载视口附近封面，历史更新不重算条目', (tester) async {
