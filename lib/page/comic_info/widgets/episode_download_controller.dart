@@ -10,7 +10,8 @@ import 'package:zephyr/page/download/adapters/download_chapter_adapter.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/download/download_chapter_gate.dart';
 import 'package:zephyr/service/download/download_delete_service.dart';
-import 'package:zephyr/service/download/download_queue_manager.dart';
+import 'package:zephyr/service/download/download_queue_manager.dart'
+    show DownloadQueueManager;
 import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';

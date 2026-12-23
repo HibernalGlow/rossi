@@ -30,17 +30,6 @@ extension DownloadQueueBulkTaskOps on DownloadQueueManager {
     return resumedKeys.length;
   }
 
-  /// 取消所有未完成任务：在跑的走中断信号，排队与暂停的当场摘行。
-  Future<int> cancelAllTasks() async {
-    final tasks = (await DownloadQueueManager._taskRepository.getAll(
-      incompleteOnly: true,
-    )).toList();
-    for (final task in tasks) {
-      await _cancelOrRemoveTask(task);
-    }
-    return tasks.length;
-  }
-
   /// 把队列里所有失败任务重新排队（下载任务页的「重试失败项」）。
   ///
   /// 逐条走单行重试那条路径（状态复位成排队、已完成图片清零、清掉自动重试门），
