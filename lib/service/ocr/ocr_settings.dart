@@ -9,11 +9,16 @@ import 'package:zephyr/service/ocr/ocr_translator.dart';
 
 /// 本平台是否做 OCR 翻译。
 ///
-/// **Android / iOS 是排除项，不是待办**（ADR-0018 §决定 6）：本仓 `ort` 的 linux/android
-/// 那两段没注册任何加速器 EP，等于纯 CPU；识别模型是 fp32 的 ViT+BERT（~441 MB），
-/// 移动端要可用得先做 int8 重导出。所以入口在移动端整条不画，而不是点了报错。
+/// 桌面端（Windows / Linux / macOS）与移动端（Android / iOS）均开放入口：
+/// - Android / Linux 当前未在 `ort` 中注册加速器 EP，推理走纯 CPU；
+/// - 移动端默认使用轻量 CTC 识别器（`PP-OCRv6`，约 26 MB）以降低内存与首下体积。
 bool get ocrSupportedHere =>
-    !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
+    !kIsWeb &&
+    (Platform.isWindows ||
+        Platform.isLinux ||
+        Platform.isMacOS ||
+        Platform.isAndroid ||
+        Platform.isIOS);
 
 /// OCR 翻译的设置存储。
 ///
@@ -45,13 +50,20 @@ class OcrSettings {
   /// - **macOS 默认优先 Apple 系统翻译**：端侧离线、0 额外进程常驻内存（适配 16 GB Mac
   ///   高内存占用下与超分共存），且已补齐输出端术语表后处理替换；
   /// - 其他平台默认 API 端点。
-  static OcrTranslateEngine get defaultEngine => (!kIsWeb && Platform.isMacOS)
-      ? OcrTranslateEngine.appleOnDevice
-      : OcrTranslateEngine.endpoint;
+  static OcrTranslateEngine get defaultEngine {
+    if (kIsWeb) return OcrTranslateEngine.endpoint;
+    if (Platform.isMacOS) return OcrTranslateEngine.appleOnDevice;
+    if (Platform.isAndroid) return OcrTranslateEngine.mlKitOnDevice;
+    return OcrTranslateEngine.endpoint;
+  }
   static const engineChoices = <(OcrTranslateEngine, String)>[
     (
       OcrTranslateEngine.appleOnDevice,
       'Apple 系统翻译（Mac 默认；端侧离线、0 额外内存、支持术语表后处理）',
+    ),
+    (
+      OcrTranslateEngine.mlKitOnDevice,
+      'Google ML Kit 离线翻译（Android 默认；自动按需下载中/日/英语言包、支持术语表后处理）',
     ),
     (OcrTranslateEngine.endpoint, 'API 端点（云端，或本机 Ollama / Foundry Local）'),
     (
@@ -253,8 +265,13 @@ class OcrSettings {
   }
 
   /// OCR 识别器档位持久化（ADR-0025 Phase 1）。
+  ///
+  /// 移动端默认轻量 CTC（~26 MB），避免首下 ~460 MB 的旧版 ViT+BERT。
   static const _keyRecognizerProfile = 'ocr_recognizer_profile';
-  static const defaultRecognizerProfile = OcrRecognizerProfile.mangaOcrLegacy;
+  static OcrRecognizerProfile get defaultRecognizerProfile =>
+      (!kIsWeb && (Platform.isAndroid || Platform.isIOS))
+      ? OcrRecognizerProfile.ctcLight
+      : OcrRecognizerProfile.mangaOcrLegacy;
   static const recognizerProfileChoices = <(OcrRecognizerProfile, String)>[
     (OcrRecognizerProfile.ctcLight, '轻量 CTC（PP-OCRv6 漫画版，~26 MB，低内存推荐）'),
     (
@@ -277,6 +294,23 @@ class OcrSettings {
   ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyRecognizerProfile, profile.id);
+    _changes.notify();
+  }
+
+  /// 轻量覆盖（跳过 LaMa 擦字）：移动端默认开启，避免纯 CPU 下 ~5–18 s/页的擦字瓶颈
+  /// 以及 ~206 MB 的 LaMa 模型下载；桌面端默认关闭。
+  static const _keySkipInpaint = 'ocr_skip_inpaint';
+  static bool get defaultSkipInpaint =>
+      !kIsWeb && (Platform.isAndroid || Platform.isIOS);
+
+  static Future<bool> loadSkipInpaint() async {
+    final prefs = await SharedPreferences.getInstance();
+    return prefs.getBool(_keySkipInpaint) ?? defaultSkipInpaint;
+  }
+
+  static Future<void> saveSkipInpaint(bool value) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setBool(_keySkipInpaint, value);
     _changes.notify();
   }
 

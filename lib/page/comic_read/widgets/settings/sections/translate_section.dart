@@ -8,6 +8,7 @@ import 'package:zephyr/page/setting/ocr/ocr_settings_body.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
 import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
@@ -62,6 +63,8 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
   );
   String _ep = OcrSettings.defaultEp;
   bool _autoTranslate = false;
+  bool _skipInpaint = OcrSettings.defaultSkipInpaint;
+  OcrRecognizerProfile _profile = OcrSettings.defaultRecognizerProfile;
   List<String> _readyWeights = const <String>[];
   List<String> _missingWeights = const <String>[];
   int _cacheCount = 0;
@@ -101,13 +104,20 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
       final draft = await OcrSettings.loadDraft();
       final ep = await OcrSettings.loadEp();
       final auto = await OcrSettings.loadAutoTranslatePage();
-      final (ready, missing) = await OcrModels.status();
+      final skipInpaint = await OcrSettings.loadSkipInpaint();
+      final profile = await OcrSettings.loadRecognizerProfile();
+      final (ready, rawMissing) = await OcrCtcModels.status(profile);
+      final missing = skipInpaint
+          ? rawMissing.where((f) => f != OcrModels.inpaintFile).toList(growable: false)
+          : rawMissing;
       final count = await TranslatedPageCache.pageCount();
       if (!mounted) return;
       setState(() {
         _draft = draft;
         _ep = ep;
         _autoTranslate = auto;
+        _skipInpaint = skipInpaint;
+        _profile = profile;
         _readyWeights = ready;
         _missingWeights = missing;
         _cacheCount = count;
@@ -137,6 +147,11 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
     await OcrSettings.saveAutoTranslatePage(value);
   }
 
+  Future<void> _setSkipInpaint(bool value) async {
+    setState(() => _skipInpaint = value);
+    await OcrSettings.saveSkipInpaint(value);
+  }
+
   Future<void> _setEp(String value) async {
     setState(() => _ep = value);
     await OcrSettings.saveEp(value);
@@ -152,6 +167,8 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
     );
     try {
       await OcrModelDownloader.ensure(
+        profile: _profile,
+        withInpaint: !_skipInpaint,
         onProgress: (received, total, file) {
           if (!mounted || total <= 0) return;
           setState(() => _progress = received / total);
@@ -375,6 +392,15 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
                   badgeTone: ExpressiveTone.primary,
                   value: _autoTranslate,
                   onChanged: _setAutoTranslate,
+                ),
+                SettingsSwitchTile(
+                  title: '轻量覆盖（跳过 LaMa 擦字）',
+                  subtitle: '仅检测识别并叠层覆盖译文，省去 ~206 MB 模型与 CPU 擦字耗时（移动端默认开启）',
+                  icon: AppGlyphs.layers,
+                  badgeShape: ExpressiveButtonShape.clover4Leaf,
+                  badgeTone: ExpressiveTone.secondary,
+                  value: _skipInpaint,
+                  onChanged: _setSkipInpaint,
                 ),
                 SettingsDropdownTile<OcrTranslateEngine>(
                   title: t.ocr.engine,

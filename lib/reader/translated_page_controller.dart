@@ -8,6 +8,7 @@ import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_overlay.dart';
 import 'package:zephyr/reader/translated_hd_page.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
+import 'package:zephyr/service/ocr/ocr_models.dart';
 import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
@@ -141,6 +142,11 @@ class TranslatedPageController extends ChangeNotifier {
   /// （`TranslatedPageCache.describe`），显示侧自己算就是第二个真源 ——
   /// 切了引擎或改了术语表时两边算出的名字不一致，画面会安静地退回原图。
   final Map<int, String> _overlayLabels = <int, String>{};
+  final Set<int> _fallbackBackdropPages = <int>{};
+
+  /// 这一页是否是「跳过 LaMa 擦字」的轻量覆盖层（需垫轻柔浅底盖住原文）。
+  bool usesFallbackBackdrop(int index) =>
+      _fallbackBackdropPages.contains(index);
 
   /// 这一页有没有可画的叠层（有 = 显示侧该画覆盖层）。
   bool isOverlayActive(int index) => _overlayLabels.containsKey(index);
@@ -190,6 +196,7 @@ class TranslatedPageController extends ChangeNotifier {
       presenter?.translationOwnedPages.clear();
     }
     _overlayLabels.clear();
+    _fallbackBackdropPages.clear();
     // 图层 JSON 那份 widget 层的缓存也跟着丢掉：键里带了档名（含书与章），
     // 所以不会画错页，但换书不清就是只涨不降 —— 一份图层是几百 KB 的解析。
     TranslatedPageOverlay.clearCache();
@@ -261,7 +268,8 @@ class TranslatedPageController extends ChangeNotifier {
     try {
       final config = await OcrSettings.loadConfig();
       if (config == null || !ocrSupportedHere) return;
-      final missing = await _missingWeights();
+      final skipInpaint = await OcrSettings.loadSkipInpaint();
+      final missing = await _missingWeights(skipInpaint: skipInpaint);
       if (missing.isNotEmpty) return;
       final choice = source is LocalPageSource
           ? TranslatedPageDisplayChoice.baked
@@ -298,6 +306,7 @@ class TranslatedPageController extends ChangeNotifier {
             retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
             renderMaxSide: renderMaxSide,
             cleanBaseForBaked: cleanBaseForBaked,
+            skipInpaint: skipInpaint,
           );
           OcrLog.add('${OcrLog.page(target)} 预翻译完成（已写入缓存）');
         } on TranslatedPageCancelled {
@@ -321,7 +330,8 @@ class TranslatedPageController extends ChangeNotifier {
     if (_stale(generation)) return false;
     if (config == null) return _fail(index, '还没配好翻译端点，去设置里填');
     if (!ocrSupportedHere) return _fail(index, '这个平台不做译文页');
-    final missing = await _missingWeights();
+    final skipInpaint = await OcrSettings.loadSkipInpaint();
+    final missing = await _missingWeights(skipInpaint: skipInpaint);
     if (_stale(generation)) return false;
     if (missing.isNotEmpty) {
       return _fail(index, '权重没下全：缺 ${missing.join('、')}');
@@ -371,9 +381,21 @@ class TranslatedPageController extends ChangeNotifier {
         retainErasedBase: choice == TranslatedPageDisplayChoice.overlay,
         renderMaxSide: renderMaxSide,
         cleanBaseForBaked: cleanBaseForBaked,
+        skipInpaint: skipInpaint,
       );
       if (_stale(generation)) return false; // 书都换了，这份产物没有归属可言
       if (!out.hasText) return _fail(index, '这一页没识别到文字');
+      if (skipInpaint) {
+        _overlayLabels[index] = out.label;
+        _fallbackBackdropPages.add(index);
+        _phase = TranslatedPagePhase.showing;
+        _index = index;
+        _lastError = '';
+        _notice = '';
+        notifyListeners();
+        OcrLog.add('${OcrLog.page(index)} 轻量覆盖层已就绪（档=${out.label}，已跳过 LaMa 擦字，零占轨）');
+        return true;
+      }
       if (choice == TranslatedPageDisplayChoice.overlay &&
           await TranslatedPageCache.overlayReady(
             label: out.label,
@@ -392,6 +414,7 @@ class TranslatedPageController extends ChangeNotifier {
                 ));
         if (_stale(generation)) return false;
         _overlayLabels[index] = out.label;
+        _fallbackBackdropPages.remove(index);
         if (needsBase) {
           // 这一页的底只能是擦字底图：不占轨就没人把它换上屏，于是中文压在日文下面 ——
           // 那正是 §决定 4 那条 0.085 / 0.000 判据要避免的画面。
@@ -474,6 +497,7 @@ class TranslatedPageController extends ChangeNotifier {
     // 本来在看的超分产物：叠层的整个理由就是「底图不动」。
     if (_overlayLabels.containsKey(index)) {
       _overlayLabels.remove(index);
+      _fallbackBackdropPages.remove(index);
       _phase = TranslatedPagePhase.off;
       _index = index;
       _lastError = '';
@@ -648,10 +672,12 @@ class TranslatedPageController extends ChangeNotifier {
     );
   }
 
-  Future<List<String>> _missingWeights() async {
+  Future<List<String>> _missingWeights({bool skipInpaint = false}) async {
     final profile = await OcrSettings.loadRecognizerProfile();
     final (_, missing) = await OcrCtcModels.status(profile);
-    return missing;
+    return skipInpaint
+        ? missing.where((f) => f != OcrModels.inpaintFile).toList(growable: false)
+        : missing;
   }
 
   /// 开译文时登记「这一页归译文 + 归的是哪张图」；关译文时把归属摘掉。

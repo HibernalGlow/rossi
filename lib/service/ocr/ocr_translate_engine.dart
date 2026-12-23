@@ -31,7 +31,11 @@ enum OcrTranslateEngine {
 
   /// Apple 系统翻译框架（`Translation`）：端侧离线、免费、不要 key。
   /// **没有术语表接口**，所以选它等于放弃 `glossary`（术语类错要靠输出端替换兜）。
-  appleOnDevice('apple');
+  appleOnDevice('apple'),
+
+  /// Google ML Kit 端侧离线翻译（复用宿主 `venire/mlkit_translation` 原生桥）。
+  /// 支持自动按需下载中 / 日 / 英离线语言包（单语约 30 MB），输出端复用术语表后处理。
+  mlKitOnDevice('mlkit');
 
   const OcrTranslateEngine(this.id);
 
@@ -55,14 +59,24 @@ enum OcrTranslateEngine {
   /// 这一档**要不要用户填 baseUrl / model**。与 [glossaryApplies] 是两回事，
   /// 只是眼下恰好同真同假 —— 分开写，加下一档时才不会拿错条件（比如「Apple + 输出端替换」
   /// 就是不要端点、但术语表照样生效）。
-  bool get requiresEndpoint => this != OcrTranslateEngine.appleOnDevice;
+  bool get requiresEndpoint =>
+      this != OcrTranslateEngine.appleOnDevice &&
+      this != OcrTranslateEngine.mlKitOnDevice;
 
   /// 本平台**有没有**这条实现。与「装了语言包」是两件事，后者看 [AppleTranslateBackend.status]。
   bool get availableHere {
     if (kIsWeb) return false;
-    // iOS 上系统翻译也在，但本功能的入口在移动端整条不画（ADR-0018 §决定 6：
-    // `ocrSupportedHere` 排除 Android / iOS），所以这里也不放开。
+    // 移动端开放云端/自定义 OpenAI-compatible 端点翻译；
+    // macOS 系统翻译桥当前仅在 macOS Runner 注册，本机 llama-server 仅限桌面端。
+    if (this == OcrTranslateEngine.endpoint) {
+      return Platform.isWindows ||
+          Platform.isLinux ||
+          Platform.isMacOS ||
+          Platform.isAndroid ||
+          Platform.isIOS;
+    }
     if (this == OcrTranslateEngine.appleOnDevice) return Platform.isMacOS;
+    if (this == OcrTranslateEngine.mlKitOnDevice) return Platform.isAndroid;
     return Platform.isWindows || Platform.isLinux || Platform.isMacOS;
   }
 }
@@ -198,5 +212,86 @@ class AppleTranslateBackend {
       );
     }
     return out;
+  }
+}
+
+
+/// Google ML Kit 离线翻译的 Dart 侧薄壳，直接复用宿主 `MlKitTranslationHost.kt`
+/// 注册的 `venire/mlkit_translation` MethodChannel，无需重复引入社区插件。
+class MlKitTranslateBackend {
+  MlKitTranslateBackend._();
+
+  static const channel = MethodChannel('venire/mlkit_translation');
+  static const defaultSource = 'ja';
+
+  static Future<String> status({
+    String source = defaultSource,
+    String target = 'zh-Hans',
+  }) async {
+    if (!OcrTranslateEngine.mlKitOnDevice.availableHere) return 'unavailable';
+    try {
+      final r = await channel.invokeMapMethod<Object?, Object?>('status', {
+        'source': source,
+        'target': target,
+      });
+      return (r?['status'] as String?) ?? 'unavailable';
+    } on PlatformException {
+      return 'unavailable';
+    } on MissingPluginException {
+      return 'unavailable';
+    }
+  }
+
+  /// 确保指定语言对离线包已就绪（默认支持中/日/英，单语约 30 MB）。
+  static Future<void> ensureModel({
+    required String source,
+    required String target,
+  }) async {
+    await channel.invokeMethod<bool>('download', {
+      'source': source,
+      'target': target,
+    });
+  }
+
+  static Future<List<String>> translateBlocks({
+    required List<String> texts,
+    required OcrTranslationConfig config,
+  }) async {
+    if (texts.isEmpty) return const [];
+    try {
+      final state = await status(
+        source: defaultSource,
+        target: config.targetLanguage,
+      );
+      if (state == 'unavailable' || state == 'unsupported') {
+        throw OcrTranslationException('ML Kit 离线翻译不可用（状态：$state）');
+      }
+      if (state == 'supported') {
+        await ensureModel(
+          source: defaultSource,
+          target: config.targetLanguage,
+        );
+      }
+      final r = await channel.invokeMapMethod<Object?, Object?>('translate', {
+        'source': defaultSource,
+        'target': config.targetLanguage,
+        'texts': texts,
+      });
+      final out = (r?['texts'] as List<Object?>?)?.cast<String>();
+      if (out == null || out.length != texts.length) {
+        throw OcrTranslationException(
+          'ML Kit 返回条数不符：期望 ${texts.length}，实际 ${out?.length}',
+        );
+      }
+      return AppleTranslateBackend.applyGlossary(out, glossary: config.glossary);
+    } on OcrTranslationException {
+      rethrow;
+    } on MissingPluginException {
+      throw OcrTranslationException('当前宿主未注册 venire/mlkit_translation 原生桥');
+    } on PlatformException catch (e) {
+      throw OcrTranslationException('ML Kit 离线翻译失败：${e.message ?? e.code}');
+    } catch (e) {
+      throw OcrTranslationException('ML Kit 离线翻译异常：$e');
+    }
   }
 }

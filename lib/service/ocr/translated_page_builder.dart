@@ -150,6 +150,10 @@ class TranslatedPageBuilder {
       texts: texts,
       config: config,
     ),
+    OcrTranslateEngine.mlKitOnDevice => MlKitTranslateBackend.translateBlocks(
+      texts: texts,
+      config: config,
+    ),
     OcrTranslateEngine.hyMt2Local => HyMt2Translator.instance.translateBlocks(
       texts: texts,
       config: config,

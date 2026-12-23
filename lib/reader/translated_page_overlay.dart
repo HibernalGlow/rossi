@@ -156,9 +156,16 @@ class _TranslatedPageOverlayState extends State<TranslatedPageOverlay> {
     if (TranslatedPageController.instance.bypassesOriginalPreview) {
       return const SizedBox.shrink();
     }
+    final useFallback = TranslatedPageController.instance.usesFallbackBackdrop(
+      widget.pageIndex,
+    );
     return CustomPaint(
       size: widget.boxSize,
-      painter: _OverlayPainter(layer: layer, slice: widget.slice),
+      painter: _OverlayPainter(
+        layer: layer,
+        slice: widget.slice,
+        fallbackFill: useFallback ? const ui.Color(0xEBFFFFFF) : null,
+      ),
     );
   }
 }
@@ -229,6 +236,7 @@ void paintTranslatedPageLayer(
   required TranslatedPageLayer layer,
   required ui.Size size,
   PageSlice slice = PageSlice.full,
+  ui.Color? fallbackFill,
 }) {
   final crop = overlaySliceRect(
     pageWidth: layer.pageWidth.toDouble(),
@@ -249,22 +257,39 @@ void paintTranslatedPageLayer(
     fit.offset.dy - crop.top * fit.scale,
   );
   // 倍率交给 `paintLayer`：框与字号按同一个倍率放大，断行结果与 1× 一致。
-  TranslatedPageRenderer.paintLayer(canvas, layer, scale: fit.scale);
+  TranslatedPageRenderer.paintLayer(
+    canvas,
+    layer,
+    scale: fit.scale,
+    fallbackFill: fallbackFill,
+  );
   canvas.restore();
 }
 
 /// 一层画什么。
 class _OverlayPainter extends CustomPainter {
-  _OverlayPainter({required this.layer, required this.slice});
+  _OverlayPainter({
+    required this.layer,
+    required this.slice,
+    this.fallbackFill,
+  });
 
   final TranslatedPageLayer layer;
   final PageSlice slice;
+  final ui.Color? fallbackFill;
 
   @override
-  void paint(ui.Canvas canvas, ui.Size size) =>
-      paintTranslatedPageLayer(canvas, layer: layer, size: size, slice: slice);
+  void paint(ui.Canvas canvas, ui.Size size) => paintTranslatedPageLayer(
+    canvas,
+    layer: layer,
+    size: size,
+    slice: slice,
+    fallbackFill: fallbackFill,
+  );
 
   @override
   bool shouldRepaint(_OverlayPainter old) =>
-      old.layer != layer || old.slice != slice;
+      old.layer != layer ||
+      old.slice != slice ||
+      old.fallbackFill != fallbackFill;
 }

@@ -249,6 +249,7 @@ class TranslatedPageRenderer {
     double scale = 1,
     double padding = 3,
     double minFontSize = defaultMinFontSize,
+    ui.Color? fallbackFill,
   }) {
     canvas.save();
     canvas.scale(scale);
@@ -261,6 +262,14 @@ class TranslatedPageRenderer {
         canvas.drawPath(
           _inflatedPolygon(box.quad, _fillOutsetPx),
           ui.Paint()..color = fill,
+        );
+      } else if (fallbackFill != null) {
+        // 轻量覆盖（跳过 LaMa 擦字）档：无擦字底图时垫一层轻柔圆角浅底盖住原文。
+        final r = _quadRect(box.quad).inflate(_fillOutsetPx);
+        final radius = math.min(10.0, math.min(r.width, r.height) * 0.2);
+        canvas.drawRRect(
+          ui.RRect.fromRectAndRadius(r, ui.Radius.circular(radius)),
+          ui.Paint()..color = fallbackFill,
         );
       }
       _paintText(
