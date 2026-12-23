@@ -35,8 +35,21 @@ final class VenireHostPreset {
 /// The host owns the platform view. Standalone Rossi has no native dependency.
 typedef VenireSkwirFileViewBuilder = Widget Function({
   required String? initialPath,
+  required String locale,
   required bool penetrationEnabled,
-  required void Function(String source, String? initialPageName) onOpenEntry,
+  required bool openFolderInNewTab,
+  required void Function({
+    bool? penetrationEnabled,
+    bool? openFolderInNewTab,
+  }) onOptionsChanged,
+  required void Function(
+    String source,
+    String? initialPageName,
+    String? bookNavigationJson,
+  ) onOpenEntry,
+  required void Function(String path, String name, bool isDirectory)
+  onToggleFavorite,
+  required ValueChanged<Future<bool> Function(String path)?> onTabOpenerChanged,
   required ValueChanged<String> onLocationChanged,
   required VoidCallback onFailed,
   required VoidCallback onClose,

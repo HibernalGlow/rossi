@@ -2,11 +2,15 @@ import 'dart:async';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/service/venire_workspace_scope.dart';
+import 'package:zephyr/widgets/toast.dart';
+import 'package:zephyr/workspace/method/shelf_entry_actions.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
+import 'package:zephyr/workspace/service/file_manager_tab_bridge.dart';
 import 'package:zephyr/workspace/widgets/cards/file_manager_card.dart';
 import 'package:zephyr/workspace/widgets/collapsible_card.dart';
 
@@ -27,6 +31,12 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
   String? _location;
   int _generation = 0;
 
+  @override
+  void dispose() {
+    FileManagerTabBridge.instance.detach(this);
+    super.dispose();
+  }
+
   void _check(Future<bool> Function() probe) {
     _probe = probe;
     _available = null;
@@ -36,17 +46,59 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
     });
   }
 
-  Future<void> _open(String source, String? page) async {
+  Future<void> _open(
+    String source,
+    String? page,
+    String? bookNavigationJson,
+  ) async {
     if (!mounted || _reading) return;
     _reading = true;
     try {
-      await openFileManagerReader(context, source, page);
+      await openFileManagerReader(
+        context,
+        source,
+        page,
+        navigationJson: bookNavigationJson,
+      );
     } finally {
       _reading = false;
     }
   }
 
+  Future<void> _toggleFavorite(
+    String path,
+    String name,
+    bool isDirectory,
+  ) async {
+    final displayName = name.isNotEmpty ? name : p.basename(path);
+    final added = await toggleLocalEntryFavorite(
+      path: path,
+      name: displayName,
+      isDirectory: isDirectory,
+    );
+    if (!mounted) return;
+    final label = isDirectory ? displayName : p.basenameWithoutExtension(path);
+    showSuccessToast(
+      added
+          ? t.shelfMenu.favoriteAdded(title: label)
+          : t.shelfMenu.favoriteRemoved(title: label),
+      context: context,
+    );
+  }
+
+  void _onNativeTabOpenerChanged(Future<bool> Function(String path)? opener) {
+    if (opener == null) {
+      FileManagerTabBridge.instance.detach(this);
+      return;
+    }
+    FileManagerTabBridge.instance.attach(this, (path) async {
+      final ok = await opener(path);
+      return ok ? FileManagerTabOpenOutcome.opened : FileManagerTabOpenOutcome.failed;
+    });
+  }
+
   void _fallback() {
+    FileManagerTabBridge.instance.detach(this);
     if (mounted) setState(() => _available = false);
   }
 
@@ -73,7 +125,10 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
           (cubit) => cubit.state.fileManagerSetting,
         );
     // Skwir is a full desktop manager. Respect Rossi's read-only switch.
-    if (!settings.fileOperations) return _flutter(chrome);
+    if (!settings.fileOperations) {
+      FileManagerTabBridge.instance.detach(this);
+      return _flutter(chrome);
+    }
     final visible =
         (chrome.standalone || chrome.expanded) &&
         bridge.activeModuleId == 'rossi' &&
@@ -84,6 +139,8 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
 
     Widget body = const SizedBox.shrink();
     if (visible && _available == true) {
+      Localizations.maybeLocaleOf(context);
+      final locale = LocaleSettings.currentLocale.flutterLocale.toLanguageTag();
       final home =
           settings.openHomeOnStart &&
               settings.homeEnabled &&
@@ -92,8 +149,24 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
           : null;
       body = buildNative(
         initialPath: _location ?? home,
+        locale: locale,
         penetrationEnabled: settings.newTabPenetration,
+        openFolderInNewTab: settings.openFolderInNewTab,
+        onOptionsChanged: ({
+          bool? penetrationEnabled,
+          bool? openFolderInNewTab,
+        }) {
+          if (!mounted) return;
+          context.read<GlobalSettingCubit>().updateFileManagerSetting(
+            (s) => s.copyWith(
+              newTabPenetration: penetrationEnabled ?? s.newTabPenetration,
+              openFolderInNewTab: openFolderInNewTab ?? s.openFolderInNewTab,
+            ),
+          );
+        },
         onOpenEntry: _open,
+        onToggleFavorite: _toggleFavorite,
+        onTabOpenerChanged: _onNativeTabOpenerChanged,
         onLocationChanged: (path) => _location = path,
         onFailed: _fallback,
         onClose:
