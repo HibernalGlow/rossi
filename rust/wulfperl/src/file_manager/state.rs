@@ -1,4 +1,3 @@
-// 从 file_manager.rs 整块原样搬出；除补必要的可见性前缀外未改一个字符。
 use super::*;
 
 /// 一个 UI 无关的文件浏览状态。
@@ -478,7 +477,7 @@ impl FileManagerState {
         } else {
             path
         };
-        std::fs::read_dir(&path)
+        crate::local_fs::check_directory(&path)
             .map_err(|error| anyhow!("无法打开目录 {}: {error}", path.display()))?;
         let tab = &mut self.tabs[self.active_tab];
         if same_path(&tab.path, &path) {
@@ -656,7 +655,7 @@ impl FileManagerState {
             return Err(anyhow!("已关闭页签不存在: {closed_id}"));
         };
         let path = &self.recently_closed[index].path;
-        std::fs::read_dir(path)
+        crate::local_fs::check_directory(path)
             .map_err(|error| anyhow!("无法恢复页签 {}: {error}", path.display()))?;
         let mut tab = self.recently_closed.remove(index);
         let id = self.next_tab_id;

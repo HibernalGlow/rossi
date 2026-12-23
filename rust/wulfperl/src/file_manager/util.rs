@@ -1,4 +1,3 @@
-// 从 file_manager.rs 整块原样搬出；除补必要的可见性前缀外未改一个字符。
 use super::*;
 
 pub(super) fn directory_title(path: &Path) -> String {
@@ -17,7 +16,7 @@ pub(super) fn default_directory() -> Option<PathBuf> {
             // 「stat 得到目录」不等于「能列出内容」：Android 沙箱里 `/` 的
             // is_dir() 为真，read_dir 却被权限挡掉 —— 会话创建期默认目录
             // 的兜底要的是**真能读**的目录，逐个根试探，坏根跳到下一个。
-            if path.is_dir() && std::fs::read_dir(&path).is_ok() {
+            if path.is_dir() && crate::local_fs::check_directory(&path).is_ok() {
                 normalize_initial_directory(path)
             } else {
                 None

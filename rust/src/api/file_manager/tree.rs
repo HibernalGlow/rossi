@@ -41,7 +41,7 @@ fn search_tree(state: &wulfperl::FileManagerState) -> FileManagerTreeSnapshot {
 
 // ── 文件树面板 ─────────────────────────────────────────────────────────────
 //
-// 状态机正本在 `wulfperl::folder_pane`（逐字搬自 mImageViewer）。这一层只做三件
+// 状态机正本在 `wulfperl::folder_pane`，目录读取由 local_fs 适配。这一层只做三件
 // 它自己做不了的事：把会话的当前目录/排序/隐藏项喂给它、把 `PathBuf` 行投影成字符串、
 // 以及在卡片关闭时回收它。树的展开状态、后台扫描与取消全在核心那边。
 

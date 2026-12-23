@@ -117,6 +117,13 @@ unicode-normalization = "0.1"
 rexif = "0.7"
 ndarray = "0.17"
 
+# 锁定上游 skwir v0.11.0（含 ADR-175 tag_labels）。仅链接文件内核与 TagSpaces 数据接口，移动端保留本地实现。
+[target.'cfg(any(target_os = "macos", all(target_os = "linux", not(target_env = "ohos")), windows))'.dependencies]
+skwir-core = { git = "https://github.com/skwir-org/skwir.git", rev = "82bc1a359ce3c3c2abcaf068fa203c01af733bab" }
+skwir-plugin-tagspaces = { git = "https://github.com/skwir-org/skwir.git", rev = "82bc1a359ce3c3c2abcaf068fa203c01af733bab" }
+skwir-plugin-name-tags = { git = "https://github.com/skwir-org/skwir.git", rev = "82bc1a359ce3c3c2abcaf068fa203c01af733bab" }
+csv = "1"
+
 # ── 仅 Windows 需要的依赖 ──
 # 只给 `src/file_tree.rs` 的 `get_available_roots()` 枚举本机盘符用：
 # `GetLogicalDrives` / `GetDriveTypeW` 在 wind32 API 里没有 std 等价物，

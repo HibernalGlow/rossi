@@ -6,7 +6,7 @@
 //! 3. 严格过滤系统垃圾与元数据（macOS `._*` AppleDouble、`.DS_Store`、`__MACOSX`、`Thumbs.db`）；
 //! 4. 采用 `sort_natural` 自然数字排序（如 "001"、"002"、"010" 符合人类阅读直觉）。
 
-use std::fs;
+use crate::local_fs;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context, Result};
@@ -96,7 +96,7 @@ pub fn get_available_roots() -> Vec<RootLocation> {
     {
         // ① 扫描 /Volumes 下的所有挂载卷（外接硬盘、移动盘、U盘、网络盘等）
         let volumes = Path::new("/Volumes");
-        if let Ok(entries) = fs::read_dir(volumes) {
+        if let Ok(entries) = local_fs::read_dir(volumes) {
             let mut vol_list = Vec::new();
             for entry in entries.flatten() {
                 let p = entry.path();
@@ -183,14 +183,34 @@ pub fn get_available_roots() -> Vec<RootLocation> {
 
 /// 列出指定目录下的条目（子目录、漫画归档、图片），按 mImageViewer 的源码排序。
 ///
-/// 这里刻意不复制一套「近似的」文件系统判定：目录项类型、隐藏项、AppleDouble、
-/// 内置扩展名和归档类型都直接调用 Wulfperl 来源快照 的函数。Rossi 只把
-/// 结果投影成自己的跨 UI DTO。
+/// 目录读取与类型识别由 local_fs 适配。媒体格式、内部文件与排序沿用 Wulfperl 规则。
 pub fn list_directory(dir_path: &Path) -> Result<Vec<FileTreeNode>> {
     list_directory_with_hidden(dir_path, false)
 }
 
-/// 把单个 `DirEntry` 投影成 `FileTreeNode`，并就地执行 mImageViewer 的隐藏项、
+/// 兼容已持有标准库目录项的 Rust 调用方。列表和搜索直接消费 local_fs。
+pub fn node_for_dir_entry(
+    entry: &std::fs::DirEntry,
+    file_type: &std::fs::FileType,
+    show_hidden_files: bool,
+    probe_children: bool,
+) -> Option<FileTreeNode> {
+    let name = entry.file_name();
+    if crate::fs_entry::is_internal_app_entry_name(&name)
+        || crate::fs_entry::should_hide_fs_entry(entry, show_hidden_files)
+    {
+        return None;
+    }
+    project_entry(
+        name.to_str()?,
+        entry.path(),
+        crate::fs_entry::classify_dir_entry(entry, file_type),
+        probe_children,
+        || local_fs::Metadata::from_std(entry.metadata()),
+    )
+}
+
+/// 把单个目录项投影成 `FileTreeNode`，并就地执行 mImageViewer 的隐藏项、
 /// AppleDouble、内部 bundle 与「已识别媒体」策略。
 ///
 /// 整目录列举与递归搜索**必须**走这一个函数：前者要画列表，后者要交出结果页签，
@@ -200,33 +220,37 @@ pub fn list_directory(dir_path: &Path) -> Result<Vec<FileTreeNode>> {
 /// `probe_children` 关掉时目录的 `has_children` 一律为 `false`。列表需要它来画展开
 /// 箭头；递归搜索只为**命中**的那几条构造节点，为扫过的每个目录多开一次 `read_dir`
 /// 会让整趟遍历慢一倍。
-pub fn node_for_dir_entry(
-    entry: &fs::DirEntry,
-    file_type: &fs::FileType,
+pub(crate) fn node_for_local_entry(
+    entry: &local_fs::Entry<'_>,
     show_hidden_files: bool,
     probe_children: bool,
 ) -> Option<FileTreeNode> {
-    let raw_name = entry.file_name();
-    // mImageViewer 的 bundle / Windows 属性 / Unix 隐藏项规则必须在这里统一执行。
-    if crate::fs_entry::is_internal_app_entry_name(&raw_name)
-        || crate::fs_entry::should_hide_fs_entry(entry, show_hidden_files)
-    {
+    if entry.hidden(show_hidden_files) {
         return None;
     }
-    let name_str = raw_name.to_str()?;
-    let path = entry.path();
-    let entry_kind = crate::fs_entry::classify_dir_entry(entry, file_type);
+    project_entry(
+        entry.name().to_str()?,
+        entry.path(),
+        entry.kind()?,
+        probe_children,
+        || entry.metadata(),
+    )
+}
+
+fn project_entry(
+    name_str: &str,
+    path: PathBuf,
+    entry_kind: crate::fs_entry::DirEntryKind,
+    probe_children: bool,
+    metadata: impl FnOnce() -> local_fs::Metadata,
+) -> Option<FileTreeNode> {
     if entry_kind.is_directory() {
         // 检查子目录是否非空（轻量探测一条即可）
         let has_children = probe_children
-            && fs::read_dir(&path)
+            && local_fs::read_dir(&path)
                 .map(|mut r| r.next().is_some())
                 .unwrap_or(false);
-        let metadata = entry.metadata().ok();
-        let modified_secs = metadata
-            .as_ref()
-            .map(crate::ui_helpers::mtime_secs)
-            .unwrap_or(0);
+        let modified_secs = metadata().modified_secs().unwrap_or(0);
         return Some(FileTreeNode {
             path: path.to_string_lossy().to_string(),
             name: name_str.to_owned(),
@@ -259,12 +283,9 @@ pub fn node_for_dir_entry(
     if !is_supported_media {
         return None;
     }
-    let metadata = entry.metadata().ok();
-    let size = metadata.as_ref().map(|m| m.len()).unwrap_or(0);
-    let modified_secs = metadata
-        .as_ref()
-        .map(crate::ui_helpers::mtime_secs)
-        .unwrap_or(0);
+    let metadata = metadata();
+    let size = metadata.size;
+    let modified_secs = metadata.modified_secs().unwrap_or(0);
     Some(FileTreeNode {
         path: path.to_string_lossy().to_string(),
         name: name_str.to_owned(),
@@ -290,26 +311,15 @@ pub fn list_directory_with_hidden(
         return Err(anyhow::anyhow!("路径不是有效目录: {}", dir_path.display()));
     }
 
-    let read_dir =
-        fs::read_dir(dir_path).with_context(|| format!("读取目录失败: {}", dir_path.display()))?;
+    let read_dir = local_fs::read_dir(dir_path)
+        .with_context(|| format!("读取目录失败: {}", dir_path.display()))?;
 
     let mut nodes = Vec::new();
 
-    for entry_res in read_dir {
-        let entry = match entry_res {
-            Ok(e) => e,
-            Err(_) => continue,
-        };
-
-        let file_type = match entry.file_type() {
-            Ok(ft) => ft,
-            Err(_) => continue,
-        };
-
-        let Some(node) = node_for_dir_entry(&entry, &file_type, show_hidden_files, true) else {
-            continue;
-        };
-        nodes.push(node);
+    for entry in read_dir.flatten() {
+        if let Some(node) = node_for_local_entry(&entry, show_hidden_files, true) {
+            nodes.push(node);
+        }
     }
 
     // 排序策略保持 mImageViewer 的 FileNameSortKey：文件夹排在前面，漫画归档次之，
@@ -341,6 +351,7 @@ pub fn list_directory_with_hidden(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
     use tempfile::tempdir;
 
     #[test]

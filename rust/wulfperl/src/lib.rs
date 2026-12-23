@@ -52,6 +52,7 @@ pub mod file_manager;
 pub mod file_ops;
 pub mod file_tree;
 pub mod folder_source;
+mod local_fs;
 // 文件浏览器混合使用上游源码与 Rossi 适配；具体复用范围及缺口
 // 以 docs/mimageviewer-reuse-inventory.json 为准，同名不代表完整复用。
 pub mod activity_gate;

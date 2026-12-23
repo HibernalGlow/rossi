@@ -3,11 +3,13 @@ import 'dart:ffi' show Abi;
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/src/rust/api/file_manager/browse.dart';
 import 'package:zephyr/src/rust/api/file_manager/search.dart';
 import 'package:zephyr/src/rust/api/file_manager/settings.dart';
 import 'package:zephyr/src/rust/api/file_manager/tree.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
+import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 
 void main() {
@@ -27,12 +29,79 @@ void main() {
         : Platform.isWindows
         ? 'windcore.dll'
         : 'libwindcore.so';
-    final debugAsset = 'rust/target/native-assets/$host/debug/$library';
+    final debugAsset = [
+      p.join('build', 'native_assets', Platform.operatingSystem, library),
+      if (host != null)
+        p.join('rust', 'target', 'native-assets', host, 'debug', library),
+    ].where((path) => File(path).existsSync()).firstOrNull;
     await RustLib.init(
-      externalLibrary: host != null && File(debugAsset).existsSync()
+      externalLibrary: debugAsset != null
           ? ExternalLibrary.open(debugAsset)
           : null,
     );
+  });
+
+  test('真实桥接：文件变更刷新列表，重名保留原文件，撤销只处理成功的操作', () async {
+    final root = await Directory.systemTemp.createTemp('rossi_file_ops_');
+    addTearDown(() => root.delete(recursive: true));
+    final target = await Directory(p.join(root.path, 'books')).create();
+    final source = await File(p.join(root.path, 'page.png'))
+        .writeAsBytes([1, 2]);
+    final copy = File(p.join(target.path, 'page.png'));
+    final id = await fileManagerCreate(
+      initialPath: root.path,
+      rememberViewState: false,
+      searchSubfoldersDefault: true,
+    );
+    addTearDown(() async {
+      await fileOpsClose(id: id);
+      fileManagerClose(id: id);
+    });
+    Future<List<String>> names() async =>
+        (await fileManagerSnapshot(id: id)).entries.map((e) => e.name).toList();
+
+    final created = await fileOpsCreateDirectory(id: id, name: 'books');
+    expect(created.undoable, 1);
+    expect(await names(), contains('books (2)'));
+    expect((await fileOpsUndo(id: id)).succeeded, 1);
+    expect(await names(), isNot(contains('books (2)')));
+
+    await fileOpsCopyToClipboard(id: id, cut: false, paths: [source.path]);
+    final copied = await fileOpsPaste(id: id, destination: target.path);
+    expect(copied.undoable, 1);
+    expect(await copy.readAsBytes(), [1, 2]);
+    await source.writeAsBytes([3]);
+    final conflict = await fileOpsPaste(id: id, destination: target.path);
+    expect(conflict.items.single.errorCode, 'EEXIST');
+    expect(conflict.undoable, 0);
+    expect(conflict.snapshot.undoCount, 1);
+    expect(await copy.readAsBytes(), [1, 2]);
+    expect((await fileOpsUndo(id: id)).succeeded, 1);
+    expect(await copy.exists(), isFalse);
+
+    final renamed = await fileOpsRenameEntry(
+      id: id,
+      path: source.path,
+      newName: 'cover.png',
+    );
+    expect(renamed.succeeded, 1);
+    expect(await names(), contains('cover.png'));
+    expect((await fileOpsUndo(id: id)).succeeded, 1);
+    expect(await names(), contains('page.png'));
+
+    await fileOpsCopyToClipboard(id: id, cut: true, paths: [source.path]);
+    final moved = await fileOpsPaste(id: id, destination: target.path);
+    expect(moved.snapshot.clipboardCount, 0);
+    expect(await names(), isNot(contains('page.png')));
+    expect(await copy.readAsBytes(), [3]);
+    expect((await fileOpsUndo(id: id)).succeeded, 1);
+    expect(await source.readAsBytes(), [3]);
+    expect(await copy.exists(), isFalse);
+    final deleted = await fileOpsDeletePaths(id: id, paths: [source.path]);
+    expect(deleted.succeeded, 1);
+    expect(deleted.snapshot.canUndo, isFalse);
+    expect(await names(), ['books']);
+    expect(await source.exists(), isFalse);
   });
 
   test('真实桥接：普通树融合文件卡片，只有文件的目录仍能收起再展开', () async {

@@ -1,8 +1,7 @@
 //! 可迁移的文件管理器状态机。
 //!
-//! 这一层只依赖 `std::fs` 和本 crate 已有的目录枚举器，不依赖 Flutter、egui 或
-//! 任何具体 UI。Rossi 的泳道卡片、桌面边栏以及后续的 Tauri / WASM 外壳都应该只
-//! 负责把这里的快照画出来并转发动作。
+//! 目录读取经 local_fs 在桌面使用 Skwir Core，在移动端使用标准库。
+//! Rossi 的 Flutter 卡片负责渲染快照和转发动作，状态机不依赖具体 UI。
 //!
 //! 目录枚举与自然排序沿用 `file_tree`（其过滤、排序规则对应 mImageViewer 的
 //! `folder_tree` / `filename_sort`），状态机则把 NeoView 的多页签、穿透和子文件名

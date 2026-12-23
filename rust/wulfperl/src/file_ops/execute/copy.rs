@@ -1,4 +1,4 @@
-//! 递归复制（不跟进符号链接）。
+//! 移动端的本地文件操作。
 
 use super::*;
 
@@ -54,23 +54,53 @@ fn copy_symlink(source: &Path, destination: &Path) -> FileOpResult<()> {
         .map_err(|error| FileOpError::from_io(error, destination))
 }
 
-#[cfg(windows)]
-fn copy_symlink(source: &Path, destination: &Path) -> FileOpResult<()> {
-    use std::os::windows::fs::{symlink_dir, symlink_file};
-    let target = fs::read_link(source).map_err(|error| FileOpError::from_io(error, source))?;
-    let is_dir = fs::metadata(source)
-        .map(|metadata| metadata.is_dir())
-        .unwrap_or(false);
-    let outcome = if is_dir {
-        symlink_dir(target, destination)
-    } else {
-        symlink_file(target, destination)
-    };
-    outcome.map_err(|error| FileOpError::from_io(error, destination))
-}
-
 #[cfg(not(any(unix, windows)))]
 fn copy_symlink(source: &Path, destination: &Path) -> FileOpResult<()> {
     let _ = (source, destination);
     Err(FileOpError::unsupported("这个平台不支持复制符号链接"))
+}
+
+/// 移动。先试 `rename`（同卷上是 O(1) 的元数据操作），跨卷则退回复制 + 删除。
+///
+/// 上游用 `move-file`，它做的正是这件事（`EXDEV` → `cp` + `rm`）。
+pub fn move_entry(source: &Path, destination: &Path) -> FileOpResult<()> {
+    match fs::rename(source, destination) {
+        Ok(()) => Ok(()),
+        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
+            copy_tree(source, destination)?;
+            remove_at(source)
+        }
+        Err(error) => Err(FileOpError::from_io(error, destination)),
+    }
+}
+
+/// 删掉一个路径，不管它是文件、目录还是符号链接。
+///
+/// **符号链接必须先判**：`symlink_metadata` 对链接本身报的是链接，
+/// 而 `remove_dir_all` 会顺着链接把目标目录里的东西删掉。
+pub fn remove_at(path: &Path) -> FileOpResult<()> {
+    let metadata = fs::symlink_metadata(path).map_err(|error| FileOpError::from_io(error, path))?;
+    let outcome = if metadata.file_type().is_dir() {
+        fs::remove_dir_all(path)
+    } else {
+        fs::remove_file(path)
+    };
+    outcome.map_err(|error| FileOpError::from_io(error, path))
+}
+
+pub(super) fn rename_entry(source: &Path, destination: &Path) -> FileOpResult<()> {
+    fs::rename(source, destination).map_err(|error| FileOpError::from_io(error, source))
+}
+
+pub(super) fn create_directory(path: &Path) -> FileOpResult<()> {
+    fs::create_dir(path).map_err(|error| FileOpError::from_io(error, path))
+}
+
+pub(super) fn replace(
+    source: &Path,
+    destination: &Path,
+    execute: fn(&Path, &Path) -> FileOpResult<()>,
+) -> FileOpResult<()> {
+    remove_at(destination)?;
+    execute(source, destination)
 }

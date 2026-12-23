@@ -16,9 +16,7 @@
 //! | 动作 | neoview | 这里 |
 //! |---|---|---|
 //! | 回收站 | `@xiranite/czkawka-native` 的 `trashPath`（trash-rs） | `trash` crate 5（同一族实现） |
-//! | 永久删除 | `node:fs/promises.rm` | `std::fs` |
-//! | 复制 | `cp(recursive, errorOnExist)` | `std::fs` 递归 + 符号链接按链接复制 |
-//! | 移动 / 改名 | `move-file` | `std::fs::rename`，跨卷退回复制+删除 |
+//! | 永久删除、复制、移动、改名、新建目录 | 文件系统变更 | 桌面 skwir-core，移动端 std::fs |
 //!
 //! ## 两条与上游的登记偏离
 //!
@@ -49,15 +47,28 @@ use std::time::{SystemTime, UNIX_EPOCH};
 
 mod backend;
 mod batch;
-mod copy;
 mod error;
 mod mutation;
+#[cfg(any(
+    target_os = "macos",
+    all(target_os = "linux", not(target_env = "ohos")),
+    windows
+))]
+#[path = "execute/skwir.rs"]
+mod platform;
+#[cfg(not(any(
+    target_os = "macos",
+    all(target_os = "linux", not(target_env = "ohos")),
+    windows
+)))]
+#[path = "execute/copy.rs"]
+mod platform;
 
 pub use backend::*;
 pub use batch::*;
-pub use copy::*;
 pub use error::*;
 pub use mutation::*;
+pub use platform::{copy_tree, move_entry, remove_at};
 
 // ─────────────────────────────────────────────────────────────────────────────
 // 命令与回执（对应 neoview types.ts 的 `FileMutation` / `FileUndoReceipt`）
@@ -260,20 +271,6 @@ fn same_guard(left: &FileMutationGuard, right: &FileMutationGuard) -> bool {
         && left.ctime_ms == right.ctime_ms
         && left.device == right.device
         && left.inode == right.inode
-}
-
-/// 删掉一个路径，不管它是文件、目录还是符号链接。
-///
-/// **符号链接必须先判**：`symlink_metadata` 对链接本身报的是链接，
-/// 而 `remove_dir_all` 会顺着链接把目标目录里的东西删掉。
-pub fn remove_at(path: &Path) -> FileOpResult<()> {
-    let metadata = fs::symlink_metadata(path).map_err(|error| FileOpError::from_io(error, path))?;
-    let outcome = if metadata.file_type().is_dir() {
-        fs::remove_dir_all(path)
-    } else {
-        fs::remove_file(path)
-    };
-    outcome.map_err(|error| FileOpError::from_io(error, path))
 }
 
 /// Windows 上「只改大小写」的改名。

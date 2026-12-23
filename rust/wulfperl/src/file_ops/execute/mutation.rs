@@ -2,23 +2,9 @@
 
 use super::*;
 
-/// 移动。先试 `rename`（同卷上是 O(1) 的元数据操作），跨卷则退回复制 + 删除。
-///
-/// 上游用 `move-file`，它做的正是这件事（`EXDEV` → `cp` + `rm`）。
-pub fn move_entry(source: &Path, destination: &Path) -> FileOpResult<()> {
-    match fs::rename(source, destination) {
-        Ok(()) => Ok(()),
-        Err(error) if error.kind() == io::ErrorKind::CrossesDevices => {
-            copy_tree(source, destination)?;
-            remove_at(source)
-        }
-        Err(error) => Err(FileOpError::from_io(error, destination)),
-    }
-}
-
 /// 「名字 (2).ext」式顺延。Breeze 的下载链路已经在用这个约定。
 pub fn unique_destination(destination: &Path) -> PathBuf {
-    if !destination.exists() {
+    if matches!(path_exists(destination), Ok(false)) {
         return destination.to_path_buf();
     }
     let parent = destination.parent().map(Path::to_path_buf);
@@ -38,7 +24,7 @@ pub fn unique_destination(destination: &Path) -> PathBuf {
             Some(parent) => parent.join(name),
             None => PathBuf::from(name),
         };
-        if !candidate.exists() {
+        if matches!(path_exists(&candidate), Ok(false)) {
             return candidate;
         }
     }
@@ -61,21 +47,55 @@ fn resolve_destination(
             }
             Ok((destination.to_path_buf(), false))
         }
-        ConflictPolicy::Overwrite => {
-            if existed {
-                remove_at(destination)?;
-            }
-            Ok((destination.to_path_buf(), existed))
-        }
+        ConflictPolicy::Overwrite => Ok((destination.to_path_buf(), existed)),
         ConflictPolicy::KeepBoth => {
             if existed {
                 let unique = unique_destination(destination);
+                if unique == destination {
+                    return Err(FileOpError::exists(destination));
+                }
                 Ok((unique, false))
             } else {
                 Ok((destination.to_path_buf(), false))
             }
         }
     }
+}
+
+/// 桌面端在同一目录暂存被覆盖项。新操作失败时，只在原位仍空闲时把它移回。
+/// 检查父目录的真实路径，不能把包含源的整棵目录误当成覆盖目标。
+fn transfer(
+    source: &Path,
+    destination: &Path,
+    overwrite: bool,
+    execute: fn(&Path, &Path) -> FileOpResult<()>,
+) -> FileOpResult<()> {
+    if !overwrite {
+        return execute(source, destination);
+    }
+    fn resolved_entry(path: &Path) -> FileOpResult<PathBuf> {
+        let name = path
+            .file_name()
+            .ok_or_else(|| FileOpError::new("EINVAL", "路径缺少文件名"))?;
+        let parent = path
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or(Path::new("."));
+        Ok(fs::canonicalize(parent)
+            .map_err(|e| FileOpError::from_io(e, parent))?
+            .join(name))
+    }
+    let from = resolved_entry(source)?;
+    let to = resolved_entry(destination)?;
+    let old = snapshot(destination)?;
+    let original = snapshot(source)?;
+    if from.starts_with(&to)
+        || to.starts_with(&from)
+        || (original.inode != 0 && original.inode == old.inode && original.device == old.device)
+    {
+        return Err(FileOpError::new("EINVAL", "源与覆盖目标重叠"));
+    }
+    platform::replace(source, destination, execute)
 }
 
 /// 执行一条变更。
@@ -94,7 +114,7 @@ pub fn execute_mutation(
             conflict,
         } => {
             let (destination, existed) = resolve_destination(destination_path, *conflict)?;
-            copy_tree(source_path, &destination)?;
+            transfer(source_path, &destination, existed, copy_tree)?;
             if create_undo && !existed {
                 Ok(Some(FileUndoReceipt {
                     original: mutation.clone(),
@@ -114,7 +134,7 @@ pub fn execute_mutation(
             conflict,
         } => {
             let (destination, existed) = resolve_destination(destination_path, *conflict)?;
-            move_entry(source_path, &destination)?;
+            transfer(source_path, &destination, existed, move_entry)?;
             if create_undo && !existed {
                 Ok(Some(FileUndoReceipt {
                     original: mutation.clone(),
@@ -152,8 +172,7 @@ pub fn execute_mutation(
             } else {
                 resolve_destination(destination_path, *conflict)?
             };
-            fs::rename(source_path, &destination)
-                .map_err(|error| FileOpError::from_io(error, source_path))?;
+            transfer(source_path, &destination, existed, platform::rename_entry)?;
             if create_undo && !existed {
                 Ok(Some(FileUndoReceipt {
                     original: mutation.clone(),
@@ -190,8 +209,7 @@ pub fn execute_mutation(
         }
         FileMutation::CreateDirectory { destination_path } => {
             let (destination, _) = resolve_destination(destination_path, ConflictPolicy::Fail)?;
-            fs::create_dir(&destination)
-                .map_err(|error| FileOpError::from_io(error, &destination))?;
+            platform::create_directory(&destination)?;
             if create_undo {
                 Ok(Some(FileUndoReceipt {
                     original: mutation.clone(),

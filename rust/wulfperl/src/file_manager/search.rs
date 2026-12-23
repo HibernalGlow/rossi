@@ -1,4 +1,3 @@
-// 从 file_manager.rs 整块原样搬出；除补必要的可见性前缀外未改一个字符。
 use super::*;
 
 /// 一条目是否命中当前设置里的查询与类型筛选。
@@ -201,7 +200,7 @@ impl FileManagerSearchOutcome {
 ///    枚举本身，先按名字预筛，只有命中项和候选目录才构造完整节点（那才需要
 ///    `metadata()`）。整库扫一眼与逐条目 stat 的差距就在这里。
 /// 3. **策略只有一个出口**。隐藏项、内部 bundle、「已识别媒体」的判定全部经由
-///    [`crate::file_tree::node_for_dir_entry`]，所以搜索结果里不会出现列表里根本
+///    [`crate::file_tree::node_for_local_entry`]，所以搜索结果里不会出现列表里根本
 ///    不存在条目，反之也不会把列表能看到的漏掉。
 ///
 /// `cancel` 在每条目与每目录两处检查；置位后已收集的结果照常交出。
@@ -265,7 +264,7 @@ pub fn search_entries_with_progress(
         if !crate::fs_entry::mark_directory_visited(&directory, &mut visited) {
             continue;
         }
-        let Ok(entries) = std::fs::read_dir(&directory) else {
+        let Ok(entries) = crate::local_fs::read_dir(&directory) else {
             // 权限 / 失效目录 / 竞态删除：跳过这一支，不把整次搜索作废。
             continue;
         };
