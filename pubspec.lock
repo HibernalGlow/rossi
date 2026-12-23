@@ -2432,6 +2432,13 @@ packages:
       relative: true
     source: path
     version: "0.0.0"
+  venire_media_ai:
+    dependency: "direct main"
+    description:
+      path: "../../flutter/packages/venire_media_ai"
+      relative: true
+    source: path
+    version: "0.1.0"
   venire_media_player:
     dependency: "direct main"
     description:

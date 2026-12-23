@@ -7,8 +7,39 @@ import '../frb_generated.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
-// These functions are ignored because they are not marked as `pub`: `ai_cpu_pool`, `ai_cpu_threads`, `coreml_cache_dir`, `decode_input`, `ensure_eviction_hook`, `ensure_session_sweeper`, `evict_all_sessions_sync`, `is_mangajanai_model_id`, `is_near_monochrome_rgb`, `mangajanai_eviction_keys`, `model_kind_file`, `model_output_scale`, `required_mono_inliers`, `resolve_tile_size`, `resolve_upscale_with_manga_overlay`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`, `select_mangajanai_model_id`
+// These functions are ignored because they are not marked as `pub`: `ai_cpu_pool`, `ai_cpu_threads`, `build_ort_session`, `coreml_cache_dir`, `decode_input`, `ensure_eviction_hook`, `ensure_session_sweeper`, `evict_all_sessions_sync`, `is_mangajanai_model_id`, `is_near_monochrome_rgb`, `mangajanai_eviction_keys`, `model_kind_file`, `model_output_scale`, `required_mono_inliers`, `resolve_tile_size`, `resolve_upscale_with_manga_overlay`, `rgba_pixels_to_rgb`, `run_model_on_rgb`, `save_rgb_fast_png`, `select_mangajanai_model_id`
 // These types are ignored because they are neither used by any `pub` functions nor (for structs and enums) marked `#[frb(unignore)]`: `CachedSession`
+
+Future<String?> mangaColorizeFile({
+  required String inputPath,
+  required String outputPath,
+  required String modelPath,
+  required double chromaWeight,
+  required double modelLuminanceWeight,
+  required bool monochromeOnly,
+}) => RustLib.instance.api.crateApiMimageOnnxMangaColorizeFile(
+  inputPath: inputPath,
+  outputPath: outputPath,
+  modelPath: modelPath,
+  chromaWeight: chromaWeight,
+  modelLuminanceWeight: modelLuminanceWeight,
+  monochromeOnly: monochromeOnly,
+);
+
+/// Reconcile preloaded and newly downloaded ONNX files with Freya's registry.
+Future<void> mangaColorizerRegistry({
+  required String modelsDir,
+  required String modelId,
+  required String fileName,
+  required String sha256,
+  required bool remove,
+}) => RustLib.instance.api.crateApiMimageOnnxMangaColorizerRegistry(
+  modelsDir: modelsDir,
+  modelId: modelId,
+  fileName: fileName,
+  sha256: sha256,
+  remove: remove,
+);
 
 /// Run one mImage ONNX model and write a PNG. Upscalers output 4x (or 2x for
 /// MangaJaNai 2x models); RealPLKSR removes JPEG noise at 1x.

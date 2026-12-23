@@ -146,6 +146,8 @@ dependencies:
   multi_split_view: ^3.6.2
   material_3_expressive: ^1.1.6
   flutter_sticky_header: ^0.11.0 # UI: 分组吸顶组头
+  venire_media_ai:
+    path: ../../flutter/packages/venire_media_ai
   venire_media_player:
     path: ../../flutter/packages/venire_media_player
   venire_contracts:

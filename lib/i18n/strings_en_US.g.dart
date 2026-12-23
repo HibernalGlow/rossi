@@ -2663,6 +2663,13 @@ class _Translations$realSr$en_US extends Translations$realSr$zh_CN {
 	@override String get retryDownload => 'Retry download';
 	@override String get denoiseProgressTooltip => 'Model download progress';
 	@override String get denoiseVerifyTooltip => 'Verify model integrity';
+	@override String get mangaColor => 'AI manga colorization';
+	@override String get mangaColorHint => 'Keep original linework and shading with model-predicted colors.';
+	@override String get mangaMono => 'Only colorize monochrome pages';
+	@override String get mangaChroma => 'Chroma strength';
+	@override String get mangaLight => 'Model luminance blend';
+	@override String get mangaFailed => 'Colorization failed. Showing the original.';
+	@override String get unknownSize => 'Unknown size';
 	@override String get denoiseSubtitle => 'RealPLKSR · JPEG denoise · 1×';
 	@override String get denoiseUpdateFailed => 'Update failed · the installed model still works';
 	@override String denoiseInstalled({required Object size}) => 'Model installed · ${size}';
@@ -7185,6 +7192,13 @@ extension on TranslationsEnUs {
 			'realSr.retryDownload' => 'Retry download',
 			'realSr.denoiseProgressTooltip' => 'Model download progress',
 			'realSr.denoiseVerifyTooltip' => 'Verify model integrity',
+			'realSr.mangaColor' => 'AI manga colorization',
+			'realSr.mangaColorHint' => 'Keep original linework and shading with model-predicted colors.',
+			'realSr.mangaMono' => 'Only colorize monochrome pages',
+			'realSr.mangaChroma' => 'Chroma strength',
+			'realSr.mangaLight' => 'Model luminance blend',
+			'realSr.mangaFailed' => 'Colorization failed. Showing the original.',
+			'realSr.unknownSize' => 'Unknown size',
 			'realSr.denoiseSubtitle' => 'RealPLKSR · JPEG denoise · 1×',
 			'realSr.denoiseUpdateFailed' => 'Update failed · the installed model still works',
 			'realSr.denoiseInstalled' => ({required Object size}) => 'Model installed · ${size}',
@@ -7315,6 +7329,8 @@ extension on TranslationsEnUs {
 			'realSr.mangaMonoToleranceHint' => 'PCA p95 chroma residual threshold (1–64, default 12); tolerates warm/tinted paper',
 			'realSr.mangaPackInstalled' => 'MangaJaNai V1 pack installed (14 FP16 models)',
 			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 pack not downloaded (~420 MB)',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.downloadMangaPack' => 'Download MangaJaNai pack',
 			'realSr.redownloadMangaPack' => 'Redownload MangaJaNai pack',
 			'realSr.deleteMangaPack' => 'Delete MangaJaNai pack',
@@ -7322,8 +7338,6 @@ extension on TranslationsEnUs {
 			'realSr.ohosUseCpu' => 'Use CPU super-resolution',
 			'realSr.ohosUseCpuSubtitle' => 'Uses Vulkan GPU acceleration by default; enable this if crashes occur during upscaling',
 			'about.title' => 'About app',
-			_ => null,
-		} ?? switch (path) {
 			'about.version' => ({required Object version}) => 'Version: ${version}',
 			'about.loading' => 'Loading...',
 			'about.fetchFailed' => 'Failed to load',
@@ -7829,6 +7843,8 @@ extension on TranslationsEnUs {
 			'workspace.heatPeakLabel' => ({required Object weekday, required Object hour}) => 'Peak · ${weekday} ${hour}',
 			'workspace.heatPeakShort' => ({required Object weekday, required Object hour}) => 'Peak ${weekday} ${hour}',
 			'workspace.compactHeatmapExpandHours' => ({required Object day, required Object hours}) => '${day} · ${hours} h per cell · expand the reading heatmap',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.hoursPerCell' => ({required Object hours}) => '${hours} h per cell',
 			'workspace.compactHeatmapExpand' => ({required Object day}) => '${day} · expand the reading heatmap',
 			'workspace.busiestPeriodLabel' => ({required Object period}) => 'Most records in ${period}',
@@ -7836,8 +7852,6 @@ extension on TranslationsEnUs {
 			'workspace.busiestWeekdayLabel' => ({required Object day}) => 'Busiest on ${day}',
 			'workspace.selectedLastReadLines' => ({required Object key, required Object count}) => '${key} · ${count} last-read records',
 			'workspace.dayRecordLine' => ({required Object key, required Object count}) => '${key}: ${count} records',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.activeDaysCount' => ({required Object n}) => '${n} active days',
 			'workspace.collapseNamed' => ({required Object title}) => 'Collapse ${title}',
 			'workspace.insertTarget' => ({required Object name}) => 'Insert into: ${name}',
@@ -8343,6 +8357,8 @@ extension on TranslationsEnUs {
 			'workspace.duplicateTab' => 'Duplicate tab',
 			'workspace.copyPath' => 'Copy path',
 			'workspace.copyPosition' => 'Copy position',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.einkRefresh' => 'E-ink refresh',
 			'workspace.basedOnLast500' => 'Based on the last-reading records of the most recent 500 comics',
 			'workspace.readingProgress' => 'Reading progress',
@@ -8350,8 +8366,6 @@ extension on TranslationsEnUs {
 			'workspace.onlineSourceNoFileTime' => 'Online sources have no local file times',
 			'workspace.onlineSourceNoArchive' => 'Online sources have no archive',
 			'workspace.onlineSource' => 'Online source',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.onlineLabel' => 'Online',
 			'workspace.openInNewTab' => 'Open in a new tab',
 			'workspace.openFolderInNewTab' => 'Open folders in a new tab by default',
@@ -8857,6 +8871,8 @@ extension on TranslationsEnUs {
 			'bindingEditor.swipeRight' => 'Swipe right',
 			'bindingEditor.swipeUp' => 'Swipe up',
 			'bindingEditor.swipeDown' => 'Swipe down',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.tap' => 'Tap',
 			'bindingEditor.longPress' => 'Long press',
 			'bindingEditor.fingers' => 'Fingers',
@@ -8864,8 +8880,6 @@ extension on TranslationsEnUs {
 			'bindingEditor.directions' => 'Gesture direction sequence',
 			'bindingEditor.undoDirection' => 'Remove last direction',
 			'bindingEditor.gamepadButton' => 'Gamepad button number',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.gamepadHint' => 'Gamepad bindings can be edited and transferred; gamepad events are not connected on this platform yet.',
 			'bindingEditor.managedInput' => 'This input is managed by its radial menu or system command',
 			'bindingEditor.area' => 'View area',

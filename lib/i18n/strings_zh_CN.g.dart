@@ -7513,6 +7513,27 @@ class Translations$realSr$zh_CN {
 	/// zh-CN: '校验模型完整性'
 	String get denoiseVerifyTooltip => '校验模型完整性';
 
+	/// zh-CN: '漫画 AI 着色'
+	String get mangaColor => '漫画 AI 着色';
+
+	/// zh-CN: '保留原图线稿与明暗，使用模型预测的颜色。'
+	String get mangaColorHint => '保留原图线稿与明暗，使用模型预测的颜色。';
+
+	/// zh-CN: '仅着色黑白页'
+	String get mangaMono => '仅着色黑白页';
+
+	/// zh-CN: '色度强度'
+	String get mangaChroma => '色度强度';
+
+	/// zh-CN: '模型亮度混合'
+	String get mangaLight => '模型亮度混合';
+
+	/// zh-CN: '着色失败，已保留原图'
+	String get mangaFailed => '着色失败，已保留原图';
+
+	/// zh-CN: '总大小未知'
+	String get unknownSize => '总大小未知';
+
 	/// zh-CN: 'RealPLKSR · JPEG 降噪 · 1×'
 	String get denoiseSubtitle => 'RealPLKSR · JPEG 降噪 · 1×';
 
@@ -15638,6 +15659,13 @@ extension on Translations {
 			'realSr.retryDownload' => '重试下载',
 			'realSr.denoiseProgressTooltip' => '模型下载进度',
 			'realSr.denoiseVerifyTooltip' => '校验模型完整性',
+			'realSr.mangaColor' => '漫画 AI 着色',
+			'realSr.mangaColorHint' => '保留原图线稿与明暗，使用模型预测的颜色。',
+			'realSr.mangaMono' => '仅着色黑白页',
+			'realSr.mangaChroma' => '色度强度',
+			'realSr.mangaLight' => '模型亮度混合',
+			'realSr.mangaFailed' => '着色失败，已保留原图',
+			'realSr.unknownSize' => '总大小未知',
 			'realSr.denoiseSubtitle' => 'RealPLKSR · JPEG 降噪 · 1×',
 			'realSr.denoiseUpdateFailed' => '更新失败 · 已安装的模型仍可使用',
 			'realSr.denoiseInstalled' => ({required Object size}) => '模型已安装 · ${size}',
@@ -15768,6 +15796,8 @@ extension on Translations {
 			'realSr.mangaMonoToleranceHint' => '主成分轴 p95 色偏阈值（1~64，默认 12），允许泛黄/微偏色纸张',
 			'realSr.mangaPackInstalled' => 'MangaJaNai V1 模型包已就绪（14 个 FP16 模型）',
 			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 模型包未下载（约 420 MB）',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.downloadMangaPack' => '下载 MangaJaNai 模型包',
 			'realSr.redownloadMangaPack' => '重新下载 MangaJaNai 模型包',
 			'realSr.deleteMangaPack' => '删除 MangaJaNai 模型包',
@@ -15775,8 +15805,6 @@ extension on Translations {
 			'realSr.ohosUseCpu' => '使用 CPU 超分',
 			'realSr.ohosUseCpuSubtitle' => '默认使用 Vulkan GPU 加速，如果超分时出现闪退可以打开此开关',
 			'about.title' => '关于应用',
-			_ => null,
-		} ?? switch (path) {
 			'about.version' => ({required Object version}) => '版本号: ${version}',
 			'about.loading' => '加载中...',
 			'about.fetchFailed' => '获取失败',
@@ -16282,6 +16310,8 @@ extension on Translations {
 			'workspace.heatPeakLabel' => ({required Object weekday, required Object hour}) => '高峰 · ${weekday} ${hour}',
 			'workspace.heatPeakShort' => ({required Object weekday, required Object hour}) => '高峰 ${weekday} ${hour}',
 			'workspace.compactHeatmapExpandHours' => ({required Object day, required Object hours}) => '${day} · 每格 ${hours} 小时 · 展开阅读热力',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.hoursPerCell' => ({required Object hours}) => '${hours} 小时/格',
 			'workspace.compactHeatmapExpand' => ({required Object day}) => '${day} · 展开阅读热力',
 			'workspace.busiestPeriodLabel' => ({required Object period}) => '${period}记录最多',
@@ -16289,8 +16319,6 @@ extension on Translations {
 			'workspace.busiestWeekdayLabel' => ({required Object day}) => '周${day}最活跃',
 			'workspace.selectedLastReadLines' => ({required Object key, required Object count}) => '${key} · ${count} 条最后阅读记录',
 			'workspace.dayRecordLine' => ({required Object key, required Object count}) => '${key}：${count} 条记录',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.activeDaysCount' => ({required Object n}) => '${n} 天活跃',
 			'workspace.collapseNamed' => ({required Object title}) => '折叠${title}',
 			'workspace.insertTarget' => ({required Object name}) => '插入至：${name}',
@@ -16796,6 +16824,8 @@ extension on Translations {
 			'workspace.duplicateTab' => '复制页签',
 			'workspace.copyPath' => '复制路径',
 			'workspace.copyPosition' => '复制位置',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.einkRefresh' => '墨水屏刷屏',
 			'workspace.basedOnLast500' => '基于最近 500 本漫画的最后阅读记录',
 			'workspace.readingProgress' => '在读进度',
@@ -16803,8 +16833,6 @@ extension on Translations {
 			'workspace.onlineSourceNoFileTime' => '在线图源没有本地文件时间',
 			'workspace.onlineSourceNoArchive' => '在线图源没有归档',
 			'workspace.onlineSource' => '在线图源',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.onlineLabel' => '在线',
 			'workspace.openInNewTab' => '在新页签打开',
 			'workspace.openFolderInNewTab' => '默认在新页签打开文件夹',
@@ -17310,6 +17338,8 @@ extension on Translations {
 			'bindingEditor.swipeRight' => '右滑',
 			'bindingEditor.swipeUp' => '上滑',
 			'bindingEditor.swipeDown' => '下滑',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.tap' => '点击',
 			'bindingEditor.longPress' => '长按',
 			'bindingEditor.fingers' => '手指数',
@@ -17317,8 +17347,6 @@ extension on Translations {
 			'bindingEditor.directions' => '轨迹方向序列',
 			'bindingEditor.undoDirection' => '移除最后方向',
 			'bindingEditor.gamepadButton' => '手柄按钮编号',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.gamepadHint' => '手柄配置可编辑和导入导出；当前平台尚未接入手柄事件。',
 			'bindingEditor.managedInput' => '此输入由轮盘或系统命令管理',
 			'bindingEditor.area' => '九宫格区域',
