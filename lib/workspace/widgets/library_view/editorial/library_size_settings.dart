@@ -292,21 +292,101 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
     );
   }
 
+  Widget _buildEditorialMasterSwitch(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final enabled = value.editorial;
+    void setEnabled(bool next) {
+      HapticFeedback.selectionClick();
+      setState(() => value = value.copyWith(editorial: next));
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: enabled
+            ? scheme.secondaryContainer.withValues(alpha: 0.72)
+            : scheme.surfaceContainerHigh,
+        borderRadius: const BorderRadius.all(Radius.circular(18)),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          onTap: () => setEnabled(!enabled),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            child: Row(
+              children: [
+                GlyphIcon(
+                  AppGlyphs.gradient,
+                  size: 18,
+                  color: enabled
+                      ? scheme.onSecondaryContainer
+                      : scheme.onSurfaceVariant,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        t.workspace.displayWall,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          color: enabled
+                              ? scheme.onSecondaryContainer
+                              : scheme.onSurface,
+                        ),
+                      ),
+                      Text(
+                        enabled ? '已开启展墙排版' : '已关闭，使用普通视图',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall?.copyWith(
+                          color: enabled
+                              ? scheme.onSecondaryContainer.withValues(
+                                  alpha: 0.8,
+                                )
+                              : scheme.onSurfaceVariant,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Switch(
+                  key: const ValueKey('wall-settings-editorial-switch'),
+                  value: enabled,
+                  onChanged: setEnabled,
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
   Widget _buildBodyColumn(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      _buildEditorialMasterSwitch(context),
       Expanded(
-        child: KeyedSubtree(
-          key: _viewportKey,
-          child: SingleChildScrollView(
-            controller: _scroll,
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final (index, tab) in _tabs.indexed)
-                  _section(context, tab, first: index == 0),
-              ],
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 180),
+          opacity: value.editorial ? 1.0 : 0.55,
+          child: KeyedSubtree(
+            key: _viewportKey,
+            child: SingleChildScrollView(
+              controller: _scroll,
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  for (final (index, tab) in _tabs.indexed)
+                    _section(context, tab, first: index == 0),
+                ],
+              ),
             ),
           ),
         ),
@@ -652,11 +732,6 @@ class _LibrarySizeSettingsState extends State<_LibrarySizeSettings> {
           spacing: 8,
           runSpacing: 4,
           children: [
-            toggle(
-              t.workspace.displayWall,
-              value.editorial,
-              (v) => value = value.copyWith(editorial: v),
-            ),
             if (widget.hasReading)
               toggle(
                 t.workspace.heroVisual,

@@ -203,6 +203,23 @@ void main() {
     expect(captured[0]!.gapFill, const LibraryPresentation().gapFill);
   });
 
+  testWidgets('顶部展墙总开关可直接关闭并回传 editorial=false', (tester) async {
+    final captured = <LibraryPresentation?>[null];
+    await _open(tester, captured: captured);
+    final masterSwitch = find.byKey(
+      const ValueKey('wall-settings-editorial-switch'),
+    );
+    expect(masterSwitch, findsOneWidget);
+    expect(tester.widget<Switch>(masterSwitch).value, isTrue);
+    await tester.tap(masterSwitch);
+    await tester.pumpAndSettle();
+    expect(tester.widget<Switch>(masterSwitch).value, isFalse);
+    await _apply(tester);
+
+    expect(captured[0], isNotNull);
+    expect(captured[0]!.editorial, isFalse);
+  });
+
   testWidgets('布局页与权重页、封面向导页按数据出现', (tester) async {
     tester.view.physicalSize = const Size(1200, 900);
     tester.view.devicePixelRatio = 1;
