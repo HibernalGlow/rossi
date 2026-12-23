@@ -96,6 +96,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
   double? _lastReportedWidth;
   bool _einkDelayFinished = true;
   bool _wasRowActive = false;
+  bool _upgradedToOriginal = false;
 
   bool get isColumn => widget.isColumn;
   bool get _isAnimatedImage =>
@@ -141,6 +142,7 @@ class _ImageDisplayState extends State<ImageDisplay> {
       _lastReportedWidth = null;
       _trimRect = null;
       _trimRequestRevision = -1;
+      _upgradedToOriginal = false;
       _resolveImageMeta();
       _syncAnimatedFrameSession();
     }
@@ -414,13 +416,32 @@ class _ImageDisplayState extends State<ImageDisplay> {
     );
     final progressColor = foregroundColor.withValues(alpha: 0.3);
     final readMode = context.watchEffectiveReadMode();
+    final currentPageIndex = context.select(
+      (ReaderCubit c) => c.state.currentSlot,
+    );
+    final decodeMode = readSetting.imageDecodeMode;
+    final isZoomed = context.select((ReaderCubit c) => c.state.isZoomed);
+    final isZoomTarget = isColumn
+        ? (currentPageIndex - widget.pageSlotIndex).abs() <= 1
+        : currentPageIndex == widget.pageSlotIndex;
+
+    if (decodeMode == ReaderImageDecodeMode.smart && isZoomed && isZoomTarget) {
+      // 单页一旦在放大时切过原图，缩回时不立刻退回 ResizeImage，避免来回缩放闪烁/重复解码。
+      _upgradedToOriginal = true;
+    } else if (decodeMode != ReaderImageDecodeMode.smart) {
+      _upgradedToOriginal = false;
+    }
+
+    final useOriginalResolution = switch (decodeMode) {
+      ReaderImageDecodeMode.original => true,
+      ReaderImageDecodeMode.screenFit => false,
+      ReaderImageDecodeMode.smart => _upgradedToOriginal,
+    };
+
     final canUseEinkMask =
         !isColumn && readMode != 0 && readSetting.einkOptimization;
     final isActiveRowImage =
-        canUseEinkMask &&
-        context.select(
-          (ReaderCubit c) => c.state.currentSlot == widget.pageSlotIndex,
-        );
+        canUseEinkMask && currentPageIndex == widget.pageSlotIndex;
 
     if (canUseEinkMask && isActiveRowImage && !_wasRowActive) {
       _wasRowActive = true;
@@ -440,7 +461,9 @@ class _ImageDisplayState extends State<ImageDisplay> {
         final paintSize = widget.paintSize;
         final width = paintSize?.width ?? constraints.maxWidth;
         // ResizeImage 默认接收物理像素；DPR 在这里乘一次即可。
-        final cacheWidth = width.isFinite && width >= 1
+        // 原图分辨率模式下 cacheWidth 为 null，ResizeImage.resizeIfNeeded 直接返回原图 provider。
+        final cacheWidth =
+            !useOriginalResolution && width.isFinite && width >= 1
             ? (width * MediaQuery.devicePixelRatioOf(context)).ceil()
             : null;
 

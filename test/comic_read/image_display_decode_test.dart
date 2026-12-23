@@ -60,6 +60,10 @@ Future<void> _pumpImageDisplay(
     ProviderScope(
       child: MultiBlocProvider(
         providers: [
+          BlocProvider<GlobalSettingCubit>.value(
+            value: GlobalSettingStore.instance.cubit,
+          ),
+          BlocProvider(create: (_) => ComicReadPreferenceCubit()),
           BlocProvider<ReaderCubit>.value(value: readerCubit),
           BlocProvider<ImageSizeCubit>.value(value: sizeCubit),
         ],

@@ -89,6 +89,7 @@ class ReaderInputController {
   PointerDeviceKind? _doubleTapKind;
   bool _isCtrlPressed = false;
   bool _customTouchDrag = false;
+  Timer? _zoomDecodeDebounceTimer;
 
   bool get _isDesktopPlatform =>
       !kIsWeb && (Platform.isWindows || Platform.isLinux || Platform.isMacOS);
@@ -265,6 +266,7 @@ class ReaderInputController {
     _lastWheelEventTime = null;
     _lastWheelAbsDelta = 0;
     _wheelAbsorbingInertia = false;
+    _zoomDecodeDebounceTimer?.cancel();
     _keyboard?.dispose();
     _pointerBindings.dispose();
     transformationController.removeListener(_onTransformationChanged);
@@ -365,6 +367,7 @@ class ReaderInputController {
                   onInteractionEnd: (details) {
                     _zoomedScrollHandoff.end(details);
                     _updateMultiTouchScrollLock();
+                    _syncZoomDecodeState(immediate: true);
                   },
                   child: isColumnReadMode(readSetting.readMode)
                       ? buildColumnMode(readSetting.doublePageMode)
@@ -551,6 +554,7 @@ class ReaderInputController {
 
     transformationController.value = matrix;
     _updateMultiTouchScrollLock();
+    _syncZoomDecodeState(immediate: true);
     _doubleTapDownDetails = null;
   }
 
@@ -877,6 +881,33 @@ class ReaderInputController {
 
   void _onTransformationChanged() {
     _updateMultiTouchScrollLock();
+    _syncZoomDecodeState();
+  }
+
+  void _syncZoomDecodeState({bool immediate = false}) {
+    final currentScale = transformationController.value.getMaxScaleOnAxis();
+    if (currentScale <= kScaleLockThreshold) {
+      _zoomDecodeDebounceTimer?.cancel();
+      readerCubit.updateIsZoomed(false);
+      return;
+    }
+    if (currentScale <= kZoomDecodeThreshold) {
+      return;
+    }
+    if (immediate) {
+      _zoomDecodeDebounceTimer?.cancel();
+      readerCubit.updateIsZoomed(true);
+      return;
+    }
+    // 捏合或滚轮缩放途中先防抖，停手或稳定后再触发原图解码，避免手势卡顿。
+    _zoomDecodeDebounceTimer?.cancel();
+    _zoomDecodeDebounceTimer = Timer(const Duration(milliseconds: 120), () {
+      if (!context.mounted) return;
+      final scale = transformationController.value.getMaxScaleOnAxis();
+      if (scale > kZoomDecodeThreshold) {
+        readerCubit.updateIsZoomed(true);
+      }
+    });
   }
 
   // 多指触控或放大状态下锁定滚动，减少与翻页手势互相干扰。

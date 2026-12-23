@@ -77,6 +77,7 @@ Widget buildReadModeSlot({
     if (axis == ReadModeAxis.column) {
       return _buildColumnSingleImage(
         context: context,
+        slotIndex: slotIndex,
         item: singleItem,
         containerWidth: containerWidth,
         contentWidth: contentWidth,
@@ -492,6 +493,7 @@ Widget _legacyRowSlot({
 
 Widget _buildColumnSingleImage({
   required BuildContext context,
+  required int slotIndex,
   required ReadModeSlotItem item,
   required double containerWidth,
   required double contentWidth,
@@ -549,8 +551,9 @@ Widget _buildColumnSingleImage({
         entry: entry,
         comicId: comicId,
         from: from,
-        slotIndex: entry.chapterPageIndex ?? item.entryIndex,
+        slotIndex: slotIndex,
         cacheIndex: cacheIndex,
+        displayNumber: (entry.chapterPageIndex ?? 0) + 1,
         isColumn: true,
         placed: placed,
       );
@@ -646,11 +649,12 @@ Widget _buildColumnDoublePageImage({
                     entry: left.entry,
                     comicId: comicId,
                     from: from,
-                    slotIndex: left.entry.chapterPageIndex ?? left.entryIndex,
+                    slotIndex: slotIndex,
                     cacheIndex: _resolveImageCacheIndex(
                       left.entry,
                       left.entryIndex,
                     ),
+                    displayNumber: (left.entry.chapterPageIndex ?? 0) + 1,
                     isColumn: true,
                   )
                 : const SizedBox.shrink(),
@@ -664,11 +668,12 @@ Widget _buildColumnDoublePageImage({
                     entry: right.entry,
                     comicId: comicId,
                     from: from,
-                    slotIndex: right.entry.chapterPageIndex ?? right.entryIndex,
+                    slotIndex: slotIndex,
                     cacheIndex: _resolveImageCacheIndex(
                       right.entry,
                       right.entryIndex,
                     ),
+                    displayNumber: (right.entry.chapterPageIndex ?? 0) + 1,
                     isColumn: true,
                   )
                 : const SizedBox.shrink(),
