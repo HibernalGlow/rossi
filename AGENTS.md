@@ -52,7 +52,7 @@
   - `exclude = ["rquickjs_playground", "lmdb_vl32"]`
   - `default-members = ["."]`（默认 `cargo build` / `cargo test` 只构建 `windcore`，满足 `flutter_rust_bridge.yaml`、`hook/build.dart` 与 native-assets 对 `rust/` 根包的定位）。
 - **Rust edition**：2024。
-- **Rust 工具链**：由 `rust/rust-toolchain.toml` 固定为 **1.96.1**，不要假设跟随系统 stable。
+- **Rust 工具链**：由 `rust/rust-toolchain.toml` 固定为 **1.98.1**，不要假设跟随系统 stable。
 - **Flutter Rust Bridge**：`2.13.0`（Rust 侧 `=2.13.0` 与 Dart 侧 `2.13.0` 精确锁定同版）。
 - **ONNX Runtime（`ort`）**：按目标平台互斥拆分为 Apple（`coreml`）、Windows（`directml`）与 Linux/Android（无加速器 EP）三段；修改特征集需保持 `rust/Cargo.toml` 与 `rust/ocr_core/Cargo.toml` 逐字一致。
 
@@ -108,7 +108,7 @@
 │   └── workspace/              # 桌面端工作台、泳道（swimlane）、文件管理器与 Bento 卡片
 ├── rust/
 │   ├── Cargo.toml              # workspace 根 + windcore 包清单
-│   ├── rust-toolchain.toml     # 固定 Rust 1.96.1 与各平台 target
+│   ├── rust-toolchain.toml     # 固定 Rust 1.98.1 与各平台 target
 │   ├── src/                    # windcore（api/ 对外 FRB 接口 + frb_generated.rs）
 │   ├── breeze-core/            # 纯 Rust 上游内核（db/qjs/decode/compressed/memory/paths）
 │   ├── breeze-server/          # 单用户 HTTP/WebSocket 服务（暂停推进）
@@ -144,7 +144,7 @@
 ## 4. 环境准备与构建缓存
 
 - **Flutter SDK**：`3.50.3`（`.fvmrc`）；在 Venire 中优先通过 Venire 根 `Taskfile.yml`（`task pub`、`task dev:rossi`）执行。
-- **Rust Toolchain**：`1.96.1`（`rust/rust-toolchain.toml`）；在 macOS / Venire 环境下共享 Rust target 缓存 `/Volumes/BOX/rossi-target`（从 `rust/target` 链接）。
+- **Rust Toolchain**：`1.98.1`（`rust/rust-toolchain.toml`）；在 macOS / Venire 环境下共享 Rust target 缓存 `/Volumes/BOX/rossi-target`（从 `rust/target` 链接）。
 - **Gradle 缓存**：保持在本地 APFS `~/.gradle/caches`，不要放到 `/Volumes/BOX`。
 - **LLVM / Clang / Java 21 / Android NDK**：`rquickjs`、`bindgen` 与 Android 编译必需；确保 `JAVA_HOME`、`ANDROID_NDK_HOME`、`LIBCLANG_PATH` 配置正确。
 - **禁止裸 `dart run` 跑 SDK 命令**：如 `slang` 必须走 `flutter pub run slang` 或 `dart ./script/codegen/code_generate.dart`。
@@ -190,7 +190,7 @@ flutter run
 - **单文件行数上限**：遵循 Venire/Rossi 拆分规范，自有源码控制在 `<= 1000` 物理行以内（见 `docs/split-1000-lines-acceptance.md`）。
 - **Dart 规范**：`analysis_options.yaml` 继承 `package:flutter_lints/flutter.yaml`；导入一律使用 `package:zephyr/...`，禁止相对导入（`script/lint/check_relative_imports.py` 可检查）。
 - **状态模型**：`Bloc` 状态使用 `freezed`（`equatable` 已移除）；Riverpod Provider 使用 `riverpod_annotation`。
-- **Rust 规范**：edition 2024，`cargo fmt` 格式化；`rust/rust-toolchain.toml` 固定 1.96.1，勿随意升级。
+- **Rust 规范**：edition 2024，`cargo fmt` 格式化；`rust/rust-toolchain.toml` 固定 1.98.1，勿随意升级。
 - **UI 检查脚本**：可按需运行 `script/check_adaptive_switch_tint.py`、`script/check_setting_group_style.py`、`script/scan_material_icons.py`、`script/check_download_gate.py`。
 
 ---
