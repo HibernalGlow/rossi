@@ -32,6 +32,7 @@ class _ReaderSettingsPictureTab extends StatelessWidget {
             )
           else
             const ImageDenoiseSection(),
+          const MangaColorSection(),
           SizedBox(height: spacing),
           if (isCompact)
             SettingsFoldout(

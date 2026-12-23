@@ -2,6 +2,21 @@ part of '../gpu_present_controller.dart';
 
 // 从 class GpuPresentController 搬出的方法组；extension 与宿主类同库，可直接访问私有成员。
 extension GpcEnhancePart on GpuPresentController {
+  Future<void> _initMangaColor() async {
+    final options = await MangaColorOptions.load();
+    if (_disposed) return;
+    final enabled =
+        options.enabled && await MangaColorizer.verifiedPath() != null;
+    if (_disposed || enabled == _isMangaColorEnabled) return;
+    _isMangaColorEnabled = enabled;
+    _onModelChanged();
+    await _setUpscaleEnabled();
+  }
+
+  void _onMangaColorChanged() {
+    unawaited(_initMangaColor());
+  }
+
   /// 会话初值：按**这本书**的有效开关（书级覆盖 ?? 全局）决定要不要超分。
   Future<void> _initUpscaleSetting() async {
     try {

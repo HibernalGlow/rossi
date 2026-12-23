@@ -41,6 +41,7 @@ extension GpcInferencePart on GpuPresentController {
     File? tempFile;
     File? tempDenoised;
     File? pendingOutput;
+    File? colorizedOutput;
     Directory? compactScratch;
     try {
       if (_pushedIndex == index &&
@@ -66,13 +67,19 @@ extension GpcInferencePart on GpuPresentController {
           ? await RealSrSettings.loadProfile()
           : null;
       final denoiseOptions = await ImageDenoiseSettings.loadOptions();
-      final cacheKey = await ImageDenoiseSettings.cacheKey(
+      final colorJob = _isMangaColorEnabled
+          ? await MangaColorizer.active()
+          : null;
+      final denoiseCacheKey = await ImageDenoiseSettings.cacheKey(
         denoise: _isDenoiseEnabled,
         options: denoiseOptions,
         upscale: _isUpscaleEnabled,
         upscaleKey:
             engineProfile?.cacheKey ?? await RealSrSettings.loadCacheKey(),
       );
+      final cacheKey = colorJob == null
+          ? denoiseCacheKey
+          : '${denoiseCacheKey}_${colorJob.options.cacheKey}';
       if (!acceptsWork()) return;
       final srCacheDir = await _srCacheDir();
       if (!acceptsWork()) return;
@@ -128,7 +135,9 @@ extension GpcInferencePart on GpuPresentController {
           hd?.cleanBasePath ?? baked ?? await source.getPageFilePath(index);
       if (!acceptsWork()) return;
       final bool skipTempExtraction =
-          canUseLocalOnnxDirect && _pageSourceSizes[index] != null;
+          colorJob == null &&
+          canUseLocalOnnxDirect &&
+          _pageSourceSizes[index] != null;
       if (baked == null &&
           !skipTempExtraction &&
           (inputPath == null ||
@@ -371,6 +380,23 @@ extension GpcInferencePart on GpuPresentController {
         SuperResolutionLog.add('第 ${index + 1} 页：任务已过期或处于原图对比，忽略本次结果。');
         return;
       }
+      if (produced && colorJob != null) {
+        colorizedOutput = File(
+          p.join(srCacheDir.path, 'colorized_pending_${const Uuid().v4()}.png'),
+        );
+        final colorResult = await colorJob.run(
+          pendingOutput.path,
+          colorizedOutput.path,
+          accepts: acceptsWork,
+        );
+        if (colorResult == MangaColorResult.applied) {
+          await pendingOutput.delete();
+          await colorizedOutput.rename(pendingOutput.path);
+          colorizedOutput = null;
+        } else if (colorResult == MangaColorResult.failed) {
+          SuperResolutionLog.add('第 ${index + 1} 页：着色失败，保留基础图像结果。');
+        }
+      }
       if (!produced) {
         _markPhase(index, SuperResolutionPagePhase.failed);
         SuperResolutionLog.add('第 ${index + 1} 页：未产出超分图片，保留当前底图。');
@@ -419,7 +445,12 @@ extension GpcInferencePart on GpuPresentController {
       } on FileSystemException {
         // Non-fatal scratch cleanup.
       }
-      for (final file in [tempFile, tempDenoised, pendingOutput]) {
+      for (final file in [
+        tempFile,
+        tempDenoised,
+        pendingOutput,
+        colorizedOutput,
+      ]) {
         if (file != null) {
           try {
             if (await file.exists()) await file.delete();

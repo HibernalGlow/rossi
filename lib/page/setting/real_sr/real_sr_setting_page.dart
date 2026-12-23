@@ -3,6 +3,7 @@ import 'package:zephyr/page/setting/common/setting_group.dart';
 import 'dart:io';
 
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_denoise_section.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/sections/manga_color_section.dart';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,7 +21,8 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/widgets/fluent_dropdown.dart';
 import 'package:zephyr/icons/icons.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
 
 final Map<int, String> _concurrencyLabels = {
   1: '1',
@@ -225,7 +227,12 @@ class _RealSrSettingPageState extends State<RealSrSettingPage> {
               children: [
                 const Padding(
                   padding: EdgeInsets.all(16),
-                  child: ImageDenoiseSection(globalOnly: true),
+                  child: Column(
+                    children: [
+                      ImageDenoiseSection(globalOnly: true),
+                      MangaColorSection(),
+                    ],
+                  ),
                 ),
                 settingSectionTitle(context, t.realSr.autoUpscaleSection),
                 SettingGroup.switchTile(

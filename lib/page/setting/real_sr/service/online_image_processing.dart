@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/page/setting/real_sr/service/desktop_ncnn_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
+import 'package:zephyr/page/setting/real_sr/service/manga_colorizer.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_enhancement_file_cache.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
@@ -117,12 +118,14 @@ abstract final class OnlineImageProcessing {
     }
     final denoise =
         supportsMImageOnnx && await ImageDenoiseSettings.enabledFor(bookKey);
+    final colorJob = await MangaColorizer.active();
+    final colorize = colorJob != null;
     final bookUpscaleEnabled = await RealSrBookScope.enabledFor(bookKey);
     var upscale = bookUpscaleEnabled;
     final descriptor = await loadActiveEnhancementDescriptor();
     final sourceSize = await RealSrSuperResolution.imageSizeOf(sourcePath);
 
-    if (!denoise && !upscale) {
+    if (!denoise && !upscale && !colorize) {
       _recordSnapshot(
         sourcePath,
         bookKey,
@@ -175,7 +178,7 @@ abstract final class OnlineImageProcessing {
         }
       }
     }
-    if (!denoise && !upscale) {
+    if (!denoise && !upscale && !colorize) {
       _recordSnapshot(
         sourcePath,
         bookKey,
@@ -219,6 +222,9 @@ abstract final class OnlineImageProcessing {
       upscale: upscale,
       upscaleKey: await RealSrSettings.loadCacheKey(),
     );
+    final processingKey = colorize
+        ? '${pipelineKey}_${colorJob.options.cacheKey}'
+        : pipelineKey;
     final stages = <FileEnhancementStage>[
       if (denoise)
         (input, output) => RealSrSuperResolution.denoise(
@@ -255,6 +261,9 @@ abstract final class OnlineImageProcessing {
             tileSize: tileSize,
           );
         },
+      if (colorJob != null)
+        (input, output) async =>
+            await colorJob.run(input, output) == MangaColorResult.applied,
     ];
     try {
       final resultPath = await _cache.process(
@@ -262,7 +271,7 @@ abstract final class OnlineImageProcessing {
         cacheDirectory: Directory(
           p.join(await getCachePath(), 'reader_image_processing'),
         ),
-        pipelineKey: '${pipelineKey}_policyTile$tileSize',
+        pipelineKey: '${processingKey}_policyTile$tileSize',
         stages: stages,
       );
       if (resultPath == null) {

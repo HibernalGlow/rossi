@@ -14,6 +14,7 @@ import 'package:zephyr/reader/ambient_palette.dart';
 import 'package:zephyr/reader/reader_ambient_background.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
+import 'package:zephyr/page/setting/real_sr/service/manga_colorizer.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
@@ -66,6 +67,8 @@ class GpuPresentController extends ChangeNotifier {
     // 书级开关（含全局那条）变了要当场跟随：没有覆盖的书不该等到重开才生效。
     RealSrBookScope.changes.addListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.addListener(_onDenoiseChanged);
+    MangaColorizer.changes.addListener(_onMangaColorChanged);
+    unawaited(_initMangaColor());
     GpuResampleConfigStore.instance.addListener(_onResampleConfigChanged);
     unawaited(_initUpscaleSetting());
     unawaited(_initDenoiseSetting());
@@ -684,7 +687,9 @@ class GpuPresentController extends ChangeNotifier {
   bool _isUpscaleEnabled = false;
   bool get isDenoiseEnabled => _isDenoiseEnabled;
   bool _isDenoiseEnabled = false;
-  bool get _enhancementEnabled => _isUpscaleEnabled || _isDenoiseEnabled;
+  bool _isMangaColorEnabled = false;
+  bool get _enhancementEnabled =>
+      _isUpscaleEnabled || _isDenoiseEnabled || _isMangaColorEnabled;
 
   Future<void> setDenoiseEnabled(bool enabled) async {
     if (_isDenoiseEnabled == enabled) return;
@@ -956,6 +961,7 @@ class GpuPresentController extends ChangeNotifier {
     RealSrSettings.prefetchChanges.removeListener(_onPrefetchChanged);
     RealSrBookScope.changes.removeListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.removeListener(_onDenoiseChanged);
+    MangaColorizer.changes.removeListener(_onMangaColorChanged);
     GpuResampleConfigStore.instance.removeListener(_onResampleConfigChanged);
     _enhancementQueue.dispose();
     // 离开阅读器：背景层不该继续挂着一份属于这本书的颜色。

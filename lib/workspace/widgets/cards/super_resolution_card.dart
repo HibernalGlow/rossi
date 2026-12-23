@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/super_resolution_section.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/sections/image_denoise_section.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/sections/manga_color_section.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/real_sr_model_management_section.dart';
 import 'package:zephyr/workspace/registry/workspace_card_registry.dart';
 import 'package:zephyr/workspace/widgets/collapsible_card.dart';
@@ -41,6 +42,7 @@ class SuperResolutionCard extends StatelessWidget {
         // 卡片标题行已经写了「AI 超分辨率」，节内不再重复一遍。
         SuperResolutionSection(showTitle: false),
         ImageDenoiseSection(),
+        MangaColorSection(),
         RealSrModelManagementSection(grouped: true),
       ],
     );
