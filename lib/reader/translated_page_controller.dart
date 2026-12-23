@@ -1,6 +1,7 @@
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:zephyr/reader/chapter_pre_translate_controller.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_display_source.dart';
@@ -189,6 +190,7 @@ class TranslatedPageController extends ChangeNotifier {
   void reset() {
     _generation++;
     cancelPrefetch();
+    ChapterPreTranslateController.instance.reset();
     final presenter = _presenter;
     if (presenter is _GpuPresenter) {
       presenter._c.clearTranslationOwnership();
@@ -225,7 +227,8 @@ class TranslatedPageController extends ChangeNotifier {
     // 当前页交互操作绝对优先：立刻取消后台预翻译，不让后台与前台争抢内存与 CPU。
     cancelPrefetch();
     _presenter = presenter;
-    if (presenter.translationOwnedPages.containsKey(index)) {
+    if (presenter.translationOwnedPages.containsKey(index) ||
+        _overlayLabels.containsKey(index)) {
       return _turnOff(index, source, presenter, _generation);
     }
     return _turnOn(index, source, presenter);

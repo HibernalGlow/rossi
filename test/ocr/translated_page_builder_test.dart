@@ -277,7 +277,8 @@ void main() {
 
   test('限幅只改成品，不改分析输入；两档别串缓存', () async {
     final analysis = _FakeAnalyze([_block(_boxA)]);
-    final builder = builderWith(analysis, _FakeTranslate((_) => ['译文']));
+    final translate = _FakeTranslate((_) => ['译文']);
+    final builder = builderWith(analysis, translate);
     final input = await File('${root.path}/original.png')
         .writeAsBytes(await _halftonePng(_pageW, _pageH));
     Future<TranslatedPage> build(int? cap) => builder.build(
@@ -290,7 +291,9 @@ void main() {
     final compact = await build(200);
     expect(full.path, isNot(compact.path));
     expect(analysis.inputPaths, everyElement(input.path));
-    expect(analysis.calls, 2);
+    // 分阶段 OCR/擦字缓存跨限幅档复用，仅重新排版出不同尺寸成品。
+    expect(analysis.calls, 1);
+    expect(translate.calls, 2);
     for (final (path, w, h) in [
       (full.path, 400, 300),
       (compact.path, 200, 150),
@@ -305,7 +308,8 @@ void main() {
     }
     expect((await build(200)).path, compact.path);
     expect((await build(null)).path, full.path);
-    expect(analysis.calls, 2);
+    expect(analysis.calls, 1);
+    expect(translate.calls, 2);
   });
 
   test('再建命中缓存，一次分析都不许重跑', () async {
@@ -336,13 +340,14 @@ void main() {
     // ADR-0018 §决定 3 的「缺失或损坏静默回落」在这里的前一步：
     // 编排层就不该把半张 PNG 当成产物返回。
     final analyze = _FakeAnalyze([_block(_boxA)]);
-    final b = builderWith(analyze, _FakeTranslate((_) => ['是蜥蜴啊']));
+    final translate = _FakeTranslate((_) => ['是蜥蜴啊']);
+    final b = builderWith(analyze, translate);
     final first = await b.build(
       imagePath: 'p.jpg',
       pageIndex: 1,
       config: config,
     );
-    final callsAfterFirst = analyze.calls;
+    final translateCallsAfterFirst = translate.calls;
 
     final file = File(first.path);
     final bytes = await file.readAsBytes();
@@ -356,7 +361,11 @@ void main() {
       pageIndex: 1,
       config: config,
     );
-    expect(analyze.calls, callsAfterFirst + 1, reason: '坏产物命中了缓存 = 把损坏当存在');
+    expect(
+      translate.calls,
+      translateCallsAfterFirst + 1,
+      reason: '坏产物命中了缓存 = 把损坏当存在',
+    );
     expect(second.fromCache, isFalse);
     expect(
       await File(second.path).length(),
@@ -383,7 +392,8 @@ void main() {
 
   test('换目标语言 / 换术语表都必须让缓存失效', () async {
     final analyze = _FakeAnalyze([_block(_boxA)]);
-    final b = builderWith(analyze, _FakeTranslate((_) => ['是蜥蜴啊']));
+    final translate = _FakeTranslate((_) => ['是蜥蜴啊']);
+    final b = builderWith(analyze, translate);
     await b.build(imagePath: 'p.jpg', pageIndex: 0, config: config);
 
     final en = await b.build(
@@ -391,7 +401,8 @@ void main() {
       pageIndex: 0,
       config: config.copyWith(targetLanguage: 'en'),
     );
-    expect(analyze.calls, 2, reason: '语言变了还端旧译，是最难自查的一类错');
+    expect(translate.calls, 2, reason: '语言变了还端旧译，是最难自查的一类错');
+    expect(analyze.calls, 1, reason: '换目标语言应复用分阶段 OCR 与擦字缓存');
     expect(en.fromCache, isFalse);
 
     final glossed = await b.build(
@@ -399,7 +410,8 @@ void main() {
       pageIndex: 0,
       config: config.copyWith(glossary: 'トカゲ=石龙子'),
     );
-    expect(analyze.calls, 3, reason: '术语表进指纹：改一个词就该重译');
+    expect(translate.calls, 3, reason: '术语表进指纹：改一个词就该重译');
+    expect(analyze.calls, 1, reason: '改术语表应复用分阶段 OCR 与擦字缓存');
     expect(glossed.fromCache, isFalse);
   });
 

@@ -35,6 +35,8 @@ class OnlineTranslatedPageTrack extends ChangeNotifier {
   factory OnlineTranslatedPageTrack.forTest() => OnlineTranslatedPageTrack._();
 
   String? _scope;
+  int _totalPages = 0;
+  Future<String?> Function(int index)? _pagePathResolver;
 
   /// 槽位 → 显示用哪张图。成品页被登记之后就落在这里。
   final Map<int, String> _displayed = <int, String>{};
@@ -53,10 +55,38 @@ class OnlineTranslatedPageTrack extends ChangeNotifier {
 
   String? get scope => _scope;
 
-  /// 当前是不是一个在线漫画页（正文画过至少一页才有）。
+  /// 当前是不是一个在线漫画页（正文画过至少一页或章节已注册才有）。
   bool get hasScope => _scope != null;
 
+  /// 当前在线章节的总页数（供整章预翻译与自动向后预热使用）。
+  int get totalPages {
+    if (_totalPages > 0) return _totalPages;
+    if (_sourcePaths.isEmpty) return 0;
+    var maxIndex = 0;
+    for (final key in _sourcePaths.keys) {
+      if (key > maxIndex) maxIndex = key;
+    }
+    return maxIndex + 1;
+  }
+
   Map<int, String> get translationOwnedPages => _overrides;
+
+  /// 注册当前在线章节的元信息与按页原图解析器（Rossi 插件漫画与 Ptilo 外部画廊共用）。
+  ///
+  /// 使整章预翻译与后台预热可以在用户尚未翻到某一页之前，通过 `getCachePicture`
+  /// 拉取该页本地缓存文件并提前完成 OCR / 擦字 / 翻译。
+  void registerChapter({
+    required String scope,
+    required int totalPages,
+    Future<String?> Function(int index)? pagePathResolver,
+  }) {
+    _bindScope(scope);
+    final changed =
+        _totalPages != totalPages || _pagePathResolver != pagePathResolver;
+    _totalPages = totalPages;
+    _pagePathResolver = pagePathResolver;
+    if (changed) _scheduleWakeup();
+  }
 
   /// 这一页**画面上**当前是不是就是那张成品页。
   ///
@@ -93,6 +123,26 @@ class OnlineTranslatedPageTrack extends ChangeNotifier {
 
   String? sourcePathFor(int index) => _sourcePaths[index];
 
+  /// 解析第 [index] 页的原图本地路径：优先复用显示端已上报的路径，
+  /// 尚未翻到时通过章节注册的 [pagePathResolver] 异步下载/取缓存。
+  Future<String?> resolveSourcePathFor(int index) async {
+    final existing = _sourcePaths[index];
+    if (existing != null &&
+        existing.isNotEmpty &&
+        await File(existing).exists()) {
+      return existing;
+    }
+    final resolver = _pagePathResolver;
+    if (resolver == null) return existing;
+    final boundScope = _scope;
+    final resolved = await resolver(index);
+    if (resolved == null || resolved.isEmpty || resolved == '404') return null;
+    if (_scope == boundScope) {
+      _sourcePaths[index] = resolved;
+    }
+    return resolved;
+  }
+
   /// 认领这一页：显示端从此画 [artifactPath]。
   void claim(int index, String artifactPath) {
     if (_overrides[index] == artifactPath) return;
@@ -118,6 +168,8 @@ class OnlineTranslatedPageTrack extends ChangeNotifier {
     if (_scope == next) return;
     final hadPrevious = _scope != null;
     _scope = next;
+    _totalPages = 0;
+    _pagePathResolver = null;
     _displayed.clear();
     _sourcePaths.clear();
     _overrides.clear();

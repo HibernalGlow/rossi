@@ -9,6 +9,7 @@ import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
+import 'package:zephyr/src/rust/api/ocr.dart';
 
 /// 成品页缓存的 key 口径（ADR-0018 §决定 3）。
 ///
@@ -314,18 +315,227 @@ class TranslatedPageCache {
     await tmp.rename(target.path);
   }
 
+  static const _ocrStageRootDirName = '_ocr_stages';
+
+  /// 分阶段预处理（OCR / 擦字）的独立缓存键：仅依赖识别模型版本与章节作用域，
+  /// **不依赖翻译引擎、目标语言、端点或术语表**。
+  /// 切换翻译引擎、修改术语表或翻译失败重试时，可直接复用盘上的 OCR 与擦字底图，
+  /// 避免重复跑十几秒的本地检测/识别/LaMa。
+  static Future<({String fingerprint, String label})> describeOcrStage({
+    String? cacheScope,
+    String? modelTag,
+  }) async {
+    final tag =
+        modelTag ??
+        await OcrCtcModels.versionTag(
+          await OcrSettings.loadRecognizerProfile(),
+        );
+    final entries = <String, String>{
+      'models': tag,
+      if (cacheScope != null && cacheScope.isNotEmpty) 'scope': cacheScope,
+    };
+    final fingerprint = entries.entries
+        .map((e) => '${e.key}=${e.value}')
+        .join('|');
+    final hash = sha1
+        .convert(utf8.encode(fingerprint))
+        .toString()
+        .substring(0, 10);
+    return (fingerprint: fingerprint, label: 'ocr_$hash');
+  }
+
+  static Future<Directory> ocrStageDirectory(String stageLabel) async =>
+      Directory(
+        p.join(
+          (await OcrService.outputRoot()).path,
+          _ocrStageRootDirName,
+          stageLabel,
+        ),
+      );
+
+  static Future<File> ocrFile({
+    required String stageLabel,
+    required int pageIndex,
+  }) async => File(
+    p.join((await ocrStageDirectory(stageLabel)).path, 'p$pageIndex.ocr.json'),
+  );
+
+  static Future<File> stageErasedBaseFile({
+    required String stageLabel,
+    required int pageIndex,
+  }) async => File(
+    p.join((await ocrStageDirectory(stageLabel)).path, 'p$pageIndex.erased.png'),
+  );
+
+  /// 原子写入分阶段 OCR 结果（`p<N>.ocr.json`）。
+  static Future<void> writeOcrResult({
+    required String stageLabel,
+    required int pageIndex,
+    required OcrPageResult result,
+    String? fingerprint,
+  }) async {
+    final dir = await ocrStageDirectory(stageLabel);
+    await dir.create(recursive: true);
+    final payload = <String, dynamic>{
+      'v': 1,
+      'pageWidth': result.pageWidth,
+      'pageHeight': result.pageHeight,
+      'detectMs': result.detectMs.toInt(),
+      'recognizeMs': result.recognizeMs.toInt(),
+      'inpaintMs': result.inpaintMs.toInt(),
+      'stageEps': <String, dynamic>{
+        'detect': result.stageEps.detect,
+        'recognize': result.stageEps.recognize,
+        if (result.stageEps.inpaint != null) 'inpaint': result.stageEps.inpaint,
+      },
+      'blocks': <Map<String, dynamic>>[
+        for (final b in result.blocks)
+          <String, dynamic>{
+            'quad': b.quad.toList(growable: false),
+            'text': b.text,
+            'boxes': b.boxes,
+            'truncated': b.truncated,
+          },
+      ],
+    };
+    await _writeAtomically(
+      await ocrFile(stageLabel: stageLabel, pageIndex: pageIndex),
+      Uint8List.fromList(utf8.encode(jsonEncode(payload))),
+    );
+    if (fingerprint != null) await _recordFingerprint(dir, fingerprint);
+  }
+
+  /// 读取分阶段 OCR 缓存；损坏或缺失时返回 null。
+  static Future<OcrPageResult?> readOcrResult({
+    required String stageLabel,
+    required int pageIndex,
+  }) async {
+    final file = await ocrFile(stageLabel: stageLabel, pageIndex: pageIndex);
+    if (!await file.exists()) return null;
+    try {
+      final raw = jsonDecode(await file.readAsString());
+      if (raw is! Map<String, dynamic>) return null;
+      final pageWidth = (raw['pageWidth'] as num?)?.toInt() ?? 0;
+      final pageHeight = (raw['pageHeight'] as num?)?.toInt() ?? 0;
+      if (pageWidth <= 0 || pageHeight <= 0) return null;
+      final rawBlocks = raw['blocks'];
+      if (rawBlocks is! List) return null;
+      final blocks = <OcrBlock>[];
+      for (final item in rawBlocks) {
+        if (item is! Map) continue;
+        final rawQuad = item['quad'];
+        if (rawQuad is! List || rawQuad.length != 8) continue;
+        final quad = Float32List.fromList([
+          for (final v in rawQuad) (v as num).toDouble(),
+        ]);
+        blocks.add(
+          OcrBlock(
+            quad: quad,
+            text: (item['text'] as String?) ?? '',
+            boxes: (item['boxes'] as num?)?.toInt() ?? 1,
+            truncated: item['truncated'] == true,
+          ),
+        );
+      }
+      final epsMap = raw['stageEps'] as Map?;
+      final eps = OcrStageEps(
+        detect: (epsMap?['detect'] as String?) ?? 'cache',
+        recognize: (epsMap?['recognize'] as String?) ?? 'cache',
+        inpaint: epsMap?['inpaint'] as String?,
+      );
+      return OcrPageResult(
+        blocks: blocks,
+        pageWidth: pageWidth,
+        pageHeight: pageHeight,
+        detectMs: BigInt.from((raw['detectMs'] as num?)?.toInt() ?? 0),
+        recognizeMs: BigInt.from((raw['recognizeMs'] as num?)?.toInt() ?? 0),
+        inpaintMs: BigInt.from((raw['inpaintMs'] as num?)?.toInt() ?? 0),
+        erasedPath: null,
+        stageEps: eps,
+      );
+    } catch (_) {
+      return null;
+    }
+  }
+
+  /// 原子写入分阶段擦字底图（`p<N>.erased.png`），供后续翻译/重译直接复用。
+  static Future<File> writeStageErasedBase({
+    required String stageLabel,
+    required int pageIndex,
+    required File erasedFile,
+  }) async {
+    final dir = await ocrStageDirectory(stageLabel);
+    await dir.create(recursive: true);
+    final target = await stageErasedBaseFile(
+      stageLabel: stageLabel,
+      pageIndex: pageIndex,
+    );
+    final tmp = File('${target.path}.copy_${pid}_${_copyRevision++}');
+    try {
+      await erasedFile.copy(tmp.path);
+      await tmp.rename(target.path);
+    } finally {
+      if (await tmp.exists()) await tmp.delete();
+    }
+    return target;
+  }
+
+  static Future<bool> hasStageErasedBase({
+    required String stageLabel,
+    required int pageIndex,
+  }) async {
+    final file = await stageErasedBaseFile(
+      stageLabel: stageLabel,
+      pageIndex: pageIndex,
+    );
+    return await file.exists() && await file.length() >= _minPngBytes;
+  }
+
+  /// 查询某页分阶段预处理状态（OCR / 擦字 / 翻译成品或叠层）。
+  static Future<({bool hasOcr, bool hasInpaint, bool hasTranslation})>
+  stageStatus({
+    required String stageLabel,
+    required String? translateLabel,
+    required int pageIndex,
+  }) async {
+    final ocrExists = await (await ocrFile(
+      stageLabel: stageLabel,
+      pageIndex: pageIndex,
+    )).exists();
+    final inpaintExists = await hasStageErasedBase(
+      stageLabel: stageLabel,
+      pageIndex: pageIndex,
+    );
+    var hasTranslation = false;
+    if (translateLabel != null && translateLabel.isNotEmpty) {
+      hasTranslation =
+          await isUsable(label: translateLabel, pageIndex: pageIndex) ||
+          await overlayDisplayable(label: translateLabel, pageIndex: pageIndex);
+    }
+    return (
+      hasOcr: ocrExists,
+      hasInpaint: inpaintExists,
+      hasTranslation: hasTranslation,
+    );
+  }
+
   /// 已生成的成品页数：设置页用它显示「已生成 N 张」，也决定「清空」要不要亮着。
   static Future<int> pageCount() async {
     final root = await OcrService.outputRoot();
     if (!await root.exists()) return 0;
     final legacyDir = p.join(root.path, _legacyDegradedDirName);
+    final ocrStageDir = p.join(root.path, _ocrStageRootDirName);
     var count = 0;
     await for (final e in root.list(recursive: true, followLinks: false)) {
       // 老版本降级档留下的那张没翻译，报进「已生成」就是谎报产物。
-      // 擦字底图也不算产物：它是叠层的中间像素，一页的成品只该被数一次。
+      // 擦字底图与分阶段 OCR 中间目录也不算成品：一页的成品只该被数一次。
       if (e is! File || !e.path.endsWith('.png')) continue;
-      if (e.path.endsWith('.base.png')) continue;
-      if (p.isWithin(legacyDir, e.path)) continue;
+      if (e.path.endsWith('.base.png') || e.path.endsWith('.erased.png')) {
+        continue;
+      }
+      if (p.isWithin(legacyDir, e.path) || p.isWithin(ocrStageDir, e.path)) {
+        continue;
+      }
       count++;
     }
     return count;

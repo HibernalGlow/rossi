@@ -31,6 +31,40 @@ extension TranslatedPageStageLabel on TranslatedPageStage {
   };
 }
 
+/// 分阶段预处理目标：支持只跑 OCR、OCR+擦字、或完整翻译（三阶段各自独立落盘并可复用）。
+enum TranslationPreprocessStage { ocr, inpaint, translate }
+
+extension TranslationPreprocessStageLabel on TranslationPreprocessStage {
+  String label() => switch (this) {
+    TranslationPreprocessStage.ocr => '仅 OCR 识别',
+    TranslationPreprocessStage.inpaint => 'OCR + 擦字',
+    TranslationPreprocessStage.translate => '完整翻译',
+  };
+
+  String shortLabel() => switch (this) {
+    TranslationPreprocessStage.ocr => '仅 OCR',
+    TranslationPreprocessStage.inpaint => 'OCR+擦字',
+    TranslationPreprocessStage.translate => '完整翻译',
+  };
+}
+
+/// 单页分阶段预处理的返回结果。
+class StagePreprocessOutcome {
+  const StagePreprocessOutcome({
+    required this.stage,
+    required this.fromCache,
+    required this.hasText,
+    required this.blockCount,
+    this.elapsed = Duration.zero,
+  });
+
+  final TranslationPreprocessStage stage;
+  final bool fromCache;
+  final bool hasText;
+  final int blockCount;
+  final Duration elapsed;
+}
+
 /// 中途放弃（翻页翻走了、用户关了开关）。只在**阶段之间**生效：
 /// 检测/识别/擦字是一次过桥的整段调用，Rust 侧没有协作式取消点。
 class TranslatedPageCancelled implements Exception {
@@ -240,6 +274,142 @@ class TranslatedPageBuilder {
     );
   }
 
+  /// 分阶段预处理单页：
+  /// - [TranslationPreprocessStage.ocr]：仅执行检测 + 识别并写入 `p<N>.ocr.json`（不跑 LaMa，不发翻译请求）；
+  /// - [TranslationPreprocessStage.inpaint]：执行 OCR + LaMa 擦字并写入 `p<N>.ocr.json` 与 `p<N>.erased.png`（不发翻译请求）；
+  /// - [TranslationPreprocessStage.translate]：复用前两阶段已落盘产物并完成翻译与回填排版。
+  Future<StagePreprocessOutcome> preprocessStage({
+    required String imagePath,
+    required int pageIndex,
+    required OcrTranslationConfig config,
+    required TranslationPreprocessStage targetStage,
+    void Function(TranslatedPageStage stage)? onStage,
+    void Function(String message)? onNotice,
+    bool Function()? shouldCancel,
+    bool force = false,
+    bool retainErasedBase = false,
+    bool cleanBaseForBaked = false,
+    int? renderMaxSide,
+    bool skipInpaint = false,
+  }) async {
+    final clock = Stopwatch()..start();
+    if (targetStage == TranslationPreprocessStage.translate) {
+      final out = await build(
+        imagePath: imagePath,
+        pageIndex: pageIndex,
+        config: config,
+        onStage: onStage,
+        onNotice: onNotice,
+        shouldCancel: shouldCancel,
+        force: force,
+        retainErasedBase: retainErasedBase,
+        cleanBaseForBaked: cleanBaseForBaked,
+        renderMaxSide: renderMaxSide,
+        skipInpaint: skipInpaint,
+      );
+      return StagePreprocessOutcome(
+        stage: TranslationPreprocessStage.translate,
+        fromCache: out.fromCache,
+        hasText: out.hasText,
+        blockCount: out.blockCount,
+        elapsed: out.elapsed,
+      );
+    }
+
+    final page = OcrLog.page(pageIndex);
+    if (shouldCancel?.call() ?? false) {
+      OcrLog.add('$page 分阶段预处理已取消（${targetStage.shortLabel()}）');
+      throw TranslatedPageCancelled();
+    }
+
+    final stageKey = await TranslatedPageCache.describeOcrStage(
+      cacheScope: config.cacheScope,
+    );
+    final needInpaint =
+        targetStage == TranslationPreprocessStage.inpaint && !skipInpaint;
+
+    if (!force) {
+      final cachedOcr = await TranslatedPageCache.readOcrResult(
+        stageLabel: stageKey.label,
+        pageIndex: pageIndex,
+      );
+      if (cachedOcr != null) {
+        if (!needInpaint || cachedOcr.blocks.isEmpty) {
+          onStage?.call(TranslatedPageStage.cacheHit);
+          OcrLog.add(
+            '$page 分阶段缓存命中（${targetStage.shortLabel()}，${cachedOcr.blocks.length} 块）',
+          );
+          return StagePreprocessOutcome(
+            stage: targetStage,
+            fromCache: true,
+            hasText: cachedOcr.blocks.isNotEmpty,
+            blockCount: cachedOcr.blocks.length,
+            elapsed: clock.elapsed,
+          );
+        }
+        final hasBase = await TranslatedPageCache.hasStageErasedBase(
+          stageLabel: stageKey.label,
+          pageIndex: pageIndex,
+        );
+        if (hasBase) {
+          onStage?.call(TranslatedPageStage.cacheHit);
+          OcrLog.add(
+            '$page 分阶段缓存命中（OCR+擦字，${cachedOcr.blocks.length} 块）',
+          );
+          return StagePreprocessOutcome(
+            stage: TranslationPreprocessStage.inpaint,
+            fromCache: true,
+            hasText: cachedOcr.blocks.isNotEmpty,
+            blockCount: cachedOcr.blocks.length,
+            elapsed: clock.elapsed,
+          );
+        }
+      }
+    }
+
+    onStage?.call(TranslatedPageStage.analyzing);
+    final ep = await OcrSettings.loadEp();
+    final scratch = needInpaint
+        ? await Directory.systemTemp.createTemp('rossi_ocr_stage_')
+        : null;
+    try {
+      final erasedPath = scratch == null
+          ? null
+          : p.join(scratch.path, 'erased_p$pageIndex.png');
+      final rawResult = await _analyze(imagePath, erasedPath, ep);
+      await TranslatedPageCache.writeOcrResult(
+        stageLabel: stageKey.label,
+        pageIndex: pageIndex,
+        result: rawResult,
+        fingerprint: stageKey.fingerprint,
+      );
+      if (needInpaint &&
+          rawResult.erasedPath != null &&
+          await File(rawResult.erasedPath!).exists()) {
+        await TranslatedPageCache.writeStageErasedBase(
+          stageLabel: stageKey.label,
+          pageIndex: pageIndex,
+          erasedFile: File(rawResult.erasedPath!),
+        );
+      }
+      OcrLog.add(
+        '$page 分阶段预处理完成（${targetStage.shortLabel()}）：'
+        '${rawResult.blocks.length} 块，用时 ${clock.elapsedMilliseconds} ms',
+      );
+      return StagePreprocessOutcome(
+        stage: targetStage,
+        fromCache: false,
+        hasText: rawResult.blocks.isNotEmpty,
+        blockCount: rawResult.blocks.length,
+        elapsed: clock.elapsed,
+      );
+    } finally {
+      if (scratch != null && await scratch.exists()) {
+        await scratch.delete(recursive: true);
+      }
+    }
+  }
+
   Future<TranslatedPage> build({
     required String imagePath,
     required int pageIndex,
@@ -355,13 +525,78 @@ class TranslatedPageBuilder {
     // 缓存目录里只留成品，免得用户看到两类分不清的 PNG。
     final scratch = await Directory.systemTemp.createTemp('rossi_ocr_erase_');
     try {
-      final erasedPath = skipInpaint
+      final stageKey = await TranslatedPageCache.describeOcrStage(
+        cacheScope: config.cacheScope,
+      );
+      String? erasedPath = skipInpaint
           ? null
           : p.join(scratch.path, 'erased_p$pageIndex.png');
+
+      // 分阶段缓存复用：若盘上已有同作用域的 OCR（与擦字底图），直接跳过本地检测/识别/LaMa，
+      // 切引擎、改术语表或翻译失败重试时从翻译阶段续跑。
+      OcrPageResult? reusedStageOcr;
+      if (!force && precomputedOcr == null) {
+        final cachedOcr = await TranslatedPageCache.readOcrResult(
+          stageLabel: stageKey.label,
+          pageIndex: pageIndex,
+        );
+        if (cachedOcr != null) {
+          if (skipInpaint || cachedOcr.blocks.isEmpty) {
+            reusedStageOcr = cachedOcr;
+          } else if (await TranslatedPageCache.hasStageErasedBase(
+            stageLabel: stageKey.label,
+            pageIndex: pageIndex,
+          )) {
+            final stageBase = await TranslatedPageCache.stageErasedBaseFile(
+              stageLabel: stageKey.label,
+              pageIndex: pageIndex,
+            );
+            erasedPath = stageBase.path;
+            reusedStageOcr = OcrPageResult(
+              blocks: cachedOcr.blocks,
+              pageWidth: cachedOcr.pageWidth,
+              pageHeight: cachedOcr.pageHeight,
+              detectMs: cachedOcr.detectMs,
+              recognizeMs: cachedOcr.recognizeMs,
+              inpaintMs: cachedOcr.inpaintMs,
+              erasedPath: stageBase.path,
+              stageEps: cachedOcr.stageEps,
+            );
+          }
+        }
+      }
+
       // `precomputedOcr` 供 `.mokuro` 导入直通使用：在不需擦字（如双语台词栏）时零耗时跳过本地 OCR。
-      final rawResult = (precomputedOcr != null && skipInpaint)
-          ? precomputedOcr
-          : await _analyze(imagePath, erasedPath, ep);
+      final OcrPageResult rawResult;
+      if (precomputedOcr != null && skipInpaint) {
+        rawResult = precomputedOcr;
+      } else if (reusedStageOcr != null) {
+        rawResult = reusedStageOcr;
+        OcrLog.add(
+          '$page 复用分阶段缓存（跳过检测/识别${skipInpaint ? '' : '/擦字'}，${rawResult.blocks.length} 块）',
+        );
+      } else {
+        rawResult = await _analyze(imagePath, erasedPath, ep);
+        try {
+          await TranslatedPageCache.writeOcrResult(
+            stageLabel: stageKey.label,
+            pageIndex: pageIndex,
+            result: rawResult,
+            fingerprint: stageKey.fingerprint,
+          );
+          if (!skipInpaint &&
+              rawResult.erasedPath != null &&
+              await File(rawResult.erasedPath!).exists()) {
+            await TranslatedPageCache.writeStageErasedBase(
+              stageLabel: stageKey.label,
+              pageIndex: pageIndex,
+              erasedFile: File(rawResult.erasedPath!),
+            );
+          }
+        } catch (error) {
+          OcrLog.add('$page 写入分阶段 OCR 缓存失败（不影响本次出图）', error: error);
+        }
+      }
       var resolvedBlocks = rawResult.blocks;
       final eps = rawResult.stageEps;
       OcrLog.add(

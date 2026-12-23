@@ -82,12 +82,12 @@ class OnlineTranslatedPageInput implements PageSource, TranslationScopeBearing {
   String? get translationCacheScope => _track.scope;
 
   @override
-  Future<String?> getPageFilePath(int index) async =>
-      _track.sourcePathFor(index);
+  Future<String?> getPageFilePath(int index) =>
+      _track.resolveSourcePathFor(index);
 
   @override
   Future<Uint8List?> getPageBytes(int index) async {
-    final source = _track.sourcePathFor(index);
+    final source = await _track.resolveSourcePathFor(index);
     if (source == null) return null;
     final file = File(source);
     if (!await file.exists()) return null;
@@ -95,13 +95,13 @@ class OnlineTranslatedPageInput implements PageSource, TranslationScopeBearing {
   }
 
   Never _notOnThisRoute() =>
-      throw UnsupportedError('在线译文的输入视图只提供文件路径；页表与解码属于 PictureBloc 那条路。');
+      throw UnsupportedError('在线译文的输入视图只提供文件路径与总页数；页表与解码属于 PictureBloc 那条路。');
 
   @override
   List<PageRef> get pages => _notOnThisRoute();
 
   @override
-  int get pageCount => _notOnThisRoute();
+  int get pageCount => _track.totalPages;
 
   @override
   RasterTargetRef? rasterTargetFor(int index) => _notOnThisRoute();
