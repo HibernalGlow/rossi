@@ -74,4 +74,91 @@ void main() {
     await list.jumpToPage(12);
     expect(list.state.list.first.id, '12-0');
   });
+
+  test('跨页重复漫画自动去重，仅追加新条目并保持页码边界准确', () async {
+    final list = cubit((page) async {
+      final ids = switch (page) {
+        1 => ['a', 'b', 'c'],
+        2 => ['b', 'c', 'd', 'e'],
+        _ => ['e', 'f'],
+      };
+      return {
+        'source': 'plugin',
+        'data': {
+          'items': [
+            for (final id in ids)
+              {
+                'source': 'plugin',
+                'id': id,
+                'title': 'Book $id',
+                'cover': {'id': id, 'url': '', 'path': '', 'extern': {}},
+                'metadata': [],
+              },
+          ],
+          'hasReachedMax': false,
+        },
+      };
+    });
+    addTearDown(list.close);
+    await list.loadInitial();
+    await list.loadMore();
+    await list.loadMore();
+    expect(list.state.list.map((e) => e.id).toList(), [
+      'a',
+      'b',
+      'c',
+      'd',
+      'e',
+      'f',
+    ]);
+    expect(list.pageForIndex(2), 1);
+    expect(list.pageForIndex(3), 2);
+    expect(list.pageForIndex(4), 2);
+    expect(list.pageForIndex(5), 3);
+  });
+
+  test('整页全部重复时停止继续翻页，避免无限重复追加', () async {
+    final requests = <int>[];
+    final list = cubit((page) async {
+      requests.add(page);
+      return response(1, count: 3);
+    });
+    addTearDown(list.close);
+    await list.loadInitial();
+    await list.loadMore();
+    await list.loadMore();
+    expect(requests, [1, 2]);
+    expect(list.state.list.map((e) => e.id).toList(), ['1-0', '1-1', '1-2']);
+    expect(list.state.hasReachedMax, isTrue);
+  });
+
+  test('支持 data.paging 中的 hasReachedMax 与 pages 字段', () async {
+    final requests = <int>[];
+    final list = cubit((page) async {
+      requests.add(page);
+      return {
+        'source': 'plugin',
+        'data': {
+          'items': [
+            {
+              'source': 'plugin',
+              'id': '$page-0',
+              'title': 'Book $page-0',
+              'cover': {'id': '$page-0', 'url': '', 'path': '', 'extern': {}},
+              'metadata': [],
+            },
+          ],
+          'paging': {'page': page, 'pages': 2, 'hasReachedMax': page >= 2},
+        },
+      };
+    });
+    addTearDown(list.close);
+    await list.loadInitial();
+    expect(list.totalPages, 2);
+    expect(list.state.hasReachedMax, isFalse);
+    await list.loadMore();
+    expect(list.state.hasReachedMax, isTrue);
+    await list.loadMore();
+    expect(requests, [1, 2]);
+  });
 }

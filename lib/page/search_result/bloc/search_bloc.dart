@@ -186,7 +186,12 @@ class SearchBloc extends Bloc<SearchEvent, SearchState> {
           state.copyWith(
             status: SearchStatus.getMoreFailure,
             comics: blocState.visibleComics,
-            searchEvent: event,
+            searchEvent: event.copyWith(
+              page: blocState.pagesCount,
+              searchStates: event.searchStates.copyWith(
+                pluginExtern: blocState.pluginExtern,
+              ),
+            ),
             result: normalizeSearchErrorMessage(e),
           ),
         );

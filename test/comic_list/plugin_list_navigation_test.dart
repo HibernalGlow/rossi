@@ -201,23 +201,40 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('同一本漫画跨页重复时页码仍按可见条目下标走', (tester) async {
+  testWidgets('同一本漫画跨页重复时去重后页码仍按可见条目下标走', (tester) async {
     SharedPreferences.setMockInitialValues({});
-    // 每页都发同一批 id：key 全撞车。按 key 反查只会一直读到最后一页，
-    // 页码就会在整段滚动里钉死不动。
+    // 相邻两页存在重叠条目（榜单/最新更新导致条目下移）：重复项被去重，
+    // 新条目继续归属第 2/3 页，页码仍按实际可见条目下标推进。
     final list = cubit((page) async {
-      final data = response(page, count: 6);
-      final items = (data['data']! as Map)['items']! as List;
-      for (final item in items.cast<Map<String, dynamic>>()) {
-        final id = item['id']!.toString().split('-').last;
-        item['id'] = id;
-        (item['cover']! as Map)['id'] = id;
-      }
-      return data;
+      final start = (page - 1) * 4;
+      return {
+        'source': 'plugin',
+        'data': {
+          'items': [
+            for (var i = 0; i < 6; i++)
+              {
+                'source': 'plugin',
+                'id': '${start + i}',
+                'title': 'Book ${start + i}',
+                'cover': {
+                  'id': '${start + i}',
+                  'url': '',
+                  'path': '',
+                  'extern': {},
+                },
+                'metadata': [],
+              },
+          ],
+          'hasReachedMax': false,
+        },
+      };
     });
     await list.loadInitial();
     await list.loadMore();
     await list.loadMore();
+    expect(list.state.list.map((e) => e.id).toList(), [
+      for (var i = 0; i < 14; i++) '$i',
+    ]);
     final nav = PluginListNavigationController();
     final scroll = ScrollController();
     final registry = LibraryViewportRegistry();
@@ -235,7 +252,7 @@ void main() {
               child: ListView.builder(
                 controller: scroll,
                 itemExtent: 100,
-                itemCount: 18,
+                itemCount: list.state.list.length,
                 itemBuilder: (_, index) {
                   final item = list.state.list[index];
                   return LibraryViewportAnchor(
@@ -253,9 +270,9 @@ void main() {
     );
     await frames(tester);
     expect(nav.currentPage, 1);
-    scroll.jumpTo(800);
+    scroll.jumpTo(700);
     await frames(tester);
-    expect(nav.currentPage, 2, reason: '第 8 个条目属于第 2 页');
+    expect(nav.currentPage, 2, reason: '第 7 个条目属于第 2 页');
     scroll.jumpTo(0);
     await frames(tester);
     expect(nav.currentPage, 1);

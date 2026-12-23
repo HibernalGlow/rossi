@@ -13,10 +13,13 @@ class UnifiedPluginSearchPaging {
   final int total;
   final bool hasReachedMax;
 
-  factory UnifiedPluginSearchPaging.fromMap(Map<String, dynamic> map) {
+  factory UnifiedPluginSearchPaging.fromMap(
+    Map<String, dynamic> map, {
+    int fallbackPage = 1,
+  }) {
     return UnifiedPluginSearchPaging(
-      page: _toInt(map['page'], 1),
-      pages: _toInt(map['pages'], 1),
+      page: _toInt(map['page'], fallbackPage),
+      pages: _toInt(map['pages'], fallbackPage),
       total: _toInt(map['total'], 0),
       hasReachedMax: map['hasReachedMax'] == true,
     );
@@ -62,6 +65,7 @@ class UnifiedPluginSearchResponse {
   factory UnifiedPluginSearchResponse.fromMap(
     Map<String, dynamic> map, {
     required String source,
+    int fallbackPage = 1,
   }) {
     final data = asJsonMap(map['data']);
     final pagingMap = data.isNotEmpty
@@ -78,7 +82,10 @@ class UnifiedPluginSearchResponse {
     return UnifiedPluginSearchResponse(
       source: source.trim(),
       extern: asJsonMap(map['extern']),
-      paging: UnifiedPluginSearchPaging.fromMap(pagingMap),
+      paging: UnifiedPluginSearchPaging.fromMap(
+        pagingMap,
+        fallbackPage: fallbackPage,
+      ),
       items: itemList,
     );
   }

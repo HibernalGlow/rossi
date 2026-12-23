@@ -787,9 +787,11 @@ class _SearchResultPageState extends State<_SearchResultPage>
             !(retry && state.status == SearchStatus.getMoreFailure))) {
       return;
     }
+    final baseEvent = state.searchEvent;
+    searchEvent = baseEvent;
     context.read<SearchBloc>().add(
-      searchEvent.copyWith(
-        page: searchEvent.page + 1,
+      baseEvent.copyWith(
+        page: baseEvent.page + 1,
         status: SearchStatus.loadingMore,
       ),
     );

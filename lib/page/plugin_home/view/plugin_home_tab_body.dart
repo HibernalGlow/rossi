@@ -114,7 +114,7 @@ class _PluginHomeSceneBody extends StatelessWidget {
       key: ValueKey('${request.fnPath}_${listCore}_$listExtern'),
       pluginId: from,
       fnPath: request.fnPath,
-      coreBuilder: (page) => {'page': page, ...listCore},
+      coreBuilder: (page) => {...listCore, 'page': page},
       externBuilder: (_) => listExtern,
       suppressNeedLoginEvent: true,
       detailed: context

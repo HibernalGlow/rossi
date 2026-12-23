@@ -28,17 +28,51 @@ Future<BlocState> getPluginSearchResult(
   final parsed = UnifiedPluginSearchResponse.fromMap(
     response.data,
     source: response.source,
+    fallbackPage: event.page,
   );
 
+  return applyPluginSearchResponse(event, blocState, parsed);
+}
+
+BlocState applyPluginSearchResponse(
+  SearchEvent event,
+  BlocState blocState,
+  UnifiedPluginSearchResponse parsed,
+) {
   final list = parsed.items
       .map((item) => _toUnifiedComic(item, event.page, parsed.source))
       .toList();
 
-  blocState.pagesCount = parsed.paging.page;
-  blocState.hasReachedMax = parsed.paging.hasReachedMax;
-  blocState.comics = [...blocState.comics, ...list];
+  final seenKeys = <String>{
+    for (final existing in blocState.comics) ?_searchComicDedupeKey(existing),
+  };
+  final uniqueList = <ComicNumber>[];
+  for (final item in list) {
+    final key = _searchComicDedupeKey(item);
+    if (key != null && !seenKeys.add(key)) {
+      continue;
+    }
+    uniqueList.add(item);
+  }
+
+  final resolvedPage = parsed.paging.page > 0 ? parsed.paging.page : event.page;
+  blocState.pagesCount =
+      event.status == SearchStatus.loadingMore && resolvedPage < event.page
+      ? event.page
+      : resolvedPage;
+  blocState.hasReachedMax =
+      parsed.paging.hasReachedMax ||
+      list.isEmpty ||
+      (event.status == SearchStatus.loadingMore && uniqueList.isEmpty);
+  blocState.comics = [...blocState.comics, ...uniqueList];
   blocState.pluginExtern = parsed.extern;
   return blocState;
+}
+
+String? _searchComicDedupeKey(ComicNumber item) {
+  final id = item.comic.id.trim();
+  if (id.isEmpty) return null;
+  return '${item.comic.source.trim()}:$id';
 }
 
 ComicNumber _toUnifiedComic(

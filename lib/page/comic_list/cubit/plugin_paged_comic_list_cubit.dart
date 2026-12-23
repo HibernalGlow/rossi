@@ -36,8 +36,15 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
   /// 可注入请求消费者，分页策略测试不需要启动 QuickJS。
   final Future<Map<String, dynamic>> Function(int page)? pageFetcher;
   final _pageStarts = <int, int>{};
+  Map<String, dynamic> _lastExtern = const <String, dynamic>{};
   int _generation = 0;
   int? totalPages;
+
+  static String? _dedupeKey(UnifiedComicListItem item) {
+    final id = item.id.trim();
+    if (id.isEmpty) return null;
+    return '${item.source.trim()}:$id';
+  }
 
   int pageForIndex(int index) {
     var page = _pageStarts.keys.firstOrNull ?? state.page;
@@ -73,6 +80,7 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
     }
     final generation = ++_generation;
     _pageStarts.clear();
+    _lastExtern = const <String, dynamic>{};
     totalPages = null;
     _safeEmit(
       state.copyWith(
@@ -119,6 +127,10 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
       if (resolvedFnPath.isEmpty) {
         throw StateError('插件列表请求缺少 fnPath: pluginId=$pluginId');
       }
+      final baseExtern = externBuilder(page);
+      final requestExtern = append && _lastExtern.isNotEmpty
+          ? <String, dynamic>{...baseExtern, ..._lastExtern}
+          : baseExtern;
       final UnifiedPluginResult pluginResponse = pageFetcher != null
           ? UnifiedPluginResult(
               source: pluginId,
@@ -128,7 +140,7 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
               pluginId: pluginId,
               fnPath: resolvedFnPath,
               core: coreBuilder(page),
-              extern: externBuilder(page),
+              extern: requestExtern,
               suppressNeedLoginEvent: suppressNeedLoginEvent,
             );
       if (isClosed || generation != _generation) return;
@@ -136,7 +148,11 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
         pluginResponse.data,
         source: pluginResponse.source,
       );
+      if (envelope.extern.isNotEmpty) {
+        _lastExtern = Map<String, dynamic>.from(envelope.extern);
+      }
       final data = asJsonMap(envelope.data);
+      final paging = asJsonMap(data['paging']);
       final source = pluginResponse.source.trim().isNotEmpty
           ? pluginResponse.source.trim()
           : pluginId;
@@ -165,19 +181,37 @@ class PluginPagedComicListCubit extends Cubit<PluginPagedComicListState> {
         }
       }
 
-      final mergedList = [...currentList, ...nextItems];
+      final seenKeys = <String>{
+        for (final item in currentList) ?_dedupeKey(item),
+      };
+      final uniqueNextItems = <UnifiedComicListItem>[];
+      for (final item in nextItems) {
+        final key = _dedupeKey(item);
+        if (key != null && !seenKeys.add(key)) {
+          continue;
+        }
+        uniqueNextItems.add(item);
+      }
+
+      final mergedList = [...currentList, ...uniqueNextItems];
       final rawTotal =
           data['totalPages'] ??
           data['pageCount'] ??
+          paging['pages'] ??
+          paging['totalPages'] ??
           raw['totalPages'] ??
           raw['pageCount'];
       final parsedTotal = int.tryParse(rawTotal?.toString() ?? '');
       if (parsedTotal != null && parsedTotal > 0) totalPages = parsedTotal;
       final hasReachedMax =
           data['hasReachedMax'] == true ||
+          paging['hasReachedMax'] == true ||
           nextItems.isEmpty ||
+          (append && uniqueNextItems.isEmpty) ||
           (totalPages != null && page >= totalPages!);
-      _pageStarts[page] = currentList.length;
+      if (!append || uniqueNextItems.isNotEmpty) {
+        _pageStarts[page] = currentList.length;
+      }
 
       _safeEmit(
         state.copyWith(
