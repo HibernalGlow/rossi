@@ -13,6 +13,7 @@ import 'api/file_manager/browse.dart';
 import 'api/file_manager/entry_ops.dart';
 import 'api/file_manager/search.dart';
 import 'api/file_manager/settings.dart';
+import 'api/file_manager/tags.dart';
 import 'api/file_manager/tree.dart';
 import 'api/file_manager/types.dart';
 import 'api/file_ops.dart';
@@ -260,6 +261,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileManagerChild dco_decode_file_manager_child(dynamic raw);
 
   @protected
+  FileManagerDictionaryStatus dco_decode_file_manager_dictionary_status(
+    dynamic raw,
+  );
+
+  @protected
   FileManagerDirectoryChoice dco_decode_file_manager_directory_choice(
     dynamic raw,
   );
@@ -300,6 +306,17 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FileManagerTab dco_decode_file_manager_tab(dynamic raw);
+
+  @protected
+  FileManagerTag dco_decode_file_manager_tag(dynamic raw);
+
+  @protected
+  FileManagerTagFacet dco_decode_file_manager_tag_facet(dynamic raw);
+
+  @protected
+  FileManagerTagIndexSummary dco_decode_file_manager_tag_index_summary(
+    dynamic raw,
+  );
 
   @protected
   FileManagerTreeRow dco_decode_file_manager_tree_row(dynamic raw);
@@ -367,6 +384,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FileManagerTab> dco_decode_list_file_manager_tab(dynamic raw);
+
+  @protected
+  List<FileManagerTag> dco_decode_list_file_manager_tag(dynamic raw);
+
+  @protected
+  List<FileManagerTagFacet> dco_decode_list_file_manager_tag_facet(dynamic raw);
 
   @protected
   List<FileManagerTreeRow> dco_decode_list_file_manager_tree_row(dynamic raw);
@@ -557,6 +580,9 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? dco_decode_opt_box_autoadd_u_8(dynamic raw);
+
+  @protected
+  List<FileManagerTag>? dco_decode_opt_list_file_manager_tag(dynamic raw);
 
   @protected
   Uint8List? dco_decode_opt_list_prim_u_8_strict(dynamic raw);
@@ -831,6 +857,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   FileManagerChild sse_decode_file_manager_child(SseDeserializer deserializer);
 
   @protected
+  FileManagerDictionaryStatus sse_decode_file_manager_dictionary_status(
+    SseDeserializer deserializer,
+  );
+
+  @protected
   FileManagerDirectoryChoice sse_decode_file_manager_directory_choice(
     SseDeserializer deserializer,
   );
@@ -885,6 +916,19 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   FileManagerTab sse_decode_file_manager_tab(SseDeserializer deserializer);
+
+  @protected
+  FileManagerTag sse_decode_file_manager_tag(SseDeserializer deserializer);
+
+  @protected
+  FileManagerTagFacet sse_decode_file_manager_tag_facet(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  FileManagerTagIndexSummary sse_decode_file_manager_tag_index_summary(
+    SseDeserializer deserializer,
+  );
 
   @protected
   FileManagerTreeRow sse_decode_file_manager_tree_row(
@@ -970,6 +1014,16 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   List<FileManagerTab> sse_decode_list_file_manager_tab(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerTag> sse_decode_list_file_manager_tag(
+    SseDeserializer deserializer,
+  );
+
+  @protected
+  List<FileManagerTagFacet> sse_decode_list_file_manager_tag_facet(
     SseDeserializer deserializer,
   );
 
@@ -1216,6 +1270,11 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   int? sse_decode_opt_box_autoadd_u_8(SseDeserializer deserializer);
+
+  @protected
+  List<FileManagerTag>? sse_decode_opt_list_file_manager_tag(
+    SseDeserializer deserializer,
+  );
 
   @protected
   Uint8List? sse_decode_opt_list_prim_u_8_strict(SseDeserializer deserializer);
@@ -1554,6 +1613,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   );
 
   @protected
+  void sse_encode_file_manager_dictionary_status(
+    FileManagerDictionaryStatus self,
+    SseSerializer serializer,
+  );
+
+  @protected
   void sse_encode_file_manager_directory_choice(
     FileManagerDirectoryChoice self,
     SseSerializer serializer,
@@ -1622,6 +1687,24 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_file_manager_tab(
     FileManagerTab self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tag(
+    FileManagerTag self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tag_facet(
+    FileManagerTagFacet self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_file_manager_tag_index_summary(
+    FileManagerTagIndexSummary self,
     SseSerializer serializer,
   );
 
@@ -1727,6 +1810,18 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
   @protected
   void sse_encode_list_file_manager_tab(
     List<FileManagerTab> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_tag(
+    List<FileManagerTag> self,
+    SseSerializer serializer,
+  );
+
+  @protected
+  void sse_encode_list_file_manager_tag_facet(
+    List<FileManagerTagFacet> self,
     SseSerializer serializer,
   );
 
@@ -2036,6 +2131,12 @@ abstract class RustLibApiImplPlatform extends BaseApiImpl<RustLibWire> {
 
   @protected
   void sse_encode_opt_box_autoadd_u_8(int? self, SseSerializer serializer);
+
+  @protected
+  void sse_encode_opt_list_file_manager_tag(
+    List<FileManagerTag>? self,
+    SseSerializer serializer,
+  );
 
   @protected
   void sse_encode_opt_list_prim_u_8_strict(
