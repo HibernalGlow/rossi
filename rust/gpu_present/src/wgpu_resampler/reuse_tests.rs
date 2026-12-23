@@ -200,3 +200,56 @@ fn weak_identity_does_not_keep_pixels_alive_and_make_mut_forces_upload() {
     let next = page(129, 97, 4);
     assert!(!compare(&mut reused, &mut reference, &next, 64, 48, false).source_reused);
 }
+
+#[test]
+fn render_page_to_view_reuses_source_texture_across_zooms_and_odd_dims() {
+    let (device, queue) = super::tests::init_test_device().expect("GPU tests require an adapter");
+    let mut resampler = WgpuResampler::new(device.clone(), queue).unwrap();
+
+    let make_view = |w: u32, h: u32| {
+        let tex = device.create_texture(&wgpu::TextureDescriptor {
+            label: Some("reuse_view_target"),
+            size: wgpu::Extent3d {
+                width: w,
+                height: h,
+                depth_or_array_layers: 1,
+            },
+            mip_level_count: 1,
+            sample_count: 1,
+            dimension: wgpu::TextureDimension::D2,
+            format: wgpu::TextureFormat::Bgra8Unorm,
+            usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
+            view_formats: &[],
+        });
+        tex.create_view(&wgpu::TextureViewDescriptor::default())
+    };
+
+    // 奇数尺寸 1025x769 连续缩放验证直写 TextureView 零重传与按需补齐 mip
+    let odd_page = page(1025, 769, 7);
+    resampler.get_or_create_source_texture(1025, 769, 8);
+    let view_mid = make_view(341, 256);
+    let first = resampler
+        .render_page_to_view_with_filter(&odd_page, &view_mid, 341, 256, ResampleFilter::Lanczos3)
+        .unwrap();
+    assert!(!first.source_reused);
+    assert_eq!(first.uploaded_bytes, 1025 * 769 * 4);
+    assert_eq!(first.mipmap_generated_levels, 1);
+
+    let view_small = make_view(256, 192);
+    let second = resampler
+        .render_page_to_view_with_filter(&odd_page, &view_small, 256, 192, ResampleFilter::Lanczos3)
+        .unwrap();
+    assert!(second.source_reused);
+    assert_eq!(second.uploaded_bytes, 0);
+    assert_eq!(second.upload_ms, 0.0);
+    assert_eq!(second.mipmap_generated_levels, 1);
+
+    let view_large = make_view(600, 450);
+    let third = resampler
+        .render_page_to_view_with_filter(&odd_page, &view_large, 600, 450, ResampleFilter::Anime4K)
+        .unwrap();
+    assert!(third.source_reused);
+    assert_eq!(third.uploaded_bytes, 0);
+    assert_eq!(third.upload_ms, 0.0);
+    assert_eq!(third.mipmap_generated_levels, 0);
+}
