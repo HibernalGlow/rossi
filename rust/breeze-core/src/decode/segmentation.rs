@@ -21,9 +21,7 @@ pub(crate) fn segmentation_picture(
     // 走到那一步动图就被**悄悄拍平**了 —— 用户看到一张不会动的图，且没有任何报错。
     // GIF 连容器都不用查（后缀即动图档，见 `animation` 模块注释）；
     // PNG / WebP 只有头部那么多字节要查。
-    if format == ImageFormat::Gif
-        || wulfperl::animation::animated_container(&img_data)
-        || num <= 1
+    if format == ImageFormat::Gif || wulfperl::animation::animated_container(&img_data) || num <= 1
     {
         return Ok(img_data);
     }
@@ -81,7 +79,7 @@ fn rearrange_blocks_by_block(src: &RgbImage, dst: &mut RgbImage, blocks: &[(u32,
     let row_bytes = width * 3;
 
     let src_raw = src.as_raw();
-    let dst_raw = dst.as_mut();
+    let dst_raw: &mut [u8] = dst.as_mut();
 
     let mut y_pos = 0u32;
 
