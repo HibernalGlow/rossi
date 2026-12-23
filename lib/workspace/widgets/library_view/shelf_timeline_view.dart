@@ -8,7 +8,8 @@ import 'package:zephyr/workspace/widgets/library_view/editorial/library_editoria
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_inline_expansion.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3ELoadingIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3ELoadingIndicator;
 
 /// 时间线：按本地日历日分段的书签 / 历史列表。
 ///
@@ -204,7 +205,7 @@ class _ShelfTimelineViewState extends State<ShelfTimelineView> {
               child: Center(
                 child: SizedBox.square(
                   dimension: 22,
-                  child: M3ELoadingIndicator(size: 20),
+                  child: M3ELoadingIndicator(size: 24),
                 ),
               ),
             ),

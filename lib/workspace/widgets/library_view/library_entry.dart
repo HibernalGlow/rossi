@@ -47,6 +47,8 @@ class LibraryEntry {
     this.media,
     this.mediaIncludesTitle = false,
     this.tags = const [],
+    this.shortTags = const [],
+    this.originalTags = const [],
     this.badge,
     this.thumbModes = const {
       LibraryViewMode.coverList,
@@ -110,6 +112,16 @@ class LibraryEntry {
 
   /// 现有数据源的真实标签，宽卡直接展示，不额外请求详情。
   final List<String> tags;
+  final List<String> shortTags;
+  final List<String> originalTags;
+  String get titleTooltip {
+    final preview = shortTags.isNotEmpty ? shortTags : originalTags;
+    if (preview.isEmpty) return title;
+    const limit = 6;
+    final shown = preview.take(limit).join(' · ');
+    final extra = preview.length - limit;
+    return extra > 0 ? '$title\n$shown  +$extra' : '$title\n$shown';
+  }
 
   /// 文件预览保留完整画面，并在宽卡中给予图片更多空间。
   final bool preserveMedia;

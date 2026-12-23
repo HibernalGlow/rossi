@@ -4,7 +4,6 @@ import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/platform/desktop/reveal_in_file_manager.dart';
 import 'package:zephyr/workspace/model/file_manager_entry_menu_definition.dart';
 import 'package:zephyr/workspace/model/file_manager_entry_menu_spec.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/widgets/context_menu/context_menu_entry_view.dart';
 import 'package:venire_design_system/venire_design_system.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -93,7 +92,11 @@ class FileManagerEntryContextMenuRegion extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return VenireGestureContextMenuRegion(enabled: enabled, onOpen: _openAt, child: child);
+    return VenireGestureContextMenuRegion(
+      enabled: enabled,
+      onOpen: _openAt,
+      child: child,
+    );
   }
 }
 
@@ -186,6 +189,8 @@ String fileManagerEntryActionLabel(
       return input.isFavorite
           ? t.shelfMenu.removeFavorite
           : t.shelfMenu.addFavorite;
+    case FileManagerEntryAction.editTags:
+      return t.settings.fileTagEdit;
     case FileManagerEntryAction.copy:
       return '复制';
     case FileManagerEntryAction.cut:
@@ -221,6 +226,8 @@ Glyph fileManagerEntryActionIcon(FileManagerEntryAction action) {
       return AppGlyphs.folder;
     case FileManagerEntryAction.toggleFavorite:
       return AppGlyphs.star;
+    case FileManagerEntryAction.editTags:
+      return AppGlyphs.bookmark;
     case FileManagerEntryAction.copy:
       return AppGlyphs.copy;
     case FileManagerEntryAction.cut:

@@ -13,7 +13,8 @@ import 'package:zephyr/page/setting/global/file_manager_new_tab_settings.dart';
 import 'package:zephyr/page/setting/global/shell_integration_setting_card.dart';
 import 'package:zephyr/page/setting/global/widgets/breadcrumb_style_picker.dart';
 import 'package:zephyr/widgets/toast.dart';
-import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/page/setting/global/file_manager_tag_settings.dart';
+import 'package:zephyr/workspace/service/file_manager_tag_dictionaries.dart';
 
 /// 文件管理器设置：本地文件浏览卡片的跨重启偏好。
 ///
@@ -196,6 +197,10 @@ class FileManagerSettingPage extends StatelessWidget {
             ],
           ),
           const SizedBox(height: 12),
+          if (FileManagerTagDictionaries.supported) ...[
+            const FileManagerTagSettings(),
+            const SizedBox(height: 12),
+          ],
           SettingSectionCard(
             title: t.settings.fileManagerSectionSearch,
             icon: AppGlyphs.search,

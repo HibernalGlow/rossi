@@ -312,7 +312,7 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
             : _searchPending
             ? const Padding(
                 padding: EdgeInsets.all(10),
-                child: M3ELoadingIndicator(size: 20),
+                child: M3ELoadingIndicator(size: 24),
               )
             : IconButton(
                 tooltip: t.workspace.clearSearchAndCollapse,
@@ -485,6 +485,31 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
                   _applySearchAction((id) => fileManagerClearSearch(id: id)),
             ),
           ],
+          if (FileManagerTagDictionaries.supported) ...[
+            const SizedBox(width: 6),
+            Builder(
+              builder: (context) {
+                final fresh =
+                    _tagIndex != null && _tagIndexRoot == snapshot.activePath;
+                final label = _tagIndexBuilding
+                    ? '索引中…'
+                    : fresh
+                    ? '标签索引 · ${_tagIndex!.uniqueTags}'
+                    : '标签索引';
+                return FilterChip(
+                  key: const ValueKey('file-manager-tag-index-toggle'),
+                  label: Text(label),
+                  tooltip: fresh
+                      ? '已索引 ${_tagIndex!.indexedEntries}/${_tagIndex!.totalFiles} 项 · 点击展开/收起快速筛选'
+                      : '为当前目录树建立标签索引，用于快速筛选标签',
+                  selected: _tagIndexOpen,
+                  showCheckmark: false,
+                  visualDensity: VisualDensity.compact,
+                  onSelected: (_) => _toggleTagIndexPanel(snapshot),
+                );
+              },
+            ),
+          ],
           if (snapshot.canSaveSearchTab) ...[
             const SizedBox(width: 6),
             ChoiceChip(
@@ -497,6 +522,580 @@ extension _FileManagerCardSearchPart on _FileManagerCardState {
               ),
             ),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// 解析当前查询里的 `#tag` / `-#tag` 词元（与 Rust `search_query::parse` 同口径，
+  /// 含空格的标签写作 `"#tag with space"` / `-"#tag with space"`）。
+  ({
+    List<({String raw, bool exclude, String token})> items,
+    Set<String> included,
+    Set<String> excluded,
+    List<String> nonTagTokens,
+  })
+  _parseTagFilters(String query) {
+    final items = <({String raw, bool exclude, String token})>[];
+    final included = <String>{};
+    final excluded = <String>{};
+    final nonTagTokens = <String>[];
+    var i = 0;
+    while (i < query.length) {
+      while (i < query.length && query[i].trim().isEmpty) {
+        i++;
+      }
+      if (i >= query.length) break;
+      final start = i;
+      var exclude = false;
+      if (query[i] == '-' &&
+          i + 1 < query.length &&
+          query[i + 1].trim().isNotEmpty) {
+        exclude = true;
+        i++;
+      }
+      final buf = StringBuffer();
+      if (i < query.length && query[i] == '"') {
+        i++;
+        while (i < query.length && query[i] != '"') {
+          buf.write(query[i]);
+          i++;
+        }
+        if (i < query.length) i++;
+      } else {
+        while (i < query.length && query[i].trim().isNotEmpty) {
+          buf.write(query[i]);
+          i++;
+        }
+      }
+      final rawToken = query.substring(start, i);
+      final text = buf.toString().trim();
+      if (text.startsWith('#') &&
+          text.length >= 2 &&
+          !text.startsWith('##')) {
+        final tag = text.substring(1);
+        final key = tag.toLowerCase();
+        items.add((raw: tag, exclude: exclude, token: rawToken));
+        if (exclude) {
+          excluded.add(key);
+        } else {
+          included.add(key);
+        }
+      } else if (rawToken.isNotEmpty) {
+        nonTagTokens.add(rawToken);
+      }
+    }
+    return (
+      items: items,
+      included: included,
+      excluded: excluded,
+      nonTagTokens: nonTagTokens,
+    );
+  }
+
+  String _formatTagFilterToken(String rawTag, {bool exclude = false}) {
+    final prefix = exclude ? '-' : '';
+    final quoted = rawTag.contains(RegExp(r'\s'));
+    return quoted ? '$prefix"#$rawTag"' : '$prefix#$rawTag';
+  }
+
+  /// 点击或右键标签时，在当前搜索词里切换 `#tag` / `-#tag` 并立即刷新结果。
+  void _toggleTagFilter(String rawTag, {bool exclude = false}) {
+    final clean = rawTag.trim();
+    if (clean.isEmpty) return;
+    final parsed = _parseTagFilters(_searchController.text);
+    final key = clean.toLowerCase();
+    final alreadySame = exclude
+        ? parsed.excluded.contains(key)
+        : parsed.included.contains(key);
+    final nextTokens = <String>[...parsed.nonTagTokens];
+    for (final item in parsed.items) {
+      if (item.raw.toLowerCase() == key) continue;
+      nextTokens.add(item.token);
+    }
+    if (!alreadySame) {
+      nextTokens.add(_formatTagFilterToken(clean, exclude: exclude));
+    }
+    final nextQuery = nextTokens.join(' ');
+    _searchController.value = TextEditingValue(
+      text: nextQuery,
+      selection: TextSelection.collapsed(offset: nextQuery.length),
+    );
+    if (!_searchExpanded && nextQuery.isNotEmpty) {
+      // ignore: invalid_use_of_protected_member
+      setState(() => _searchExpanded = true);
+    }
+    unawaited(_searchInTab(nextQuery, commit: true));
+  }
+
+  void _clearTagFilters() {
+    final parsed = _parseTagFilters(_searchController.text);
+    final nextQuery = parsed.nonTagTokens.join(' ');
+    _searchController.value = TextEditingValue(
+      text: nextQuery,
+      selection: TextSelection.collapsed(offset: nextQuery.length),
+    );
+    unawaited(_searchInTab(nextQuery, commit: nextQuery.isNotEmpty));
+  }
+
+  /// 活跃标签筛选条 + 当前目录高频标签快捷筛选条（零额外桥调用，直接聚合当前快照）。
+  Widget? _buildTagFilterStrip(
+    BuildContext context,
+    FileManagerSnapshot snapshot,
+  ) {
+    final parsed = _parseTagFilters(snapshot.searchQuery);
+    final counts = <String, ({FileManagerTag sample, int count})>{};
+    for (final entry in snapshot.entries) {
+      final tags = entry.tags;
+      if (tags == null || tags.isEmpty) continue;
+      final seen = <String>{};
+      for (final tag in tags) {
+        final key = tag.raw.toLowerCase();
+        if (!seen.add(key)) continue;
+        final prev = counts[key];
+        counts[key] = (
+          sample: prev?.sample ?? tag,
+          count: (prev?.count ?? 0) + 1,
+        );
+      }
+    }
+    if (parsed.items.isEmpty && counts.isEmpty) return null;
+
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final facets = counts.values.toList()
+      ..sort((a, b) {
+        final aKey = a.sample.raw.toLowerCase();
+        final bKey = b.sample.raw.toLowerCase();
+        final aActive =
+            parsed.included.contains(aKey) || parsed.excluded.contains(aKey);
+        final bActive =
+            parsed.included.contains(bKey) || parsed.excluded.contains(bKey);
+        if (aActive != bActive) return aActive ? -1 : 1;
+        final groupCmp = FileTagGroup.of(
+          a.sample.raw,
+        ).index.compareTo(FileTagGroup.of(b.sample.raw).index);
+        if (groupCmp != 0) return groupCmp;
+        final countCmp = b.count.compareTo(a.count);
+        if (countCmp != 0) return countCmp;
+        return a.sample.raw.compareTo(b.sample.raw);
+      });
+    final topFacets = facets.take(16).toList();
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        if (parsed.items.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final item in parsed.items) ...[
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: InputChip(
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      backgroundColor: item.exclude
+                          ? scheme.errorContainer
+                          : scheme.primaryContainer,
+                      label: Text(
+                        item.exclude ? '-#${item.raw}' : '#${item.raw}',
+                        style: theme.textTheme.labelSmall?.copyWith(
+                          color: item.exclude
+                              ? scheme.onErrorContainer
+                              : scheme.onPrimaryContainer,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                      onPressed: () =>
+                          _toggleTagFilter(item.raw, exclude: !item.exclude),
+                      onDeleted: () =>
+                          _toggleTagFilter(item.raw, exclude: item.exclude),
+                    ),
+                  ),
+                ],
+                if (parsed.items.length >= 2)
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: _clearTagFilters,
+                    child: Text('清除标签', style: theme.textTheme.labelSmall),
+                  ),
+              ],
+            ),
+          ),
+        ],
+        if (topFacets.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final facet in topFacets) ...[
+                  Builder(
+                    builder: (context) {
+                      final key = facet.sample.raw.toLowerCase();
+                      final isIncluded = parsed.included.contains(key);
+                      final isExcluded = parsed.excluded.contains(key);
+                      final label = FileTagGroup.compactShort(facet.sample);
+                      return Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: Tooltip(
+                          message: '${facet.sample.raw} · 点击筛选 / 右键排除',
+                          child: GestureDetector(
+                            onSecondaryTap: () => _toggleTagFilter(
+                              facet.sample.raw,
+                              exclude: true,
+                            ),
+                            child: FilterChip(
+                              visualDensity: VisualDensity.compact,
+                              materialTapTargetSize:
+                                  MaterialTapTargetSize.shrinkWrap,
+                              selected: isIncluded || isExcluded,
+                              showCheckmark: false,
+                              selectedColor: isExcluded
+                                  ? scheme.errorContainer
+                                  : scheme.primaryContainer,
+                              label: Text(
+                                '${isExcluded ? '-' : ''}$label · ${facet.count}',
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  color: isExcluded
+                                      ? scheme.onErrorContainer
+                                      : isIncluded
+                                      ? scheme.onPrimaryContainer
+                                      : scheme.onSurface,
+                                ),
+                              ),
+                              onSelected: (_) =>
+                                  _toggleTagFilter(facet.sample.raw),
+                            ),
+                          ),
+                        ),
+                      );
+                    },
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  void _toggleTagIndexPanel(FileManagerSnapshot snapshot) {
+    final nextOpen = !_tagIndexOpen;
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      _tagIndexOpen = nextOpen;
+      if (_tagIndexRoot != snapshot.activePath) {
+        _tagIndex = null;
+        _tagIndexGroup = null;
+        _tagIndexQuery = '';
+        _tagIndexSearchController.clear();
+      }
+    });
+    if (nextOpen &&
+        (_tagIndex == null || _tagIndexRoot != snapshot.activePath) &&
+        !_tagIndexBuilding) {
+      unawaited(_buildTagIndex(snapshot));
+    }
+  }
+
+  Future<void> _buildTagIndex(
+    FileManagerSnapshot snapshot, {
+    bool force = false,
+  }) async {
+    if (!FileManagerTagDictionaries.supported || _disposed) return;
+    final root = snapshot.activePath;
+    if (root.isEmpty) return;
+    final serial = ++_tagIndexSerial;
+    // ignore: invalid_use_of_protected_member
+    setState(() {
+      _tagIndexBuilding = true;
+      _tagIndexRoot = root;
+    });
+    try {
+      final summary = await fileManagerBuildTagIndex(
+        root: root,
+        maxDepth: snapshot.searchMaxDepth,
+        force: force,
+      );
+      if (!mounted || serial != _tagIndexSerial) return;
+      final filtered = _tagIndexQuery.trim().isEmpty
+          ? summary
+          : await fileManagerQueryTagIndex(
+              root: root,
+              query: _tagIndexQuery.trim(),
+              limit: 160,
+            );
+      if (!mounted || serial != _tagIndexSerial) return;
+      // ignore: invalid_use_of_protected_member
+      setState(() {
+        _tagIndexBuilding = false;
+        _tagIndexRoot = root;
+        _tagIndex = filtered;
+      });
+    } catch (error) {
+      if (!mounted || serial != _tagIndexSerial) return;
+      // ignore: invalid_use_of_protected_member
+      setState(() => _tagIndexBuilding = false);
+      _showError(error);
+    }
+  }
+
+  Future<void> _queryTagIndex(
+    FileManagerSnapshot snapshot,
+    String query,
+  ) async {
+    final root = snapshot.activePath;
+    // ignore: invalid_use_of_protected_member
+    setState(() => _tagIndexQuery = query);
+    if (!FileManagerTagDictionaries.supported ||
+        _disposed ||
+        _tagIndexRoot != root) {
+      return;
+    }
+    final serial = ++_tagIndexSerial;
+    try {
+      final summary = await fileManagerQueryTagIndex(
+        root: root,
+        query: query.trim(),
+        limit: 160,
+      );
+      if (!mounted || serial != _tagIndexSerial) return;
+      // ignore: invalid_use_of_protected_member
+      setState(() => _tagIndex = summary);
+    } catch (_) {
+      // 查询失败时保持当前列表，不打断输入。
+    }
+  }
+
+  Widget _buildTagIndexPanel(
+    BuildContext context,
+    FileManagerSnapshot snapshot,
+  ) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    final parsed = _parseTagFilters(snapshot.searchQuery);
+    final fresh = _tagIndex != null && _tagIndexRoot == snapshot.activePath;
+    final summary = fresh ? _tagIndex : null;
+    final allFacets = summary?.facets ?? const <FileManagerTagFacet>[];
+    final availableGroups = <FileTagGroup>{
+      for (final facet in allFacets) FileTagGroup.of(facet.raw),
+    };
+    final activeGroup =
+        _tagIndexGroup != null && availableGroups.contains(_tagIndexGroup)
+        ? _tagIndexGroup
+        : null;
+    final facets = activeGroup == null
+        ? allFacets
+        : allFacets
+              .where((f) => FileTagGroup.of(f.raw) == activeGroup)
+              .toList(growable: false);
+
+    return Container(
+      key: const ValueKey('file-manager-tag-index-panel'),
+      padding: const EdgeInsets.all(10),
+      decoration: BoxDecoration(
+        color: scheme.surfaceContainerLow,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: scheme.outlineVariant.withValues(alpha: 0.35),
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: SizedBox(
+                  height: 34,
+                  child: TextField(
+                    controller: _tagIndexSearchController,
+                    style: theme.textTheme.bodySmall,
+                    decoration: InputDecoration(
+                      isDense: true,
+                      contentPadding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      hintText: '搜索索引标签（原文 / 译文）…',
+                      prefixIcon: const GlyphIcon(AppGlyphs.search, size: 15),
+                      prefixIconConstraints: const BoxConstraints(
+                        minWidth: 32,
+                        minHeight: 32,
+                      ),
+                      suffixIcon: _tagIndexQuery.isEmpty
+                          ? null
+                          : IconButton(
+                              iconSize: 15,
+                              padding: EdgeInsets.zero,
+                              onPressed: () {
+                                _tagIndexSearchController.clear();
+                                unawaited(_queryTagIndex(snapshot, ''));
+                              },
+                              icon: const Icon(Icons.close_rounded),
+                            ),
+                    ),
+                    onChanged: (v) => unawaited(_queryTagIndex(snapshot, v)),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              if (summary != null)
+                Text(
+                  [
+                    '${summary.indexedEntries}/${summary.totalFiles} 项 · ${summary.uniqueTags} 标签',
+                    if (summary.source == 'tsi') 'tsi.json',
+                    if (summary.hasFulltext) '含全文',
+                  ].join(' · '),
+                  style: theme.textTheme.labelSmall?.copyWith(
+                    color: scheme.onSurfaceVariant,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              IconButton(
+                tooltip: '重建目录标签索引并同步 .ts/tsi.json',
+                visualDensity: VisualDensity.compact,
+                iconSize: 18,
+                onPressed: _tagIndexBuilding
+                    ? null
+                    : () => unawaited(_buildTagIndex(snapshot, force: true)),
+                icon: _tagIndexBuilding
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : const GlyphIcon(AppGlyphs.reset, size: 16),
+              ),
+            ],
+          ),
+          if (availableGroups.length > 1) ...[
+            const SizedBox(height: 6),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: Row(
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 6),
+                    child: ChoiceChip(
+                      label: Text('全部 (${allFacets.length})'),
+                      selected: activeGroup == null,
+                      visualDensity: VisualDensity.compact,
+                      materialTapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      onSelected: (_) {
+                        // ignore: invalid_use_of_protected_member
+                        setState(() => _tagIndexGroup = null);
+                      },
+                    ),
+                  ),
+                  for (final group in FileTagGroup.values)
+                    if (availableGroups.contains(group))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 6),
+                        child: ChoiceChip(
+                          label: Text(group.label),
+                          selected: activeGroup == group,
+                          visualDensity: VisualDensity.compact,
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          onSelected: (_) {
+                            // ignore: invalid_use_of_protected_member
+                            setState(
+                              () => _tagIndexGroup = activeGroup == group
+                                  ? null
+                                  : group,
+                            );
+                          },
+                        ),
+                      ),
+                ],
+              ),
+            ),
+          ],
+          const SizedBox(height: 8),
+          if (_tagIndexBuilding && summary == null)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 12),
+              child: Center(child: M3ELoadingIndicator(size: 24)),
+            )
+          else if (facets.isEmpty)
+            Text(
+              _tagIndexQuery.trim().isNotEmpty
+                  ? '索引中没有匹配的标签'
+                  : '当前目录树（${snapshot.searchMaxDepth} 层内）暂无标签',
+              style: theme.textTheme.bodySmall?.copyWith(
+                color: scheme.onSurfaceVariant,
+              ),
+            )
+          else
+            ConstrainedBox(
+              constraints: const BoxConstraints(maxHeight: 200),
+              child: SingleChildScrollView(
+                child: Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    for (final facet in facets)
+                      Builder(
+                        builder: (context) {
+                          final key = facet.raw.toLowerCase();
+                          final isIncluded = parsed.included.contains(key);
+                          final isExcluded = parsed.excluded.contains(key);
+                          final label = facet.short != facet.raw
+                              ? facet.short
+                              : (() {
+                                  final idx = facet.raw.lastIndexOf(':');
+                                  return idx > 0 && idx + 1 < facet.raw.length
+                                      ? facet.raw
+                                            .substring(idx + 1)
+                                            .replaceAll('_', ' ')
+                                      : facet.raw;
+                                })();
+                          return Tooltip(
+                            message:
+                                '${facet.raw}（${facet.count} 项）· 左键筛选 / 右键排除',
+                            child: GestureDetector(
+                              onSecondaryTap: () =>
+                                  _toggleTagFilter(facet.raw, exclude: true),
+                              child: FilterChip(
+                                visualDensity: VisualDensity.compact,
+                                materialTapTargetSize:
+                                    MaterialTapTargetSize.shrinkWrap,
+                                selected: isIncluded || isExcluded,
+                                showCheckmark: false,
+                                selectedColor: isExcluded
+                                    ? scheme.errorContainer
+                                    : scheme.primaryContainer,
+                                label: Text(
+                                  '${isExcluded ? '-' : ''}$label · ${facet.count}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: isExcluded
+                                        ? scheme.onErrorContainer
+                                        : isIncluded
+                                        ? scheme.onPrimaryContainer
+                                        : scheme.onSurface,
+                                  ),
+                                ),
+                                onSelected: (_) => _toggleTagFilter(facet.raw),
+                              ),
+                            ),
+                          );
+                        },
+                      ),
+                  ],
+                ),
+              ),
+            ),
         ],
       ),
     );

@@ -157,7 +157,10 @@ pub async fn file_manager_search(id: u64) -> Result<FileManagerSnapshot, Error> 
         current.settings.layout_mode = expected.settings.layout_mode;
         current.settings.view_mode = expected.settings.view_mode;
         current.settings.directory_columns_enabled = expected.settings.directory_columns_enabled;
-        if state.active_tab_id() == tab_id && current == expected {
+        if state.active_tab_id() == tab_id
+            && current == expected
+            && listing.scope.tag_revision == wulfperl::local_tags::revision()
+        {
             state.set_search_listing(listing);
         }
         snapshot_for(id, state)

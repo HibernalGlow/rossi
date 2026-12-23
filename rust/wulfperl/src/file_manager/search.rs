@@ -15,7 +15,10 @@ pub(super) fn matches_entry(
         } else {
             crate::search_query::MatchMode::And
         };
-        let hay = search_hay(node, settings.search_in_path.then_some(root));
+        let mut hay = search_hay(node, settings.search_in_path.then_some(root));
+        if crate::local_tags::enabled() {
+            crate::local_tags::append_search(&mut hay, Path::new(&node.path), node.is_dir);
+        }
         // 索引期 / 查询期 / 后置过滤必须走同一个归一化函数，否则出假阴性；
         // 查询期由 `search_query::parse` 内部完成，这里负责 hay 侧。
         let hay = crate::search_norm::normalize_for_match(&hay);
@@ -113,6 +116,7 @@ pub struct FileManagerSearchRequest {
 /// 所以不需要重新扫盘，也不该被算进范围里。
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FileManagerSearchScope {
+    pub tag_revision: u64,
     pub root: PathBuf,
     /// 实际生效的递归层数：已按 [`MAX_SEARCH_DEPTH`] 夹过，关掉子目录时为 `0`。
     pub max_depth: usize,
@@ -126,6 +130,7 @@ impl FileManagerSearchScope {
     pub(crate) fn from_request(request: &FileManagerSearchRequest) -> Self {
         let settings = &request.settings;
         Self {
+            tag_revision: crate::local_tags::revision(),
             root: request.root.clone(),
             max_depth: if settings.search_include_subfolders {
                 settings.search_max_depth.min(MAX_SEARCH_DEPTH)
@@ -276,32 +281,27 @@ pub fn search_entries_with_progress(
             }
             outcome.scanned += 1;
             scanned_live.store(outcome.scanned, std::sync::atomic::Ordering::Relaxed);
-            let Ok(file_type) = entry.file_type() else {
+            let Some(name) = entry.name().to_str() else {
                 continue;
             };
-            let raw_name = entry.file_name();
-            let Some(name) = raw_name.to_str() else {
-                continue;
-            };
-            // 目录即使不命中也要检视（下钻用）；符号链接目录要靠 classify 才认得出来。
-            let candidate_dir = descend && (file_type.is_dir() || file_type.is_symlink());
-            if !descend && (file_type.is_dir() || file_type.is_symlink()) {
+            let may_descend = entry.may_be_directory();
+            let candidate_dir = descend && may_descend;
+            if !descend && may_descend {
                 // 层数上限就卡在这一层：下面还有目录没走过，于是「没搜到」不等于「没有」。
                 outcome.depth_limited = true;
             }
             // 词元非空由上面的早退保证：空查询根本不进这里。
             let name_hit = {
-                let hay = crate::search_norm::normalize_for_match(&search_hay_for_name(
-                    name,
-                    in_path.then_some(relative.as_str()),
-                ));
-                crate::search_query::matches_lowercased_with_mode(&tokens, &hay, mode)
+                let mut hay = search_hay_for_name(name, in_path.then_some(relative.as_str()));
+                if crate::local_tags::enabled() {
+                    crate::local_tags::append_search(&mut hay, &entry.path(), may_descend);
+                }
+                crate::search_query::matches_with_mode(&tokens, &hay, mode)
             };
             if !name_hit && !candidate_dir {
                 continue;
             }
-            let Some(node) =
-                crate::file_tree::node_for_dir_entry(&entry, &file_type, show_hidden, false)
+            let Some(node) = crate::file_tree::node_for_local_entry(&entry, show_hidden, false)
             else {
                 continue;
             };

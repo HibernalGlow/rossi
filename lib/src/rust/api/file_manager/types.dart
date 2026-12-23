@@ -8,6 +8,8 @@ import '../local.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'tags.dart';
+
 // These functions are ignored because they are not marked as `pub`: `from_core`, `into_core`
 // These function are ignored because they are on traits that is not defined in current crate (put an empty `#[frb]` on it to unignore): `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `clone`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `eq`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`, `fmt`
 
@@ -168,6 +170,7 @@ class FileManagerDirectoryColumn {
 }
 
 class FileManagerEntry {
+  final List<FileManagerTag>? tags;
   final String path;
   final String name;
   final bool isDir;
@@ -194,6 +197,7 @@ class FileManagerEntry {
   final String? searchDirectory;
 
   const FileManagerEntry({
+    this.tags,
     required this.path,
     required this.name,
     required this.isDir,
@@ -211,6 +215,7 @@ class FileManagerEntry {
 
   @override
   int get hashCode =>
+      tags.hashCode ^
       path.hashCode ^
       name.hashCode ^
       isDir.hashCode ^
@@ -230,6 +235,7 @@ class FileManagerEntry {
       identical(this, other) ||
       other is FileManagerEntry &&
           runtimeType == other.runtimeType &&
+          tags == other.tags &&
           path == other.path &&
           name == other.name &&
           isDir == other.isDir &&

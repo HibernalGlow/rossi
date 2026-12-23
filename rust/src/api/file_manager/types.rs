@@ -126,6 +126,7 @@ pub struct FileManagerChild {
 
 #[derive(Debug, Clone)]
 pub struct FileManagerEntry {
+    pub tags: Option<Vec<super::tags::FileManagerTag>>,
     pub path: String,
     pub name: String,
     pub is_dir: bool,

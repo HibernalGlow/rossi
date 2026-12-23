@@ -18,7 +18,7 @@ use dashmap::DashMap;
 use lazy_static::lazy_static;
 use wulfperl::{
     EntryFilter, FileManagerEntry as CoreEntry, FileManagerState, FolderPaneState,
-    InternalItemsMode, LayoutMode, SettingsDb, SortField, SortOrder, ViewMode, folder_label,
+    InternalItemsMode, LayoutMode, SettingsDb, SortField, SortOrder, folder_label,
     settings::SortOrder as PaneSortOrder,
 };
 
@@ -28,6 +28,7 @@ pub mod browse;
 pub mod entry_ops;
 pub mod search;
 pub mod settings;
+pub mod tags;
 pub mod tree;
 mod tree_content;
 pub mod types;
@@ -372,6 +373,7 @@ fn snapshot_for(id: u64, state: &mut FileManagerState) -> Result<FileManagerSnap
 
 fn map_entry(entry: CoreEntry) -> FileManagerEntry {
     FileManagerEntry {
+        tags: tags::project(&entry.node.path, entry.node.is_dir),
         path: entry.node.path,
         name: entry.node.name,
         is_dir: entry.node.is_dir,
@@ -403,7 +405,7 @@ fn map_entry(entry: CoreEntry) -> FileManagerEntry {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use wulfperl::{FolderPaneListingOptions, FolderPaneTreeKey};
+    use wulfperl::{FolderPaneListingOptions, FolderPaneTreeKey, ViewMode};
 
     #[test]
     fn snapshot_projects_home_pad_sort_lock_and_new_sort_fields() {
@@ -628,10 +630,7 @@ mod tests {
         assert_eq!(snapshot.sort_field, FileManagerSortField::Size);
         assert_eq!(snapshot.sort_order, FileManagerSortOrder::Descending);
         assert_eq!(state.settings().sort_field, SortField::Size);
-        assert_eq!(
-            snapshot.max_tabs as usize,
-            wulfperl::MAX_FILE_MANAGER_TABS
-        );
+        assert_eq!(snapshot.max_tabs as usize, wulfperl::MAX_FILE_MANAGER_TABS);
         assert!(snapshot.can_create_tab);
         assert!(!snapshot.tabs[0].can_close);
         assert!(!snapshot.tabs[0].can_close_others);

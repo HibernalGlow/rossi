@@ -62,6 +62,8 @@ abstract class FileManagerSettingState with _$FileManagerSettingState {
     @Default(true) bool restoreTabs,
     @Default(false) bool openFolderInNewTab,
     @Default(true) bool fileOperations,
+    @Default(<String>[]) List<String> tagDictionaries,
+    @Default('label') String tagDisplayMode,
     @Default(false) bool searchSubfoldersDefault,
     @Default(false) bool wrapGridTitle,
     @Default(true) bool showRootsBar,

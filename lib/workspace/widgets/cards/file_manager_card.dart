@@ -12,12 +12,14 @@ import 'package:path/path.dart' as p;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/cubit/string_select.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/platform/desktop/reveal_in_file_manager.dart';
 import 'package:zephyr/service/reader/local_book_navigation_controller.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
+import 'package:zephyr/src/rust/api/file_manager/tags.dart';
+import 'package:zephyr/workspace/service/file_manager_tag_dictionaries.dart';
+import 'package:zephyr/workspace/widgets/cards/file_manager_tag_editor.dart';
 import 'package:zephyr/src/rust/api/file_ops.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/storage/get_path.dart';
@@ -238,6 +240,59 @@ class _FileManagerCardState extends State<FileManagerCard> {
   StreamSubscription<List<UnifiedComicFavorite>>? _favoritesSub;
   Set<String> _favoriteKeys = const <String>{};
 
+  final _dictionaries = FileManagerTagDictionaries.instance;
+  BigInt? _tagRevision;
+  bool _refreshTags = false;
+
+  bool _tagIndexOpen = false;
+  bool _tagIndexBuilding = false;
+  int _tagIndexSerial = 0;
+  String? _tagIndexRoot;
+  FileManagerTagIndexSummary? _tagIndex;
+  String _tagIndexQuery = '';
+  FileTagGroup? _tagIndexGroup;
+  final _tagIndexSearchController = TextEditingController();
+
+  void _tagsChanged() {
+    if (!mounted || _tagRevision == _dictionaries.revision) return;
+    setState(() {
+      _tagRevision = _dictionaries.revision;
+      _refreshTags = _sessionId != null;
+      _tagIndex = null;
+    });
+  }
+
+  // Rust 用 null 表示不支持平台或词典保留路径，空列表允许添加首个标签。
+  bool _tagsAvailable(FileManagerEntry entry) =>
+      FileManagerTagDictionaries.supported && entry.tags != null;
+
+  Future<void> _editTags(FileManagerEntry entry) async {
+    if (!_fileOpsEnabled || !_tagsAvailable(entry) || _busy) return;
+    final edit = await showFileManagerTagEditor(context, entry);
+    if (!mounted ||
+        edit == null ||
+        !_tagsAvailable(entry) ||
+        !context
+            .read<GlobalSettingCubit>()
+            .state
+            .fileManagerSetting
+            .fileOperations) {
+      return;
+    }
+    try {
+      await fileManagerEditTag(path: entry.path, raw: edit.raw, add: edit.add);
+      await _dictionaries.refresh();
+    } catch (error) {
+      if (mounted) {
+        showErrorToast(
+          '$error',
+          title: t.settings.fileTagWriteError,
+          context: context,
+        );
+      }
+    }
+  }
+
   @override
   void initState() {
     super.initState();
@@ -247,11 +302,16 @@ class _FileManagerCardState extends State<FileManagerCard> {
         _favoriteKeys = {for (final item in items) item.uniqueKey};
       });
     });
-    _startSession();
+    _dictionaries.attach(context.read<GlobalSettingCubit>(), _tagsChanged).then(
+      (_) {
+        if (mounted) _startSession();
+      },
+    );
   }
 
   @override
   void dispose() {
+    _dictionaries.detach(_tagsChanged);
     _favoritesSub?.cancel();
     _fileStatistics.dispose();
     _disposed = true;
@@ -264,6 +324,7 @@ class _FileManagerCardState extends State<FileManagerCard> {
     FileManagerTabBridge.instance.detach(this);
     _searchController.dispose();
     _searchFocus.dispose();
+    _tagIndexSearchController.dispose();
     _pathController.dispose();
     _directoryColumnScroll.dispose();
     final id = _sessionId;
@@ -369,6 +430,15 @@ class _FileManagerCardState extends State<FileManagerCard> {
         _syncRememberViewState(remember);
       });
     }
+    if (_refreshTags && !_busy && !_searchPending) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (!mounted || !_refreshTags || _busy || _searchPending) return;
+        _refreshTags = false;
+        _treeGeneration = null;
+        _searchSignature = '';
+        unawaited(_reload());
+      });
+    }
     if (snapshot != null) {
       _followTreeOn(snapshot.generation);
     }
@@ -442,6 +512,11 @@ class _FileManagerCardState extends State<FileManagerCard> {
                 ],
                 const SizedBox(height: 4),
                 _buildSearchOptions(context, snapshot),
+                ?_buildTagFilterStrip(context, snapshot),
+                if (_tagIndexOpen) ...[
+                  const SizedBox(height: 6),
+                  _buildTagIndexPanel(context, snapshot),
+                ],
                 const SizedBox(height: 6),
               ],
             ),
@@ -605,6 +680,15 @@ class _FileManagerCardState extends State<FileManagerCard> {
     return LibraryEntry(
       key: entry.path,
       title: entry.name,
+      tags: [
+        for (final tag in entry.tags ?? const <FileManagerTag>[]) tag.text,
+      ],
+      shortTags: [
+        for (final tag in entry.tags ?? const <FileManagerTag>[]) tag.short,
+      ],
+      originalTags: [
+        for (final tag in entry.tags ?? const <FileManagerTag>[]) tag.raw,
+      ],
       source: entry,
       preserveMedia: true,
       section: entry.isDir

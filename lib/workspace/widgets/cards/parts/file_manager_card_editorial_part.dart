@@ -51,10 +51,11 @@ extension _FileManagerCardEditorialPart on _FileManagerCardState {
           <String>{};
       _previewAutoExpanded.removeWhere((path) => !open.contains(path));
     });
-    if (_previewPath != null)
+    if (_previewPath != null) {
       _loadTree();
-    else if (!_treeEnabled)
+    } else if (!_treeEnabled) {
       _treePoll?.cancel();
+    }
   }
 
   Future<void> _ensurePreviewExpanded(FileManagerTreeSnapshot tree) async {
@@ -91,6 +92,7 @@ extension _FileManagerCardEditorialPart on _FileManagerCardState {
     VoidCallback close,
   ) {
     final entry = row.source! as FileManagerEntry;
+    final tagFilters = _parseTagFilters(_snapshot?.searchQuery ?? '');
     return FileManagerInlineDetails(
       key: ValueKey('file-inline:${row.key}'),
       entry: entry,
@@ -100,6 +102,13 @@ extension _FileManagerCardEditorialPart on _FileManagerCardState {
           : row.metaText,
       onClose: close,
       onToggle: _toggleTreeNode,
+      onEditTags: _fileOpsEnabled && _tagsAvailable(entry)
+          ? () => _editTags(entry)
+          : null,
+      onTagTap: (raw) => _toggleTagFilter(raw),
+      onTagExclude: (raw) => _toggleTagFilter(raw, exclude: true),
+      activeFilterTags: tagFilters.included,
+      excludedFilterTags: tagFilters.excluded,
       onOpen: (child) => _openEntry(child, forceEnter: child.isDir),
       rowBuilder: (child) =>
           _libraryEntry(context, child, LibraryViewMode.coverGrid),

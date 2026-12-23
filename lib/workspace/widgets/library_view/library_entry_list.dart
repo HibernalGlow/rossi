@@ -327,7 +327,7 @@ class LibraryEntryList extends StatelessWidget {
               child: Center(
                 child: SizedBox.square(
                   dimension: 22,
-                  child: M3ELoadingIndicator(size: 20),
+                  child: M3ELoadingIndicator(size: 24),
                 ),
               ),
             ),

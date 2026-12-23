@@ -6,6 +6,7 @@ import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_view_layout.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_view_mode.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/workspace/widgets/library_view/library_tag_text.dart';
 
 /// 一行条目在某一档视图下的样子。
 ///
@@ -39,6 +40,32 @@ class LibraryEntrySurface extends StatelessWidget {
   final bool wrapTitle;
 
   static const _cardRadius = 8.0;
+
+  Widget _withTags(BuildContext context, Widget title) {
+    if (entry.originalTags.isEmpty) return title;
+    final theme = Theme.of(context);
+    const maxInline = 3;
+    final extra = entry.tags.length - maxInline;
+    final suffix = extra > 0 ? ' · +$extra' : '';
+    final preview = entry.tags.take(maxInline).join(' · ') + suffix;
+    final shortPreview = entry.shortTags.take(maxInline).join(' · ') + suffix;
+    return Row(
+      children: [
+        Flexible(flex: 3, child: title),
+        const SizedBox(width: 6),
+        Flexible(
+          flex: 2,
+          child: LibraryTagText(
+            text: preview,
+            short: shortPreview,
+            style: theme.textTheme.labelSmall!.copyWith(
+              color: theme.colorScheme.primary,
+            ),
+          ),
+        ),
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -215,13 +242,16 @@ class LibraryEntrySurface extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Tooltip(
-                    message: entry.title,
+                    message: entry.titleTooltip,
                     waitDuration: const Duration(milliseconds: 300),
-                    child: Text(
-                      entry.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodySmall,
+                    child: _withTags(
+                      context,
+                      Text(
+                        entry.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall,
+                      ),
                     ),
                   ),
                   if (entry.subLines.isNotEmpty) _subLines(context),
@@ -257,14 +287,17 @@ class LibraryEntrySurface extends StatelessWidget {
                 mainAxisSize: MainAxisSize.min,
                 children: [
                   Tooltip(
-                    message: entry.title,
+                    message: entry.titleTooltip,
                     waitDuration: const Duration(milliseconds: 300),
-                    child: Text(
-                      entry.title,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: theme.textTheme.bodyMedium?.copyWith(
-                        fontWeight: FontWeight.w500,
+                    child: _withTags(
+                      context,
+                      Text(
+                        entry.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(
+                          fontWeight: FontWeight.w500,
+                        ),
                       ),
                     ),
                   ),
@@ -338,14 +371,17 @@ class LibraryEntrySurface extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Tooltip(
-                      message: entry.title,
+                      message: entry.titleTooltip,
                       waitDuration: const Duration(milliseconds: 300),
-                      child: Text(
-                        entry.title,
-                        maxLines: 2,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall?.copyWith(
-                          fontWeight: FontWeight.w600,
+                      child: _withTags(
+                        context,
+                        Text(
+                          entry.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(
+                            fontWeight: FontWeight.w600,
+                          ),
                         ),
                       ),
                     ),
@@ -405,13 +441,16 @@ class LibraryEntrySurface extends StatelessWidget {
                   if (leading != null) ...[leading, const SizedBox(width: 6)],
                   Expanded(
                     child: Tooltip(
-                      message: entry.title,
+                      message: entry.titleTooltip,
                       waitDuration: const Duration(milliseconds: 300),
-                      child: Text(
-                        entry.title,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall,
+                      child: _withTags(
+                        context,
+                        Text(
+                          entry.title,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall,
+                        ),
                       ),
                     ),
                   ),
@@ -453,7 +492,7 @@ class LibraryEntrySurface extends StatelessWidget {
     // 气泡套在整格上，不套在那条 12px 的题字上：鼠标停在封面上也要能认出
     // 是哪个文件。题字自己那层 Tooltip 撤掉，否则两层气泡会互相抢 hover。
     return Tooltip(
-      message: entry.title,
+      message: entry.titleTooltip,
       waitDuration: const Duration(milliseconds: 300),
       child: InkWell(
         borderRadius: BorderRadius.circular(_cardRadius),
@@ -515,15 +554,18 @@ class LibraryEntrySurface extends StatelessWidget {
                             const SizedBox(width: 3),
                           ],
                           Expanded(
-                            child: Text(
-                              entry.title,
-                              maxLines: wrapTitle ? 6 : 2,
-                              overflow: wrapTitle
-                                  ? TextOverflow.clip
-                                  : TextOverflow.ellipsis,
-                              softWrap: true,
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                fontWeight: FontWeight.w600,
+                            child: _withTags(
+                              context,
+                              Text(
+                                entry.title,
+                                maxLines: wrapTitle ? 6 : 2,
+                                overflow: wrapTitle
+                                    ? TextOverflow.clip
+                                    : TextOverflow.ellipsis,
+                                softWrap: true,
+                                style: theme.textTheme.labelSmall?.copyWith(
+                                  fontWeight: FontWeight.w600,
+                                ),
                               ),
                             ),
                           ),
@@ -564,15 +606,18 @@ class LibraryEntrySurface extends StatelessWidget {
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 3),
               child: Tooltip(
-                message: entry.title,
+                message: entry.titleTooltip,
                 waitDuration: const Duration(milliseconds: 300),
-                child: Text(
-                  entry.title,
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  textAlign: TextAlign.center,
-                  style: theme.textTheme.labelSmall?.copyWith(
-                    fontWeight: FontWeight.w500,
+                child: _withTags(
+                  context,
+                  Text(
+                    entry.title,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ),
               ),

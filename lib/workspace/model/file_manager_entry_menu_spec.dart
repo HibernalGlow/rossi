@@ -34,6 +34,7 @@ enum FileManagerEntryAction {
 
   /// 加入 / 移出本地漫画收藏（写库，不动盘）。
   toggleFavorite,
+  editTags,
 
   /// 复制到内部剪贴板（两步式的第一步）。
   copy,
@@ -145,6 +146,7 @@ class FileManagerEntryMenuInput {
   /// 于是右键整个没反应，而界面上没有任何地方说明为什么（判据里用的是默认的
   /// 「开」，所以一直全绿）。口径见本文件顶部：不可用项**置灰不隐藏**。
   final bool canWrite;
+  final bool tagsEnabled;
 
   const FileManagerEntryMenuInput({
     required this.isDirectory,
@@ -158,6 +160,7 @@ class FileManagerEntryMenuInput {
     this.canFavorite = false,
     this.isFavorite = false,
     this.canWrite = true,
+    this.tagsEnabled = false,
   });
 
   /// 这一批操作到底作用在几项上。
@@ -196,6 +199,12 @@ List<FileManagerEntryMenuItemSpec> buildFileManagerEntryMenuItems(
       action: FileManagerEntryAction.toggleFavorite,
       enabled: !batch && input.canFavorite,
     ),
+
+    if (input.tagsEnabled)
+      FileManagerEntryMenuItemSpec(
+        action: FileManagerEntryAction.editTags,
+        enabled: input.canWrite && !batch,
+      ),
 
     // ── 剪贴板 ──
     // 「复制」只是把这一项的内部引用放进剪贴板，不动盘；真正会写的是粘贴，

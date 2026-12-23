@@ -1,9 +1,12 @@
 import 'dart:math' as math;
 
+import 'package:zephyr/workspace/widgets/library_view/library_tag_text.dart';
+
 import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
 
-import 'package:venire_design_system/venire_design_system.dart' show M3EProgressIndicator;
+import 'package:venire_design_system/venire_design_system.dart'
+    show M3EProgressIndicator;
 
 /// 文字与标签融合在封面的渐变遮罩中；宽度增加信息容量，不放大标题。
 class LibraryEditorialSummary extends StatelessWidget {
@@ -59,14 +62,22 @@ class LibraryEditorialSummary extends StatelessWidget {
           entry.metaText,
         ].whereType<String>().where((s) => s.isNotEmpty).toSet().join(' · ');
         final subtitle = fit(secondary, subtitleStyle, 1, available);
-        final tags = wide
-            ? entry.tags
-                  .where((s) => s.trim().isNotEmpty)
-                  .toSet()
-                  .take(8)
-                  .toList()
+        final allTags = wide || entry.originalTags.isNotEmpty
+            ? entry.tags.where((s) => s.trim().isNotEmpty).toList()
             : <String>[];
-        final tagLine = fit(tags.join(' · '), subtitleStyle, 1, available);
+        const maxTileTags = 4;
+        final extraTags = allTags.length - maxTileTags;
+        final tagSuffix = extraTags > 0 ? ' · +$extraTags' : '';
+        final tags = allTags.take(maxTileTags).toList();
+        final shortTileTags = entry.shortTags
+            .where((s) => s.trim().isNotEmpty)
+            .take(maxTileTags)
+            .toList();
+        final tagText = tags.isEmpty ? '' : '${tags.join(' · ')}$tagSuffix';
+        final shortTagText = shortTileTags.isEmpty
+            ? tagText
+            : '${shortTileTags.join(' · ')}$tagSuffix';
+        final tagLine = fit(tagText, subtitleStyle, 1, available);
         final tagHeight = tagLine.lines > 0 ? tagLine.height + 8 : 0.0;
         final subtitleHeight = subtitle.lines > 0 ? subtitle.height + 4 : 0.0;
         var title = fit(
@@ -127,10 +138,9 @@ class LibraryEditorialSummary extends StatelessWidget {
                   ),
                   borderRadius: BorderRadius.circular(12),
                 ),
-                child: Text(
-                  tags.join(' · '),
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
+                child: LibraryTagText(
+                  text: tagText,
+                  short: shortTagText,
                   style: subtitleStyle.copyWith(
                     color: theme.colorScheme.onSecondaryContainer,
                   ),
@@ -139,7 +149,10 @@ class LibraryEditorialSummary extends StatelessWidget {
             ],
             if (showProgress) ...[
               const SizedBox(height: 4),
-              M3EProgressIndicator.linear(value: entry.progress!.clamp(0.0, 1.0), strokeWidth: 3),
+              M3EProgressIndicator.linear(
+                value: entry.progress!.clamp(0.0, 1.0),
+                strokeWidth: 3,
+              ),
             ],
           ],
         );

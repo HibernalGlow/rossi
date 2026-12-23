@@ -8,6 +8,7 @@ import '../local.dart';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge_for_generated.dart';
 
+import 'tags.dart';
 import 'types.dart';
 
 // These functions are ignored because they are not marked as `pub`: `configure_new_tab_options`

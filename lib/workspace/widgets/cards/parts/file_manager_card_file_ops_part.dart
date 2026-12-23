@@ -165,6 +165,7 @@ extension _FileManagerCardFileOpsPart on _FileManagerCardState {
       // 从前是在外层干脆不挂手势，于是开关一关「右键没反应」（真机撞过），
       // 而「看不见」比「看得见但点不动」更难解释。
       canWrite: _fileOpsEnabled,
+      tagsEnabled: _tagsAvailable(entry),
     );
   }
 
@@ -213,6 +214,9 @@ extension _FileManagerCardFileOpsPart on _FileManagerCardState {
     List<String> targets,
   ) async {
     switch (action) {
+      case FileManagerEntryAction.editTags:
+        if (targets.length == 1) await _editTags(entry);
+        return true;
       case FileManagerEntryAction.open:
         await _openEntry(entry);
         return true;
@@ -294,6 +298,7 @@ extension _FileManagerCardFileOpsPart on _FileManagerCardState {
       case FileManagerEntryAction.openInNewTab:
       case FileManagerEntryAction.revealInFileManager:
       case FileManagerEntryAction.toggleFavorite:
+      case FileManagerEntryAction.editTags:
       case FileManagerEntryAction.copy:
       case FileManagerEntryAction.cut:
       case FileManagerEntryAction.copyPath:
@@ -533,7 +538,9 @@ extension _FileManagerCardFileOpsPart on _FileManagerCardState {
       onAction: (_, action) => unawaited(_runEntryAction(entry, action)),
       child: FileManagerEntrySelectionShell(
         selected: _isEntrySelected(entry.path),
-        child: child,
+        child: row.originalTags.isEmpty
+            ? child
+            : Tooltip(message: row.titleTooltip, child: child),
       ),
     );
   }

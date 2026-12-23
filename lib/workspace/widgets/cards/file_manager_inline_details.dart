@@ -5,6 +5,7 @@ import 'package:venire_design_system/venire_design_system.dart'
     show M3ELoadingIndicator;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
+import 'package:zephyr/workspace/widgets/cards/file_manager_tag_editor.dart';
 import 'package:zephyr/src/rust/api/file_manager/types.dart';
 import 'package:zephyr/workspace/widgets/library_view/editorial/library_editorial_tile.dart';
 import 'package:zephyr/workspace/widgets/library_view/library_entry.dart';
@@ -25,6 +26,11 @@ class FileManagerInlineDetails extends StatefulWidget {
     this.statisticsLabel,
     this.isFavorite = false,
     this.onToggleFavorite,
+    this.onEditTags,
+    this.onTagTap,
+    this.onTagExclude,
+    this.activeFilterTags = const {},
+    this.excludedFilterTags = const {},
     this.onDelete,
     this.onDeletePermanently,
     this.trashRestoreSupported = false,
@@ -39,6 +45,11 @@ class FileManagerInlineDetails extends StatefulWidget {
   final String? statisticsLabel;
   final bool isFavorite;
   final VoidCallback? onToggleFavorite;
+  final VoidCallback? onEditTags;
+  final ValueChanged<String>? onTagTap;
+  final ValueChanged<String>? onTagExclude;
+  final Set<String> activeFilterTags;
+  final Set<String> excludedFilterTags;
   final VoidCallback? onDelete;
   final VoidCallback? onDeletePermanently;
   final bool trashRestoreSupported;
@@ -94,10 +105,7 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
       title: entry.name,
       headerTrailing: [
         if (widget.statisticsLabel != null)
-          DetailMiniPill(
-            label: widget.statisticsLabel!,
-            highlighted: true,
-          ),
+          DetailMiniPill(label: widget.statisticsLabel!, highlighted: true),
       ],
       onClose: widget.onClose,
       closeTooltip: t.workspace.collapseInformation,
@@ -114,6 +122,39 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                 color: scheme.onSurfaceVariant,
               ),
             ),
+            if (entry.tags?.isNotEmpty ?? false) ...[
+              const SizedBox(height: 8),
+              Row(
+                children: [
+                  Text(
+                    '标签 (${entry.tags!.length})',
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                  if (widget.onTagTap != null) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      widget.onTagExclude != null ? '点击筛选 · 右键排除' : '点击筛选',
+                      style: theme.textTheme.labelSmall?.copyWith(
+                        color: scheme.onSurfaceVariant.withValues(alpha: 0.72),
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+              const SizedBox(height: 4),
+              FileManagerTagChips(
+                tags: entry.tags!,
+                grouped: true,
+                collapseThreshold: 16,
+                onTap: widget.onTagTap,
+                onExclude: widget.onTagExclude,
+                activeTags: widget.activeFilterTags,
+                excludedTags: widget.excludedFilterTags,
+              ),
+            ],
             const SizedBox(height: 10),
             Wrap(
               spacing: 8,
@@ -126,6 +167,12 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                   ),
                   label: Text(entry.isDir ? t.workspace.enterFolder : '打开'),
                 ),
+                if (widget.onEditTags != null)
+                  FilledButton.tonalIcon(
+                    onPressed: widget.onEditTags,
+                    icon: const GlyphIcon(AppGlyphs.bookmark),
+                    label: Text(t.settings.fileTagEdit),
+                  ),
                 if (widget.onToggleFavorite != null)
                   FilledButton.tonalIcon(
                     onPressed: widget.onToggleFavorite,
@@ -152,9 +199,7 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                 if (widget.onDeletePermanently != null)
                   TextButton.icon(
                     onPressed: widget.onDeletePermanently,
-                    style: TextButton.styleFrom(
-                      foregroundColor: scheme.error,
-                    ),
+                    style: TextButton.styleFrom(foregroundColor: scheme.error),
                     icon: const GlyphIcon(AppGlyphs.delete),
                     label: Text(t.workspace.deleteForever),
                   ),
@@ -285,7 +330,7 @@ class _FileManagerInlineDetailsState extends State<FileManagerInlineDetails> {
                               child: row.loading
                                   ? const Padding(
                                       padding: EdgeInsets.all(16),
-                                      child: M3ELoadingIndicator(size: 20),
+                                      child: M3ELoadingIndicator(size: 24),
                                     )
                                   : row.mayHaveChildren
                                   ? IconButton(

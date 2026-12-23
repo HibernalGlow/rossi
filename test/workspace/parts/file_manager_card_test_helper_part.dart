@@ -7,9 +7,7 @@ part of '../file_manager_card_test.dart';
 /// 它没有自己的图标（可见的只是底部一道横杠），所以按 Tooltip 文案找；
 /// 而它的**矩形是整只掌**，中心被刷新圆键占着 —— 想点到「下区」必须
 /// 自己算一个落在梯形里的点，直接 `tester.tap(finder)` 会点到刷新。
-Finder _homeRegion() => find.byWidgetPredicate(
-  (widget) => widget is Tooltip && (widget.message ?? '').startsWith('主页'),
-);
+Finder _homeRegion() => find.byTooltip(RegExp('^主页'));
 
 /// 主页热区（掌形下部的梯形）里的一个点：宽度的中间、高度的 85%。
 Offset _homeRegionPoint(WidgetTester tester) {
@@ -57,6 +55,7 @@ Future<GlobalSettingCubit> _pumpCard(
     BlocProvider<GlobalSettingCubit>.value(
       value: cubit,
       child: MaterialApp(
+        localizationsDelegates: const [flutter.DefaultMaterialLocalizations.delegate],
         home: Align(
           alignment: Alignment.topLeft,
           child: SizedBox(

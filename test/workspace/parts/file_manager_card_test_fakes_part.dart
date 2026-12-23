@@ -81,6 +81,36 @@ class _FileManagerApi implements RustLibApi {
   /// `fileManagerSearchProgress` 的替身读数（下一次轮询读到的「已扫条数」）。
   int searchProgress = 0;
 
+  FileManagerTagIndexSummary tagIndexSummary = FileManagerTagIndexSummary(
+    root: '/books',
+    indexedEntries: BigInt.from(12),
+    totalFiles: BigInt.from(20),
+    uniqueTags: BigInt.from(3),
+    revision: BigInt.one,
+    source: 'tsi',
+    hasFulltext: true,
+    facets: const [
+      FileManagerTagFacet(
+        raw: 'artist:alice',
+        text: '爱丽丝',
+        short: '爱丽丝',
+        count: 7,
+      ),
+      FileManagerTagFacet(
+        raw: 'character:remilia',
+        text: '蕾米莉亚',
+        short: '蕾米莉亚',
+        count: 5,
+      ),
+      FileManagerTagFacet(
+        raw: 'blue_hair',
+        text: '蓝发',
+        short: '蓝发',
+        count: 4,
+      ),
+    ],
+  );
+
   @override
   dynamic noSuchMethod(Invocation invocation) {
     calls.add(invocation);
@@ -151,6 +181,9 @@ class _FileManagerApi implements RustLibApi {
         return Future.value(FileManagerActionResult(snapshot: snapshot));
       case #crateApiLocalThumbnailGetFileManagerEntryThumbnail:
         return Future.value(null);
+      case #crateApiFileManagerTagsFileManagerBuildTagIndex:
+      case #crateApiFileManagerTagsFileManagerQueryTagIndex:
+        return Future.value(tagIndexSummary);
 
       // ── 文件操作（ADR-0017）──────────────────────────────────────────────
       // 改选中集合的那三个，按提交的 path 真的改 [selectedPaths] 再回快照。

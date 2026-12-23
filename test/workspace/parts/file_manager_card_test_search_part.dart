@@ -314,13 +314,13 @@ void _searchTests(_FileManagerApi Function() getApi) {
       () => api.callsTo(#crateApiFileManagerSearchFileManagerSearch).isNotEmpty,
     );
     // 遍历刚发出去的这一刻不该亮条：几十毫秒就回来的收窄若闪一下，反而像卡了。
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(M3EProgressIndicator), findsNothing);
 
     // 慢遍历：250ms 之后亮出引导条。
     await pumpUntil(
-      () => find.byType(LinearProgressIndicator).evaluate().isNotEmpty,
+      () => find.byType(M3EProgressIndicator).evaluate().isNotEmpty,
     );
-    expect(find.byType(LinearProgressIndicator), findsOneWidget);
+    expect(find.byType(M3EProgressIndicator), findsOneWidget);
     expect(find.textContaining('正在递归搜索'), findsWidgets);
 
     // 已扫条数是核心的真实读数，跟着轮询往上走 —— 这是「它在干活」的那份证据。
@@ -336,7 +336,7 @@ void _searchTests(_FileManagerApi Function() getApi) {
     );
     await tester.pump();
     await tester.pump(const Duration(milliseconds: 100));
-    expect(find.byType(LinearProgressIndicator), findsNothing);
+    expect(find.byType(M3EProgressIndicator), findsNothing);
     await tester.pumpWidget(const SizedBox.shrink());
   });
 
@@ -426,6 +426,57 @@ void _searchTests(_FileManagerApi Function() getApi) {
     expect(
       api.callsTo(#crateApiFileManagerSearchFileManagerRecordSearchHistory),
       isEmpty,
+    );
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
+  testWidgets('标签索引面板：展开建索引、按词查索引并点击标签快速筛选', (tester) async {
+    final api = getApi();
+    await _pumpCard(tester, width: 700);
+    await tester.tap(find.byTooltip('搜索（空格分词，-排除）'));
+    await tester.pumpAndSettle();
+
+    final toggle = find.byKey(const ValueKey('file-manager-tag-index-toggle'));
+    expect(toggle, findsOneWidget);
+    await tester.ensureVisible(toggle);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+
+    expect(
+      api.callsTo(#crateApiFileManagerTagsFileManagerBuildTagIndex),
+      hasLength(1),
+    );
+    expect(
+      find.byKey(const ValueKey('file-manager-tag-index-panel')),
+      findsOneWidget,
+    );
+    expect(find.text('12/20 项 · 3 标签 · tsi.json · 含全文'), findsOneWidget);
+    expect(find.text('爱丽丝 · 7'), findsOneWidget);
+    expect(find.text('蓝发 · 4'), findsOneWidget);
+
+    await tester.enterText(
+      find.descendant(
+        of: find.byKey(const ValueKey('file-manager-tag-index-panel')),
+        matching: find.byType(TextField),
+      ),
+      '爱丽丝',
+    );
+    await tester.pumpAndSettle();
+    expect(
+      api.callsTo(#crateApiFileManagerTagsFileManagerQueryTagIndex),
+      hasLength(1),
+    );
+
+    await tester.tap(find.text('爱丽丝 · 7'));
+    await tester.pump(const Duration(milliseconds: 200));
+    await tester.pumpAndSettle();
+
+    expect(
+      api
+          .callsTo(#crateApiFileManagerSearchFileManagerSearchInNewTab)
+          .single
+          .namedArguments[#query],
+      '#artist:alice',
     );
     await tester.pumpWidget(const SizedBox.shrink());
   });
