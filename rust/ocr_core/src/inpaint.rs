@@ -29,6 +29,9 @@ pub enum CropPolicy {
     MaskBbox,
     /// 掩膜按连通域分簇（外扩 `gap` px 再分簇，把「间距小于 gap 的两个气泡」算同一簇），逐簇推理。
     Clusters { gap: i32 },
+    /// 成本自适应路由：比较各分簇经 `max_side` 缩放对齐后的模型输入总面积与整页模型输入面积；
+    /// 仅当分簇总面积不大于整页时使用分簇，否则退回整页一次推理，避免密集页尾延迟爆炸。
+    AutoArea { gap: i32 },
 }
 
 pub struct Inpainter {
@@ -174,15 +177,7 @@ impl Inpainter {
         Self::check_mask(w, h, mask)?;
 
         let start = Instant::now();
-        let longest = w.max(h) as f32;
-        let ratio = if longest > self.max_side as f32 {
-            self.max_side as f32 / longest
-        } else {
-            1.0
-        };
-        let align8 = |v: f32| (((v / 8.0).round() as u32).max(1)) * 8;
-        let run_w = align8(w as f32 * ratio);
-        let run_h = align8(h as f32 * ratio);
+        let (run_w, run_h) = aligned_run_size(w, h, self.max_side);
 
         let small_page = image::imageops::resize(page, run_w, run_h, FilterType::Triangle);
         let mask_img = image::GrayImage::from_raw(w, h, mask.to_vec())
@@ -276,8 +271,25 @@ impl Inpainter {
 
     /// 要推理的矩形列表（左上 + 宽高）。恒非空，且每块里确实有掩膜像素。
     fn regions(&self, w: u32, h: u32, mask: &[u8]) -> Vec<(u32, u32, u32, u32)> {
-        crop_regions(self.crop, self.crop_pad, w, h, mask)
+        crop_regions_with_max_side(self.crop, self.crop_pad, self.max_side, w, h, mask)
     }
+}
+
+/// 按 `max_side` 缩放并对齐到 8 的倍数，计算实际送入 LaMa 模型的宽高。
+fn aligned_run_size(w: u32, h: u32, max_side: u32) -> (u32, u32) {
+    let longest = w.max(h) as f32;
+    let ratio = if longest > max_side as f32 {
+        max_side as f32 / longest
+    } else {
+        1.0
+    };
+    let align8 = |v: f32| (((v / 8.0).round() as u32).max(1)) * 8;
+    (align8(w as f32 * ratio), align8(h as f32 * ratio))
+}
+
+fn model_input_area(w: u32, h: u32, max_side: u32) -> u64 {
+    let (rw, rh) = aligned_run_size(w, h, max_side);
+    u64::from(rw) * u64::from(rh)
 }
 
 /// Preserve the original channel-wise Triangle resize and rounding. Each resized
@@ -318,10 +330,22 @@ fn composite_output(
     Ok(result)
 }
 
-/// [Inpainter::regions] 的实际计算，抽成自由函数是因为单测不想为「算几个框」去加载 206 MB 的会话。
+#[cfg(test)]
 fn crop_regions(
     crop: CropPolicy,
     crop_pad: i32,
+    w: u32,
+    h: u32,
+    mask: &[u8],
+) -> Vec<(u32, u32, u32, u32)> {
+    crop_regions_with_max_side(crop, crop_pad, 768, w, h, mask)
+}
+
+/// [Inpainter::regions] 的实际计算，抽成自由函数是因为单测不想为「算几个框」去加载 206 MB 的会话。
+fn crop_regions_with_max_side(
+    crop: CropPolicy,
+    crop_pad: i32,
+    max_side: u32,
     w: u32,
     h: u32,
     mask: &[u8],
@@ -333,6 +357,19 @@ fn crop_regions(
             None => vec![(0, 0, w, h)],
         },
         CropPolicy::Clusters { gap } => cluster_regions(mask, w, h, gap, crop_pad),
+        CropPolicy::AutoArea { gap } => {
+            let clusters = cluster_regions(mask, w, h, gap, crop_pad);
+            let cluster_area: u64 = clusters
+                .iter()
+                .map(|&(_, _, rw, rh)| model_input_area(rw, rh, max_side))
+                .sum();
+            let full_area = model_input_area(w, h, max_side);
+            if cluster_area <= full_area {
+                clusters
+            } else {
+                vec![(0, 0, w, h)]
+            }
+        }
     }
 }
 
@@ -680,6 +717,43 @@ mod tests {
         assert_eq!(
             crop_regions(CropPolicy::None, 32, w, h, &mask),
             vec![(0, 0, w, h)]
+        );
+    }
+
+    #[test]
+    fn auto_area_picks_clusters_on_sparse_page_and_full_page_on_dense_page() {
+        let (w, h) = (1600u32, 2200u32);
+        let sparse = mask_from_blocks(
+            &[
+                block(100.0, 100.0, 220.0, 220.0),
+                block(1300.0, 1800.0, 1420.0, 1920.0),
+            ],
+            w,
+            h,
+            3,
+        );
+        assert_eq!(
+            crop_regions_with_max_side(CropPolicy::AutoArea { gap: 40 }, 32, 768, w, h, &sparse)
+                .len(),
+            2,
+            "稀疏页分簇模型输入面积远小于整页，应选分簇"
+        );
+
+        let dense = mask_from_blocks(
+            &[
+                block(40.0, 40.0, 720.0, 900.0),
+                block(860.0, 40.0, 1540.0, 900.0),
+                block(40.0, 1100.0, 720.0, 2100.0),
+                block(860.0, 1100.0, 1540.0, 2100.0),
+            ],
+            w,
+            h,
+            3,
+        );
+        assert_eq!(
+            crop_regions_with_max_side(CropPolicy::AutoArea { gap: 20 }, 32, 768, w, h, &dense),
+            vec![(0, 0, w, h)],
+            "密集页分簇总面积超过整页时应退回整页一次推理"
         );
     }
 }
