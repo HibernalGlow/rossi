@@ -4,7 +4,7 @@
 //!
 //! | feature | crate | 许可 | 线程 | 实测（§12.8，44.8 MPix） |
 //! |---|---|---|---|---|
-//! | `jxl-rs-mt`（默认） | `jxl` 0.7（libjxl 官方纯 Rust 重写） | BSD-3 | rayon 全核 | **91 ms**，全场最快 |
+//! | `jxl-rs-mt`（默认） | `jxl` 0.7（libjxl 官方纯 Rust 重写） | BSD-3 | 受限 Rayon 池 | **91 ms**，全场最快 |
 //! | `jxl-rs-1t` | `jxl-image-rs-integration` 0.7（官方 image hook） | BSD-3 | 单线程（hook 硬编码） | 563 ms |
 //! | `jxl-oxide` | `jxl-oxide` 0.12 | Apache/MIT | 单线程 | 937 ms |
 //!
@@ -43,7 +43,7 @@ pub const ACTIVE_BACKEND: &str = if cfg!(feature = "jxl-rs-mt") {
 // ---------------------------------------------------------------------------
 
 /// **jxl-rs 多线程直连**：`jxl::api` 直接驱动 + rayon runner。
-/// 这是与 Chrome 内嵌口径对齐（带线程池）的路径，也是三后端里唯一快过 dav1d 的。
+/// 与 AVIF 转色共享线程池，实际延迟取决于码流、分辨率和硬件。
 /// 只支持 8-bit 整型输出（漫画页全是）；Float / 16-bit 显式报错，不静默降级。
 #[cfg(feature = "jxl-rs-mt")]
 pub fn decode_jxl_rs_threaded(bytes: &[u8]) -> Result<DynamicImage> {
@@ -56,29 +56,14 @@ pub(crate) fn decode_threaded(
     native: bool,
     preview: Option<&mut dyn FnMut(&crate::PagePixels)>,
 ) -> Result<DynamicImage> {
+    use crate::decode_pool::pool;
     use crate::jxl_progressive;
     use jxl::api::{
         JxlColorType, JxlDataFormat, JxlDecoder as ApiJxlDecoder, JxlDecoderOptions,
         JxlOutputBuffer, JxlParallelRunner, JxlParallelRunnerFun, JxlPixelFormat, ProcessingResult,
         states,
     };
-    use std::sync::{Mutex, OnceLock};
-
-    /// 专用受限 Rayon 线程池：限制在 `min(cores / 2, 4)`（最少 2 线程）。
-    /// 避免单张大 JXL 解码吃满全局所有核心，把 Flutter UI 与 Metal/wgpu 呈现线程饿死。
-    fn jxl_pool() -> &'static rayon::ThreadPool {
-        static POOL: OnceLock<rayon::ThreadPool> = OnceLock::new();
-        POOL.get_or_init(|| {
-            let threads = std::thread::available_parallelism()
-                .map(|n| (n.get() / 2).clamp(2, 4))
-                .unwrap_or(2);
-            rayon::ThreadPoolBuilder::new()
-                .num_threads(threads)
-                .thread_name(|i| format!("rossi-jxl-{i}"))
-                .build()
-                .expect("build jxl rayon pool")
-        })
-    }
+    use std::sync::Mutex;
 
     /// 受限 rayon 线程池背书的 runner：兼顾多核解码速度与前台交互响应。
     struct RayonRunner;
@@ -86,7 +71,7 @@ pub(crate) fn decode_threaded(
         fn run(&mut self, num: usize, fun: &JxlParallelRunnerFun<'_>) -> jxl::error::Result<()> {
             use rayon::prelude::*;
             let err = Mutex::new(None);
-            jxl_pool().install(|| {
+            pool().install(|| {
                 (0..num).into_par_iter().for_each(|i| {
                     if let Err(e) = fun(i) {
                         *err.lock().unwrap() = Some(e);
@@ -99,7 +84,7 @@ pub(crate) fn decode_threaded(
             }
         }
         fn num_threads(&self) -> usize {
-            jxl_pool().current_num_threads()
+            pool().current_num_threads()
         }
     }
 

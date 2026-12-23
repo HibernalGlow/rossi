@@ -93,6 +93,9 @@ symphonia = { version = "0.5.4", default-features = false, features = [
 # 硬编码成 None，多线程必须 jxl::api 直连 + 自带 rayon runner（§12.8 实测全场最快）。
 jxl = { version = "0.7", optional = true }
 rayon = { version = "1", optional = true }
+# 与 image/avif-native 使用同一套解码器。直读静态 YUV 后并行转色。
+dav1d = { version = "0.11.1", optional = true }
+mp4parse = { version = "0.17", optional = true }
 # 后端二（对照/回退）：jxl-rs 官方 image hook，单线程（hook 硬编码 parallel_runner=None）。
 jxl-image-rs-integration = { version = "0.7", optional = true, default-features = false, features = [
     "all-simd",
@@ -157,7 +160,7 @@ windows = { version = "0.58", features = [
 # 切换后端 = 改 default 里的 feature 名重编；三个后端可叠加，叠加时
 # `jxl_backend::decode_dispatch` 按固定优先级（mt > 1t > oxide）取第一个。
 default = ["avif", "jxl-rs-mt"]
-avif = ["image/avif-native"]
+avif = ["image/avif-native", "dep:dav1d", "dep:mp4parse", "dep:rayon"]
 # JXL 后端三选一（可叠加）：详见 src/jxl_backend.rs 头注释的对照表。
 jxl-rs-mt = ["dep:jxl", "dep:rayon"]
 jxl-rs-1t = ["dep:jxl-image-rs-integration"]
