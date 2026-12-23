@@ -2533,6 +2533,54 @@ class Translations$settings$zh_CN {
 	/// zh-CN: '文件管理器'
 	String get fileManager => '文件管理器';
 
+	/// zh-CN: '标签词典'
+	String get fileTagDictionaries => '标签词典';
+
+	/// zh-CN: '选择 CSV 或 JSON 文件。靠前的词典优先，文件变更后自动重载。'
+	String get fileTagOrder => '选择 CSV 或 JSON 文件。靠前的词典优先，文件变更后自动重载。';
+
+	/// zh-CN: '标签显示'
+	String get fileTagMode => '标签显示';
+
+	/// zh-CN: '原文'
+	String get fileTagOriginal => '原文';
+
+	/// zh-CN: '译文'
+	String get fileTagTranslated => '译文';
+
+	/// zh-CN: '双语'
+	String get fileTagBoth => '双语';
+
+	/// zh-CN: '提高优先级'
+	String get fileTagMoveUp => '提高优先级';
+
+	/// zh-CN: '降低优先级'
+	String get fileTagMoveDown => '降低优先级';
+
+	/// zh-CN: '词典读取失败'
+	String get fileTagError => '词典读取失败';
+
+	/// zh-CN: '编辑标签'
+	String get fileTagEdit => '编辑标签';
+
+	/// zh-CN: '添加标签'
+	String get fileTagAdd => '添加标签';
+
+	/// zh-CN: '输入原文或译名'
+	String get fileTagInput => '输入原文或译名';
+
+	/// zh-CN: '选择要写入的原文'
+	String get fileTagChoose => '选择要写入的原文';
+
+	/// zh-CN: '来自文件名，只读'
+	String get fileTagReadOnly => '来自文件名，只读';
+
+	/// zh-CN: '标签未保存'
+	String get fileTagWriteError => '标签未保存';
+
+	/// zh-CN: '标签'
+	String get fileTags => '标签';
+
 	/// zh-CN: '本地文件浏览的主页、工具栏与视图记忆'
 	String get fileManagerSubtitle => '本地文件浏览的主页、工具栏与视图记忆';
 
@@ -4792,11 +4840,13 @@ class Translations$reader$zh_CN {
 	/// zh-CN: '是否要跳转到$chapter？'
 	String jumpToChapterMessage({required Object chapter}) => '是否要跳转到${chapter}？';
 
-	/// zh-CN: '跳转章节前确认'
+	/// zh-CN: '翻页末尾触发上下章'
 	String get pageTurnBoundarySwitchChapter => '翻页末尾触发上下章';
 
+	/// zh-CN: '在首页或末页继续翻页、过卷或拉动时自动切换上一章／下一章'
 	String get pageTurnBoundarySwitchChapterSubtitle => '在首页或末页继续翻页、过卷或拉动时自动切换上一章／下一章';
 
+	/// zh-CN: '跳转章节前确认'
 	String get confirmChapterJump => '跳转章节前确认';
 
 	/// zh-CN: '默认关闭：点击上一章／下一章或过卷时直接跳转'
@@ -9583,10 +9633,6 @@ class Translations$workspace$zh_CN {
 
 	/// zh-CN: '已开 $activeCount / 3 项'
 	String switchToastActiveOf3({required Object activeCount}) => '已开 ${activeCount} / 3 项';
-	String switchToastActiveOf4({required Object activeCount}) => '已开 ${activeCount} / 4 项';
-	String get chapterSwitchToast => '切章提示';
-	String get toastOnChapterSwitch => '切换章节时显示提示';
-	String get toastOnChapterSwitchSubtitle => '切换上一章／下一章或翻页末尾跨章时提示';
 
 	/// zh-CN: '峰值 $value'
 	String peakAllocated({required Object value}) => '峰值 ${value}';
@@ -11750,6 +11796,18 @@ class Translations$workspace$zh_CN {
 
 	/// zh-CN: '与阅读设置同步'
 	String get toolsStandaloneHint => '与阅读设置同步';
+
+	/// zh-CN: '已开 $activeCount / 4 项'
+	String switchToastActiveOf4({required Object activeCount}) => '已开 ${activeCount} / 4 项';
+
+	/// zh-CN: '切章提示'
+	String get chapterSwitchToast => '切章提示';
+
+	/// zh-CN: '切换章节时显示提示'
+	String get toastOnChapterSwitch => '切换章节时显示提示';
+
+	/// zh-CN: '切换上一章／下一章或翻页末尾跨章时提示'
+	String get toastOnChapterSwitchSubtitle => '切换上一章／下一章或翻页末尾跨章时提示';
 }
 
 // Path: ocr
@@ -13920,6 +13978,22 @@ extension on Translations {
 			'settings.colorMaskRed' => '面具红',
 			'settings.colorPresets' => '预设颜色',
 			'settings.fileManager' => '文件管理器',
+			'settings.fileTagDictionaries' => '标签词典',
+			'settings.fileTagOrder' => '选择 CSV 或 JSON 文件。靠前的词典优先，文件变更后自动重载。',
+			'settings.fileTagMode' => '标签显示',
+			'settings.fileTagOriginal' => '原文',
+			'settings.fileTagTranslated' => '译文',
+			'settings.fileTagBoth' => '双语',
+			'settings.fileTagMoveUp' => '提高优先级',
+			'settings.fileTagMoveDown' => '降低优先级',
+			'settings.fileTagError' => '词典读取失败',
+			'settings.fileTagEdit' => '编辑标签',
+			'settings.fileTagAdd' => '添加标签',
+			'settings.fileTagInput' => '输入原文或译名',
+			'settings.fileTagChoose' => '选择要写入的原文',
+			'settings.fileTagReadOnly' => '来自文件名，只读',
+			'settings.fileTagWriteError' => '标签未保存',
+			'settings.fileTags' => '标签',
 			'settings.fileManagerSubtitle' => '本地文件浏览的主页、工具栏与视图记忆',
 			'settings.fileManagerCustomize' => '自定义文件管理器功能区',
 			'settings.fileManagerSectionHome' => '主页',
@@ -14129,6 +14203,8 @@ extension on Translations {
 			'settings.operationBindingRadialGeometrySummary' => ({required Object radius, required Object inner, required Object variant}) => 'r${radius} · 内${inner} · ${variant}',
 			'settings.operationBindingRadialRadius' => '轮盘尺寸',
 			'settings.operationBindingRadialInnerRadius' => '内半径（中心空洞）',
+			_ => null,
+		} ?? switch (path) {
 			'settings.operationBindingRadialSectors' => '每层格数',
 			'settings.operationBindingRadialSlots' => '槽位',
 			'settings.operationBindingRadialSlotsSubtitle' => '点击轮盘空槽或已有槽',
@@ -14145,8 +14221,6 @@ extension on Translations {
 			'settings.operationBindingRadialEmptyWheel' => '新轮盘是空的：槽位需要你一格一格绑',
 			'settings.operationBindingCategoryRadial' => '轮盘',
 			'settings.operationBindingRadialItemKind' => '类型',
-			_ => null,
-		} ?? switch (path) {
 			'settings.operationBindingRadialKindAction' => '执行动作',
 			'settings.operationBindingRadialKindMove' => '跳转轮盘',
 			'settings.operationBindingRadialTargetWheel' => '目标轮盘',
@@ -14643,6 +14717,8 @@ extension on Translations {
 			'reader.einkOptimization' => '墨水屏优化（仅横向）',
 			'reader.einkOptimizationSubtitle' => '翻页后先白屏再显示图片',
 			'reader.einkDelay' => '白屏时长',
+			_ => null,
+		} ?? switch (path) {
 			'reader.sidePadding' => '两侧留白',
 			'reader.sidePaddingSubtitle' => '自定义左右留白比例',
 			'reader.sidePaddingPercent' => '每侧留白比例',
@@ -14659,8 +14735,6 @@ extension on Translations {
 			'reader.edgePaddingDisabled' => '横向在中间时，边缘间距不会生效。',
 			'reader.settings' => '阅读',
 			'reader.previousChapter' => '上一章',
-			_ => null,
-		} ?? switch (path) {
 			'reader.nextChapter' => '下一章',
 			'reader.backToHome' => '返回首页',
 			'reader.jumpToChapterTitle' => '跳转',
@@ -15157,6 +15231,8 @@ extension on Translations {
 			'plugin.remoteAssetNotFound' => '远程插件文件不存在（404），可能已被删除或版本已更新，请稍后重试或检查更新地址',
 			'plugin.githubRateLimited' => 'GitHub 访问受限（疑似 IP 被限流），请稍后重试或切换网络；若插件确实不存在也会显示 404',
 			'plugin.remoteReturnedWebPage' => '远端返回了网页而非插件文件，通常是远程文件不存在或链接已失效，请检查插件仓库的更新地址',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.remoteEmptyResponse' => '远端返回内容为空，请稍后重试或检查更新地址',
 			'plugin.remoteAccessDenied' => ({required Object status}) => '远端拒绝访问（HTTP ${status}），请检查网络或稍后重试',
 			'plugin.remoteServerError' => ({required Object status}) => '远端服务器异常（HTTP ${status}），请稍后重试',
@@ -15175,8 +15251,6 @@ extension on Translations {
 			'plugin.pluginSettingsLoading' => '插件设置加载中...',
 			'plugin.pluginSettingsLoadFailed' => '插件设置加载失败',
 			'plugin.actionNotExecutable' => '动作不可执行: 缺少 fnPath',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.saved' => '已保存',
 			'plugin.close' => '关闭',
 			'plugin.sync' => '同步',
@@ -15671,6 +15745,8 @@ extension on Translations {
 			'about.fetchFailed' => '获取失败',
 			'about.networkError' => '网络错误',
 			'about.projectAddress' => '项目地址',
+			_ => null,
+		} ?? switch (path) {
 			'about.projectAddressDesc' => '喜欢这个项目吗？点个star支持一下吧！',
 			'about.projectLink' => '前往 GitHub 仓库 (breeze-project-org/Breeze) ⭐',
 			'about.contact' => '联系方式',
@@ -15689,8 +15765,6 @@ extension on Translations {
 			'about.disclaimerItem2Content' => '开发者对因使用、修改或分发本项目（包括但不限于直接使用、二次开发或集成至其他项目）而导致的任何直接、间接、特殊、附带或后果性损害不承担任何责任。这些损害可能包括但不限于数据丢失、设备损坏、业务中断、利润损失或其他经济损失。',
 			'about.disclaimerItem3Title' => '3. 用户责任',
 			'about.disclaimerItem3Content' => '用户在使用本项目时，应自行评估其适用性并承担所有风险。用户须确保其使用行为符合所在国家或地区的法律法规及道德规范。开发者不对用户因违反法律法规或不当使用本项目而导致的任何后果负责。',
-			_ => null,
-		} ?? switch (path) {
 			'about.disclaimerItem4Title' => '4. 第三方依赖与资源',
 			'about.disclaimerItem4Content' => '本项目可能依赖或引用第三方库、工具、服务或其他资源。开发者不对这些第三方资源的内容、功能、安全性或合法性负责。用户应自行评估并承担使用第三方资源的风险。',
 			'about.disclaimerItem5Title' => '5. 无担保声明',
@@ -16180,15 +16254,13 @@ extension on Translations {
 			'workspace.insertTarget' => ({required Object name}) => '插入至：${name}',
 			'workspace.activeSwitchCount' => ({required Object activeCount}) => '${activeCount} 项开启',
 			'workspace.switchToastActiveOf3' => ({required Object activeCount}) => '已开 ${activeCount} / 3 项',
-			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '已开 ${activeCount} / 4 项',
-			'workspace.chapterSwitchToast' => '切章提示',
-			'workspace.toastOnChapterSwitch' => '切换章节时显示提示',
-			'workspace.toastOnChapterSwitchSubtitle' => '切换上一章／下一章或翻页末尾跨章时提示',
 			'workspace.peakAllocated' => ({required Object value}) => '峰值 ${value}',
 			'workspace.failedWith' => ({required Object error}) => '失败 · ${error}',
 			'workspace.registeredCount' => ({required Object n}) => '共 ${n} 个在册',
 			'workspace.readyOfTotal' => ({required Object ready, required Object total}) => '${ready} / ${total} 就绪',
 			'workspace.sourceCountLabel' => ({required Object n}) => '${n} 个图源',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.fileKindLabel' => ({required Object kind}) => '${kind} 文件',
 			'workspace.passthroughDepthLabel' => ({required Object value}) => '穿透深度：${value}',
 			'workspace.contentLayoutLabel' => ({required Object value}) => '内容布局：${value}',
@@ -16207,8 +16279,6 @@ extension on Translations {
 			'workspace.filteringBy' => ({required Object query}) => '筛选: ${query}',
 			'workspace.pageN' => ({required Object n}) => '页面 ${n}',
 			'workspace.openLocalComicFailed' => ({required Object error}) => '打开本地漫画出错: ${error}',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.daysAgo' => ({required Object days}) => '${days} 天前',
 			'workspace.childCount' => ({required Object n}) => '${n} 项',
 			'workspace.noMatchThisLevelSuggest' => ({required Object query}) => '当前这一层没有匹配「${query}」的条目，可用上面的「在子目录里搜」往下找',
@@ -16703,6 +16773,8 @@ extension on Translations {
 			'workspace.imagesLabel' => '图片',
 			'workspace.sourceLocalAggregate' => '图源本地聚合',
 			'workspace.sourceExtensions' => '图源扩展',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.sourceShortcuts' => '图源快捷入口',
 			'workspace.imageSourcesEn' => '图源与扩展 (Extensions)',
 			'workspace.imageSources' => '图源与扩展',
@@ -16721,8 +16793,6 @@ extension on Translations {
 			'workspace.weekdayThu' => '周四',
 			'workspace.weekdayWed' => '周三',
 			'workspace.weekdayTue' => '周二',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.weekdayMon' => '周一',
 			'workspace.presenter' => '呈现器',
 			'workspace.includeSubdirStats' => '含子目录统计',
@@ -16909,6 +16979,10 @@ extension on Translations {
 			'workspace.continueNextHint' => '接着上次的看',
 			'workspace.openAll' => '全部',
 			'workspace.toolsStandaloneHint' => '与阅读设置同步',
+			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '已开 ${activeCount} / 4 项',
+			'workspace.chapterSwitchToast' => '切章提示',
+			'workspace.toastOnChapterSwitch' => '切换章节时显示提示',
+			'workspace.toastOnChapterSwitchSubtitle' => '切换上一章／下一章或翻页末尾跨章时提示',
 			'ocr.title' => '漫画翻译（成品页）',
 			'ocr.endpointSection' => '翻译端点',
 			'ocr.baseUrl' => '接口地址',
@@ -17213,6 +17287,8 @@ extension on Translations {
 			'bindingEditor.middleCenter' => '中心',
 			'bindingEditor.middleRight' => '右中',
 			'bindingEditor.bottomLeft' => '左下',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.bottomCenter' => '中下',
 			'bindingEditor.bottomRight' => '右下',
 			'bindingEditor.keyboard' => '键盘',
@@ -17235,8 +17311,6 @@ extension on Translations {
 			'bindingEditor.collapse' => '收起绑定',
 			'bindingEditor.expand' => '展开绑定',
 			'bindingEditor.actions' => '动作',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.actionList' => '动作列表',
 			'bindingEditor.bindingDetails' => '绑定详情',
 			'bindingEditor.bindings' => '绑定',

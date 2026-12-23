@@ -932,6 +932,22 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get colorMaskRed => 'Mask red';
 	@override String get colorPresets => 'Preset colors';
 	@override String get fileManager => 'File manager';
+	@override String get fileTagDictionaries => 'Tag dictionaries';
+	@override String get fileTagOrder => 'Choose CSV or JSON files. Earlier dictionaries take priority. Changes reload automatically.';
+	@override String get fileTagMode => 'Show tags as';
+	@override String get fileTagOriginal => 'Original';
+	@override String get fileTagTranslated => 'Translation';
+	@override String get fileTagBoth => 'Both';
+	@override String get fileTagMoveUp => 'Move up';
+	@override String get fileTagMoveDown => 'Move down';
+	@override String get fileTagError => 'Could not load dictionary';
+	@override String get fileTagEdit => 'Edit tags';
+	@override String get fileTagAdd => 'Add tag';
+	@override String get fileTagInput => 'Enter a tag or its translation';
+	@override String get fileTagChoose => 'Choose the original to save';
+	@override String get fileTagReadOnly => 'From the file name, read-only';
+	@override String get fileTagWriteError => 'Could not save tag';
+	@override String get fileTags => 'Tags';
 	@override String get fileManagerSubtitle => 'Home folder, toolbar and view memory for local browsing';
 	@override String get fileManagerCustomize => 'Customize file manager command surface';
 	@override String get fileManagerSectionHome => 'Home';
@@ -3480,10 +3496,6 @@ class _Translations$workspace$en_US extends Translations$workspace$zh_CN {
 	@override String insertTarget({required Object name}) => 'Insert into: ${name}';
 	@override String activeSwitchCount({required Object activeCount}) => '${activeCount} switches on';
 	@override String switchToastActiveOf3({required Object activeCount}) => '${activeCount} of 3 switches on';
-	@override String switchToastActiveOf4({required Object activeCount}) => '${activeCount} of 4 switches on';
-	@override String get chapterSwitchToast => 'Chapter-switch toast';
-	@override String get toastOnChapterSwitch => 'Show a toast when switching chapters';
-	@override String get toastOnChapterSwitchSubtitle => 'Pops when jumping chapters or crossing a chapter boundary';
 	@override String peakAllocated({required Object value}) => 'Peak ${value}';
 	@override String failedWith({required Object error}) => 'Failed · ${error}';
 	@override String registeredCount({required Object n}) => '${n} registered in total';
@@ -4205,6 +4217,10 @@ class _Translations$workspace$en_US extends Translations$workspace$zh_CN {
 	@override String get continueNextHint => 'Pick up where you left off';
 	@override String get openAll => 'All';
 	@override String get toolsStandaloneHint => 'Synced with reading settings';
+	@override String switchToastActiveOf4({required Object activeCount}) => '${activeCount} of 4 switches on';
+	@override String get chapterSwitchToast => 'Chapter-switch toast';
+	@override String get toastOnChapterSwitch => 'Show a toast when switching chapters';
+	@override String get toastOnChapterSwitchSubtitle => 'Pops when jumping chapters or crossing a chapter boundary';
 }
 
 // Path: ocr
@@ -5530,6 +5546,22 @@ extension on TranslationsEnUs {
 			'settings.colorMaskRed' => 'Mask red',
 			'settings.colorPresets' => 'Preset colors',
 			'settings.fileManager' => 'File manager',
+			'settings.fileTagDictionaries' => 'Tag dictionaries',
+			'settings.fileTagOrder' => 'Choose CSV or JSON files. Earlier dictionaries take priority. Changes reload automatically.',
+			'settings.fileTagMode' => 'Show tags as',
+			'settings.fileTagOriginal' => 'Original',
+			'settings.fileTagTranslated' => 'Translation',
+			'settings.fileTagBoth' => 'Both',
+			'settings.fileTagMoveUp' => 'Move up',
+			'settings.fileTagMoveDown' => 'Move down',
+			'settings.fileTagError' => 'Could not load dictionary',
+			'settings.fileTagEdit' => 'Edit tags',
+			'settings.fileTagAdd' => 'Add tag',
+			'settings.fileTagInput' => 'Enter a tag or its translation',
+			'settings.fileTagChoose' => 'Choose the original to save',
+			'settings.fileTagReadOnly' => 'From the file name, read-only',
+			'settings.fileTagWriteError' => 'Could not save tag',
+			'settings.fileTags' => 'Tags',
 			'settings.fileManagerSubtitle' => 'Home folder, toolbar and view memory for local browsing',
 			'settings.fileManagerCustomize' => 'Customize file manager command surface',
 			'settings.fileManagerSectionHome' => 'Home',
@@ -5738,6 +5770,8 @@ extension on TranslationsEnUs {
 			'settings.operationBindingRadialAppearance' => 'Appearance & geometry',
 			'settings.operationBindingRadialGeometrySummary' => ({required Object radius, required Object inner, required Object variant}) => 'r${radius} · inner ${inner} · ${variant}',
 			'settings.operationBindingRadialRadius' => 'Wheel size',
+			_ => null,
+		} ?? switch (path) {
 			'settings.operationBindingRadialInnerRadius' => 'Inner radius (hole)',
 			'settings.operationBindingRadialSectors' => 'Sectors per layer',
 			'settings.operationBindingRadialSlots' => 'Slots',
@@ -5754,8 +5788,6 @@ extension on TranslationsEnUs {
 			'settings.operationBindingRadialNewName' => ({required Object index}) => 'Wheel ${index}',
 			'settings.operationBindingRadialEmptyWheel' => 'A new wheel is empty: bind its slot by slot',
 			'settings.operationBindingCategoryRadial' => 'Radial',
-			_ => null,
-		} ?? switch (path) {
 			'settings.operationBindingRadialItemKind' => 'Kind',
 			'settings.operationBindingRadialKindAction' => 'Run action',
 			'settings.operationBindingRadialKindMove' => 'Jump to wheel',
@@ -6252,6 +6284,8 @@ extension on TranslationsEnUs {
 			'reader.einkOptimization' => 'E-ink optimization (landscape)',
 			'reader.einkOptimizationSubtitle' => 'Show white screen before image after page turn',
 			'reader.einkDelay' => 'White screen duration',
+			_ => null,
+		} ?? switch (path) {
 			'reader.sidePadding' => 'Side padding',
 			'reader.sidePaddingSubtitle' => 'Customize left/right padding ratio',
 			'reader.sidePaddingPercent' => 'Padding per side',
@@ -6268,8 +6302,6 @@ extension on TranslationsEnUs {
 			'reader.edgePaddingDisabled' => 'Edge padding has no effect when horizontally centered',
 			'reader.settings' => 'Reader settings',
 			'reader.previousChapter' => 'Previous chapter',
-			_ => null,
-		} ?? switch (path) {
 			'reader.nextChapter' => 'Next chapter',
 			'reader.backToHome' => 'Back to home',
 			'reader.jumpToChapterTitle' => 'Jump',
@@ -6766,6 +6798,8 @@ extension on TranslationsEnUs {
 			'plugin.githubRateLimited' => 'GitHub access is rate limited (likely IP-based). Please retry later or switch networks; a truly missing plugin still reports 404',
 			'plugin.remoteReturnedWebPage' => 'Remote returned a web page instead of a plugin file. The remote file may be missing or the link expired. Please check the plugin update URL',
 			'plugin.remoteEmptyResponse' => 'Remote returned empty content. Please retry later or check the update URL',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.remoteAccessDenied' => ({required Object status}) => 'Remote access denied (HTTP ${status}). Please check your network or retry later',
 			'plugin.remoteServerError' => ({required Object status}) => 'Remote server error (HTTP ${status}). Please retry later',
 			'plugin.remoteHttpError' => ({required Object status}) => 'Remote request failed (HTTP ${status}). Please retry later',
@@ -6784,8 +6818,6 @@ extension on TranslationsEnUs {
 			'plugin.pluginSettingsLoadFailed' => 'Failed to load plugin settings',
 			'plugin.actionNotExecutable' => 'Action not executable: missing fnPath',
 			'plugin.saved' => 'Saved',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.close' => 'Close',
 			'plugin.sync' => 'Sync',
 			'plugin.syncSubtitle' => 'Check and update via npm / updateUrl',
@@ -7280,6 +7312,8 @@ extension on TranslationsEnUs {
 			'about.fetchFailed' => 'Failed to load',
 			'about.networkError' => 'Network error',
 			'about.projectAddress' => 'Project',
+			_ => null,
+		} ?? switch (path) {
 			'about.projectAddressDesc' => 'Like this project? Give it a star on GitHub!',
 			'about.projectLink' => 'Go to GitHub repo (breeze-project-org/Breeze) ⭐',
 			'about.contact' => 'Contact',
@@ -7298,8 +7332,6 @@ extension on TranslationsEnUs {
 			'about.disclaimerItem2Content' => 'The developer shall not be liable for any direct, indirect, special, incidental, or consequential damages arising from use, modification, or distribution of this project (including but not limited to direct use, secondary development, or integration into other projects). These damages may include but are not limited to data loss, device damage, business interruption, lost profits, or other economic losses.',
 			'about.disclaimerItem3Title' => '3. User Responsibility',
 			'about.disclaimerItem3Content' => 'Users should evaluate suitability and assume all risks when using this project. Users must ensure their use complies with applicable laws, regulations, and ethical standards. The developer is not responsible for consequences resulting from violations of laws or misuse.',
-			_ => null,
-		} ?? switch (path) {
 			'about.disclaimerItem4Title' => '4. Third-Party Dependencies and Resources',
 			'about.disclaimerItem4Content' => 'This project may depend on or reference third-party libraries, tools, services, or other resources. The developer is not responsible for the content, functionality, security, or legality of these third-party resources. Users should evaluate and assume risks themselves.',
 			'about.disclaimerItem5Title' => '5. No Warranty',
@@ -7789,15 +7821,13 @@ extension on TranslationsEnUs {
 			'workspace.insertTarget' => ({required Object name}) => 'Insert into: ${name}',
 			'workspace.activeSwitchCount' => ({required Object activeCount}) => '${activeCount} switches on',
 			'workspace.switchToastActiveOf3' => ({required Object activeCount}) => '${activeCount} of 3 switches on',
-			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '${activeCount} of 4 switches on',
-			'workspace.chapterSwitchToast' => 'Chapter-switch toast',
-			'workspace.toastOnChapterSwitch' => 'Show a toast when switching chapters',
-			'workspace.toastOnChapterSwitchSubtitle' => 'Pops when jumping chapters or crossing a chapter boundary',
 			'workspace.peakAllocated' => ({required Object value}) => 'Peak ${value}',
 			'workspace.failedWith' => ({required Object error}) => 'Failed · ${error}',
 			'workspace.registeredCount' => ({required Object n}) => '${n} registered in total',
 			'workspace.readyOfTotal' => ({required Object ready, required Object total}) => '${ready} of ${total} ready',
 			'workspace.sourceCountLabel' => ({required Object n}) => '${n} sources',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.fileKindLabel' => ({required Object kind}) => '${kind} file',
 			'workspace.passthroughDepthLabel' => ({required Object value}) => 'Passthrough depth: ${value}',
 			'workspace.contentLayoutLabel' => ({required Object value}) => 'Content layout: ${value}',
@@ -7816,8 +7846,6 @@ extension on TranslationsEnUs {
 			'workspace.filteringBy' => ({required Object query}) => 'Filter: ${query}',
 			'workspace.pageN' => ({required Object n}) => 'Page ${n}',
 			'workspace.openLocalComicFailed' => ({required Object error}) => 'Error opening the local comic: ${error}',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.daysAgo' => ({required Object days}) => '${days} days ago',
 			'workspace.childCount' => ({required Object n}) => '${n} items',
 			'workspace.noMatchThisLevelSuggest' => ({required Object query}) => 'Nothing at this level matches “${query}”; use “search subfolders” above to look deeper',
@@ -8312,6 +8340,8 @@ extension on TranslationsEnUs {
 			'workspace.imagesLabel' => 'Images',
 			'workspace.sourceLocalAggregate' => 'Local source aggregate',
 			'workspace.sourceExtensions' => 'Source extensions',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.sourceShortcuts' => 'Source shortcuts',
 			'workspace.imageSourcesEn' => 'Extensions',
 			'workspace.imageSources' => 'Sources and extensions',
@@ -8330,8 +8360,6 @@ extension on TranslationsEnUs {
 			'workspace.weekdayThu' => 'Thu',
 			'workspace.weekdayWed' => 'Wed',
 			'workspace.weekdayTue' => 'Tue',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.weekdayMon' => 'Mon',
 			'workspace.presenter' => 'Presenter',
 			'workspace.includeSubdirStats' => 'Include subfolder stats',
@@ -8518,6 +8546,10 @@ extension on TranslationsEnUs {
 			'workspace.continueNextHint' => 'Pick up where you left off',
 			'workspace.openAll' => 'All',
 			'workspace.toolsStandaloneHint' => 'Synced with reading settings',
+			'workspace.switchToastActiveOf4' => ({required Object activeCount}) => '${activeCount} of 4 switches on',
+			'workspace.chapterSwitchToast' => 'Chapter-switch toast',
+			'workspace.toastOnChapterSwitch' => 'Show a toast when switching chapters',
+			'workspace.toastOnChapterSwitchSubtitle' => 'Pops when jumping chapters or crossing a chapter boundary',
 			'ocr.title' => 'Manga Translation (Finished Pages)',
 			'ocr.endpointSection' => 'Translation endpoint',
 			'ocr.baseUrl' => 'Base URL',
@@ -8822,6 +8854,8 @@ extension on TranslationsEnUs {
 			'bindingEditor.middleCenter' => 'Center',
 			'bindingEditor.middleRight' => 'Middle right',
 			'bindingEditor.bottomLeft' => 'Bottom left',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.bottomCenter' => 'Bottom center',
 			'bindingEditor.bottomRight' => 'Bottom right',
 			'bindingEditor.keyboard' => 'Keyboard',
@@ -8844,8 +8878,6 @@ extension on TranslationsEnUs {
 			'bindingEditor.collapse' => 'Collapse binding',
 			'bindingEditor.expand' => 'Expand binding',
 			'bindingEditor.actions' => 'Actions',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.actionList' => 'Actions',
 			'bindingEditor.bindingDetails' => 'Bindings',
 			'bindingEditor.bindings' => 'Bindings',

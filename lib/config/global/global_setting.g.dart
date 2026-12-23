@@ -1122,6 +1122,12 @@ _FileManagerSettingState _$FileManagerSettingStateFromJson(
   restoreTabs: json['restoreTabs'] as bool? ?? true,
   openFolderInNewTab: json['openFolderInNewTab'] as bool? ?? false,
   fileOperations: json['fileOperations'] as bool? ?? true,
+  tagDictionaries:
+      (json['tagDictionaries'] as List<dynamic>?)
+          ?.map((e) => e as String)
+          .toList() ??
+      const <String>[],
+  tagDisplayMode: json['tagDisplayMode'] as String? ?? 'label',
   searchSubfoldersDefault: json['searchSubfoldersDefault'] as bool? ?? false,
   wrapGridTitle: json['wrapGridTitle'] as bool? ?? false,
   showRootsBar: json['showRootsBar'] as bool? ?? true,
@@ -1157,6 +1163,8 @@ Map<String, dynamic> _$FileManagerSettingStateToJson(
   'restoreTabs': instance.restoreTabs,
   'openFolderInNewTab': instance.openFolderInNewTab,
   'fileOperations': instance.fileOperations,
+  'tagDictionaries': instance.tagDictionaries,
+  'tagDisplayMode': instance.tagDisplayMode,
   'searchSubfoldersDefault': instance.searchSubfoldersDefault,
   'wrapGridTitle': instance.wrapGridTitle,
   'showRootsBar': instance.showRootsBar,
