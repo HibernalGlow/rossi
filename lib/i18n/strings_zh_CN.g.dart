@@ -948,6 +948,7 @@ class Translations$settings$zh_CN {
 
 	/// zh-CN: '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。'
 	String get freyaSyncBusy => '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。';
+
 	/// zh-CN: '云端还没有可用的漫画数据（尚未上传或数据不完整）'
 	String get manualDownloadNoComicData => '云端还没有可用的漫画数据（尚未上传或数据不完整）';
 
@@ -9114,12 +9115,6 @@ class Translations$download$zh_CN {
 	/// zh-CN: '取消下载'
 	String get cancelDownload => '取消下载';
 
-	/// zh-CN: '取消全部'
-	String get cancelAll => '取消全部';
-
-	/// zh-CN: '确定要取消全部 $count 个下载任务吗？已完成的章节不会被删除。'
-	String cancelAllConfirm({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。';
-
 	/// zh-CN: '取消该漫画的全部任务'
 	String get cancelGroup => '取消该漫画的全部任务';
 
@@ -13724,9 +13719,9 @@ extension on Translations {
 			'settings.kanbanLaneMoveRight' => '泳道右移',
 			'settings.kanbanLaneMoveLeft' => '泳道左移',
 			'settings.kanbanPanelMoveDown' => '下移面板',
-			'settings.kanbanPanelMoveUp' => '上移面板',
 			_ => null,
 		} ?? switch (path) {
+			'settings.kanbanPanelMoveUp' => '上移面板',
 			'settings.kanbanLaneDefaultHidden' => '默认隐藏',
 			'settings.kanbanLanePinned' => '固定泳道',
 			'settings.kanbanFullyHidden' => '已彻底隐藏',
@@ -14238,9 +14233,9 @@ extension on Translations {
 			'settings.operationBindingRadialAppearance' => '外观与几何',
 			'settings.operationBindingRadialGeometrySummary' => ({required Object radius, required Object inner, required Object variant}) => 'r${radius} · 内${inner} · ${variant}',
 			'settings.operationBindingRadialRadius' => '轮盘尺寸',
-			'settings.operationBindingRadialInnerRadius' => '内半径（中心空洞）',
 			_ => null,
 		} ?? switch (path) {
+			'settings.operationBindingRadialInnerRadius' => '内半径（中心空洞）',
 			'settings.operationBindingRadialSectors' => '每层格数',
 			'settings.operationBindingRadialSlots' => '槽位',
 			'settings.operationBindingRadialSlotsSubtitle' => '点击轮盘空槽或已有槽',
@@ -14408,8 +14403,6 @@ extension on Translations {
 			'bookshelf.importExternalFolderHint' => '扫描文件夹中的图片与压缩包',
 			'bookshelf.importExternalArchive' => '选择压缩包',
 			'bookshelf.importExternalArchiveHint' => '支持 CBZ / CBR / CB7 / CBT',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
 			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
@@ -14754,13 +14747,13 @@ extension on Translations {
 			'reader.disableAnimation' => '关闭翻页动画',
 			'reader.disableAnimationSubtitle' => '关闭整页翻页动画，小幅滚动动画不受影响',
 			'reader.readFilter' => '阅读滤镜（仅深色模式）',
+			_ => null,
+		} ?? switch (path) {
 			'reader.readFilterSubtitle' => '仅在阅读界面生效，可降低夜间阅读亮度',
 			'reader.filterIntensity' => '滤镜强度',
 			'reader.einkOptimization' => '墨水屏优化（仅横向）',
 			'reader.einkOptimizationSubtitle' => '翻页后先白屏再显示图片',
 			'reader.einkDelay' => '白屏时长',
-			_ => null,
-		} ?? switch (path) {
 			'reader.sidePadding' => '两侧留白',
 			'reader.sidePaddingSubtitle' => '自定义左右留白比例',
 			'reader.sidePaddingPercent' => '每侧留白比例',
@@ -15268,13 +15261,13 @@ extension on Translations {
 			'plugin.installingFromCloud' => ({required Object name}) => '正在下载并安装 ${name}...',
 			'plugin.installingFromLocal' => '正在安装本地插件...',
 			'plugin.installingFromNetwork' => '正在下载网络插件...',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.cloudDownloadFailed' => ({required Object error}) => '云端下载失败: ${error}',
 			'plugin.networkDownloadFailed' => ({required Object error}) => '网络下载插件失败: ${error}',
 			'plugin.remoteAssetNotFound' => '远程插件文件不存在（404），可能已被删除或版本已更新，请稍后重试或检查更新地址',
 			'plugin.githubRateLimited' => 'GitHub 访问受限（疑似 IP 被限流），请稍后重试或切换网络；若插件确实不存在也会显示 404',
 			'plugin.remoteReturnedWebPage' => '远端返回了网页而非插件文件，通常是远程文件不存在或链接已失效，请检查插件仓库的更新地址',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.remoteEmptyResponse' => '远端返回内容为空，请稍后重试或检查更新地址',
 			'plugin.remoteAccessDenied' => ({required Object status}) => '远端拒绝访问（HTTP ${status}），请检查网络或稍后重试',
 			'plugin.remoteServerError' => ({required Object status}) => '远端服务器异常（HTTP ${status}），请稍后重试',
@@ -15362,8 +15355,6 @@ extension on Translations {
 			'comments.postComment' => '发表评论',
 			'comments.postCommentHint' => '输入评论内容',
 			'comments.postReply' => '回复评论',
-			_ => null,
-		} ?? switch (path) {
 			'comments.postReplyHint' => '输入回复内容',
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
@@ -15784,13 +15775,13 @@ extension on Translations {
 			'realSr.ohosUseCpu' => '使用 CPU 超分',
 			'realSr.ohosUseCpuSubtitle' => '默认使用 Vulkan GPU 加速，如果超分时出现闪退可以打开此开关',
 			'about.title' => '关于应用',
+			_ => null,
+		} ?? switch (path) {
 			'about.version' => ({required Object version}) => '版本号: ${version}',
 			'about.loading' => '加载中...',
 			'about.fetchFailed' => '获取失败',
 			'about.networkError' => '网络错误',
 			'about.projectAddress' => '项目地址',
-			_ => null,
-		} ?? switch (path) {
 			'about.projectAddressDesc' => '喜欢这个项目吗？点个star支持一下吧！',
 			'about.projectLink' => '前往 GitHub 仓库 (breeze-project-org/Breeze) ⭐',
 			'about.contact' => '联系方式',
@@ -16135,11 +16126,7 @@ extension on Translations {
 			'download.cancelTask' => '取消任务',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => '确定要取消下载 ${comicName} 吗？',
 			'download.cancelDownload' => '取消下载',
-			'download.cancelAll' => '取消全部',
-			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelGroup' => '取消该漫画的全部任务',
-			_ => null,
-		} ?? switch (path) {
 			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
 			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
 			'download.tasksCancelled' => '已取消下载任务',
@@ -16302,6 +16289,8 @@ extension on Translations {
 			'workspace.busiestWeekdayLabel' => ({required Object day}) => '周${day}最活跃',
 			'workspace.selectedLastReadLines' => ({required Object key, required Object count}) => '${key} · ${count} 条最后阅读记录',
 			'workspace.dayRecordLine' => ({required Object key, required Object count}) => '${key}：${count} 条记录',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.activeDaysCount' => ({required Object n}) => '${n} 天活跃',
 			'workspace.collapseNamed' => ({required Object title}) => '折叠${title}',
 			'workspace.insertTarget' => ({required Object name}) => '插入至：${name}',
@@ -16312,8 +16301,6 @@ extension on Translations {
 			'workspace.registeredCount' => ({required Object n}) => '共 ${n} 个在册',
 			'workspace.readyOfTotal' => ({required Object ready, required Object total}) => '${ready} / ${total} 就绪',
 			'workspace.sourceCountLabel' => ({required Object n}) => '${n} 个图源',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.fileKindLabel' => ({required Object kind}) => '${kind} 文件',
 			'workspace.passthroughDepthLabel' => ({required Object value}) => '穿透深度：${value}',
 			'workspace.contentLayoutLabel' => ({required Object value}) => '内容布局：${value}',
@@ -16816,6 +16803,8 @@ extension on Translations {
 			'workspace.onlineSourceNoFileTime' => '在线图源没有本地文件时间',
 			'workspace.onlineSourceNoArchive' => '在线图源没有归档',
 			'workspace.onlineSource' => '在线图源',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.onlineLabel' => '在线',
 			'workspace.openInNewTab' => '在新页签打开',
 			'workspace.openFolderInNewTab' => '默认在新页签打开文件夹',
@@ -16826,8 +16815,6 @@ extension on Translations {
 			'workspace.imagesLabel' => '图片',
 			'workspace.sourceLocalAggregate' => '图源本地聚合',
 			'workspace.sourceExtensions' => '图源扩展',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.sourceShortcuts' => '图源快捷入口',
 			'workspace.imageSourcesEn' => '图源与扩展 (Extensions)',
 			'workspace.imageSources' => '图源与扩展',
@@ -17330,6 +17317,8 @@ extension on Translations {
 			'bindingEditor.directions' => '轨迹方向序列',
 			'bindingEditor.undoDirection' => '移除最后方向',
 			'bindingEditor.gamepadButton' => '手柄按钮编号',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.gamepadHint' => '手柄配置可编辑和导入导出；当前平台尚未接入手柄事件。',
 			'bindingEditor.managedInput' => '此输入由轮盘或系统命令管理',
 			'bindingEditor.area' => '九宫格区域',
@@ -17340,8 +17329,6 @@ extension on Translations {
 			'bindingEditor.middleCenter' => '中心',
 			'bindingEditor.middleRight' => '右中',
 			'bindingEditor.bottomLeft' => '左下',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.bottomCenter' => '中下',
 			'bindingEditor.bottomRight' => '右下',
 			'bindingEditor.keyboard' => '键盘',

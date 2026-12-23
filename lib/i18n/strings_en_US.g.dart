@@ -3293,8 +3293,6 @@ class _Translations$download$en_US extends Translations$download$zh_CN {
 	@override String get cancelTask => 'Cancel Task';
 	@override String cancelTaskConfirm({required Object comicName}) => 'Cancel download of ${comicName}?';
 	@override String get cancelDownload => 'Cancel download';
-	@override String get cancelAll => 'Cancel all';
-	@override String cancelAllConfirm({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.';
 	@override String get cancelGroup => 'Cancel all tasks for this comic';
 	@override String cancelGroupConfirm({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.';
 	@override String cancelSelectedConfirm({required Object count}) => 'Cancel downloading the ${count} selected chapters?';
@@ -5268,9 +5266,9 @@ extension on TranslationsEnUs {
 			'settings.workspaceNarrowMobileHostSubtitle' => 'On desktop, workspace entries below the navigation narrow-width threshold open the mobile workspace. Turn off to always use the desktop lanes.',
 			'settings.kanbanLaneMoveRight' => 'Move lane right',
 			'settings.kanbanLaneMoveLeft' => 'Move lane left',
-			'settings.kanbanPanelMoveDown' => 'Move panel down',
 			_ => null,
 		} ?? switch (path) {
+			'settings.kanbanPanelMoveDown' => 'Move panel down',
 			'settings.kanbanPanelMoveUp' => 'Move panel up',
 			'settings.kanbanLaneDefaultHidden' => 'Hidden by default',
 			'settings.kanbanLanePinned' => 'Pinned lane',
@@ -5782,9 +5780,9 @@ extension on TranslationsEnUs {
 			'settings.operationBindingRadialHintDisabled' => 'Off · the wheel will not open while reading',
 			'settings.operationBindingRadialAppearance' => 'Appearance & geometry',
 			'settings.operationBindingRadialGeometrySummary' => ({required Object radius, required Object inner, required Object variant}) => 'r${radius} · inner ${inner} · ${variant}',
-			'settings.operationBindingRadialRadius' => 'Wheel size',
 			_ => null,
 		} ?? switch (path) {
+			'settings.operationBindingRadialRadius' => 'Wheel size',
 			'settings.operationBindingRadialInnerRadius' => 'Inner radius (hole)',
 			'settings.operationBindingRadialSectors' => 'Sectors per layer',
 			'settings.operationBindingRadialSlots' => 'Slots',
@@ -5951,8 +5949,6 @@ extension on TranslationsEnUs {
 			'bookshelf.importExternalFolder' => 'Choose folder',
 			'bookshelf.importExternalFolderHint' => 'Scan images and archives in a folder',
 			'bookshelf.importExternalArchive' => 'Choose archive',
-			_ => null,
-		} ?? switch (path) {
 			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
 			'bookshelf.importUncategorized' => 'Uncategorized',
@@ -6298,13 +6294,13 @@ extension on TranslationsEnUs {
 			'reader.disableAnimation' => 'Disable page animation',
 			'reader.disableAnimationSubtitle' => 'Disable full-page turn animation',
 			'reader.readFilter' => 'Read filter (dark mode only)',
+			_ => null,
+		} ?? switch (path) {
 			'reader.readFilterSubtitle' => 'Only effective in reader, reduces brightness at night',
 			'reader.filterIntensity' => 'Filter intensity',
 			'reader.einkOptimization' => 'E-ink optimization (landscape)',
 			'reader.einkOptimizationSubtitle' => 'Show white screen before image after page turn',
 			'reader.einkDelay' => 'White screen duration',
-			_ => null,
-		} ?? switch (path) {
 			'reader.sidePadding' => 'Side padding',
 			'reader.sidePaddingSubtitle' => 'Customize left/right padding ratio',
 			'reader.sidePaddingPercent' => 'Padding per side',
@@ -6812,13 +6808,13 @@ extension on TranslationsEnUs {
 			'plugin.installingFromLocal' => 'Installing local plugin...',
 			'plugin.installingFromNetwork' => 'Downloading network plugin...',
 			'plugin.cloudDownloadFailed' => ({required Object error}) => 'Cloud download failed: ${error}',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.networkDownloadFailed' => ({required Object error}) => 'Network plugin download failed: ${error}',
 			'plugin.remoteAssetNotFound' => 'Remote plugin file not found (404). It may have been removed or the version updated. Please check the update URL or retry later',
 			'plugin.githubRateLimited' => 'GitHub access is rate limited (likely IP-based). Please retry later or switch networks; a truly missing plugin still reports 404',
 			'plugin.remoteReturnedWebPage' => 'Remote returned a web page instead of a plugin file. The remote file may be missing or the link expired. Please check the plugin update URL',
 			'plugin.remoteEmptyResponse' => 'Remote returned empty content. Please retry later or check the update URL',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.remoteAccessDenied' => ({required Object status}) => 'Remote access denied (HTTP ${status}). Please check your network or retry later',
 			'plugin.remoteServerError' => ({required Object status}) => 'Remote server error (HTTP ${status}). Please retry later',
 			'plugin.remoteHttpError' => ({required Object status}) => 'Remote request failed (HTTP ${status}). Please retry later',
@@ -6907,8 +6903,6 @@ extension on TranslationsEnUs {
 			'comments.postCommentHint' => 'Enter comment content',
 			'comments.postReply' => 'Reply',
 			'comments.postReplyHint' => 'Enter reply content',
-			_ => null,
-		} ?? switch (path) {
 			'comments.cancel' => 'Cancel',
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
@@ -7328,13 +7322,13 @@ extension on TranslationsEnUs {
 			'realSr.ohosUseCpu' => 'Use CPU super-resolution',
 			'realSr.ohosUseCpuSubtitle' => 'Uses Vulkan GPU acceleration by default; enable this if crashes occur during upscaling',
 			'about.title' => 'About app',
+			_ => null,
+		} ?? switch (path) {
 			'about.version' => ({required Object version}) => 'Version: ${version}',
 			'about.loading' => 'Loading...',
 			'about.fetchFailed' => 'Failed to load',
 			'about.networkError' => 'Network error',
 			'about.projectAddress' => 'Project',
-			_ => null,
-		} ?? switch (path) {
 			'about.projectAddressDesc' => 'Like this project? Give it a star on GitHub!',
 			'about.projectLink' => 'Go to GitHub repo (breeze-project-org/Breeze) ⭐',
 			'about.contact' => 'Contact',
@@ -7679,12 +7673,8 @@ extension on TranslationsEnUs {
 			'download.cancelTask' => 'Cancel Task',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => 'Cancel download of ${comicName}?',
 			'download.cancelDownload' => 'Cancel download',
-			'download.cancelAll' => 'Cancel all',
-			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
 			'download.cancelGroup' => 'Cancel all tasks for this comic',
 			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
-			_ => null,
-		} ?? switch (path) {
 			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
 			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
@@ -7846,6 +7836,8 @@ extension on TranslationsEnUs {
 			'workspace.busiestWeekdayLabel' => ({required Object day}) => 'Busiest on ${day}',
 			'workspace.selectedLastReadLines' => ({required Object key, required Object count}) => '${key} · ${count} last-read records',
 			'workspace.dayRecordLine' => ({required Object key, required Object count}) => '${key}: ${count} records',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.activeDaysCount' => ({required Object n}) => '${n} active days',
 			'workspace.collapseNamed' => ({required Object title}) => 'Collapse ${title}',
 			'workspace.insertTarget' => ({required Object name}) => 'Insert into: ${name}',
@@ -7856,8 +7848,6 @@ extension on TranslationsEnUs {
 			'workspace.registeredCount' => ({required Object n}) => '${n} registered in total',
 			'workspace.readyOfTotal' => ({required Object ready, required Object total}) => '${ready} of ${total} ready',
 			'workspace.sourceCountLabel' => ({required Object n}) => '${n} sources',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.fileKindLabel' => ({required Object kind}) => '${kind} file',
 			'workspace.passthroughDepthLabel' => ({required Object value}) => 'Passthrough depth: ${value}',
 			'workspace.contentLayoutLabel' => ({required Object value}) => 'Content layout: ${value}',
@@ -8360,6 +8350,8 @@ extension on TranslationsEnUs {
 			'workspace.onlineSourceNoFileTime' => 'Online sources have no local file times',
 			'workspace.onlineSourceNoArchive' => 'Online sources have no archive',
 			'workspace.onlineSource' => 'Online source',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.onlineLabel' => 'Online',
 			'workspace.openInNewTab' => 'Open in a new tab',
 			'workspace.openFolderInNewTab' => 'Open folders in a new tab by default',
@@ -8370,8 +8362,6 @@ extension on TranslationsEnUs {
 			'workspace.imagesLabel' => 'Images',
 			'workspace.sourceLocalAggregate' => 'Local source aggregate',
 			'workspace.sourceExtensions' => 'Source extensions',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.sourceShortcuts' => 'Source shortcuts',
 			'workspace.imageSourcesEn' => 'Extensions',
 			'workspace.imageSources' => 'Sources and extensions',
@@ -8874,6 +8864,8 @@ extension on TranslationsEnUs {
 			'bindingEditor.directions' => 'Gesture direction sequence',
 			'bindingEditor.undoDirection' => 'Remove last direction',
 			'bindingEditor.gamepadButton' => 'Gamepad button number',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.gamepadHint' => 'Gamepad bindings can be edited and transferred; gamepad events are not connected on this platform yet.',
 			'bindingEditor.managedInput' => 'This input is managed by its radial menu or system command',
 			'bindingEditor.area' => 'View area',
@@ -8884,8 +8876,6 @@ extension on TranslationsEnUs {
 			'bindingEditor.middleCenter' => 'Center',
 			'bindingEditor.middleRight' => 'Middle right',
 			'bindingEditor.bottomLeft' => 'Bottom left',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.bottomCenter' => 'Bottom center',
 			'bindingEditor.bottomRight' => 'Bottom right',
 			'bindingEditor.keyboard' => 'Keyboard',

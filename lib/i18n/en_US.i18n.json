@@ -2974,8 +2974,6 @@
     "cancelTask": "Cancel Task",
     "cancelTaskConfirm": "Cancel download of $comicName?",
     "cancelDownload": "Cancel download",
-    "cancelAll": "Cancel all",
-    "cancelAllConfirm": "Cancel all $count download tasks? Completed chapters will not be deleted.",
     "cancelGroup": "Cancel all tasks for this comic",
     "cancelGroupConfirm": "Cancel all $count download tasks for $comicName? Completed chapters will not be deleted.",
     "cancelSelectedConfirm": "Cancel downloading the $count selected chapters?",

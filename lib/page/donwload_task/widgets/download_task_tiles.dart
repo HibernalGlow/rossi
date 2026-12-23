@@ -234,7 +234,7 @@ void _confirmCancelTask(BuildContext context, DownloadTask task) {
         ),
         TextButton(
           onPressed: () {
-            bloc.add(DowloadTaskEvent.cancelTask(task.id));
+            bloc.add(DowloadTaskEvent.taskCancelled(task.id));
             Navigator.of(dialogContext).pop();
           },
           child: Text(t.common.ok, style: const TextStyle(color: Colors.red)),
