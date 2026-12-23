@@ -40,8 +40,9 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
 
   List<VenireTopWorkspaceActionSpec> _allFileManagerActionSpecs(
     BuildContext context,
-    FileManagerSnapshot snapshot,
-  ) {
+    FileManagerSnapshot snapshot, {
+    bool expandedNavigation = false,
+  }) {
     final homeEnabled = context
         .read<GlobalSettingCubit>()
         .state
@@ -234,9 +235,7 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
         ],
       ],
       build: () => FileManagerNavigation(
-        expanded:
-            MediaQuery.sizeOf(context).width >=
-            FileManagerToolbarMetrics.expandedNavigationMinWidth,
+        expanded: expandedNavigation,
         busy: _busy,
         loading: _busy,
         canGoBack: activeTab.canGoBack,
@@ -734,7 +733,23 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
 
   Widget _buildToolbar(BuildContext context, FileManagerSnapshot snapshot) {
     final config = _actionConfig(context);
-    final allSpecs = _allFileManagerActionSpecs(context, snapshot);
+    return LayoutBuilder(
+      builder: (context, constraints) => _toolbarForWidth(
+        context, snapshot, config, constraints.maxWidth,
+      ),
+    );
+  }
+
+  Widget _toolbarForWidth(
+    BuildContext context,
+    FileManagerSnapshot snapshot,
+    VenireTopWorkspaceConfig config,
+    double width,
+  ) {
+    final allSpecs = _allFileManagerActionSpecs(
+      context, snapshot,
+      expandedNavigation: width >= FileManagerToolbarMetrics.expandedNavigationMinWidth,
+    );
     final breadcrumb = allSpecs.firstWhere((spec) => spec.id == 'breadcrumbs');
     final actionSpecs = allSpecs
         .where((spec) => spec.id != 'breadcrumbs')
@@ -755,8 +770,7 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
         breadcrumbRule.placement == VenireTopWorkspaceItemPlacement.overflow
         ? breadcrumb.overflowItemBuilder?.call(context, false)
         : null;
-    return LayoutBuilder(
-      builder: (context, constraints) => ScrollConfiguration(
+    return ScrollConfiguration(
         behavior: ScrollConfiguration.of(context).copyWith(scrollbars: false),
         child: SingleChildScrollView(
           scrollDirection: Axis.horizontal,
@@ -785,7 +799,6 @@ extension _FileManagerCardActionSurfacePart on _FileManagerCardState {
             ],
           ),
         ),
-      ),
     );
   }
 
