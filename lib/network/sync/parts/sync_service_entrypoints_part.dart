@@ -15,7 +15,13 @@ Future<bool> autoSync(
     if (requireAutoEnabled && current.syncSetting.autoSync == false) return;
     final adapter = createSyncAdapter(current);
     if (adapter == null) return;
-    await runComicSync(adapter, passphrase: current.syncSetting.encryptionKey);
+    final appliedRemoteComicData = await runComicSync(
+      adapter,
+      passphrase: current.syncSetting.encryptionKey,
+    );
+    if (appliedRemoteComicData) {
+      eventBus.fire(const NoticeComicDataChanged());
+    }
     await comicFollowCubit?.loadFromDatabase();
     if (current.syncSetting.syncSettings || current.syncSetting.syncPlugins) {
       await _syncSettings(
@@ -70,20 +76,25 @@ Future<void> manualUploadToCloud({
 }
 
 /// 手动下载：漫画数据合并到本机，设置／插件按逐项同步逻辑应用较新值。
-Future<void> manualDownloadFromCloud({
+/// 返回云端是否有可用的漫画数据被合并；`false` 表示云端还没有上传过漫画。
+Future<bool> manualDownloadFromCloud({
   required GlobalSettingState state,
   GlobalSettingCubit? globalSettingCubit,
   ComicFollowCubit? comicFollowCubit,
 }) async {
+  var appliedComicData = false;
   final acquired = await _runWithSyncState(state, globalSettingCubit, (
     current,
     lease,
   ) async {
     final adapter = _requireSyncAdapter(current);
-    await downloadComicData(
+    appliedComicData = await downloadComicData(
       adapter,
       passphrase: current.syncSetting.encryptionKey,
     );
+    if (appliedComicData) {
+      eventBus.fire(const NoticeComicDataChanged());
+    }
     if (current.syncSetting.syncSettings || current.syncSetting.syncPlugins) {
       await _syncSettings(
         adapter,
@@ -97,6 +108,7 @@ Future<void> manualDownloadFromCloud({
     await comicFollowCubit?.loadFromDatabase();
   });
   if (!acquired) throw const FreyaSyncBusy();
+  return appliedComicData;
 }
 
 ComicSyncRemoteAdapter _requireSyncAdapter(GlobalSettingState state) {

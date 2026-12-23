@@ -141,6 +141,11 @@ fn migrates_v1_database_to_v5() {
               "uniqueKey" TEXT NOT NULL DEFAULT '',
               "name" TEXT NOT NULL DEFAULT ''
             );
+            CREATE TABLE "DownloadTask" (
+              "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+              "comicId" TEXT NOT NULL DEFAULT '',
+              "isCompleted" INTEGER NOT NULL DEFAULT 0
+            );
             INSERT INTO "PluginInfo" ("uuid", "updatedAt") VALUES ('p1', 1234);
             INSERT INTO "PluginScript" ("uuid", "originScript") VALUES ('p1', 'x');
             PRAGMA user_version = 1;
@@ -159,13 +164,19 @@ fn migrates_v1_database_to_v5() {
     );
     assert_eq!(scripts[0]["scriptUpdatedAt"].as_i64(), Some(1234));
 
-    // v3：coverComicUniqueKey 已补齐
+    // v3 & v5：coverComicUniqueKey 与 sortOrder 已补齐
     let columns = query(handle, "PRAGMA table_info(\"ComicFolder\")", "[]");
     assert!(
         columns
             .iter()
             .any(|row| row["name"].as_str() == Some("coverComicUniqueKey")),
         "coverComicUniqueKey missing"
+    );
+    assert!(
+        columns
+            .iter()
+            .any(|row| row["name"].as_str() == Some("sortOrder")),
+        "sortOrder missing"
     );
 
     // v4：SearchSubscription 已建表
@@ -210,6 +221,11 @@ fn migrates_v3_database_to_v5() {
               "name" TEXT NOT NULL DEFAULT '',
               "coverComicUniqueKey" TEXT
             );
+            CREATE TABLE "DownloadTask" (
+              "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+              "comicId" TEXT NOT NULL DEFAULT '',
+              "isCompleted" INTEGER NOT NULL DEFAULT 0
+            );
             CREATE UNIQUE INDEX "ux_ComicFolder_uniqueKey" ON "ComicFolder" ("uniqueKey");
             INSERT INTO "ComicFolder" ("uniqueKey", "name") VALUES ('|fav|favorite', 'Fav');
             PRAGMA user_version = 3;
@@ -251,6 +267,56 @@ fn migrates_v3_database_to_v5() {
     );
     let folders = query(handle, "SELECT \"name\" FROM \"ComicFolder\"", "[]");
     assert_eq!(folders.len(), 1);
+
+    // 重复执行仍然幂等
+    schema::ensure_schema(handle).unwrap();
+    assert_eq!(user_version(handle), 5);
+
+    sql::close(handle).unwrap();
+    let _ = std::fs::remove_file(path);
+}
+
+#[test]
+fn migrates_v4_database_to_v5() {
+    let (handle, path) = temp_db("migrate_v4");
+    sql::get(handle)
+        .unwrap()
+        .execute_script(
+            r#"
+            CREATE TABLE "ComicFolder" (
+              "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+              "uniqueKey" TEXT NOT NULL DEFAULT '',
+              "name" TEXT NOT NULL DEFAULT '',
+              "coverComicUniqueKey" TEXT
+            );
+            CREATE TABLE "DownloadTask" (
+              "id" INTEGER PRIMARY KEY AUTOINCREMENT,
+              "comicId" TEXT NOT NULL DEFAULT '',
+              "isCompleted" INTEGER NOT NULL DEFAULT 0
+            );
+            INSERT INTO "ComicFolder" ("uniqueKey", "name") VALUES ('|fav|favorite', 'Fav');
+            PRAGMA user_version = 4;
+            "#,
+        )
+        .unwrap();
+
+    schema::ensure_schema(handle).unwrap();
+    assert_eq!(user_version(handle), 5);
+
+    let columns = query(handle, "PRAGMA table_info(\"ComicFolder\")", "[]");
+    assert!(
+        columns
+            .iter()
+            .any(|row| row["name"].as_str() == Some("sortOrder")),
+        "sortOrder missing: {columns:?}"
+    );
+    let folders = query(
+        handle,
+        "SELECT \"name\", \"sortOrder\" FROM \"ComicFolder\"",
+        "[]",
+    );
+    assert_eq!(folders.len(), 1);
+    assert!(folders[0]["sortOrder"].is_null());
 
     // 重复执行仍然幂等
     schema::ensure_schema(handle).unwrap();

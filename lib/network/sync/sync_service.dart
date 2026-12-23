@@ -19,6 +19,7 @@ import 'package:zephyr/network/sync/plugin_sync_merge.dart';
 import 'package:zephyr/network/sync/s3_sync_service.dart';
 import 'package:zephyr/network/sync/settings_sync_payload.dart';
 import 'package:zephyr/network/sync/webdav_sync_service.dart';
+import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/network/sync/workspace_sync_codec.dart';
 import 'package:zephyr/workspace/model/workspace_layout_snapshot.dart';
 import 'package:zephyr/workspace/model/workspace_pointer_mode.dart';

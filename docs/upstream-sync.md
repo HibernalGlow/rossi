@@ -1003,3 +1003,27 @@ Dart 层沿用上游 `get_path.dart` 的移动目录布局与现有备份导入/
 同步跟进修正了书架隐藏文件夹/文件夹漫画变化时的查询重载判断，纯策略测试覆盖两种变化和无变化场景。插件商店 Insets 测试补齐 Riverpod 与本地化测试宿主，现可执行。阅读器悬停设置和详情封面墨水屏加载动画设置也迁移到 Riverpod，全局设置读写保持原语义；对应悬停命中测试通过 ProviderScope 和设置 Store override 提供测试状态。高级搜索、插件首页的受限图源与插件元信息/左手模式消费者也改为读取 canonical Riverpod providers，插件列表加载、搜索和桥接业务仍沿用现有 Cubit/服务。
 
 新增定向验证：书架筛选 10 项、拖选 2 项、刷新策略 3 项通过；插件商店 Insets 测试通过；reader hover 命中测试 7 项通过；相关 reader/settings/discover/comic-info/plugin-home 消费文件的 `dart analyze` 与格式检查通过。阅读器设置面板测试和书架 isolate 测试因本机缺少 `windcore.framework/windcore` 未进入断言。高级搜索测试被 Venire 主仓并行变更中的语法错误阻断；详情卡片嵌套测试现有断言失败，本轮未将其归因于封面 Riverpod 读取。Flutter 全仓测试尚未完整通过或完成。Linux/iOS 仍为 P2，未取得平台原生构建证据；OHOS 不纳入维护和验收范围。
+## Breeze 上游 main 同步到 venire（2026-12-23）
+
+| 来源 | 合并前基准 | 上游基准 | 合并方式 |
+|---|---|---|---|
+| Rossi (`venire`) | `6cd52814` | `cf32842e`（`upstream/main`，13 个新提交） | 真实三方 merge（保留上游父节点） |
+
+本轮按 `breeze-upstream-sync` 规范以真实三方合并推进上游基线（`e978fe13` → `cf32842e`），未 squash 或 rebase，未混入工作区在途 WIP（已独立 stash 保护）。
+
+**采用的上游能力**：
+
+- **下载性能与批量取消**（`d899b4fa`、`f9812fb9`、`0912ec32`）：引入 `ReaderActivityGate` 在阅读/滚动期间自动降载与让出，将下载目录/记录读写与 JSON 编解码迁入后台 isolate（`_inspectExistingDownload`、`_saveUnifiedDownloadChapterInIsolate`），列表监听改为表级 `database.changes` 通知并补齐 `_processQueueRunning` / `_recheckQueueAfterRun` 重入保护；新增章节/整本/按 ID/全部批量取消 API 与队列原子清理。
+- **书架与云同步修复**（`cf32842e`、`fec5db36`、`8c95c2c1`、`9f916b80`、`f757f42c`）：收藏与下载文件夹支持手动排序（`ComicFolder.sortOrder` + `FolderOrderDialog`）；新建文件夹入口移至根目录行右侧；本地收藏长按默认勾选根目录；云同步落库后派发 `NoticeComicDataChanged` 仅在空根列表时补载，手动下载无漫画数据时明确提示；本地导入漫画在详情与下拉刷新中统一走 `resolveLocalComicEntryType`。
+- **封面性能与 QuickJS 运行时**（`79752d26`、`535771d5`、`feb4bd1b`、`5019a219`、`1df6d15c`）：封面标题阴影 `blurRadius: 0` 规避 Impeller 卡顿；`rquickjs_playground` 新增 `BreezeXml` / `BreezeRegex` 并清理废弃示例。
+
+**Rossi 扩展与冲突处理**：
+
+- **SQLite schema v5 合并**：Rossi v5（`ComicChapterReadMark`）与上游 v5（`ComicFolder.sortOrder`）同版本号碰撞；在 `rust/breeze-core/src/db/schema.rs` 维持 `CURRENT_SCHEMA_VERSION = 5`，并对已有 v5 数据库幂等补齐 `ComicFolder.sortOrder`、`SearchSubscription`、`ComicChapterReadMark` 及下载任务索引，同时保留双方回归测试。
+- **下载器并行调度与 Rossi 扩展**：`download_queue_manager.dart` 保留 Rossi 多章节并行调度（`_runningTaskKeys`、置顶排序、暂停保留断点、自动重试与限流退避、`RossiSharedDownloadSiteBridge`），并嫁接上游批量取消与表级变更监听；`comic_download_task.dart` 保留 `ExternalComicDownload`、`DownloadSpeedMeter`、用户并发/延迟设置和元数据写出。
+- **其余保留项**：`picture.dart` 保留 `upscaleOrKeepOriginal` 并接入 `!ReaderActivityGate.instance.isReaderActive` 闸门；`reader_history_service.dart` 保留本地路径归一与 `ExternalReaderMediaRegistry` 隔离；`i18n` 保留 `freyaSyncBusy` 并补齐 `manualDownloadNoComicData`。
+
+**验证说明**：
+
+- 全仓已确认零冲突标记；`dowload_task_bloc.freezed.dart` 与 `strings*.g.dart` 已对齐。
+- 本次执行沙盒仅挂载 `/Users/glow/Base/Code/Freya/Venire`，未挂载 `/Users/glow/.pub-cache`、`/Users/glow/.cargo` 与 `/Volumes/BOX/rossi-target`，因此 `dart analyze`、`flutter test` 与 `cargo test` 需在本机终端补充运行。

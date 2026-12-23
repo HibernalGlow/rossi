@@ -945,11 +945,7 @@ class RemoteFolderRepository implements ComicFolderRepository {
       for (final row in await _collection.list())
         if (row.typeData == typeData && row.deletedAt == null) row,
     ];
-    return _sortedByCreatedAt<ComicFolder>(
-      rows,
-      createdAt: (value) => value.createdAt,
-      ascending: ascending,
-    );
+    return _sortedActiveFolders(rows, ascending: ascending);
   }
 
   @override
@@ -967,11 +963,29 @@ class RemoteFolderRepository implements ComicFolderRepository {
                 : row.parentSyncId == parentSyncId))
           row,
     ];
-    return _sortedByCreatedAt<ComicFolder>(
-      rows,
-      createdAt: (value) => value.createdAt,
-      ascending: ascending,
-    );
+    return _sortedActiveFolders(rows, ascending: ascending);
+  }
+
+  static List<ComicFolder> _sortedActiveFolders(
+    List<ComicFolder> rows, {
+    required bool ascending,
+  }) {
+    final sorted = List<ComicFolder>.from(rows);
+    sorted.sort((a, b) {
+      final aOrder = a.sortOrder;
+      final bOrder = b.sortOrder;
+      if (aOrder != null && bOrder != null && aOrder != bOrder) {
+        return aOrder.compareTo(bOrder);
+      }
+      if (aOrder != null && bOrder == null) return -1;
+      if (aOrder == null && bOrder != null) return 1;
+      final created = ascending
+          ? a.createdAt.compareTo(b.createdAt)
+          : b.createdAt.compareTo(a.createdAt);
+      if (created != 0) return created;
+      return ascending ? a.id.compareTo(b.id) : b.id.compareTo(a.id);
+    });
+    return sorted;
   }
 
   @override
@@ -1715,6 +1729,21 @@ class RemoteDownloadTaskRepository implements DownloadTaskRepository {
       yield <DownloadTask>[
         for (final task in tasks)
           if (!task.isCompleted) task,
+      ];
+    }
+  }
+
+  @override
+  Stream<List<DownloadTask>> watchIncompleteByComicId(String comicId) async* {
+    final trimmed = comicId.trim();
+    yield <DownloadTask>[
+      for (final task in _incomplete)
+        if (task.comicId.trim() == trimmed) task,
+    ];
+    await for (final tasks in _changes.stream) {
+      yield <DownloadTask>[
+        for (final task in tasks)
+          if (!task.isCompleted && task.comicId.trim() == trimmed) task,
       ];
     }
   }

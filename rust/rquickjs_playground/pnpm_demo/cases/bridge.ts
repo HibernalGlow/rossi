@@ -1,12 +1,13 @@
-import { getApi, requireApi } from "../types/runtime-api";
-
 export default async function main() {
-  const maybeBridge = getApi("bridge");
-  if (!maybeBridge || typeof maybeBridge.call !== "function") {
+  const bridge = (globalThis as unknown as {
+    bridge?: {
+      call: (name: string, ...args: unknown[]) => Promise<unknown>;
+    };
+  }).bridge;
+  if (!bridge || typeof bridge.call !== "function") {
     return { ok: false, reason: "bridge-missing" };
   }
 
-  const bridge = requireApi("bridge");
   const inputId = await bridge.call("native.put", [1, 2, 3]);
   const outId = await bridge.call("native.exec", "invert", inputId, null, null);
   const out = (await bridge.call("native.take", outId)) as

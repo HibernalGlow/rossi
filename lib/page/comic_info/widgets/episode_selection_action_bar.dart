@@ -35,6 +35,7 @@ class EpisodeSelectionActionBar extends StatelessWidget {
         .where((c) => controller.selectedIds.contains(c.id))
         .toList();
     final downloadable = controller.downloadableOf(selected);
+    final cancellable = controller.cancellableOf(selected);
     final deletable = controller.downloadedOf(selected);
     final allSelected =
         chapters.isNotEmpty && selected.length >= chapters.length;
@@ -134,6 +135,18 @@ class EpisodeSelectionActionBar extends StatelessWidget {
                                 },
                           icon: const GlyphIcon(AppGlyphs.download),
                         ),
+                        if (cancellable.isNotEmpty)
+                          IconButton(
+                            visualDensity: VisualDensity.compact,
+                            tooltip: t.download.cancelDownload,
+                            onPressed: () async {
+                              await controller.cancelChapters(
+                                context,
+                                selected,
+                              );
+                            },
+                            icon: const GlyphIcon(AppGlyphs.close),
+                          ),
                         IconButton(
                           visualDensity: VisualDensity.compact,
                           tooltip: t.common.delete,

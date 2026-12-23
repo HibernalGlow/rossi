@@ -30,6 +30,8 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     on<FolderShelfCreateFolder>(_onCreateFolder);
     on<FolderShelfDeleteFolder>(_onDeleteFolder);
     on<FolderShelfRenameFolder>(_onRenameFolder);
+    on<FolderShelfReorderFolders>(_onReorderFolders);
+    on<FolderShelfResetFolderOrder>(_onResetFolderOrder);
     on<FolderShelfEnterSelectionMode>(_onEnterSelectionMode);
     on<FolderShelfExitSelectionMode>(_onExitSelectionMode);
     on<FolderShelfToggleFolderSelection>(_onToggleFolderSelection);
@@ -302,6 +304,55 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
     }
   }
 
+  Future<void> _onReorderFolders(
+    FolderShelfReorderFolders event,
+    Emitter<FolderShelfState> emit,
+  ) async {
+    if (_isHistoryMode) return;
+    if (state.error != null) emit(state.copyWith(error: null));
+    try {
+      final path = state.currentPath;
+      final reordered = await ComicFolderService.reorderChildFolders(
+        path,
+        event.orderedSyncIds,
+        _folderType,
+        sortAscending: state.sortAscending,
+      );
+      if (state.currentPath != path || emit.isDone) return;
+      if (!state.hideFolders &&
+          (state.search?.keyword.trim().isEmpty ?? true)) {
+        emit(state.copyWith(folders: reordered, error: null));
+      }
+    } catch (e) {
+      logger.e(e);
+      emit(state.copyWith(error: e.toString()));
+    }
+  }
+
+  Future<void> _onResetFolderOrder(
+    FolderShelfResetFolderOrder event,
+    Emitter<FolderShelfState> emit,
+  ) async {
+    if (_isHistoryMode) return;
+    if (state.error != null) emit(state.copyWith(error: null));
+    try {
+      final path = state.currentPath;
+      final reordered = await ComicFolderService.resetChildFolderOrder(
+        path,
+        _folderType,
+        sortAscending: state.sortAscending,
+      );
+      if (state.currentPath != path || emit.isDone) return;
+      if (!state.hideFolders &&
+          (state.search?.keyword.trim().isEmpty ?? true)) {
+        emit(state.copyWith(folders: reordered, error: null));
+      }
+    } catch (e) {
+      logger.e(e);
+      emit(state.copyWith(error: e.toString()));
+    }
+  }
+
   Future<void> _onEnterSelectionMode(
     FolderShelfEnterSelectionMode event,
     Emitter<FolderShelfState> emit,
@@ -484,11 +535,17 @@ class FolderShelfBloc extends Bloc<FolderShelfEvent, FolderShelfState> {
   List<ComicFolder> _withFolder(
     Iterable<ComicFolder> folders,
     ComicFolder folder,
-  ) => [
-    if (!state.sortAscending) folder,
-    ...folders,
-    if (state.sortAscending) folder,
-  ];
+  ) {
+    final next = <ComicFolder>[...folders, folder]
+      ..sort(
+        (a, b) => ComicFolderService.compareFolders(
+          a,
+          b,
+          ascending: state.sortAscending,
+        ),
+      );
+    return next;
+  }
 
   void _projectMove(
     Emitter<FolderShelfState> emit,

@@ -1,4 +1,3 @@
-import 'package:pool/pool.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
@@ -7,6 +6,7 @@ import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/download/download_progress_reporter.dart';
 import 'package:zephyr/service/download/download_retry.dart';
 import 'package:zephyr/service/download/download_speed_meter.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/type/enum.dart';
 
 class DownloadImageJob {
@@ -192,8 +192,8 @@ Future<DownloadImageJobsResult> downloadImageJobs({
     );
   }
 
-  final workerCount = concurrency ?? 3;
-  final pool = Pool(workerCount);
+  final workerCount = (concurrency ?? 3).clamp(1, kMaxImageConcurrency);
+  var activeWorkers = 0;
   var progress = 0;
   var downloaded = 0;
   var reused = 0;
@@ -220,91 +220,106 @@ Future<DownloadImageJobsResult> downloadImageJobs({
 
   Future<void> runWorker() async {
     while (firstFatalError == null) {
-      await ensureTaskRunning();
-      DownloadImageJob? job;
-      await pool.withResource(() async {
-        if (nextIndex >= jobs.length) {
-          return;
-        }
-        job = jobs[nextIndex];
-        nextIndex += 1;
-      });
-      final currentJob = job;
-      if (currentJob == null) {
+      if (nextIndex >= jobs.length) {
         return;
       }
+      await ensureTaskRunning();
+
+      final gate = ReaderActivityGate.instance;
+      final limit = gate.effectiveDownloadConcurrency(workerCount);
+      if (activeWorkers >= limit) {
+        await gate.waitForReaderStateChange();
+        continue;
+      }
+      await gate.yieldIfScrolling();
+      await ensureTaskRunning();
+      if (firstFatalError != null || nextIndex >= jobs.length) {
+        return;
+      }
+      if (activeWorkers >= gate.effectiveDownloadConcurrency(workerCount)) {
+        await gate.waitForReaderStateChange();
+        continue;
+      }
+
+      final currentJob = jobs[nextIndex];
+      nextIndex += 1;
+      activeWorkers += 1;
       var jobSkipped = false;
       var jobDone = false;
       try {
-        final result = await _downloadSingleJob(
-          from: from,
-          job: currentJob,
-          qjsRuntimeName: qjsRuntimeName,
-          qjsTaskGroupKey: qjsTaskGroupKey,
-          ensureTaskRunning: ensureTaskRunning,
-          shouldRetryUntilSuccess: shouldRetryUntilSuccess,
-          onError: onError,
-          pictureType: PictureType.page,
-        );
-        progress++;
-        if (result.status == DownloadPictureResultStatus.existing) {
-          reused++;
-        } else {
-          downloaded++;
-          speedMeter?.addBytes(result.byteLength);
-          // 风控节流：网络下载完成后执行设定的等待间隔
-          if (requestDelay != null && requestDelay > Duration.zero) {
-            await Future.delayed(requestDelay);
-          }
-        }
-        jobDone = true;
-      } on DownloadImageJobException catch (e) {
-        // 真 404 / 空数据：记跳过，不失败整章。
-        if (e.result.status == DownloadPictureResultStatus.notFound ||
-            e.result.status == DownloadPictureResultStatus.emptyData) {
+        try {
+          final result = await _downloadSingleJob(
+            from: from,
+            job: currentJob,
+            qjsRuntimeName: qjsRuntimeName,
+            qjsTaskGroupKey: qjsTaskGroupKey,
+            ensureTaskRunning: ensureTaskRunning,
+            shouldRetryUntilSuccess: shouldRetryUntilSuccess,
+            onError: onError,
+            pictureType: PictureType.page,
+          );
           progress++;
-          skipped++;
-          jobSkipped = true;
+          if (result.status == DownloadPictureResultStatus.existing) {
+            reused++;
+          } else {
+            downloaded++;
+            speedMeter?.addBytes(result.byteLength);
+            // 风控节流：网络下载完成后执行设定的等待间隔
+            if (requestDelay != null && requestDelay > Duration.zero) {
+              await Future.delayed(requestDelay);
+            }
+          }
           jobDone = true;
-        } else {
-          recordFailedJob(currentJob, e);
+        } on DownloadImageJobException catch (e) {
+          // 真 404 / 空数据：记跳过，不失败整章。
+          if (e.result.status == DownloadPictureResultStatus.notFound ||
+              e.result.status == DownloadPictureResultStatus.emptyData) {
+            progress++;
+            skipped++;
+            jobSkipped = true;
+            jobDone = true;
+          } else {
+            recordFailedJob(currentJob, e);
+          }
+        } catch (error, stackTrace) {
+          logger.e(error, stackTrace: stackTrace);
+          // 任务取消立即中断；普通单图失败只记账，不打断并行的其它图片
+          final errorStr = error.toString();
+          if (errorStr.contains(downloadTaskCancelledMessage) ||
+              errorStr.contains('__QJS_RUNTIME_CANCELLED__')) {
+            firstFatalError ??= error;
+            firstFatalStackTrace ??= stackTrace;
+            return;
+          }
+          recordFailedJob(currentJob, error, stackTrace);
         }
-      } catch (error, stackTrace) {
-        logger.e(error, stackTrace: stackTrace);
-        // 任务取消立即中断；普通单图失败只记账，不打断并行的其它图片
-        final errorStr = error.toString();
-        if (errorStr.contains(downloadTaskCancelledMessage) ||
-            errorStr.contains('__QJS_RUNTIME_CANCELLED__')) {
-          firstFatalError ??= error;
-          firstFatalStackTrace ??= stackTrace;
-          return;
+        if (!jobDone) {
+          // 这张图没落地：不推进度，也不要把它的路径记进 imagePaths，
+          // 后面的补全重试会再给它一次机会。
+          await ensureTaskRunning();
+          continue;
         }
-        recordFailedJob(currentJob, error, stackTrace);
-      }
-      if (!jobDone) {
-        // 这张图没落地：不推进度，也不要把它的路径记进 imagePaths，
-        // 后面的补全重试会再给它一次机会。
+        if (onProgress != null) {
+          await onProgress(
+            progress,
+            downloaded,
+            reused,
+            currentJob,
+            jobSkipped,
+            speedMeter?.bytesPerSecond ?? 0,
+          );
+        }
+        final currentPercent = (progress / jobs.length * 100).floor();
+        if (onProgress == null && currentPercent > lastReportedPercent) {
+          lastReportedPercent = currentPercent;
+          updateProgress(
+            t.download.statusDownloadProgress(percent: currentPercent),
+          );
+        }
         await ensureTaskRunning();
-        continue;
+      } finally {
+        activeWorkers -= 1;
       }
-      if (onProgress != null) {
-        await onProgress(
-          progress,
-          downloaded,
-          reused,
-          currentJob,
-          jobSkipped,
-          speedMeter?.bytesPerSecond ?? 0,
-        );
-      }
-      final currentPercent = (progress / jobs.length * 100).floor();
-      if (onProgress == null && currentPercent > lastReportedPercent) {
-        lastReportedPercent = currentPercent;
-        updateProgress(
-          t.download.statusDownloadProgress(percent: currentPercent),
-        );
-      }
-      await ensureTaskRunning();
     }
   }
 
@@ -318,7 +333,7 @@ Future<DownloadImageJobsResult> downloadImageJobs({
     Error.throwWithStackTrace(firstFatalError!, firstFatalStackTrace!);
   }
 
-  // 章节中若有失败项，针对性发起第二次补全重试（带 1 秒退避，串行重试避免风控加剧）
+  // 章节中若有失败项，针对性发起第二次补全重试（带 500ms 退避，串行重试避免风控加剧）
   final stillFailedJobs = <DownloadImageJob>[];
   if (failedJobs.isNotEmpty) {
     logger.w('本章共有 ${failedJobs.length} 张图片初次下载失败，正在启动针对性补全重试...');

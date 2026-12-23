@@ -1046,4 +1046,111 @@ void main() {
       expect(await database.downloads.getById(download.id), isNull);
     });
   });
+
+  group('manual folder ordering', () {
+    for (final type in [ComicFolderType.favorite, ComicFolderType.download]) {
+      test('${type.name} supports reorder, reset, and edge cases', () async {
+        final a = await ComicFolderService.createFolder('', 'A', type);
+        a.createdAt = 1000;
+        await database.folders.put(a);
+        final b = await ComicFolderService.createFolder('', 'B', type);
+        b.createdAt = 2000;
+        await database.folders.put(b);
+        final c = await ComicFolderService.createFolder('', 'C', type);
+        c.createdAt = 3000;
+        await database.folders.put(c);
+
+        // 默认按 createdAt 降序：C, B, A
+        final initial = await ComicFolderService.listChildFolders('', type);
+        expect(initial.map((f) => f.name), ['C', 'B', 'A']);
+
+        // 手动排序为 B, A, C
+        final reordered = await ComicFolderService.reorderChildFolders('', [
+          b.syncId,
+          a.syncId,
+          c.syncId,
+        ], type);
+        expect(reordered.map((f) => f.name), ['B', 'A', 'C']);
+        expect(reordered.map((f) => f.sortOrder), [0, 1, 2]);
+
+        // 升序/降序查询均遵守手动排序
+        final desc = await ComicFolderService.listChildFolders(
+          '',
+          type,
+          sortAscending: false,
+        );
+        final asc = await ComicFolderService.listChildFolders(
+          '',
+          type,
+          sortAscending: true,
+        );
+        expect(desc.map((f) => f.name), ['B', 'A', 'C']);
+        expect(asc.map((f) => f.name), ['B', 'A', 'C']);
+
+        // 新建文件夹排在已手动排序的文件夹之后
+        final d = await ComicFolderService.createFolder('', 'D', type);
+        expect(d.sortOrder, isNull);
+        final withNew = await ComicFolderService.listChildFolders('', type);
+        expect(withNew.map((f) => f.name), ['B', 'A', 'C', 'D']);
+
+        // 重命名保留手动顺序
+        await ComicFolderService.renameFolder('/B', 'B2', type);
+        final afterRename = await ComicFolderService.listChildFolders('', type);
+        expect(afterRename.map((f) => f.name), ['B2', 'A', 'C', 'D']);
+        expect(afterRename.first.sortOrder, 0);
+
+        // 移动到其他目录时清除旧的 sortOrder
+        await ComicFolderService.batchMoveFolders({'/A'}, '/C', type);
+        final inC = await ComicFolderService.listChildFolders('/C', type);
+        expect(inC.single.name, 'A');
+        expect(inC.single.sortOrder, isNull);
+
+        // 删除后同名复活清除 sortOrder
+        await ComicFolderService.deleteFolder('/B2', type);
+        final resurrected = await ComicFolderService.createFolder(
+          '',
+          'B2',
+          type,
+        );
+        expect(resurrected.sortOrder, isNull);
+
+        // 恢复默认排序：清除 sortOrder 并回到 createdAt 排序
+        final reset = await ComicFolderService.resetChildFolderOrder('', type);
+        expect(reset.every((f) => f.sortOrder == null), isTrue);
+        final afterReset = await ComicFolderService.listChildFolders(
+          '',
+          type,
+          sortAscending: true,
+        );
+        expect(afterReset.every((f) => f.sortOrder == null), isTrue);
+      });
+
+      test(
+        '${type.name} nested subfolder order is independent of root',
+        () async {
+          await ComicFolderService.createFolder('', 'Parent', type);
+          final x = await ComicFolderService.createFolder('/Parent', 'X', type);
+          final y = await ComicFolderService.createFolder('/Parent', 'Y', type);
+          final z = await ComicFolderService.createFolder('/Parent', 'Z', type);
+
+          await ComicFolderService.reorderChildFolders('/Parent', [
+            z.syncId,
+            x.syncId,
+            y.syncId,
+          ], type);
+
+          final children = await ComicFolderService.listChildFolders(
+            '/Parent',
+            type,
+          );
+          expect(children.map((f) => f.name), ['Z', 'X', 'Y']);
+
+          // listAllFolders 同样遵守 sortOrder
+          final all = await ComicFolderService.listAllFolders(type);
+          final nested = all.where((f) => f.parentSyncId != null).toList();
+          expect(nested.map((f) => f.name), ['Z', 'X', 'Y']);
+        },
+      );
+    }
+  });
 }

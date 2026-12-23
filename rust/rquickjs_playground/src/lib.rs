@@ -3,8 +3,10 @@ pub mod global_runtime;
 pub mod host_runtime;
 pub mod html;
 pub mod i18n;
+pub mod regex;
 pub mod source_map;
 pub mod web_runtime;
+pub mod xml;
 
 pub use global_runtime::{global_handle, global_runtime};
 pub use i18n::{DEFAULT_LOCALE, SUPPORTED_LOCALES, current_locale, set_locale, tr, tr_args};

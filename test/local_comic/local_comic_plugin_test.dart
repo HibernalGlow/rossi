@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/main.dart';
 import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/plugin/plugin_registry_service.dart';
+import 'package:zephyr/type/enum.dart';
 
 import '../test_helper.dart';
 
@@ -48,6 +49,23 @@ void main() {
     final restored = (await database.plugins.listInfos()).single;
     expect(restored.isDeleted, isFalse);
     expect(restored.isEnabled, isTrue);
+  });
+
+  test('本地导入漫画在所有入口统一按下载类型打开', () {
+    for (final type in <ComicEntryType>[
+      ComicEntryType.normal,
+      ComicEntryType.favorite,
+      ComicEntryType.history,
+    ]) {
+      expect(
+        resolveLocalComicEntryType(kLocalComicPluginId, type),
+        ComicEntryType.download,
+      );
+    }
+    expect(
+      resolveLocalComicEntryType('real_plugin', ComicEntryType.favorite),
+      ComicEntryType.favorite,
+    );
   });
 
   test('幽灵插件不参与插件计数与排序，但 getInfo 可用', () async {

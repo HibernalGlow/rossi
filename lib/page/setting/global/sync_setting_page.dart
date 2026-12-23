@@ -178,12 +178,17 @@ class _SyncSettingPageState extends State<SyncSettingPage> {
     final cubit = context.read<GlobalSettingCubit>();
     setState(() => _downloading = true);
     try {
-      await manualDownloadFromCloud(
+      final appliedComicData = await manualDownloadFromCloud(
         state: cubit.state,
         globalSettingCubit: cubit,
         comicFollowCubit: context.read<ComicFollowCubit>(),
       );
-      if (mounted) showSuccessToast(t.settings.manualDownloadSuccess);
+      if (!mounted) return;
+      if (appliedComicData) {
+        showSuccessToast(t.settings.manualDownloadSuccess);
+      } else {
+        showInfoToast(t.settings.manualDownloadNoComicData);
+      }
     } catch (e, s) {
       logger.e('手动下载失败', error: e, stackTrace: s);
       if (mounted) {

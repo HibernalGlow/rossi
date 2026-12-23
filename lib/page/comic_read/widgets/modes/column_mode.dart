@@ -100,6 +100,12 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
   }
 
   @override
+  void dispose() {
+    widget.onUserScrollActiveChanged(false);
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final basePhysics = widget.parentPhysics != null
         ? widget.parentPhysics!.applyTo(const AlwaysScrollableScrollPhysics())

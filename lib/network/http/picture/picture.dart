@@ -25,6 +25,7 @@ import 'package:zephyr/service/download/download_queue_manager.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:zephyr/service/download/download_cancel_signal.dart';
 import 'package:zephyr/service/download/download_service_manager.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/network/server/server_session.dart';
 import 'package:zephyr/util/platform/platform_compat.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
@@ -745,9 +746,13 @@ Future<DownloadPictureResult> downloadPictureResult({
     );
   }
   // 导出等只读场景传 applyRealSr=false，避免改动已落盘文件。
+  // 阅读页活跃时暂停后台下载侧自动超分，防止 GPU/CPU 争抢导致滑动掉帧；
+  // 后续阅读该页时 getCachePicture 仍会按需补做超分。
   // 下载路径可以等超分（后台任务、不占界面），但**超分失败不能判这页失败** ——
   // 字节已经在盘上，抛出去只会让整章下载记录成失败。
-  if (pictureType == PictureType.page && applyRealSr) {
+  if (pictureType == PictureType.page &&
+      applyRealSr &&
+      !ReaderActivityGate.instance.isReaderActive) {
     await upscaleOrKeepOriginal(downloadFilePath, bookKey: srBookKey);
   }
   return DownloadPictureResult(

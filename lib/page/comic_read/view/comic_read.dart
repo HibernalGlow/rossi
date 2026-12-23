@@ -40,6 +40,7 @@ import 'package:zephyr/page/comic_read/type/chapter_extern.dart';
 import 'package:zephyr/page/comic_read/widgets/reader_auto_translate_page.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
 import 'package:zephyr/platform/eink/eink_refresh.dart';
+import 'package:zephyr/service/download/reader_activity_gate.dart';
 import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/type/enum.dart';
@@ -304,6 +305,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   @override
   void initState() {
     super.initState();
+    ReaderActivityGate.instance.enterReader();
     observerController = ListObserverController(controller: scrollController);
     _type = widget.type;
     unawaited(
@@ -374,6 +376,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
 
   @override
   void dispose() {
+    ReaderActivityGate.instance.exitReader();
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_closeExternalMediaSession());
     unawaited(_lifecycleController.dispose());

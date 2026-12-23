@@ -712,6 +712,7 @@ ComicFolder _$ComicFolderFromJson(Map<String, dynamic> json) => ComicFolder(
   createdAt: (json['createdAt'] as num).toInt(),
   updatedAt: (json['updatedAt'] as num).toInt(),
   coverComicUniqueKey: json['coverComicUniqueKey'] as String?,
+  sortOrder: (json['sortOrder'] as num?)?.toInt(),
 );
 
 Map<String, dynamic> _$ComicFolderToJson(ComicFolder instance) =>
@@ -727,6 +728,7 @@ Map<String, dynamic> _$ComicFolderToJson(ComicFolder instance) =>
       'createdAt': instance.createdAt,
       'updatedAt': instance.updatedAt,
       'coverComicUniqueKey': instance.coverComicUniqueKey,
+      'sortOrder': instance.sortOrder,
     };
 
 ComicLink _$ComicLinkFromJson(Map<String, dynamic> json) => ComicLink(

@@ -188,25 +188,14 @@ class _FolderTargetPickerBodyState extends State<_FolderTargetPickerBody> {
         return Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            if (widget.allowCreateFolder)
-              Padding(
-                padding: const EdgeInsets.only(bottom: 6),
-                child: Align(
-                  alignment: Alignment.centerLeft,
-                  child: CalmButton(
-                    label: t.bookshelf.createFolder,
-                    icon: Icons.create_new_folder_outlined,
-                    variant: CalmButtonVariant.tonal,
-                    size: CalmButtonSize.xs,
-                    onPressed: _createFolderAtRoot,
-                  ),
-                ),
-              ),
             _RootTargetTile(
               selected: selectedPaths.contains(kComicFolderRootPath),
               enabled: widget.rootEnabled,
               multiSelect: widget.multiSelect,
               onTap: () => _togglePath(kComicFolderRootPath),
+              onCreateFolder: widget.allowCreateFolder
+                  ? _createFolderAtRoot
+                  : null,
             ),
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 4),
@@ -277,6 +266,7 @@ class _RootTargetTile extends StatelessWidget {
     required this.enabled,
     required this.multiSelect,
     required this.onTap,
+    this.onCreateFolder,
   });
 
   final bool selected;
@@ -284,9 +274,13 @@ class _RootTargetTile extends StatelessWidget {
   final bool multiSelect;
   final VoidCallback onTap;
 
+  /// 在根目录新建文件夹；与文件夹行右侧的「新建子文件夹」同一种样式。
+  final VoidCallback? onCreateFolder;
+
   @override
   Widget build(BuildContext context) {
     final c = context.calm;
+    final m = context.calmMetrics;
     return AnimatedContainer(
       duration: const Duration(milliseconds: 140),
       decoration: BoxDecoration(
@@ -297,16 +291,31 @@ class _RootTargetTile extends StatelessWidget {
         title: t.common.root,
         leading: GlyphIcon(
           AppGlyphs.home,
-          size: context.calmMetrics.iconButtonIconSize,
+          size: m.iconButtonIconSize,
           color: c.text2,
         ),
         onTap: enabled ? onTap : null,
-        trailing: multiSelect
-            ? CalmCheckbox(
-                value: selected,
-                onChanged: enabled ? (_) => onTap() : null,
-              )
-            : _CalmRadioDot(selected: selected, enabled: enabled),
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (onCreateFolder != null) ...[
+              CalmIconButton(
+                icon: Icons.create_new_folder_outlined,
+                tooltip: t.bookshelf.createFolder,
+                size: m.isMobile ? 30 : 26,
+                iconSize: m.isMobile ? 16 : 14,
+                onPressed: onCreateFolder,
+              ),
+              SizedBox(width: m.isMobile ? 12 : 10),
+            ],
+            multiSelect
+                ? CalmCheckbox(
+                    value: selected,
+                    onChanged: enabled ? (_) => onTap() : null,
+                  )
+                : _CalmRadioDot(selected: selected, enabled: enabled),
+          ],
+        ),
       ),
     );
   }

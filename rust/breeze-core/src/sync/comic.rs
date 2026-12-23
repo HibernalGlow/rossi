@@ -1164,6 +1164,7 @@ fn new_folder(sync_id: &str, parent_sync_id: &str, name: &str, type_data: &str, 
     map.insert("updatedAt".to_string(), json!(row::millis_to_iso(now)));
     map.insert("deletedAt".to_string(), Value::Null);
     map.insert("coverComicUniqueKey".to_string(), Value::Null);
+    map.insert("sortOrder".to_string(), Value::Null);
     Value::Object(map)
 }
 

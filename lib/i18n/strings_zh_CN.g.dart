@@ -948,6 +948,8 @@ class Translations$settings$zh_CN {
 
 	/// zh-CN: '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。'
 	String get freyaSyncBusy => '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。';
+	/// zh-CN: '云端还没有可用的漫画数据（尚未上传或数据不完整）'
+	String get manualDownloadNoComicData => '云端还没有可用的漫画数据（尚未上传或数据不完整）';
 
 	/// zh-CN: '手动同步失败'
 	String get manualSyncFailed => '手动同步失败';
@@ -3672,6 +3674,18 @@ class Translations$bookshelf$zh_CN {
 
 	/// zh-CN: '新建文件夹'
 	String get newFolder => '新建文件夹';
+
+	/// zh-CN: '文件夹排序'
+	String get reorderFolders => '文件夹排序';
+
+	/// zh-CN: '恢复默认'
+	String get resetFolderOrder => '恢复默认';
+
+	/// zh-CN: '拖动右侧手柄或长按行调整当前目录的文件夹顺序'
+	String get reorderFoldersHint => '拖动右侧手柄或长按行调整当前目录的文件夹顺序';
+
+	/// zh-CN: '置顶'
+	String get pinFolderToTop => '置顶';
 
 	/// zh-CN: '更换封面'
 	String get changeFolderCover => '更换封面';
@@ -9097,6 +9111,27 @@ class Translations$download$zh_CN {
 	/// zh-CN: '确定要取消下载 $comicName 吗？'
 	String cancelTaskConfirm({required Object comicName}) => '确定要取消下载 ${comicName} 吗？';
 
+	/// zh-CN: '取消下载'
+	String get cancelDownload => '取消下载';
+
+	/// zh-CN: '取消全部'
+	String get cancelAll => '取消全部';
+
+	/// zh-CN: '确定要取消全部 $count 个下载任务吗？已完成的章节不会被删除。'
+	String cancelAllConfirm({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。';
+
+	/// zh-CN: '取消该漫画的全部任务'
+	String get cancelGroup => '取消该漫画的全部任务';
+
+	/// zh-CN: '确定要取消 $comicName 的全部 $count 个下载任务吗？已完成的章节不会被删除。'
+	String cancelGroupConfirm({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。';
+
+	/// zh-CN: '确定要取消下载已选中的 $count 个章节吗？'
+	String cancelSelectedConfirm({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？';
+
+	/// zh-CN: '已取消下载任务'
+	String get tasksCancelled => '已取消下载任务';
+
 	/// zh-CN: '已暂停'
 	String get paused => '已暂停';
 
@@ -13448,6 +13483,7 @@ extension on Translations {
 			'settings.manualUploadSuccess' => '已上传到云端',
 			'settings.manualDownloadSuccess' => '已从云端同步到本机',
 			'settings.freyaSyncBusy' => '另一个 Rossi 入口正在同步此资料库，请等待完成后重试。',
+			'settings.manualDownloadNoComicData' => '云端还没有可用的漫画数据（尚未上传或数据不完整）',
 			'settings.manualSyncFailed' => '手动同步失败',
 			'settings.appBehavior' => '应用行为',
 			'settings.splashPage' => '开屏页',
@@ -14357,6 +14393,10 @@ extension on Translations {
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} 列',
 			'bookshelf.searchList' => '搜索列表',
 			'bookshelf.newFolder' => '新建文件夹',
+			'bookshelf.reorderFolders' => '文件夹排序',
+			'bookshelf.resetFolderOrder' => '恢复默认',
+			'bookshelf.reorderFoldersHint' => '拖动右侧手柄或长按行调整当前目录的文件夹顺序',
+			'bookshelf.pinFolderToTop' => '置顶',
 			'bookshelf.changeFolderCover' => '更换封面',
 			'bookshelf.folderCoverAuto' => '自动（使用最新加入的漫画）',
 			'bookshelf.folderCoverEmpty' => '该文件夹里还没有漫画',
@@ -14368,6 +14408,8 @@ extension on Translations {
 			'bookshelf.importExternalFolderHint' => '扫描文件夹中的图片与压缩包',
 			'bookshelf.importExternalArchive' => '选择压缩包',
 			'bookshelf.importExternalArchiveHint' => '支持 CBZ / CBR / CB7 / CBT',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => '导入完成：${title}（${chapters} 章 / ${images} 张图）',
 			'bookshelf.importUncategorized' => '未分类',
 			'bookshelf.folderHint' => '书架说明',
@@ -15320,6 +15362,8 @@ extension on Translations {
 			'comments.postComment' => '发表评论',
 			'comments.postCommentHint' => '输入评论内容',
 			'comments.postReply' => '回复评论',
+			_ => null,
+		} ?? switch (path) {
 			'comments.postReplyHint' => '输入回复内容',
 			'comments.cancel' => '取消',
 			'comments.confirm' => '确认',
@@ -16090,6 +16134,15 @@ extension on Translations {
 			'download.deleteLastChapterContent' => '删除当前章节后，会删除下载记录，是否确认删除？',
 			'download.cancelTask' => '取消任务',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => '确定要取消下载 ${comicName} 吗？',
+			'download.cancelDownload' => '取消下载',
+			'download.cancelAll' => '取消全部',
+			'download.cancelAllConfirm' => ({required Object count}) => '确定要取消全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
+			'download.cancelGroup' => '取消该漫画的全部任务',
+			_ => null,
+		} ?? switch (path) {
+			'download.cancelGroupConfirm' => ({required Object comicName, required Object count}) => '确定要取消 ${comicName} 的全部 ${count} 个下载任务吗？已完成的章节不会被删除。',
+			'download.cancelSelectedConfirm' => ({required Object count}) => '确定要取消下载已选中的 ${count} 个章节吗？',
+			'download.tasksCancelled' => '已取消下载任务',
 			'download.paused' => '已暂停',
 			'download.completed' => '已完成',
 			'download.failed' => '失败',

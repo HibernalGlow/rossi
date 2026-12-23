@@ -71,7 +71,11 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           disableScroll: _isScrollLockedByMultiTouch,
           preserveScrollPhysics: _inputController.zoomedContinuousScrollActive,
           volumeController: _volumeController,
-          onUserScrollActiveChanged: (active) => _isUserScrollActive = active,
+          shouldIgnoreSlotSync: () => _suppressViewportSlotSync,
+          onUserScrollActiveChanged: (active) {
+            _isUserScrollActive = active;
+            ReaderActivityGate.instance.setScrolling(active);
+          },
           onGlobalSlotChanged: seamlessEnabled
               ? (globalSlot) async {
                   _prefetchImagesAroundSlot(globalSlot, readSetting);

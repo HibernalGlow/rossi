@@ -32,12 +32,6 @@ importers:
       formdata-polyfill:
         specifier: ^4.0.10
         version: 4.0.10
-      process:
-        specifier: ^0.11.10
-        version: 0.11.10
-      queue-microtask:
-        specifier: ^1.2.3
-        version: 1.2.3
     devDependencies:
       '@types/node':
         specifier: ^25.3.3
@@ -343,15 +337,8 @@ packages:
     engines: {node: '>=10.5.0'}
     deprecated: Use your platform's native DOMException instead
 
-  process@0.11.10:
-    resolution: {integrity: sha512-cdGef/drWFoydD1JsMzuFf8100nZl+GT+yacc2bEced5f9Rjk4z+WtFUTBu9PhOi9j/jfmBPu0mMEY4wIdAF8A==}
-    engines: {node: '>= 0.6.0'}
-
   proxy-from-env@1.1.0:
     resolution: {integrity: sha512-D+zkORCbA9f1tdWRK0RaCR3GPv50cMxcrz4X8k5LTSUD1Dkw47mKJEZQNunItRTkWwgtaUSo1RVFRIG9ZXiFYg==}
-
-  queue-microtask@1.2.3:
-    resolution: {integrity: sha512-NuaNSa6flKT5JaSYQzJok04JzTL1CA6aGhv5rfLW3PgqA+M2ChpZQnAC8h8i4ZFkBS8X5RqkDBHA7r4hej3K9A==}
 
   typescript@5.9.3:
     resolution: {integrity: sha512-jl1vZzPDinLr9eUt3J/t7V6FgNEw9QjvBPdysz9KfQDD41fQrC2Y4vKQdiaUpFT4bXlb1RHhLpp8wtm6M5TgSw==}
@@ -600,11 +587,7 @@ snapshots:
 
   node-domexception@1.0.0: {}
 
-  process@0.11.10: {}
-
   proxy-from-env@1.1.0: {}
-
-  queue-microtask@1.2.3: {}
 
   typescript@5.9.3: {}
 

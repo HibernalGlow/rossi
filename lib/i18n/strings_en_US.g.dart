@@ -403,6 +403,7 @@ class _Translations$settings$en_US extends Translations$settings$zh_CN {
 	@override String get manualUploadSuccess => 'Uploaded to cloud';
 	@override String get manualDownloadSuccess => 'Synced from cloud';
 	@override String get freyaSyncBusy => 'Another Rossi window is already syncing this library. Try again when it finishes.';
+	@override String get manualDownloadNoComicData => 'No usable comic data on the cloud yet (not uploaded, or incomplete)';
 	@override String get manualSyncFailed => 'Manual sync failed';
 	@override String get appBehavior => 'App behavior';
 	@override String get splashPage => 'Startup page';
@@ -1317,6 +1318,10 @@ class _Translations$bookshelf$en_US extends Translations$bookshelf$zh_CN {
 	@override String gridColumnsCount({required Object count}) => '${count} columns';
 	@override String get searchList => 'Search list';
 	@override String get newFolder => 'New folder';
+	@override String get reorderFolders => 'Reorder folders';
+	@override String get resetFolderOrder => 'Reset order';
+	@override String get reorderFoldersHint => 'Drag the handle or long-press a row to reorder folders here';
+	@override String get pinFolderToTop => 'Move to top';
 	@override String get changeFolderCover => 'Change cover';
 	@override String get folderCoverAuto => 'Auto (newest comic)';
 	@override String get folderCoverEmpty => 'No comics in this folder yet';
@@ -3287,6 +3292,13 @@ class _Translations$download$en_US extends Translations$download$zh_CN {
 	@override String get deleteLastChapterContent => 'Deleting this chapter will also delete the download record. Continue?';
 	@override String get cancelTask => 'Cancel Task';
 	@override String cancelTaskConfirm({required Object comicName}) => 'Cancel download of ${comicName}?';
+	@override String get cancelDownload => 'Cancel download';
+	@override String get cancelAll => 'Cancel all';
+	@override String cancelAllConfirm({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.';
+	@override String get cancelGroup => 'Cancel all tasks for this comic';
+	@override String cancelGroupConfirm({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.';
+	@override String cancelSelectedConfirm({required Object count}) => 'Cancel downloading the ${count} selected chapters?';
+	@override String get tasksCancelled => 'Download tasks cancelled';
 	@override String get paused => 'Paused';
 	@override String get completed => 'Completed';
 	@override String get failed => 'Failed';
@@ -5015,6 +5027,7 @@ extension on TranslationsEnUs {
 			'settings.manualUploadSuccess' => 'Uploaded to cloud',
 			'settings.manualDownloadSuccess' => 'Synced from cloud',
 			'settings.freyaSyncBusy' => 'Another Rossi window is already syncing this library. Try again when it finishes.',
+			'settings.manualDownloadNoComicData' => 'No usable comic data on the cloud yet (not uploaded, or incomplete)',
 			'settings.manualSyncFailed' => 'Manual sync failed',
 			'settings.appBehavior' => 'App behavior',
 			'settings.splashPage' => 'Startup page',
@@ -5924,6 +5937,10 @@ extension on TranslationsEnUs {
 			'bookshelf.gridColumnsCount' => ({required Object count}) => '${count} columns',
 			'bookshelf.searchList' => 'Search list',
 			'bookshelf.newFolder' => 'New folder',
+			'bookshelf.reorderFolders' => 'Reorder folders',
+			'bookshelf.resetFolderOrder' => 'Reset order',
+			'bookshelf.reorderFoldersHint' => 'Drag the handle or long-press a row to reorder folders here',
+			'bookshelf.pinFolderToTop' => 'Move to top',
 			'bookshelf.changeFolderCover' => 'Change cover',
 			'bookshelf.folderCoverAuto' => 'Auto (newest comic)',
 			'bookshelf.folderCoverEmpty' => 'No comics in this folder yet',
@@ -5934,6 +5951,8 @@ extension on TranslationsEnUs {
 			'bookshelf.importExternalFolder' => 'Choose folder',
 			'bookshelf.importExternalFolderHint' => 'Scan images and archives in a folder',
 			'bookshelf.importExternalArchive' => 'Choose archive',
+			_ => null,
+		} ?? switch (path) {
 			'bookshelf.importExternalArchiveHint' => 'Supports CBZ / CBR / CB7 / CBT',
 			'bookshelf.importExternalCompleted' => ({required Object title, required Object chapters, required Object images}) => 'Imported: ${title} (${chapters} chapters / ${images} pages)',
 			'bookshelf.importUncategorized' => 'Uncategorized',
@@ -6888,6 +6907,8 @@ extension on TranslationsEnUs {
 			'comments.postCommentHint' => 'Enter comment content',
 			'comments.postReply' => 'Reply',
 			'comments.postReplyHint' => 'Enter reply content',
+			_ => null,
+		} ?? switch (path) {
 			'comments.cancel' => 'Cancel',
 			'comments.confirm' => 'Confirm',
 			'comments.postSuccess' => 'Posted successfully',
@@ -7657,6 +7678,15 @@ extension on TranslationsEnUs {
 			'download.deleteLastChapterContent' => 'Deleting this chapter will also delete the download record. Continue?',
 			'download.cancelTask' => 'Cancel Task',
 			'download.cancelTaskConfirm' => ({required Object comicName}) => 'Cancel download of ${comicName}?',
+			'download.cancelDownload' => 'Cancel download',
+			'download.cancelAll' => 'Cancel all',
+			'download.cancelAllConfirm' => ({required Object count}) => 'Cancel all ${count} download tasks? Completed chapters will not be deleted.',
+			'download.cancelGroup' => 'Cancel all tasks for this comic',
+			'download.cancelGroupConfirm' => ({required Object count, required Object comicName}) => 'Cancel all ${count} download tasks for ${comicName}? Completed chapters will not be deleted.',
+			_ => null,
+		} ?? switch (path) {
+			'download.cancelSelectedConfirm' => ({required Object count}) => 'Cancel downloading the ${count} selected chapters?',
+			'download.tasksCancelled' => 'Download tasks cancelled',
 			'download.paused' => 'Paused',
 			'download.completed' => 'Completed',
 			'download.failed' => 'Failed',

@@ -569,7 +569,9 @@ class _ComicOperationWidgetState extends State<ComicOperationWidget> {
       final picked = await showFolderTargetPicker(
         context,
         type: ComicFolderType.favorite,
-        initialSelectedPaths: initialSelected,
+        initialSelectedPaths: localComicFavoritePickerSelection(
+          initialSelected,
+        ),
         allowEmptyConfirm: true,
         title: t.comicInfo.chooseLocalFavoriteFolders,
       );

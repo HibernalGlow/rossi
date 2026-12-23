@@ -3,6 +3,7 @@
 /// 接口本身在 `download_task_repository.dart`，Web 走 `RemoteDatabase` 的远端实现。
 library;
 
+import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter_rust_bridge/flutter_rust_bridge.dart';
@@ -12,6 +13,21 @@ import 'package:zephyr/database/repositories/download_task_repository.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/object_box/model_json_codec.dart';
 import 'package:zephyr/src/rust/api/database.dart' as rust;
+import 'package:zephyr/util/async/worker_pool.dart';
+
+/// 超过该长度的 DownloadTask JSON 数组交给常驻 worker 池解码，
+/// 避免大量章节排队时在 UI 主线程同步双重 jsonDecode 引发滑动掉帧。
+const int _kWorkerDecodeThresholdChars = 32 * 1024;
+
+List<DownloadTask> _decodeDownloadTasksJson(String json) =>
+    decodeRecordsJson(json, DownloadTask.fromJson);
+
+Future<List<DownloadTask>> _decodeDownloadTasks(String json) {
+  if (json.length < _kWorkerDecodeThresholdChars) {
+    return Future<List<DownloadTask>>.value(_decodeDownloadTasksJson(json));
+  }
+  return runInWorker(() => _decodeDownloadTasksJson(json));
+}
 
 class SqliteDownloadTaskRepository implements DownloadTaskRepository {
   final BreezeDatabase db;
@@ -27,31 +43,27 @@ class SqliteDownloadTaskRepository implements DownloadTaskRepository {
   );
 
   @override
-  Future<List<DownloadTask>> getAll() async => decodeRecordsJson(
+  Future<List<DownloadTask>> getAll() async => _decodeDownloadTasks(
     await rust.dbDownloadTasksGetAll(handle: db.activeHandle),
-    DownloadTask.fromJson,
   );
 
   @override
-  Future<List<DownloadTask>> listIncomplete() async => decodeRecordsJson(
+  Future<List<DownloadTask>> listIncomplete() async => _decodeDownloadTasks(
     await rust.dbDownloadTasksListIncomplete(handle: db.activeHandle),
-    DownloadTask.fromJson,
   );
 
   @override
-  Future<List<DownloadTask>> listCompleted() async => decodeRecordsJson(
+  Future<List<DownloadTask>> listCompleted() async => _decodeDownloadTasks(
     await rust.dbDownloadTasksListCompleted(handle: db.activeHandle),
-    DownloadTask.fromJson,
   );
 
   @override
   Future<List<DownloadTask>> listByComicId(String comicId) async =>
-      decodeRecordsJson(
+      _decodeDownloadTasks(
         await rust.dbDownloadTasksListByComicId(
           handle: db.activeHandle,
           comicId: comicId,
         ),
-        DownloadTask.fromJson,
       );
 
   @override
@@ -216,18 +228,104 @@ class SqliteDownloadTaskRepository implements DownloadTaskRepository {
   }
 
   @override
-  Stream<List<DownloadTask>> watchIncomplete() async* {
-    yield await listIncomplete();
-    yield* db.changes
-        .where((tables) => tables.contains(table))
-        .asyncMap((_) => listIncomplete());
+  Stream<List<DownloadTask>> watchIncomplete() =>
+      _watchCoalesced(listIncomplete);
+
+  @override
+  Stream<List<DownloadTask>> watchIncompleteByComicId(String comicId) {
+    final trimmed = comicId.trim();
+    return _watchCoalesced(() async {
+      final tasks = await listByComicId(trimmed);
+      return <DownloadTask>[
+        for (final task in tasks)
+          if (!task.isCompleted) task,
+      ];
+    });
   }
 
   @override
-  Stream<List<DownloadTask>> watchCompleted() async* {
-    yield await listCompleted();
-    yield* db.changes
-        .where((tables) => tables.contains(table))
-        .asyncMap((_) => listCompleted());
+  Stream<List<DownloadTask>> watchCompleted() => _watchCoalesced(listCompleted);
+
+  /// 合并短时间内连续触发的 `DownloadTask` 表变更：
+  /// 首次订阅立即查一次；后续表变更若正在查询或未满最小间隔，
+  /// 仅标记 dirty 并在窗口结束时拉取最新快照，防止积压全表查询拖垮 UI。
+  Stream<List<DownloadTask>> _watchCoalesced(
+    Future<List<DownloadTask>> Function() loader, {
+    Duration minInterval = const Duration(milliseconds: 50),
+  }) {
+    late final StreamController<List<DownloadTask>> controller;
+    StreamSubscription<Set<String>>? sub;
+    Timer? trailingTimer;
+    var inFlight = false;
+    var dirty = false;
+    var closed = false;
+    DateTime? lastEmitAt;
+
+    Future<void> runLoad() async {
+      if (closed || inFlight) {
+        dirty = true;
+        return;
+      }
+      inFlight = true;
+      dirty = false;
+      try {
+        final data = await loader();
+        if (!closed) {
+          lastEmitAt = DateTime.now();
+          controller.add(data);
+        }
+      } catch (e, s) {
+        if (!closed) controller.addError(e, s);
+      } finally {
+        inFlight = false;
+      }
+      if (!closed && dirty) {
+        dirty = false;
+        trailingTimer?.cancel();
+        trailingTimer = Timer(minInterval, () {
+          if (!closed) unawaited(runLoad());
+        });
+      }
+    }
+
+    void scheduleLoad() {
+      if (closed) return;
+      if (inFlight) {
+        dirty = true;
+        return;
+      }
+      final last = lastEmitAt;
+      if (last != null) {
+        final elapsed = DateTime.now().difference(last);
+        if (elapsed < minInterval) {
+          dirty = true;
+          trailingTimer ??= Timer(minInterval - elapsed, () {
+            trailingTimer = null;
+            if (!closed && dirty) {
+              unawaited(runLoad());
+            }
+          });
+          return;
+        }
+      }
+      unawaited(runLoad());
+    }
+
+    controller = StreamController<List<DownloadTask>>(
+      onListen: () {
+        unawaited(runLoad());
+        sub = db.changes
+            .where((tables) => tables.contains(table))
+            .listen((_) => scheduleLoad());
+      },
+      onCancel: () async {
+        closed = true;
+        trailingTimer?.cancel();
+        trailingTimer = null;
+        await sub?.cancel();
+        sub = null;
+      },
+    );
+    return controller.stream;
   }
 }

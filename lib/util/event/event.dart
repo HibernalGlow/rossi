@@ -4,6 +4,11 @@ class NoticeSync {
   const NoticeSync({this.force = false});
 }
 
+/// 云同步/恢复等流程改写了本地漫画数据；书架等只读缓存应重新加载。
+class NoticeComicDataChanged {
+  const NoticeComicDataChanged();
+}
+
 class NeedLogin {
   String from;
   String? message;

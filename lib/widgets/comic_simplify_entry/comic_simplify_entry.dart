@@ -247,8 +247,6 @@ class ComicSimplifyEntry extends StatelessWidget {
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final width = constraints.maxWidth;
-
         return GestureDetector(
           behavior: HitTestBehavior.opaque,
           onTap: () {
@@ -313,7 +311,6 @@ class ComicSimplifyEntry extends StatelessWidget {
     final m = context.calmMetrics;
     final circular = roundedCorner ? kComicCardBorderRadius : 0.0;
     final selected = (isSelected && selectionMode) || isHighlighted;
-    final badgeVisible = selectionMode || isHighlighted;
     final titleText = info.title.let(convertChineseForDisplay);
     return ClipRRect(
       borderRadius: BorderRadius.circular(circular),
@@ -379,10 +376,11 @@ class ComicSimplifyEntry extends StatelessWidget {
                     fontSize: m.caption,
                     fontWeight: FontWeight.w500,
                     height: 1.3,
+                    // Impeller 下 CJK 文字带 blurRadius > 0 的阴影会触发大量离屏模糊 RenderPass。
                     shadows: const [
                       Shadow(
                         offset: Offset(0, 1),
-                        blurRadius: 2,
+                        blurRadius: 0,
                         color: Color(0x80000000),
                       ),
                     ],

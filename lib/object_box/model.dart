@@ -1228,6 +1228,9 @@ class ComicFolder {
   /// null / 空表示自动取文件夹里最新加入的漫画封面。
   String? coverComicUniqueKey;
 
+  /// 同级文件夹手动排序序号（越小越靠前）；null 表示按默认时间排序。
+  int? sortOrder;
+
   ComicFolder({
     this.id = 0,
     required this.syncId,
@@ -1240,6 +1243,7 @@ class ComicFolder {
     required this.createdAt,
     required this.updatedAt,
     this.coverComicUniqueKey,
+    this.sortOrder,
   });
 
   Map<String, dynamic> toJson() => _$ComicFolderToJson(this);

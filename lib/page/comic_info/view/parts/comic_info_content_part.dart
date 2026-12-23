@@ -49,7 +49,11 @@ extension _ComicInfoContentPart on _ComicInfoState {
       builder: (context, hasHistory) {
         final refreshable = RefreshIndicator(
           onRefresh: () async {
-            _type = ComicEntryType.normal;
+            // 本地漫画没有线上详情可刷新，保持下载入口语义继续读本地记录。
+            _type = resolveLocalComicEntryType(
+              widget.from,
+              ComicEntryType.normal,
+            );
             // 下拉刷新重置倒序：回到「章节倒序」设置的默认（上游口径）。
             _isReversed = context
                 .read<GlobalSettingCubit>()

@@ -15,7 +15,7 @@ import { createServer } from "node:http";
 import { resolve } from "node:path";
 import { tmpdir } from "node:os";
 
-const caseNames = ["fetch", "axios", "fs", "native", "runtime", "runtime_api", "bridge"];
+const caseNames = ["fetch", "axios", "fs", "native", "runtime", "bridge"];
 
 function toUint8Array(input) {
   if (input instanceof Uint8Array) return new Uint8Array(input);

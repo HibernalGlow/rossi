@@ -28,6 +28,7 @@ import 'package:zephyr/page/bookshelf/service/comic_folder_service.dart';
 import 'package:zephyr/page/bookshelf/service/comic_link_service.dart';
 import 'package:zephyr/provider/local_preference_provider.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_cover_picker.dart';
+import 'package:zephyr/page/bookshelf/widgets/folder_order_dialog.dart';
 import 'package:zephyr/page/bookshelf/widgets/folder_target_picker.dart';
 import 'package:zephyr/page/comic_follow/cubit/comic_follow_cubit.dart';
 import 'package:zephyr/page/bookshelf/widgets/bookshelf_empty_view.dart';
@@ -38,6 +39,7 @@ import 'package:zephyr/page/bookshelf/widgets/shelf_drag_selection.dart';
 import 'package:zephyr/page/bookshelf/widgets/shelf_floating_actions.dart';
 import 'package:zephyr/widgets/expressive/shelf_list_editor.dart';
 import 'package:zephyr/type/enum.dart';
+import 'package:zephyr/util/event/event.dart';
 import 'package:zephyr/util/text/chinese_convert.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry.dart';
 import 'package:zephyr/widgets/comic_simplify_entry/comic_simplify_entry_grid.dart';
@@ -204,6 +206,9 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
   int _restoreAttachRetries = 0;
   StreamSubscription<Set<String>>? _dbChangesSub;
   Timer? _dbRefreshTimer;
+  StreamSubscription<NoticeComicDataChanged>? _comicDataChangedSubscription;
+  StreamSubscription<FolderShelfState>? _shelfStateSubscription;
+  bool _pendingComicDataReload = false;
 
   static Set<String> _watchedTablesFor(ShelfPageMode mode) {
     return switch (mode) {
@@ -253,10 +258,52 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     if (_isDesktop) {
       HardwareKeyboard.instance.addHandler(_handleKeyEvent);
     }
+    _comicDataChangedSubscription = eventBus
+        .on<NoticeComicDataChanged>()
+        .listen((_) => _handleComicDataChanged(bloc));
+    _shelfStateSubscription = bloc.stream.listen((state) {
+      if (!_pendingComicDataReload || state.isLoading || state.isLoadingMore) {
+        return;
+      }
+      _pendingComicDataReload = false;
+      _reloadEmptyShelfAfterComicDataChanged(bloc);
+    });
+  }
+
+  void _handleComicDataChanged(FolderShelfBloc bloc) {
+    if (!mounted) return;
+    final state = bloc.state;
+    if (state.isLoading || state.isLoadingMore) {
+      _pendingComicDataReload = true;
+      return;
+    }
+    _reloadEmptyShelfAfterComicDataChanged(bloc);
+  }
+
+  void _reloadEmptyShelfAfterComicDataChanged(FolderShelfBloc bloc) {
+    if (!mounted) return;
+    final state = bloc.state;
+    if (state.isLoading || state.isLoadingMore) {
+      _pendingComicDataReload = true;
+      return;
+    }
+    if (state.comics.isNotEmpty || state.folders.isNotEmpty) return;
+    if (state.currentPath.isNotEmpty || state.selectionMode) return;
+    final keyword = state.search?.keyword.trim() ?? '';
+    if (keyword.isNotEmpty) return;
+    bloc.add(
+      FolderShelfLoadRequested(
+        search: widget.search,
+        hideFolders: widget.hideFolders,
+        hideFolderComics: widget.hideFolderComics,
+      ),
+    );
   }
 
   @override
   void dispose() {
+    _comicDataChangedSubscription?.cancel();
+    _shelfStateSubscription?.cancel();
     _dbRefreshTimer?.cancel();
     unawaited(_dbChangesSub?.cancel());
     if (_isDesktop) {
@@ -832,6 +879,12 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             icon: Icons.create_new_folder_outlined,
             onTap: () => _showCreateFolderDialog(context),
           ),
+        if (!state.hideFolders && state.folders.length > 1)
+          (
+            label: t.bookshelf.reorderFolders,
+            icon: Icons.reorder_rounded,
+            onTap: () => _showFolderOrderDialog(context),
+          ),
         if (state.mode == ShelfPageMode.download) ...[
           (
             label: t.bookshelf.importExternalComic,
@@ -1274,6 +1327,7 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
     String folderPath,
     Offset position,
   ) {
+    final canReorder = context.read<FolderShelfBloc>().state.folders.length > 1;
     // 右键 / 长按统一走轻盈上下文菜单（自动避让屏幕边缘）。
     _menuComic.value = null;
     unawaited(
@@ -1296,6 +1350,12 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             label: t.bookshelf.moveTo,
             icon: Icons.drive_file_move_outline,
           ),
+          if (canReorder)
+            CalmPopupMenuEntry.item(
+              value: 'reorder',
+              label: t.bookshelf.reorderFolders,
+              icon: Icons.reorder_rounded,
+            ),
           CalmPopupMenuEntry.item(
             value: 'cover',
             label: t.bookshelf.changeFolderCover,
@@ -1318,6 +1378,8 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
             );
           case 'rename':
             unawaited(_showRenameFolderDialog(context, folder, folderPath));
+          case 'reorder':
+            unawaited(_showFolderOrderDialog(context));
           case 'move':
             unawaited(
               _showTargetFolderDialog(
@@ -1342,6 +1404,32 @@ class _FolderShelfPageContentState extends State<_FolderShelfPageContent>
         }
       }),
     );
+  }
+
+  /// 打开当前目录的文件夹手动排序弹窗，并在确认后写入排序。
+  Future<void> _showFolderOrderDialog(BuildContext context) async {
+    final bloc = context.read<FolderShelfBloc>();
+    final state = bloc.state;
+    if (state.mode == ShelfPageMode.history ||
+        state.hideFolders ||
+        state.folders.length < 2) {
+      return;
+    }
+    final result = await showFolderOrderDialog(
+      context,
+      folders: state.folders,
+      currentPath: state.currentPath,
+      subtitle: state.breadcrumbSegments.join(' / '),
+      folderComicCounts: state.folderComicCounts,
+      folderCovers: state.folderCovers,
+    );
+    if (result == null || !context.mounted) return;
+    switch (result) {
+      case FolderOrderApply(:final orderedSyncIds):
+        bloc.add(FolderShelfReorderFolders(orderedSyncIds));
+      case FolderOrderReset():
+        bloc.add(const FolderShelfResetFolderOrder());
+    }
   }
 
   /// 选择文件夹封面：从文件夹内漫画里挑一本，或恢复自动封面。

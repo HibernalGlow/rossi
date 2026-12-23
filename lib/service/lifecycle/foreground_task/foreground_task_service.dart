@@ -146,7 +146,26 @@ class ForegroundTaskService {
 
     FlutterForegroundTask.addTaskDataCallback(_onReceiveTaskData);
 
+    var lastSentComicName = '';
+    var lastSentMessage = '';
+    DateTime? lastSentAt;
+
     DownloadQueueManager.instance.progressStream.listen((progress) {
+      final now = DateTime.now();
+      final isTerminal = progress.isCompleted || progress.isFailed;
+      final comicChanged = progress.comicName != lastSentComicName;
+      if (!isTerminal && !comicChanged && progress.message == lastSentMessage) {
+        return;
+      }
+      if (!isTerminal &&
+          !comicChanged &&
+          lastSentAt != null &&
+          now.difference(lastSentAt!) < const Duration(milliseconds: 500)) {
+        return;
+      }
+      lastSentComicName = progress.comicName;
+      lastSentMessage = progress.message;
+      lastSentAt = now;
       FlutterForegroundTask.sendDataToTask(
         jsonEncode({'title': progress.comicName, 'message': progress.message}),
       );

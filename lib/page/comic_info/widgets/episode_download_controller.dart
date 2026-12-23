@@ -11,6 +11,7 @@ import 'package:zephyr/page/download/models/download_chapter.dart';
 import 'package:zephyr/service/download/download_chapter_gate.dart';
 import 'package:zephyr/service/download/download_delete_service.dart';
 import 'package:zephyr/service/download/download_queue_manager.dart';
+import 'package:zephyr/service/download/download_service_manager.dart';
 import 'package:zephyr/service/download/download_task_repository.dart';
 import 'package:zephyr/service/download/models/download_task_json.dart';
 import 'package:venire_design_system/venire_design_system.dart';
@@ -42,6 +43,8 @@ class EpisodeDownloadController {
 
   StreamSubscription? _recordSubscription;
   StreamSubscription? _taskSubscription;
+  StreamSubscription? _serverTaskSubscription;
+  bool _paused = false;
 
   /// 已下载章节 id（DownloadChapter.id 形式），只读 [statusCubit] 的状态。
   Set<String> get downloadedIds => statusCubit.state.downloadedIds;
@@ -76,8 +79,36 @@ class EpisodeDownloadController {
     _allowDownload = allowDownload;
     // attach 在 _EpisodeBoard 的 initState/didUpdateWidget 里调用，
     // 这里同步算初值后 emit 一次；后续变化由订阅回调异步 emit。
+    if (!_paused) {
+      _resubscribe();
+      unawaited(_loadInitial());
+    }
+  }
+
+  /// 页面退到路由栈下层（例如进入阅读器）时暂停数据库订阅，
+  /// 避免后台下载期间详情页继续反复查库与重建。
+  void pause() {
+    if (_paused) return;
+    _paused = true;
+    _cancelSubscriptions();
+  }
+
+  /// 页面重新回到栈顶时恢复订阅并拉取一次最新状态。
+  void resume() {
+    if (!_paused) return;
+    _paused = false;
+    if (!downloadUiEnabled) return;
     _resubscribe();
     unawaited(_loadInitial());
+  }
+
+  void _cancelSubscriptions() {
+    unawaited(_recordSubscription?.cancel());
+    unawaited(_taskSubscription?.cancel());
+    unawaited(_serverTaskSubscription?.cancel());
+    _recordSubscription = null;
+    _taskSubscription = null;
+    _serverTaskSubscription = null;
   }
 
   void _updateStatus({
@@ -94,11 +125,8 @@ class EpisodeDownloadController {
   static const _downloadTaskRepository = DownloadTaskRepository();
 
   void _resubscribe() {
-    unawaited(_recordSubscription?.cancel());
-    unawaited(_taskSubscription?.cancel());
-    _recordSubscription = null;
-    _taskSubscription = null;
-    if (!downloadUiEnabled) return;
+    _cancelSubscriptions();
+    if (!downloadUiEnabled || _paused) return;
 
     final recordKey = _recordKey;
     final comicId = _comicId;
@@ -108,16 +136,26 @@ class EpisodeDownloadController {
     _recordSubscription = _downloadTaskRepository
         .watchDownloadedChapterIds(from: from, comicId: comicId)
         .listen((ids) {
-          if (recordKey != _recordKey) return;
+          if (recordKey != _recordKey || _paused) return;
           _updateStatus(downloadedIds: ids);
         });
 
-    _taskSubscription = database.downloadTasks.watchIncomplete().listen((
-      tasks,
-    ) {
-      if (comicId != _comicId) return;
-      _updateStatus(taskSnaps: _buildTaskSnaps(_tasksOfComic(tasks, comicId)));
-    });
+    // 只订阅当前漫画的未完成任务，避免其他漫画大量排队时全表拉取解码。
+    _taskSubscription = database.downloadTasks
+        .watchIncompleteByComicId(comicId)
+        .listen((tasks) {
+          if (comicId != _comicId || _paused) return;
+          _updateStatus(taskSnaps: _buildTaskSnaps(tasks));
+        });
+
+    // 服务端任务（下载到服务器模式）同样映射成章节快照，进度实时来自 WebSocket。
+    _serverTaskSubscription = DownloadServiceManager.instance.serverTaskStream
+        ?.listen((tasks) {
+          if (comicId != _comicId || _paused) return;
+          _updateStatus(
+            taskSnaps: _buildTaskSnaps(_tasksOfComic(tasks, comicId)),
+          );
+        });
   }
 
   Future<void> _loadInitial() async {
@@ -129,7 +167,7 @@ class EpisodeDownloadController {
       comicId: comicId,
     );
     final tasks = await database.downloadTasks.listByComicId(comicId);
-    if (recordKey != _recordKey || comicId != _comicId) return;
+    if (recordKey != _recordKey || comicId != _comicId || _paused) return;
     _updateStatus(
       downloadedIds: downloadedIds,
       taskSnaps: _buildTaskSnaps(tasks),
@@ -266,6 +304,15 @@ class EpisodeDownloadController {
         .toList();
   }
 
+  /// 选中的可取消下载章节（下载中或排队中）。
+  List<DownloadChapter> cancellableOf(List<DownloadChapter> chapters) {
+    return chapters.where((chapter) {
+      final status = statusOf(chapter);
+      return status == ChapterDownloadStatus.downloading ||
+          status == ChapterDownloadStatus.queued;
+    }).toList();
+  }
+
   Future<void> downloadSingle(
     BuildContext context,
     DownloadChapter chapter,
@@ -323,6 +370,33 @@ class EpisodeDownloadController {
       comicId: _comicId,
       chapterKey: chapter.id,
     );
+  }
+
+  /// 批量取消选中的下载中 / 排队中章节。
+  Future<void> cancelChapters(
+    BuildContext context,
+    List<DownloadChapter> chapters,
+  ) async {
+    final targets = cancellableOf(chapters);
+    if (targets.isEmpty) return;
+    final confirmed = await _confirm(
+      context,
+      t.download.cancelDownload,
+      targets.length == 1
+          ? t.download.cancelTaskConfirm(
+              comicName: _chapterLabel(targets.first),
+            )
+          : t.download.cancelSelectedConfirm(count: targets.length),
+    );
+    if (!confirmed) return;
+    await DownloadServiceManager.instance.cancelChapters(
+      from: _from,
+      comicId: _comicId,
+      chapterKeys: targets.map((chapter) => chapter.id),
+    );
+    if (context.mounted) {
+      showInfoToast(t.download.tasksCancelled);
+    }
   }
 
   /// 删除单个已下载章节。返回 true 表示整本记录被删（调用方需 pop 页面）。
@@ -463,8 +537,7 @@ class EpisodeDownloadController {
   }
 
   void dispose() {
-    unawaited(_recordSubscription?.cancel());
-    unawaited(_taskSubscription?.cancel());
+    _cancelSubscriptions();
     unawaited(selectionCubit.close());
     unawaited(statusCubit.close());
   }

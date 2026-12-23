@@ -2,6 +2,7 @@ import 'dart:convert';
 
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
+import 'package:zephyr/type/enum.dart';
 
 /// 本地导入漫画使用的“幽灵插件” UUID。
 ///
@@ -33,6 +34,11 @@ module.exports = {
 ''';
 
 bool isLocalComicPluginId(String uuid) => uuid.trim() == kLocalComicPluginId;
+
+/// 本地导入漫画没有插件详情接口，所有入口统一按下载入口打开：
+/// 详情、章节与阅读都直接读本地下载记录。
+ComicEntryType resolveLocalComicEntryType(String from, ComicEntryType type) =>
+    isLocalComicPluginId(from) ? ComicEntryType.download : type;
 
 Map<String, dynamic> localComicPluginInfo() => <String, dynamic>{
   'uuid': kLocalComicPluginId,

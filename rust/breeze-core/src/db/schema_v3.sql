@@ -191,6 +191,8 @@ CREATE TABLE IF NOT EXISTS "DownloadTask" (
   "status" TEXT NOT NULL DEFAULT '',
   "dbTaskInfoStr" TEXT
 );
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_incomplete_id" ON "DownloadTask" ("isCompleted", "id");
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_comicId" ON "DownloadTask" ("comicId");
 
 CREATE TABLE IF NOT EXISTS "PluginConfig" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -309,7 +311,8 @@ CREATE TABLE IF NOT EXISTS "ComicFolder" (
   "updatedAt" INTEGER NOT NULL DEFAULT 0,
   "syncId" TEXT NOT NULL DEFAULT '',
   "parentSyncId" TEXT,
-  "coverComicUniqueKey" TEXT
+  "coverComicUniqueKey" TEXT,
+  "sortOrder" INTEGER
 );
 CREATE UNIQUE INDEX IF NOT EXISTS "ux_ComicFolder_uniqueKey" ON "ComicFolder" ("uniqueKey");
 CREATE INDEX IF NOT EXISTS "ix_ComicFolder_syncId" ON "ComicFolder" ("syncId");

@@ -817,7 +817,9 @@ class DownloadAssetStore {
     final temporaryFile = File(temporaryPath);
     try {
       await ensureParentDirectory(finalPath);
-      await temporaryFile.writeAsBytes(data, flush: true);
+      // 已使用 .part 临时文件 + 校验长度 + 原子 rename 保证完整性；
+      // 去掉每张图强制 fsync，避免高并发下载拖慢阅读器读图与 SQLite WAL。
+      await temporaryFile.writeAsBytes(data);
       if (await temporaryFile.length() <= 0) {
         throw StateError('临时图片文件为空');
       }
@@ -972,22 +974,75 @@ class DownloadAssetStore {
 }
 
 /// 取消任务时只清理该任务写入的临时文件，不触碰已经提交的历史图片。
-Future<void> cleanupDownloadTaskTemporaryFiles(String taskKey) async {
-  final suffix = taskKey.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_.-]'), '_');
-  if (suffix.isEmpty) return;
+Future<void> cleanupDownloadTaskTemporaryFiles(
+  String taskKey, {
+  String? from,
+  String? comicId,
+}) {
+  return cleanupDownloadTasksTemporaryFiles(
+    <String>[taskKey],
+    from: from,
+    comicId: comicId,
+  );
+}
 
-  final roots = <String>[await getDownloadPath(), await getCachePath()];
-  for (final rootPath in roots) {
-    final root = Directory(rootPath);
-    if (!await root.exists()) continue;
+/// 批量清理多个取消任务的 `.part.<suffix>` 临时文件。
+///
+/// 合并所有待清理的 taskKey 后缀只扫描一次目录；提供 [from] 与 [comicId] 时
+/// 仅扫描该漫画的子目录，避免全盘递归遍历下载与缓存根目录。
+Future<void> cleanupDownloadTasksTemporaryFiles(
+  Iterable<String> taskKeys, {
+  String? from,
+  String? comicId,
+}) async {
+  final suffixes = <String>{
+    for (final key in taskKeys)
+      if (key.trim().isNotEmpty)
+        '.part.${key.trim().replaceAll(RegExp(r'[^a-zA-Z0-9_.-]'), '_')}',
+  };
+  if (suffixes.isEmpty) return;
 
-    await for (final entity in root.list(recursive: true, followLinks: false)) {
+  final downloadRoot = await getDownloadPath();
+  final cacheRoot = await getCachePath();
+  final normalizedFrom = from?.trim() ?? '';
+  final normalizedComicId = comicId?.trim() ?? '';
+
+  final scanTargets = <({String root, String dir})>[];
+  if (normalizedFrom.isNotEmpty && normalizedComicId.isNotEmpty) {
+    final encodedFrom = encodePath(path: normalizedFrom);
+    final encodedComic = encodePath(path: normalizedComicId);
+    final downloadComicDir = file_path.join(
+      downloadRoot,
+      encodedFrom,
+      encodedComic,
+    );
+    final cacheComicDir = file_path.join(cacheRoot, encodedFrom, encodedComic);
+    if (DownloadAssetStore.isWithinRoot(downloadRoot, downloadComicDir)) {
+      scanTargets.add((root: downloadRoot, dir: downloadComicDir));
+    }
+    if (DownloadAssetStore.isWithinRoot(cacheRoot, cacheComicDir)) {
+      scanTargets.add((root: cacheRoot, dir: cacheComicDir));
+    }
+  } else {
+    scanTargets
+      ..add((root: downloadRoot, dir: downloadRoot))
+      ..add((root: cacheRoot, dir: cacheRoot));
+  }
+
+  for (final target in scanTargets) {
+    final directory = Directory(target.dir);
+    if (!await directory.exists()) continue;
+
+    await for (final entity in directory.list(
+      recursive: true,
+      followLinks: false,
+    )) {
       if (entity is! File ||
-          !DownloadAssetStore.isWithinRoot(rootPath, entity.path)) {
+          !DownloadAssetStore.isWithinRoot(target.root, entity.path)) {
         continue;
       }
       final name = file_path.basename(entity.path);
-      if (!name.endsWith('.part.$suffix')) continue;
+      if (!suffixes.any(name.endsWith)) continue;
       try {
         await entity.delete();
       } catch (e, st) {

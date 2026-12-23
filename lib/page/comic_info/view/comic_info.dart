@@ -27,6 +27,7 @@ import 'package:zephyr/page/comic_info/widgets/comic_inline_details_surface.dart
 import 'package:zephyr/page/comic_info/widgets/comic_info_action_rail.dart';
 import 'package:zephyr/page/discover/service/discover_tab_scope.dart';
 import 'package:zephyr/page/download/models/download_chapter.dart';
+import 'package:zephyr/plugin/local_comic_plugin.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/type/pipe.dart';
 import 'package:zephyr/util/error/error_filter.dart';
@@ -77,6 +78,9 @@ class ComicInfoPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final resolvedFrom = from.trim();
+    // 本地导入的漫画没有插件详情接口，统一按下载入口处理：
+    // 详情、章节与阅读都直接读本地下载记录。
+    final resolvedType = resolveLocalComicEntryType(resolvedFrom, type);
     return MultiBlocProvider(
       providers: [
         BlocProvider(create: (_) => StringSelectCubit()),
@@ -86,7 +90,7 @@ class ComicInfoPage extends StatelessWidget {
                 GetComicInfoEvent(
                   comicId: comicId,
                   from: resolvedFrom,
-                  type: type,
+                  type: resolvedType,
                   extern: extern,
                 ),
               ),
@@ -94,7 +98,7 @@ class ComicInfoPage extends StatelessWidget {
       ],
       child: _ComicInfo(
         comicId: comicId,
-        type: type,
+        type: resolvedType,
         from: resolvedFrom,
         extern: extern,
         collectionTargetId: collectionTargetId,
@@ -128,7 +132,7 @@ class _ComicInfo extends StatefulWidget {
 }
 
 class _ComicInfoState extends State<_ComicInfo>
-    with AutomaticKeepAliveClientMixin
+    with AutomaticKeepAliveClientMixin, AutoRouteAwareStateMixin<_ComicInfo>
     implements ComicInfoActionScope {
   ComicEntryType get type => widget.type;
 
@@ -201,6 +205,29 @@ class _ComicInfoState extends State<_ComicInfo>
         .reverseChapters;
     _readChapterSubscription = ComicReadChapterRepository.instance.changes
         .listen(_onReadChaptersChanged);
+  }
+
+  @override
+  void didChangeDependencies() {
+    try {
+      super.didChangeDependencies();
+    } on FlutterError catch (e) {
+      if (!e.message.contains('RouterScope')) {
+        rethrow;
+      }
+    }
+  }
+
+  @override
+  void didPushNext() {
+    // 跳转到阅读器或其他子页面时暂停详情页的下载表监听，
+    // 避免后台下载期间压在路由栈底的详情页持续查库与重建。
+    _dlController.pause();
+  }
+
+  @override
+  void didPopNext() {
+    _dlController.resume();
   }
 
   @override

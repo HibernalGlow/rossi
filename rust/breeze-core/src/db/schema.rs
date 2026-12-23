@@ -79,7 +79,7 @@ CREATE INDEX IF NOT EXISTS "ix_SearchSubscription_hasUpdate" ON "SearchSubscript
 PRAGMA user_version = 4;
 "#;
 
-const MIGRATE_TO_V5_SQL: &str = r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadMark" (
+const ENSURE_COMIC_CHAPTER_READ_MARK_SQL: &str = r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadMark" (
   "id" INTEGER PRIMARY KEY AUTOINCREMENT,
   "uniqueKey" TEXT NOT NULL DEFAULT '',
   "source" TEXT NOT NULL DEFAULT '',
@@ -94,7 +94,16 @@ const MIGRATE_TO_V5_SQL: &str = r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadM
 CREATE UNIQUE INDEX IF NOT EXISTS "ux_ComicChapterReadMark_uniqueKey" ON "ComicChapterReadMark" ("uniqueKey");
 CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_source" ON "ComicChapterReadMark" ("source");
 CREATE INDEX IF NOT EXISTS "ix_ComicChapterReadMark_comicId" ON "ComicChapterReadMark" ("comicId");
+"#;
+
+const MIGRATE_TO_V5_SQL: &str = r#"ALTER TABLE "ComicFolder" ADD COLUMN "sortOrder" INTEGER;
 PRAGMA user_version = 5;
+"#;
+
+/// 纯二级索引补齐：不升级 `user_version`，保持与 v4 数据库完全双向兼容。
+const ENSURE_DOWNLOAD_TASK_INDEXES_SQL: &str = r#"
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_incomplete_id" ON "DownloadTask" ("isCompleted", "id");
+CREATE INDEX IF NOT EXISTS "ix_DownloadTask_comicId" ON "DownloadTask" ("comicId");
 "#;
 
 fn table_exists(handle: i64, table_name: &str) -> Result<bool> {
@@ -175,17 +184,37 @@ pub fn ensure_schema(handle: i64) -> Result<()> {
         db.execute_script(MIGRATE_TO_V4_SQL)
             .context("migrate SQLite schema to v4")?;
     }
-    if version < 5 {
+    // 兼容历史 Rossi v5（已建 ComicChapterReadMark 但缺 sortOrder）与上游 v5（已加 sortOrder 但缺 ComicChapterReadMark）：
+    // 无论 user_version 是否已到 5，均幂等检查 sortOrder 列、SearchSubscription 与 ComicChapterReadMark 表。
+    let columns = db
+        .query_json(r#"PRAGMA table_info("ComicFolder")"#, "[]")
+        .context("query ComicFolder columns for v5")?;
+    let has_sort_order_column = serde_json::from_str::<serde_json::Value>(&columns)
+        .ok()
+        .and_then(|rows| {
+            rows.as_array().map(|rows| {
+                rows.iter()
+                    .any(|row| row.get("name").and_then(|v| v.as_str()) == Some("sortOrder"))
+            })
+        })
+        .unwrap_or(false);
+    if !has_sort_order_column {
         db.execute_script(MIGRATE_TO_V5_SQL)
-            .context("migrate SQLite schema to v5")?;
+            .context("migrate SQLite schema to v5 (add ComicFolder.sortOrder)")?;
+    } else if version < 5 {
+        db.execute_script("PRAGMA user_version = 5;\n")
+            .context("bump SQLite schema to v5")?;
     }
-    // 历史 Rossi 曾在合并上游 Breeze v4（SearchSubscription）之前单独占用过
-    // user_version = 4（ComicChapterReadMark），导致这些旧库升级到 v5 时跳过了
-    // MIGRATE_TO_V4_SQL 而缺失 SearchSubscription 表；这里按表存在性幂等补齐。
     if !table_exists(handle, "SearchSubscription")? {
         db.execute_script(ENSURE_SEARCH_SUBSCRIPTION_SQL)
             .context("repair missing SearchSubscription table")?;
     }
+    if !table_exists(handle, "ComicChapterReadMark")? {
+        db.execute_script(ENSURE_COMIC_CHAPTER_READ_MARK_SQL)
+            .context("ensure ComicChapterReadMark table")?;
+    }
+    db.execute_script(ENSURE_DOWNLOAD_TASK_INDEXES_SQL)
+        .context("ensure DownloadTask indexes")?;
     Ok(())
 }
 
@@ -197,16 +226,18 @@ mod tests {
     fn schema_sql_marks_version_five() {
         assert!(DATABASE_SCHEMA_SQL.contains("PRAGMA user_version = 5;"));
         assert!(DATABASE_SCHEMA_SQL.contains(r#"CREATE TABLE IF NOT EXISTS "PluginScript""#));
+        assert!(DATABASE_SCHEMA_SQL.contains(r#""sortOrder" INTEGER"#));
         assert!(DATABASE_SCHEMA_SQL.contains(r#""ux_SearchSubscription_uniqueKey""#));
         assert!(DATABASE_SCHEMA_SQL.contains(r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadMark""#));
+        assert!(DATABASE_SCHEMA_SQL.contains(r#""ix_DownloadTask_incomplete_id""#));
+        assert!(DATABASE_SCHEMA_SQL.contains(r#""ix_DownloadTask_comicId""#));
         assert!(CURRENT_SCHEMA_VERSION == 5);
     }
 
     #[test]
-    fn v5_migration_creates_the_chapter_read_mark_table() {
-        assert!(MIGRATE_TO_V5_SQL.contains(r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadMark""#));
-        assert!(MIGRATE_TO_V5_SQL.contains(r#""ux_ComicChapterReadMark_uniqueKey""#));
-        assert!(MIGRATE_TO_V5_SQL.contains("PRAGMA user_version = 5;"));
+    fn ensure_chapter_read_mark_sql_creates_the_table() {
+        assert!(ENSURE_COMIC_CHAPTER_READ_MARK_SQL.contains(r#"CREATE TABLE IF NOT EXISTS "ComicChapterReadMark""#));
+        assert!(ENSURE_COMIC_CHAPTER_READ_MARK_SQL.contains(r#""ux_ComicChapterReadMark_uniqueKey""#));
     }
 
     #[test]
@@ -215,5 +246,14 @@ mod tests {
         assert!(MIGRATE_TO_V4_SQL.contains(r#""ux_SearchSubscription_uniqueKey""#));
         assert!(MIGRATE_TO_V4_SQL.contains(r#""detectedFirstChapterCount" INTEGER"#));
         assert!(MIGRATE_TO_V4_SQL.contains("PRAGMA user_version = 4;"));
+    }
+
+    #[test]
+    fn v5_migration_adds_folder_sort_order() {
+        assert!(
+            MIGRATE_TO_V5_SQL
+                .contains(r#"ALTER TABLE "ComicFolder" ADD COLUMN "sortOrder" INTEGER;"#)
+        );
+        assert!(MIGRATE_TO_V5_SQL.contains("PRAGMA user_version = 5;"));
     }
 }
