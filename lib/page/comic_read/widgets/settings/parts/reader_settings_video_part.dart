@@ -124,27 +124,68 @@ class _VideoSectionState extends State<_VideoSection> {
                     _write(_copy(autoHideMilliseconds: value)),
               ),
             ),
-            SettingsSliderCard(
+            VenireMetaphorSegmentedSlider<double, MediaPlayerBackendKind>(
               title: t.video.maxRate,
-              value: (_settings.maxRate * 100).round(),
-              min: 100,
-              max: 1600,
-              divisions: 30,
-              suffix: '%',
-              onChanged: (value) => _write(_copy(maxRate: value / 100)),
+              variant: VenireMetaphorVariant.morphTrail,
+              selectedValue: _closestMaxRateStop(_settings.maxRate),
+              stops: const [
+                VenireMetaphorStop(value: 1.0, label: '1.0x', headline: '1.0', subtitle: 'x'),
+                VenireMetaphorStop(value: 1.5, label: '1.5x', headline: '1.5', subtitle: 'x'),
+                VenireMetaphorStop(value: 2.0, label: '2.0x', headline: '2.0', subtitle: 'x'),
+                VenireMetaphorStop(value: 3.0, label: '3.0x', headline: '3.0', subtitle: 'x'),
+                VenireMetaphorStop(value: 4.0, label: '4.0x', headline: '4.0', subtitle: 'x'),
+                VenireMetaphorStop(value: 8.0, label: '8.0x', headline: '8.0', subtitle: 'x'),
+                VenireMetaphorStop(value: 16.0, label: '16x', headline: '16', subtitle: 'x'),
+              ],
+              onChanged: (value) => _write(_copy(maxRate: value)),
+              attachedGroupTitle: t.video.playerBackend,
+              selectedAttachedValue: _settings.playerBackend,
+              onAttachedChanged: (kind) => _write(_copy(playerBackend: kind)),
+              attachedOptions: [
+                VenireMetaphorGroupOption(
+                  value: MediaPlayerBackendKind.rossi,
+                  label: t.video.playerBackendRossi,
+                  icon: const GlyphIcon(AppGlyphs.dashboard, size: 16),
+                ),
+                VenireMetaphorGroupOption(
+                  value: MediaPlayerBackendKind.fushi,
+                  label: t.video.playerBackendFushi,
+                  icon: const GlyphIcon(AppGlyphs.bolt, size: 16),
+                ),
+              ],
             ),
-            SettingsSliderCard(
+            const SizedBox(height: 12),
+            VenireMetaphorSegmentedSlider<int, int>(
               title: t.video.defaultVolume,
-              value: _settings.volumePercent,
-              min: 0,
-              max: 130,
-              divisions: 13,
-              suffix: '%',
+              variant: VenireMetaphorVariant.dotMatrixDensity,
+              selectedValue: _closestVolumeStop(_settings.volumePercent),
+              stops: const [
+                VenireMetaphorStop(value: 0, label: '0%', headline: '0', subtitle: '%'),
+                VenireMetaphorStop(value: 25, label: '25%', headline: '25', subtitle: '%'),
+                VenireMetaphorStop(value: 50, label: '50%', headline: '50', subtitle: '%'),
+                VenireMetaphorStop(value: 75, label: '75%', headline: '75', subtitle: '%'),
+                VenireMetaphorStop(value: 100, label: '100%', headline: '100', subtitle: '%'),
+                VenireMetaphorStop(value: 130, label: '130%', headline: '130', subtitle: '%'),
+              ],
               onChanged: (value) => _write(_copy(volumePercent: value)),
             ),
           ],
         ),
       ],
+    );
+  }
+
+  static double _closestMaxRateStop(double value) {
+    const stops = [1.0, 1.5, 2.0, 3.0, 4.0, 8.0, 16.0];
+    return stops.reduce(
+      (a, b) => (a - value).abs() <= (b - value).abs() ? a : b,
+    );
+  }
+
+  static int _closestVolumeStop(int value) {
+    const stops = [0, 25, 50, 75, 100, 130];
+    return stops.reduce(
+      (a, b) => (a - value).abs() <= (b - value).abs() ? a : b,
     );
   }
 
