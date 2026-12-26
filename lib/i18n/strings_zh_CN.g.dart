@@ -5707,6 +5707,42 @@ class Translations$reader$zh_CN {
 	/// zh-CN: '关闭本书超分'
 	String get disableBookUpscale => '关闭本书超分';
 
+	/// zh-CN: '允许强制超分'
+	String get forceUpscale => '允许强制超分';
+
+	/// zh-CN: '强制'
+	String get forceUpscaleShort => '强制';
+
+	/// zh-CN: '临时'
+	String get temporaryTag => '临时';
+
+	/// zh-CN: '无视自动超分跳过与阈值限制，仅当前阅读会话有效'
+	String get forceUpscaleSubtitle => '无视自动超分跳过与阈值限制，仅当前阅读会话有效';
+
+	/// zh-CN: '临时强制超分已开 · 无视跳过与阈值限制'
+	String get forceUpscaleActiveHint => '临时强制超分已开 · 无视跳过与阈值限制';
+
+	/// zh-CN: '已开启临时强制超分（无视自动跳过与阈值）'
+	String get forceUpscaleEnabledToast => '已开启临时强制超分（无视自动跳过与阈值）';
+
+	/// zh-CN: '已关闭临时强制超分'
+	String get forceUpscaleDisabledToast => '已关闭临时强制超分';
+
+	/// zh-CN: '自动超分设置'
+	String get quickAutoUpscaleSettings => '自动超分设置';
+
+	/// zh-CN: '所有漫画默认开启'
+	String get quickAutoUpscaleHint => '所有漫画默认开启';
+
+	/// zh-CN: '强制中已忽略'
+	String get thresholdIgnoredWhenForced => '强制中已忽略';
+
+	/// zh-CN: '拓展面板'
+	String get openUpscaleDrawer => '拓展面板';
+
+	/// zh-CN: '超分与自动设置'
+	String get upscaleQuickDrawerTitle => '超分与自动设置';
+
 	/// zh-CN: '全本'
 	String get wholeBook => '全本';
 
@@ -12034,8 +12070,41 @@ class Translations$ocr$zh_CN {
 	/// zh-CN: '打开日志位置'
 	String get openLogLocation => '打开日志位置';
 
-	/// zh-CN: '在阅读器工具条上按「译」，只切换当前这一页'
-	String get readerHint => '在阅读器工具条上按「译」，只切换当前这一页';
+	/// zh-CN: '上下滑开关'
+	String get toggleSwipeVertical => '上下滑开关';
+
+	/// zh-CN: '右键或左右滑开关'
+	String get toggleSwipeHorizontal => '右键或左右滑开关';
+
+	/// zh-CN: '翻译当前页'
+	String get translateCurrentPage => '翻译当前页';
+
+	/// zh-CN: '关闭本页译文'
+	String get hideCurrentPageTranslation => '关闭本页译文';
+
+	/// zh-CN: '译本页'
+	String get translateShort => '译本页';
+
+	/// zh-CN: '关译文'
+	String get hideTranslationShort => '关译文';
+
+	/// zh-CN: '本页译文已生效'
+	String get translationActive => '本页译文已生效';
+
+	/// zh-CN: '正在下载 OCR 权重（$percent%）· 点击查看进度'
+	String weightsProgressHint({required Object percent}) => '正在下载 OCR 权重（${percent}%）· 点击查看进度';
+
+	/// zh-CN: '点击展开设置可下载权重'
+	String get downloadWeightsHint => '点击展开设置可下载权重';
+
+	/// zh-CN: '整章预翻译中（$done/$total）· 点击展开控制面板'
+	String chapterProgressHint({required Object done, required Object total}) => '整章预翻译中（${done}/${total}）· 点击展开控制面板';
+
+	/// zh-CN: '点击展开详情 · $gesture · 长按预览原图'
+	String upscaleGestureHint({required Object gesture}) => '点击展开详情 · ${gesture} · 长按预览原图';
+
+	/// zh-CN: '在阅读器顶栏点开翻译面板切换本页译文，也可在翻译按钮上滑动切换'
+	String get readerHint => '在阅读器顶栏点开翻译面板切换本页译文，也可在翻译按钮上滑动切换';
 
 	/// zh-CN: '译'
 	String get chipOff => '译';
@@ -15079,6 +15148,18 @@ extension on Translations {
 			'reader.disableAutoScroll' => '关闭自动滚屏',
 			'reader.disableAutoRotate' => '关闭自动旋转',
 			'reader.disableBookUpscale' => '关闭本书超分',
+			'reader.forceUpscale' => '允许强制超分',
+			'reader.forceUpscaleShort' => '强制',
+			'reader.temporaryTag' => '临时',
+			'reader.forceUpscaleSubtitle' => '无视自动超分跳过与阈值限制，仅当前阅读会话有效',
+			'reader.forceUpscaleActiveHint' => '临时强制超分已开 · 无视跳过与阈值限制',
+			'reader.forceUpscaleEnabledToast' => '已开启临时强制超分（无视自动跳过与阈值）',
+			'reader.forceUpscaleDisabledToast' => '已关闭临时强制超分',
+			'reader.quickAutoUpscaleSettings' => '自动超分设置',
+			'reader.quickAutoUpscaleHint' => '所有漫画默认开启',
+			'reader.thresholdIgnoredWhenForced' => '强制中已忽略',
+			'reader.openUpscaleDrawer' => '拓展面板',
+			'reader.upscaleQuickDrawerTitle' => '超分与自动设置',
 			'reader.wholeBook' => '全本',
 			'reader.panoramaMode' => '全景模式',
 			'reader.pageOrderReversed' => '倒序（本章页表整个反过来）',
@@ -15270,6 +15351,8 @@ extension on Translations {
 			'plugin.author' => '作者',
 			'plugin.version' => '版本',
 			'plugin.description' => '描述',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.repo' => '仓库',
 			'plugin.homepage' => '主页',
 			'plugin.githubRepo' => 'GitHub 仓库',
@@ -15282,8 +15365,6 @@ extension on Translations {
 			'plugin.installingFromCloud' => ({required Object name}) => '正在下载并安装 ${name}...',
 			'plugin.installingFromLocal' => '正在安装本地插件...',
 			'plugin.installingFromNetwork' => '正在下载网络插件...',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.cloudDownloadFailed' => ({required Object error}) => '云端下载失败: ${error}',
 			'plugin.networkDownloadFailed' => ({required Object error}) => '网络下载插件失败: ${error}',
 			'plugin.remoteAssetNotFound' => '远程插件文件不存在（404），可能已被删除或版本已更新，请稍后重试或检查更新地址',
@@ -15784,6 +15865,8 @@ extension on Translations {
 			'realSr.missingQnnModel' => ({required Object file}) => '缺少 NPU 模型文件 ${file}',
 			'realSr.missingQnnManifest' => '缺少 NPU 模型清单 manifest.json',
 			'realSr.mangaOverlayTitle' => '黑白漫画模型 (MangaJaNai V1)',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.mangaOverlaySubtitle' => '按需下载，不随包分发；彩色页或未安装时回退上方主模型',
 			'realSr.mangaOverlayOff' => '关闭',
 			'realSr.mangaOverlayMonoOnly' => '仅黑白漫画页',
@@ -15796,8 +15879,6 @@ extension on Translations {
 			'realSr.mangaMonoToleranceHint' => '主成分轴 p95 色偏阈值（1~64，默认 12），允许泛黄/微偏色纸张',
 			'realSr.mangaPackInstalled' => 'MangaJaNai V1 模型包已就绪（14 个 FP16 模型）',
 			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 模型包未下载（约 420 MB）',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.downloadMangaPack' => '下载 MangaJaNai 模型包',
 			'realSr.redownloadMangaPack' => '重新下载 MangaJaNai 模型包',
 			'realSr.deleteMangaPack' => '删除 MangaJaNai 模型包',
@@ -16298,6 +16379,8 @@ extension on Translations {
 			'workspace.portSkippedLines' => ({required Object lines}) => '跳过的条目：\n${lines}',
 			'workspace.streakNowDays' => ({required Object n}) => '当前 ${n} 天',
 			'workspace.mostlyAt' => ({required Object period}) => '多在${period}',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.monthsAgo' => ({required Object months}) => '${months} 个月前',
 			'workspace.artbookCount' => ({required Object n}) => '${n} 部画册',
 			'workspace.seenAtPage' => ({required Object pageNum}) => '看到 P.${pageNum}',
@@ -16310,8 +16393,6 @@ extension on Translations {
 			'workspace.heatPeakLabel' => ({required Object weekday, required Object hour}) => '高峰 · ${weekday} ${hour}',
 			'workspace.heatPeakShort' => ({required Object weekday, required Object hour}) => '高峰 ${weekday} ${hour}',
 			'workspace.compactHeatmapExpandHours' => ({required Object day, required Object hours}) => '${day} · 每格 ${hours} 小时 · 展开阅读热力',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.hoursPerCell' => ({required Object hours}) => '${hours} 小时/格',
 			'workspace.compactHeatmapExpand' => ({required Object day}) => '${day} · 展开阅读热力',
 			'workspace.busiestPeriodLabel' => ({required Object period}) => '${period}记录最多',
@@ -16812,6 +16893,8 @@ extension on Translations {
 			'workspace.finishEditing' => '完成编辑',
 			'workspace.finishLayout' => '完成布局',
 			'workspace.storageInformation' => '存储信息',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.saveAsTab' => '存为页签',
 			'workspace.subFilesShowAll' => '子文件：显示全部',
 			'workspace.subFilesShowOne' => '子文件：显示一个',
@@ -16824,8 +16907,6 @@ extension on Translations {
 			'workspace.duplicateTab' => '复制页签',
 			'workspace.copyPath' => '复制路径',
 			'workspace.copyPosition' => '复制位置',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.einkRefresh' => '墨水屏刷屏',
 			'workspace.basedOnLast500' => '基于最近 500 本漫画的最后阅读记录',
 			'workspace.readingProgress' => '在读进度',
@@ -17106,7 +17187,18 @@ extension on Translations {
 			'ocr.copyLog' => '复制日志',
 			'ocr.logCopied' => '翻译日志已复制',
 			'ocr.openLogLocation' => '打开日志位置',
-			'ocr.readerHint' => '在阅读器工具条上按「译」，只切换当前这一页',
+			'ocr.toggleSwipeVertical' => '上下滑开关',
+			'ocr.toggleSwipeHorizontal' => '右键或左右滑开关',
+			'ocr.translateCurrentPage' => '翻译当前页',
+			'ocr.hideCurrentPageTranslation' => '关闭本页译文',
+			'ocr.translateShort' => '译本页',
+			'ocr.hideTranslationShort' => '关译文',
+			'ocr.translationActive' => '本页译文已生效',
+			'ocr.weightsProgressHint' => ({required Object percent}) => '正在下载 OCR 权重（${percent}%）· 点击查看进度',
+			'ocr.downloadWeightsHint' => '点击展开设置可下载权重',
+			'ocr.chapterProgressHint' => ({required Object done, required Object total}) => '整章预翻译中（${done}/${total}）· 点击展开控制面板',
+			'ocr.upscaleGestureHint' => ({required Object gesture}) => '点击展开详情 · ${gesture} · 长按预览原图',
+			'ocr.readerHint' => '在阅读器顶栏点开翻译面板切换本页译文，也可在翻译按钮上滑动切换',
 			'ocr.chipOff' => '译',
 			'ocr.chipOn' => '译文页',
 			'ocr.chipOnOverlay' => '译文页 · 叠层',
@@ -17315,6 +17407,8 @@ extension on Translations {
 			'bindingEditor.recordHint' => '在此区域操作，确认后应用录制结果。Esc 可取消；点击下方取消按钮可以录入 Esc。',
 			'bindingEditor.recordWaiting' => '等待输入…',
 			'bindingEditor.keyCode' => '键盘代码',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.trigger' => '触发方式',
 			'bindingEditor.down' => '按下',
 			'bindingEditor.hold' => '长按',
@@ -17338,8 +17432,6 @@ extension on Translations {
 			'bindingEditor.swipeRight' => '右滑',
 			'bindingEditor.swipeUp' => '上滑',
 			'bindingEditor.swipeDown' => '下滑',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.tap' => '点击',
 			'bindingEditor.longPress' => '长按',
 			'bindingEditor.fingers' => '手指数',

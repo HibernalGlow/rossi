@@ -2013,6 +2013,18 @@ class _Translations$reader$en_US extends Translations$reader$zh_CN {
 	@override String get disableAutoScroll => 'Turn off auto-scroll';
 	@override String get disableAutoRotate => 'Turn off auto-rotate';
 	@override String get disableBookUpscale => 'Turn off upscaling for this book';
+	@override String get forceUpscale => 'Allow force upscale';
+	@override String get forceUpscaleShort => 'Force';
+	@override String get temporaryTag => 'Temp';
+	@override String get forceUpscaleSubtitle => 'Ignore auto-upscale skips and thresholds for this session';
+	@override String get forceUpscaleActiveHint => 'Temporary force upscale active · ignoring skips';
+	@override String get forceUpscaleEnabledToast => 'Temporary force upscale enabled (ignoring auto skips)';
+	@override String get forceUpscaleDisabledToast => 'Temporary force upscale disabled';
+	@override String get quickAutoUpscaleSettings => 'Auto upscale settings';
+	@override String get quickAutoUpscaleHint => 'Default for all comics';
+	@override String get thresholdIgnoredWhenForced => 'Ignored while forced';
+	@override String get openUpscaleDrawer => 'Expand panel';
+	@override String get upscaleQuickDrawerTitle => 'Upscale & auto settings';
 	@override String get wholeBook => 'Whole book';
 	@override String get panoramaMode => 'Panorama mode';
 	@override String get pageOrderReversed => 'Reversed (the whole chapter page list flipped)';
@@ -4302,7 +4314,18 @@ class _Translations$ocr$en_US extends Translations$ocr$zh_CN {
 	@override String get copyLog => 'Copy log';
 	@override String get logCopied => 'Translation log copied';
 	@override String get openLogLocation => 'Reveal log file';
-	@override String get readerHint => 'Tap the translate button in the reader toolbar to switch this page only';
+	@override String get toggleSwipeVertical => 'Swipe up or down to toggle';
+	@override String get toggleSwipeHorizontal => 'Right-click or swipe left or right to toggle';
+	@override String get translateCurrentPage => 'Translate this page';
+	@override String get hideCurrentPageTranslation => 'Hide translation for this page';
+	@override String get translateShort => 'Translate';
+	@override String get hideTranslationShort => 'Hide';
+	@override String get translationActive => 'Translation active';
+	@override String weightsProgressHint({required Object percent}) => 'Downloading OCR models (${percent}%) · Tap for progress';
+	@override String get downloadWeightsHint => 'Open settings to download models';
+	@override String chapterProgressHint({required Object done, required Object total}) => 'Translating chapter (${done}/${total}) · Tap for controls';
+	@override String upscaleGestureHint({required Object gesture}) => 'Tap for details · ${gesture} · Hold to preview the original';
+	@override String get readerHint => 'Open the translation panel in the reader toolbar to toggle this page, or swipe on the translation button.';
 	@override String get chipOff => 'Translate';
 	@override String get chipOn => 'Translated';
 	@override String get chipOnOverlay => 'Translated · overlay';
@@ -6612,6 +6635,18 @@ extension on TranslationsEnUs {
 			'reader.disableAutoScroll' => 'Turn off auto-scroll',
 			'reader.disableAutoRotate' => 'Turn off auto-rotate',
 			'reader.disableBookUpscale' => 'Turn off upscaling for this book',
+			'reader.forceUpscale' => 'Allow force upscale',
+			'reader.forceUpscaleShort' => 'Force',
+			'reader.temporaryTag' => 'Temp',
+			'reader.forceUpscaleSubtitle' => 'Ignore auto-upscale skips and thresholds for this session',
+			'reader.forceUpscaleActiveHint' => 'Temporary force upscale active · ignoring skips',
+			'reader.forceUpscaleEnabledToast' => 'Temporary force upscale enabled (ignoring auto skips)',
+			'reader.forceUpscaleDisabledToast' => 'Temporary force upscale disabled',
+			'reader.quickAutoUpscaleSettings' => 'Auto upscale settings',
+			'reader.quickAutoUpscaleHint' => 'Default for all comics',
+			'reader.thresholdIgnoredWhenForced' => 'Ignored while forced',
+			'reader.openUpscaleDrawer' => 'Expand panel',
+			'reader.upscaleQuickDrawerTitle' => 'Upscale & auto settings',
 			'reader.wholeBook' => 'Whole book',
 			'reader.panoramaMode' => 'Panorama mode',
 			'reader.pageOrderReversed' => 'Reversed (the whole chapter page list flipped)',
@@ -6803,6 +6838,8 @@ extension on TranslationsEnUs {
 			'plugin.version' => 'Version',
 			'plugin.description' => 'Description',
 			'plugin.repo' => 'Repository',
+			_ => null,
+		} ?? switch (path) {
 			'plugin.homepage' => 'Homepage',
 			'plugin.githubRepo' => 'GitHub Repo',
 			'plugin.download' => 'Download',
@@ -6815,8 +6852,6 @@ extension on TranslationsEnUs {
 			'plugin.installingFromLocal' => 'Installing local plugin...',
 			'plugin.installingFromNetwork' => 'Downloading network plugin...',
 			'plugin.cloudDownloadFailed' => ({required Object error}) => 'Cloud download failed: ${error}',
-			_ => null,
-		} ?? switch (path) {
 			'plugin.networkDownloadFailed' => ({required Object error}) => 'Network plugin download failed: ${error}',
 			'plugin.remoteAssetNotFound' => 'Remote plugin file not found (404). It may have been removed or the version updated. Please check the update URL or retry later',
 			'plugin.githubRateLimited' => 'GitHub access is rate limited (likely IP-based). Please retry later or switch networks; a truly missing plugin still reports 404',
@@ -7317,6 +7352,8 @@ extension on TranslationsEnUs {
 			'realSr.missingQnnModel' => ({required Object file}) => 'Missing NPU model file ${file}',
 			'realSr.missingQnnManifest' => 'Missing NPU model manifest.json',
 			'realSr.mangaOverlayTitle' => 'B&W Manga Overlay (MangaJaNai V1)',
+			_ => null,
+		} ?? switch (path) {
 			'realSr.mangaOverlaySubtitle' => 'Downloaded on demand (not bundled); falls back to the base model above when missing or on color pages',
 			'realSr.mangaOverlayOff' => 'Off',
 			'realSr.mangaOverlayMonoOnly' => 'Monochrome pages only',
@@ -7329,8 +7366,6 @@ extension on TranslationsEnUs {
 			'realSr.mangaMonoToleranceHint' => 'PCA p95 chroma residual threshold (1–64, default 12); tolerates warm/tinted paper',
 			'realSr.mangaPackInstalled' => 'MangaJaNai V1 pack installed (14 FP16 models)',
 			'realSr.mangaPackNotInstalled' => 'MangaJaNai V1 pack not downloaded (~420 MB)',
-			_ => null,
-		} ?? switch (path) {
 			'realSr.downloadMangaPack' => 'Download MangaJaNai pack',
 			'realSr.redownloadMangaPack' => 'Redownload MangaJaNai pack',
 			'realSr.deleteMangaPack' => 'Delete MangaJaNai pack',
@@ -7831,6 +7866,8 @@ extension on TranslationsEnUs {
 			'workspace.portSkippedLines' => ({required Object lines}) => 'Skipped entries:\n${lines}',
 			'workspace.streakNowDays' => ({required Object n}) => 'Current streak: ${n} days',
 			'workspace.mostlyAt' => ({required Object period}) => 'Mostly ${period}',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.monthsAgo' => ({required Object months}) => '${months} months ago',
 			'workspace.artbookCount' => ({required Object n}) => '${n} art books',
 			'workspace.seenAtPage' => ({required Object pageNum}) => 'Seen at p.${pageNum}',
@@ -7843,8 +7880,6 @@ extension on TranslationsEnUs {
 			'workspace.heatPeakLabel' => ({required Object weekday, required Object hour}) => 'Peak · ${weekday} ${hour}',
 			'workspace.heatPeakShort' => ({required Object weekday, required Object hour}) => 'Peak ${weekday} ${hour}',
 			'workspace.compactHeatmapExpandHours' => ({required Object day, required Object hours}) => '${day} · ${hours} h per cell · expand the reading heatmap',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.hoursPerCell' => ({required Object hours}) => '${hours} h per cell',
 			'workspace.compactHeatmapExpand' => ({required Object day}) => '${day} · expand the reading heatmap',
 			'workspace.busiestPeriodLabel' => ({required Object period}) => 'Most records in ${period}',
@@ -8345,6 +8380,8 @@ extension on TranslationsEnUs {
 			'workspace.finishEditing' => 'Finish editing',
 			'workspace.finishLayout' => 'Finish layout',
 			'workspace.storageInformation' => 'Storage information',
+			_ => null,
+		} ?? switch (path) {
 			'workspace.saveAsTab' => 'Save as tab',
 			'workspace.subFilesShowAll' => 'Sub-files: show all',
 			'workspace.subFilesShowOne' => 'Sub-files: show one',
@@ -8357,8 +8394,6 @@ extension on TranslationsEnUs {
 			'workspace.duplicateTab' => 'Duplicate tab',
 			'workspace.copyPath' => 'Copy path',
 			'workspace.copyPosition' => 'Copy position',
-			_ => null,
-		} ?? switch (path) {
 			'workspace.einkRefresh' => 'E-ink refresh',
 			'workspace.basedOnLast500' => 'Based on the last-reading records of the most recent 500 comics',
 			'workspace.readingProgress' => 'Reading progress',
@@ -8639,7 +8674,18 @@ extension on TranslationsEnUs {
 			'ocr.copyLog' => 'Copy log',
 			'ocr.logCopied' => 'Translation log copied',
 			'ocr.openLogLocation' => 'Reveal log file',
-			'ocr.readerHint' => 'Tap the translate button in the reader toolbar to switch this page only',
+			'ocr.toggleSwipeVertical' => 'Swipe up or down to toggle',
+			'ocr.toggleSwipeHorizontal' => 'Right-click or swipe left or right to toggle',
+			'ocr.translateCurrentPage' => 'Translate this page',
+			'ocr.hideCurrentPageTranslation' => 'Hide translation for this page',
+			'ocr.translateShort' => 'Translate',
+			'ocr.hideTranslationShort' => 'Hide',
+			'ocr.translationActive' => 'Translation active',
+			'ocr.weightsProgressHint' => ({required Object percent}) => 'Downloading OCR models (${percent}%) · Tap for progress',
+			'ocr.downloadWeightsHint' => 'Open settings to download models',
+			'ocr.chapterProgressHint' => ({required Object done, required Object total}) => 'Translating chapter (${done}/${total}) · Tap for controls',
+			'ocr.upscaleGestureHint' => ({required Object gesture}) => 'Tap for details · ${gesture} · Hold to preview the original',
+			'ocr.readerHint' => 'Open the translation panel in the reader toolbar to toggle this page, or swipe on the translation button.',
 			'ocr.chipOff' => 'Translate',
 			'ocr.chipOn' => 'Translated',
 			'ocr.chipOnOverlay' => 'Translated · overlay',
@@ -8848,6 +8894,8 @@ extension on TranslationsEnUs {
 			'bindingEditor.recordHint' => 'Use this area, then confirm the captured input. Escape cancels; use the cancel button to bind Escape manually.',
 			'bindingEditor.recordWaiting' => 'Waiting for input…',
 			'bindingEditor.keyCode' => 'Keyboard code',
+			_ => null,
+		} ?? switch (path) {
 			'bindingEditor.trigger' => 'Trigger',
 			'bindingEditor.down' => 'Key down',
 			'bindingEditor.hold' => 'Hold',
@@ -8871,8 +8919,6 @@ extension on TranslationsEnUs {
 			'bindingEditor.swipeRight' => 'Swipe right',
 			'bindingEditor.swipeUp' => 'Swipe up',
 			'bindingEditor.swipeDown' => 'Swipe down',
-			_ => null,
-		} ?? switch (path) {
 			'bindingEditor.tap' => 'Tap',
 			'bindingEditor.longPress' => 'Long press',
 			'bindingEditor.fingers' => 'Fingers',
