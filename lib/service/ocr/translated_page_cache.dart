@@ -184,6 +184,15 @@ class TranslatedPageCache {
     required int pageIndex,
   }) async => overlayDisplayable(label: label, pageIndex: pageIndex);
 
+  /// 轻量覆盖档（跳过擦字）能不能直接显示：只要图层 JSON 在盘上且非空即可。
+  static Future<bool> hasLayer({
+    required String label,
+    required int pageIndex,
+  }) async {
+    final layer = await _decodeLayer(label: label, pageIndex: pageIndex);
+    return layer != null && layer.boxes.isNotEmpty;
+  }
+
   /// 叠层能不能直接显示：图层在盘上，并且**底要么不需要擦（每框都有填色）、要么擦字底图在**。
   ///
   /// 为什么不是简单看两个文件在不在：填色够用的那一页根本不会有 `p<N>.base.png`
@@ -497,6 +506,7 @@ class TranslatedPageCache {
     required String stageLabel,
     required String? translateLabel,
     required int pageIndex,
+    bool skipInpaint = false,
   }) async {
     final ocrExists = await (await ocrFile(
       stageLabel: stageLabel,
@@ -510,7 +520,12 @@ class TranslatedPageCache {
     if (translateLabel != null && translateLabel.isNotEmpty) {
       hasTranslation =
           await isUsable(label: translateLabel, pageIndex: pageIndex) ||
-          await overlayDisplayable(label: translateLabel, pageIndex: pageIndex);
+          await overlayDisplayable(
+            label: translateLabel,
+            pageIndex: pageIndex,
+          ) ||
+          (skipInpaint &&
+              await hasLayer(label: translateLabel, pageIndex: pageIndex));
     }
     return (
       hasOcr: ocrExists,

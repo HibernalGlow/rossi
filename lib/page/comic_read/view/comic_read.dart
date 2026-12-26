@@ -65,8 +65,14 @@ import 'package:zephyr/widgets/toast.dart';
 import 'package:zephyr/workspace/model/workspace_reader_target.dart';
 import 'package:zephyr/workspace/router/workspace_navigation_bridge.dart';
 
+import 'package:zephyr/page/comic_read/widgets/settings/rossi_reader_quick_tuning_drawer.dart';
+import 'package:zephyr/page/comic_read/widgets/settings/rossi_reader_super_resolution_drawer.dart';
 import 'package:venire_design_system/venire_design_system.dart'
-    show M3ELoadingIndicator;
+    show
+        M3ELoadingIndicator,
+        VenireAdaptiveSheet,
+        VenireNonModalSideDrawer,
+        VenireNonModalSideDrawerVariant;
 
 // 自动阅读相关：计时器、暂停/继续、悬浮按钮。
 part 'parts/comic_read_auto_read_part.dart';
@@ -87,6 +93,8 @@ part 'parts/comic_read_system_ui_part.dart';
 // 页面拼装与历史定位相关。
 part 'parts/comic_read_view_part.dart';
 part 'parts/comic_read_external_chapters_part.dart';
+
+enum _ReaderSideDrawerKind { quickTuning, superResolution }
 
 @RoutePage()
 class ComicReadPage extends StatelessWidget {
@@ -301,6 +309,11 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
   bool _isScrollLockedByMultiTouch = false;
   bool _isUserScrollActive = false; // 用户是否正在拖拽/惯性滚动列表
   bool _isChapterSwitching = false;
+  _ReaderSideDrawerKind? _activeSideDrawer;
+  bool get _quickTuningDrawerOpen =>
+      _activeSideDrawer == _ReaderSideDrawerKind.quickTuning;
+  bool get _upscaleDrawerOpen =>
+      _activeSideDrawer == _ReaderSideDrawerKind.superResolution;
   bool get _isHistory =>
       _type == ComicEntryType.history ||
       _type == ComicEntryType.historyAndDownload;
@@ -438,6 +451,28 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
     unawaited(_orientationController.setLandscape(enabled));
   }
 
+  void _openUpscaleQuickPanel() {
+    if (MediaQuery.sizeOf(context).width < 600) {
+      unawaited(
+        VenireAdaptiveSheet.show<void>(
+          context: context,
+          builder: (sheetCtx, _) => SizedBox(
+            height: MediaQuery.sizeOf(context).height * 0.78,
+            child: RossiReaderSuperResolutionDrawer(
+              onClose: () => Navigator.of(sheetCtx).pop(),
+            ),
+          ),
+        ),
+      );
+      return;
+    }
+    _refreshState(() {
+      _activeSideDrawer = _upscaleDrawerOpen
+          ? null
+          : _ReaderSideDrawerKind.superResolution;
+    });
+  }
+
   @override
   Widget build(BuildContext context) => ReaderMagnifierScope(
     // 必须是正文的祖先：每一页落位之后自己报告「这一页画在哪、像素从哪取」
@@ -521,7 +556,23 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
                     );
                     if (slot != null) unawaited(_jumpToGlobalSlot(slot));
                   },
-                  child: ComicReadSuccessWidget(
+                  child: VenireNonModalSideDrawer(
+                    key: const ValueKey('rossi_reader_quick_tuning_drawer'),
+                    isOpen: _activeSideDrawer != null,
+                    drawerWidth: _upscaleDrawerOpen ? 360 : null,
+                    variant: VenireNonModalSideDrawerVariant.landscapeSplit,
+                    onDismiss: () =>
+                        _refreshState(() => _activeSideDrawer = null),
+                    drawer: _upscaleDrawerOpen
+                        ? RossiReaderSuperResolutionDrawer(
+                            onClose: () =>
+                                _refreshState(() => _activeSideDrawer = null),
+                          )
+                        : RossiReaderQuickTuningDrawer(
+                            onClose: () =>
+                                _refreshState(() => _activeSideDrawer = null),
+                          ),
+                    child: ComicReadSuccessWidget(
                     comicId: comicId,
                     from: widget.from,
                     epInfo: _initialEpInfo,
@@ -583,6 +634,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
                       _syncOnlineTranslatedTrack();
                     },
                   ),
+                ),
                 );
             }
           },

@@ -5,6 +5,7 @@
 /// 那两条都是会让用户重下一遍 660 MB 的错。
 library;
 
+import 'dart:async';
 import 'dart:io';
 
 import 'package:flutter/services.dart';
@@ -12,6 +13,8 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
 import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
+import 'package:zephyr/service/ocr/ocr_settings.dart';
 
 const _pathChannel = MethodChannel('plugins.flutter.io/path_provider');
 
@@ -21,6 +24,8 @@ const _good = <String, int>{
   OcrModels.encoderFile: 340 * 1024 * 1024,
   OcrModels.decoderFile: 120 * 1024 * 1024,
   OcrModels.vocabFile: 30 * 1024,
+  OcrCtcModels.ctcRecFile: 21 * 1024 * 1024,
+  OcrCtcModels.ctcDictFile: 76 * 1024,
   OcrModels.inpaintFile: 200 * 1024 * 1024,
 };
 
@@ -140,5 +145,90 @@ void main() {
         reason: '进度倒退 = UI 上进度条往回跳',
       );
     }
+  });
+
+  test('CTC 轻量档 + withInpaint=false 仅下载 3 个核心文件', () async {
+    await OcrModelDownloader.ensure(
+      profile: OcrRecognizerProfile.ctcLight,
+      withInpaint: false,
+      download: goodDownload,
+    );
+    expect(requested, hasLength(3));
+    expect(
+      await OcrCtcModels.recognizeReady(OcrRecognizerProfile.ctcLight),
+      isTrue,
+    );
+    expect(await OcrModels.inpaintReady(), isFalse);
+  });
+
+  test('主源 huggingface.co 失败时自动回退 hf-mirror.com 镜像', () async {
+    await OcrModelDownloader.ensure(
+      profile: OcrRecognizerProfile.ctcLight,
+      withInpaint: false,
+      enableMirrorFallback: true,
+      maxAttemptsPerUrl: 1,
+      download: (url, path, p) async {
+        requested.add(url);
+        if (Uri.parse(url).host == 'huggingface.co') {
+          throw const SocketException('simulated hf timeout');
+        }
+        await goodDownload(url, path, p);
+      },
+    );
+    expect(
+      requested.where((u) => Uri.parse(u).host == 'huggingface.co'),
+      hasLength(3),
+    );
+    expect(
+      requested.where((u) => Uri.parse(u).host == 'hf-mirror.com'),
+      hasLength(3),
+    );
+    expect(
+      await OcrCtcModels.recognizeReady(OcrRecognizerProfile.ctcLight),
+      isTrue,
+    );
+  });
+
+  test('OcrModelDownloadController 并发去重、进度广播并通知 OcrSettings', () async {
+    final gate = Completer<void>();
+    var runnerCalls = 0;
+    var settingsNotified = 0;
+    void onSettings() => settingsNotified++;
+    OcrSettings.changes.addListener(onSettings);
+    addTearDown(() => OcrSettings.changes.removeListener(onSettings));
+
+    final controller = OcrModelDownloadController.forTest(
+      runner: ({
+        required profile,
+        required withInpaint,
+        required force,
+        onProgress,
+      }) async {
+        runnerCalls++;
+        onProgress?.call(50, 100, OcrCtcModels.ctcRecFile);
+        await gate.future;
+        onProgress?.call(100, 100, OcrCtcModels.ctcDictFile);
+      },
+    );
+
+    final f1 = controller.start(
+      profile: OcrRecognizerProfile.ctcLight,
+      withInpaint: false,
+    );
+    final f2 = controller.start(
+      profile: OcrRecognizerProfile.ctcLight,
+      withInpaint: false,
+    );
+    expect(controller.isDownloading, isTrue);
+    expect(controller.progressPercent, 50);
+    expect(controller.currentFile, OcrCtcModels.ctcRecFile);
+
+    gate.complete();
+    final results = await Future.wait([f1, f2]);
+    expect(results, [true, true]);
+    expect(runnerCalls, 1);
+    expect(controller.isDownloading, isFalse);
+    expect(controller.progressPercent, 100);
+    expect(settingsNotified, 1);
   });
 }

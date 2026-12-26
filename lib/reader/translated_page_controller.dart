@@ -234,6 +234,21 @@ class TranslatedPageController extends ChangeNotifier {
     return _turnOn(index, source, presenter);
   }
 
+  /// 若该页尚未显示译文，则打开（优先命中已预翻译缓存）；已显示或构建中则不重复触发。
+  Future<bool> ensureShown({
+    required PageSource source,
+    required TranslatedPagePresenter presenter,
+    required int index,
+  }) async {
+    _presenter = presenter;
+    if (presenter.translationOwnedPages.containsKey(index) ||
+        _overlayLabels.containsKey(index)) {
+      return true;
+    }
+    if (_phase == TranslatedPagePhase.building) return false;
+    return _turnOn(index, source, presenter);
+  }
+
   /// 取消当前所有排队或运行中的后台预翻译任务。
   void cancelPrefetch() {
     _prefetchEpoch++;
@@ -594,7 +609,7 @@ class TranslatedPageController extends ChangeNotifier {
         (presenter.bypassesEnhancedTrack ||
             (!showingOnSuccess &&
                 presenter is _GpuPresenter &&
-                !presenter._c.isUpscaleEnabled &&
+                !presenter._c.isEffectiveUpscaleEnabled &&
                 !presenter._c.isDenoiseEnabled))) {
       // 这一句 false 是旁路给的，不是注入给的：画面上现在是原图，因为用户要求
       // 对比原图。成品页已经注进轨里，把旁路切回去的那一帧就是它。

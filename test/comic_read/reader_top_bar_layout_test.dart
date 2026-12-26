@@ -7,14 +7,14 @@
 //   1. **宽度分档是纯函数**，边界只写在一处（`reader_top_bar_style.dart`）；
 //   2. 十档宽度下主行**零溢出** —— RenderFlex 溢出会让 pump 直接失败，
 //      这条以前只能靠实机肉眼抓（上一轮就是这么发现溢出条纹的）；
-//   3. 主行上所有图标按钮是**同一个几何**（40×40）；
+//   3. 主行独立按钮与连接段在同一中心线上；
 //   4. 窄档让位的是**整组**（视图三项 + 下载，中档以下再搭上钉住 + 全屏），
 //      而超分芯片按用户口径**永不折叠**；自动滚屏反过来 —— 它常驻二级。
 //   5. 让出去的那一组住**常驻第二行**，只有窗高不够（横屏手机）才退回「更多」；
 //      两个落点互斥 —— 同一颗控件不许有两个入口、两颗实例。
 //
 // 只 pump 顶栏本体：`from` 留空 ⇒ 下载那颗不出现，不牵 ObjectBox 与下载队列；
-// `LocalReadSession.instance.presenter` 默认为 null ⇒ 超分芯片走 shrink 分支。
+// `LocalReadSession.instance.presenter` 默认为 null ⇒ 使用在线超分芯片。
 
 import 'dart:io';
 import 'dart:ui' as ui;
@@ -44,7 +44,11 @@ import 'package:zephyr/page/comic_read/widgets/controls/slider.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/util/reader/reader_top_bar_style.dart';
-import 'package:zephyr/widgets/expressive/expressive_shape.dart';
+
+import 'package:venire_design_system/venire_design_system.dart'
+    show ConnectedButtonGroup, VenireSwipeToggleCapsule;
+
+part 'reader_top_bar_capsule_cases.dart';
 
 /// 把顶栏按给定宽度画出来。
 ///
@@ -129,6 +133,11 @@ Future<void> _paintBar(
 /// 顶栏主行画出来的那几颗图标按钮（菜单没打开时菜单项不在树里）。
 Finder _barButtons() => find.byType(ReaderToolbarIconButton);
 
+Finder _segments(Finder row) => find.descendant(
+  of: find.descendant(of: row, matching: find.byType(ConnectedButtonGroup)),
+  matching: find.byType(MergeSemantics),
+);
+
 void main() {
   // 超分总闸存在 SharedPreferences 里：不给 mock，那颗芯片会永远停在「还在读」
   // 的那一帧，测试看到的就是一颗没有内容的空壳。
@@ -156,47 +165,7 @@ void main() {
     expect(find.text(t.realSr.mangaColor), findsOneWidget);
   });
 
-  for (final width in [
-    320.0,
-    519.0,
-    520.0,
-    600.0,
-    720.0,
-    880.0,
-    1060.0,
-    1099.0,
-    1100.0,
-    1280.0,
-    1440.0,
-  ]) {
-    for (final scale in [1.0, 1.3]) {
-      testWidgets('超分与翻译同时显示 $width 字号 $scale', (tester) async {
-        await _paintBar(
-          tester,
-          width,
-          height: 800,
-          withTranslation: true,
-          textScale: scale,
-        );
-        expect(find.text(t.reader.tabTranslate), findsOneWidget);
-        expect(find.text('超分'), findsOneWidget);
-        expect(tester.takeException(), isNull);
-        if (scale == 1) await _captureTop(tester, 'top-${width.toInt()}');
-      });
-    }
-  }
-
-  testWidgets('深色顶栏预览', (tester) async {
-    await _paintBar(
-      tester,
-      600,
-      height: 800,
-      withTranslation: true,
-      dark: true,
-    );
-    expect(tester.takeException(), isNull);
-    await _captureTop(tester, 'top-dark-600');
-  });
+  _registerCapsuleLayoutCases();
 
   testWidgets('二级工具栏独立悬浮，背景不覆盖主行与两侧留白', (tester) async {
     await _paintBar(tester, 700, height: 800, withTranslation: true);
@@ -212,23 +181,23 @@ void main() {
     expect(second.top - first.bottom, greaterThanOrEqualTo(8));
     expect(second.width, lessThan(first.width - 32));
     expect(second.center.dx, closeTo(first.center.dx, .01));
-    final controls = find.descendant(
-      of: secondary,
-      matching: find.byType(ReaderToolbarIconButton),
-    );
+    final controls = _segments(secondary);
     expect(controls, findsNWidgets(5));
     for (var i = 0; i < 5; i++) {
-      expect(tester.getSize(controls.at(i)), const Size(48, 48));
+      final rect = tester.getRect(controls.at(i));
+      expect(rect.height, 44);
+      expect(rect.width, greaterThanOrEqualTo(40));
+      expect(rect.center.dy, closeTo(second.center.dy, .01));
     }
-    // 超分与翻译采用不同轮廓，仍是可聚焦的原生按钮。
-    final buttons = tester.widgetList<FilledButton>(find.byType(FilledButton));
-    final shapes = buttons
-        .map((button) => button.style?.shape?.resolve({}))
-        .whereType<ExpressiveMorphBorder>()
-        .map((border) => border.from)
-        .toList();
-    expect(shapes, contains(ExpressiveButtonShape.cookie4Sided));
-    expect(shapes, contains(ExpressiveButtonShape.slanted));
+    final capsules = find.byType(VenireSwipeToggleCapsule);
+    expect(capsules, findsNWidgets(2));
+    for (var i = 0; i < 2; i++) {
+      expect(tester.getRect(capsules.at(i)).bottom, lessThan(second.top));
+      expect(
+        find.descendant(of: capsules.at(i), matching: find.byType(Focus)),
+        findsWidgets,
+      );
+    }
     expect(tester.takeException(), isNull);
   });
 
@@ -358,38 +327,31 @@ void main() {
   });
 
   group('主行是一个 48 的高度带', () {
-    // 用户拿截图报的「错位」：图标钮 40、胶囊 44（内边距 2 撑出来的）、芯片 32 ——
-    // 三种高度并排，中心线再齐也还是乱。所以这条钉**高度**，不只是宽度。
-    testWidgets('宽档：每一颗控件都占满同一档 48 高，中心线一致', (tester) async {
-      await _paintBar(tester, 1440);
-      final controls = find.byWidgetPredicate(
-        (widget) =>
-            widget is ReaderToolbarIconButton ||
-            widget is ReaderToolbarToggleChip ||
-            widget is ReaderToolbarPill,
+    testWidgets('宽档独立控件高 48，连接段与胶囊高 44，中心线一致', (tester) async {
+      await _paintBar(tester, 1440, withTranslation: true);
+      final standalone = find.byWidgetPredicate(
+        (w) =>
+            w is ReaderToolbarIconButton ||
+            w is ReaderToolbarToggleChip ||
+            w is ReaderToolbarPill,
       );
-      final elements = controls.evaluate().toList();
-      final count = elements.length;
-      expect(count, greaterThan(8), reason: '宽档主行不该只剩几颗');
-      double? center;
-      for (var i = 0; i < count; i++) {
-        final rect = tester.getRect(controls.at(i));
-        expect(
-          rect.height,
-          48,
-          reason:
-              '第 $i 颗（${elements[i].widget.runtimeType}）不是 48 高，'
-              '主行又会出现两种高度',
-        );
-        expect(rect.width, greaterThanOrEqualTo(40));
-        if (center == null) {
-          center = rect.center.dy;
-        } else {
-          expect(
-            (rect.center.dy - center).abs(),
-            lessThan(0.01),
-            reason: '中心线不齐：第 $i 颗偏了',
-          );
+      final segments = _segments(find.byType(ComicReadAppBar));
+      final capsules = find.byType(VenireSwipeToggleCapsule);
+      expect(standalone, findsNWidgets(4));
+      // 三个视图段、两个阅读模式段和两个窗口段。
+      expect(segments, findsNWidgets(7));
+      expect(capsules, findsNWidgets(2));
+      final center = tester.getCenter(capsules.first).dy;
+      for (final (controls, height) in [
+        (standalone, 48),
+        (segments, 44),
+        (capsules, 44),
+      ]) {
+        for (var i = 0; i < controls.evaluate().length; i++) {
+          final rect = tester.getRect(controls.at(i));
+          expect(rect.height, height);
+          expect(rect.width, greaterThanOrEqualTo(40));
+          expect(rect.center.dy, closeTo(center, .01));
         }
       }
     });
@@ -399,7 +361,10 @@ void main() {
       // 但总闸芯片必须在 —— 曾经整块不画，那就是「超分显示没了」。
       await _paintBar(tester, 1280);
       expect(find.byType(ReaderOnlineUpscaleChip), findsOneWidget);
-      expect(find.text('超分'), findsOneWidget);
+      expect(
+        find.byKey(const ValueKey('reader-upscale-status-capsule')),
+        findsOneWidget,
+      );
     });
 
     testWidgets('还没接的那几颗占位不再占主行宽度', (tester) async {
@@ -587,9 +552,10 @@ void main() {
       expect(find.text('版式工具'), findsNothing);
       expect(find.text('旋转设置'), findsNothing);
       expect(find.text(t.reader.pinTopBar), findsNothing);
-      // 让位项之外的东西一个不少：滚屏、六块面板的入口、还没接的那几颗都在。
+      // 窄屏保留可用面板，隐藏仅在 600 dp 以上显示的占位项。
       expect(find.text('开启自动滚屏'), findsOneWidget);
-      expect(find.text('全景模式'), findsOneWidget);
+      expect(find.text(t.reader.panoramaMode), findsNothing);
+      expect(find.text(t.reader.notWiredBelow), findsNothing);
       expect(find.text('幻灯片放映'), findsOneWidget);
       expect(find.text('放大镜'), findsOneWidget);
       expect(find.text('页面排序'), findsOneWidget);
@@ -654,18 +620,15 @@ void main() {
       expect(tester.takeException(), isNull);
     });
 
-    testWidgets('第二行也是 48 的高度带', (tester) async {
+    testWidgets('第二行的五个连接段等高且对齐', (tester) async {
       await _paintBar(tester, 389, height: 800);
-      final controls = find.descendant(
-        of: rowTwo,
-        matching: find.byType(ReaderToolbarIconButton),
-      );
+      final controls = _segments(rowTwo);
       final count = controls.evaluate().length;
-      expect(count, greaterThanOrEqualTo(4), reason: '第二行不该只剩几颗');
+      expect(count, 5);
       double? center;
       for (var i = 0; i < count; i++) {
         final rect = tester.getRect(controls.at(i));
-        expect(rect.height, 48, reason: '第 $i 颗不是 48 高，第二行又混了高度');
+        expect(rect.height, 44, reason: '第二行第 $i 颗高度不匹配');
         if (center == null) {
           center = rect.center.dy;
         } else {
@@ -1001,33 +964,4 @@ void main() {
       await _captureTop(tester, 'chrome-compact-720x390');
     });
   });
-}
-
-Future<void> _captureTop(WidgetTester tester, String name) async {
-  const directory = String.fromEnvironment('READER_TOP_BAR_PREVIEW_DIR');
-  if (directory.isEmpty) return;
-  final boundary = tester.renderObject<RenderRepaintBoundary>(
-    find.byKey(const ValueKey('reader-top-bar-preview')),
-  );
-  final savedShadows = debugDisableShadows;
-  try {
-    debugDisableShadows = false;
-    void repaint(RenderObject object) {
-      object.visitChildren(repaint);
-      object.markNeedsPaint();
-    }
-
-    repaint(boundary);
-    await tester.pump();
-    await tester.runAsync(() async {
-      final image = await boundary.toImage();
-      final data = await image.toByteData(format: ui.ImageByteFormat.png);
-      await Directory(directory).create(recursive: true);
-      await File('$directory/$name.png')
-          .writeAsBytes(data!.buffer.asUint8List());
-      image.dispose();
-    });
-  } finally {
-    debugDisableShadows = savedShadows;
-  }
 }

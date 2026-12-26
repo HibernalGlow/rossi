@@ -85,6 +85,7 @@ class ChapterPreTranslateController extends ChangeNotifier {
   int? _activePage;
   TranslatedPageStage? _activeStage;
   String _lastError = '';
+  FutureOr<void> Function(int pageIndex)? _onPageTranslated;
 
   final Queue<int> _queue = Queue<int>();
   final Map<int, ChapterPagePreTranslateStatus> _statuses =
@@ -199,6 +200,7 @@ class ChapterPreTranslateController extends ChangeNotifier {
     int startIndex = 0,
     TranslationPreprocessStage? targetStage,
     String? scopeKey,
+    FutureOr<void> Function(int pageIndex)? onPageTranslated,
   }) async {
     if (totalPages <= 0) {
       _lastError = '当前章节没有可预处理的页面';
@@ -216,6 +218,7 @@ class ChapterPreTranslateController extends ChangeNotifier {
     _activePage = null;
     _activeStage = null;
     _lastError = '';
+    _onPageTranslated = onPageTranslated;
     _queue.clear();
     _statuses.clear();
     _errors.clear();
@@ -313,6 +316,7 @@ class ChapterPreTranslateController extends ChangeNotifier {
     _activePage = null;
     _activeStage = null;
     _lastError = '';
+    _onPageTranslated = null;
     _queue.clear();
     _statuses.clear();
     _errors.clear();
@@ -439,6 +443,18 @@ class ChapterPreTranslateController extends ChangeNotifier {
         _activePage = null;
         _activeStage = null;
         notifyListeners();
+        final onTranslated = _onPageTranslated;
+        if (_targetStage == TranslationPreprocessStage.translate &&
+            outcome.hasText &&
+            onTranslated != null) {
+          unawaited(
+            Future<void>.sync(() => onTranslated(pageIndex)).catchError(
+              (Object e) => OcrLog.add(
+                '${OcrLog.page(pageIndex)} 预翻译完成后激活显示失败：$e',
+              ),
+            ),
+          );
+        }
       } on TranslatedPageCancelled {
         _requeueInterrupted(pageIndex);
         return;

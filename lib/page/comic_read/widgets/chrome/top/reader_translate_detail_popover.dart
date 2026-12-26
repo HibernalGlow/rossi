@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:material_3_expressive/material_3_expressive.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:venire_design_system/venire_design_system.dart'
     show
@@ -7,271 +8,37 @@ import 'package:venire_design_system/venire_design_system.dart'
         ConnectedButtonItem,
         ConnectedButtonSize,
         ConnectedButtonStyle,
-        M3ELoadingIndicator;
+        M3ELoadingIndicator,
+        VenireMotionScope,
+        VenireSwipeToggleCapsule;
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/reader/chapter_pre_translate_controller.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/reader/translated_page_status.dart';
+import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
+import 'package:zephyr/service/ocr/ocr_models.dart';
+import 'package:zephyr/service/ocr/ocr_recognizer_profile.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
 import 'package:zephyr/service/ocr/translated_page_builder.dart';
 import 'package:zephyr/service/ocr/translated_page_cache.dart';
+import 'package:zephyr/widgets/navigation/navigation_shape.dart' show AppShape;
 import 'package:zephyr/widgets/common_popup.dart';
 import 'package:zephyr/widgets/toast.dart';
 
-/// 顶栏紧凑型 Material 3 Expressive 译文状态连接胶囊（本地漫画、Rossi 在线与 Ptilo 外部画廊共用）。
-///
-/// 对齐 `ReaderUpscaleStatusChip` 的双段连接按钮设计：
-/// - 左侧状态段：显示当前页译文 / 整章预翻译状态与进度微徽标，点击展开 [ReaderTranslateDetailPopover]；
-/// - 右侧电源段：一键启停当前页翻译。
-class ExpressiveTranslateToolbarChip extends StatelessWidget {
-  const ExpressiveTranslateToolbarChip({
-    super.key,
-    required this.availableWidth,
-    required this.currentIndex,
-    required this.totalPages,
-    required this.state,
-    required this.display,
-    required this.source,
-    required this.onToggleCurrentPage,
-    required this.isOnline,
-    this.cacheScope,
-    this.inputReady = true,
-    this.onEditTranslation,
-  });
-
-  final double availableWidth;
-  final int currentIndex;
-  final int totalPages;
-  final TranslatedPageChipState state;
-  final TranslatedPageDisplay display;
-  final PageSource source;
-  final Future<void> Function() onToggleCurrentPage;
-  final bool isOnline;
-  final String? cacheScope;
-  final bool inputReady;
-  final VoidCallback? onEditTranslation;
-
-  @override
-  Widget build(BuildContext context) {
-    final chapter = ChapterPreTranslateController.instance;
-    return ListenableBuilder(
-      listenable: chapter,
-      builder: (context, _) {
-        final theme = Theme.of(context);
-        final scheme = theme.colorScheme;
-        final controller = TranslatedPageController.instance;
-        final showText = availableWidth >= 560;
-        final isBusy =
-            state == TranslatedPageChipState.building || chapter.isRunning;
-        final isShowing = state == TranslatedPageChipState.showing;
-        final isFailed =
-            state == TranslatedPageChipState.failed ||
-            (!chapter.isRunning && chapter.hasFailed && !isShowing);
-
-        final progressBadge = _buildCompactBadge(chapter, display, isShowing);
-        final showBadge = availableWidth >= 680 && progressBadge != null;
-
-        final statusGlyph = switch (state) {
-          TranslatedPageChipState.blockedByOriginalPreview => AppGlyphs.eyeOff,
-          TranslatedPageChipState.failed => AppGlyphs.error,
-          TranslatedPageChipState.showing
-              when display == TranslatedPageDisplay.overlay =>
-            AppGlyphs.layers,
-          _ when chapter.isPaused => AppGlyphs.pauseCircle,
-          _ when chapter.isCompleted && !chapter.hasFailed =>
-            AppGlyphs.checkCircle,
-          _ => AppGlyphs.translate,
-        };
-
-        final Widget statusIcon =
-            isBusy && !MediaQuery.disableAnimationsOf(context)
-            ? const SizedBox.square(
-                dimension: 16,
-                child: M3ELoadingIndicator(size: 18),
-              )
-            : GlyphIcon(
-                statusGlyph,
-                size: 17,
-                color: isFailed ? scheme.error : null,
-              );
-
-        final activeHighlight = isShowing || chapter.isRunning;
-        final badgeFg = activeHighlight
-            ? scheme.onPrimaryContainer
-            : scheme.onSurfaceVariant;
-        final badgeBg = activeHighlight
-            ? scheme.primaryContainer.withValues(alpha: 0.75)
-            : scheme.surfaceContainerHighest;
-
-        final compactLabel = _compactStatusLabel(
-          state: state,
-          display: display,
-          chapter: chapter,
-          notice: controller.notice,
-        );
-
-        Widget? statusLabel;
-        if (showText) {
-          statusLabel = Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(
-                compactLabel,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-              if (showBadge) ...[
-                const SizedBox(width: 5),
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 5,
-                    vertical: 1,
-                  ),
-                  decoration: BoxDecoration(
-                    color: badgeBg,
-                    borderRadius: BorderRadius.circular(999),
-                  ),
-                  child: Text(
-                    progressBadge,
-                    style: theme.textTheme.labelSmall?.copyWith(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: badgeFg,
-                      height: 1.15,
-                      fontFeatures: const [FontFeature.tabularFigures()],
-                    ),
-                  ),
-                ),
-              ],
-              const SizedBox(width: 3),
-              const Opacity(
-                opacity: 0.72,
-                child: GlyphIcon(AppGlyphs.chevronDown, size: 12),
-              ),
-            ],
-          );
-        } else if (progressBadge != null) {
-          statusLabel = Text(
-            progressBadge,
-            style: theme.textTheme.labelSmall?.copyWith(
-              fontWeight: FontWeight.w700,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          );
-        }
-
-        final tooltip = switch (state) {
-          TranslatedPageChipState.failed => controller.lastError,
-          TranslatedPageChipState.building =>
-            controller.notice.isNotEmpty ? controller.notice : t.ocr.building,
-          TranslatedPageChipState.blockedByOriginalPreview =>
-            t.reader.translationHiddenByCompare,
-          _ when chapter.isRunning =>
-            '整章预翻译中（${chapter.doneCount}/${chapter.totalPages}）· 点击展开控制面板',
-          _ => '${t.reader.tabTranslate} · 点击展开分阶段与整章预翻译面板',
-        };
-
-        return GestureDetector(
-          onLongPressStart: onEditTranslation == null
-              ? null
-              : (_) => onEditTranslation!(),
-          child: CommonPopupBox<void>(
-            targetBuilder: (open) => ConnectedButtonGroup(
-              height: 44,
-              size: ConnectedButtonSize.m,
-              style: ConnectedButtonStyle.tonal,
-              spacing: 2,
-              items: [
-                ConnectedButtonItem(
-                  icon: statusIcon,
-                  label: statusLabel,
-                  tooltip: tooltip,
-                  selected: activeHighlight,
-                  onPressed: () => open(),
-                ),
-                ConnectedButtonItem(
-                  icon: const GlyphIcon(AppGlyphs.power, size: 17),
-                  tooltip: isShowing
-                      ? '关闭本页译文'
-                      : (inputReady
-                            ? '翻译当前页'
-                            : t.reader.pageNotLoadedYet),
-                  selected: isShowing,
-                  onPressed: () => unawaited(onToggleCurrentPage()),
-                ),
-              ],
-            ),
-            popupBuilder: (_) => ReaderTranslateDetailPopover(
-              currentIndex: currentIndex,
-              totalPages: totalPages,
-              state: state,
-              display: display,
-              source: source,
-              isOnline: isOnline,
-              cacheScope: cacheScope,
-              inputReady: inputReady,
-              onToggleCurrentPage: onToggleCurrentPage,
-              onEditTranslation: onEditTranslation,
-            ),
-          ),
-        );
-      },
-    );
-  }
-
-  static String? _buildCompactBadge(
-    ChapterPreTranslateController chapter,
-    TranslatedPageDisplay display,
-    bool isShowing,
-  ) {
-    if (!chapter.isIdle && chapter.totalPages > 0) {
-      return chapter.isRunning
-          ? '${chapter.progressPercent}%'
-          : '${chapter.doneCount}/${chapter.totalPages}';
-    }
-    if (isShowing) {
-      return display == TranslatedPageDisplay.overlay ? '叠层' : '已译';
-    }
-    return null;
-  }
-
-  static String _compactStatusLabel({
-    required TranslatedPageChipState state,
-    required TranslatedPageDisplay display,
-    required ChapterPreTranslateController chapter,
-    required String notice,
-  }) {
-    if (state == TranslatedPageChipState.building) {
-      return notice.isNotEmpty ? '语言包' : t.ocr.building;
-    }
-    if (chapter.isRunning) {
-      return '${chapter.compactStageLabel} ${chapter.doneCount}/${chapter.totalPages}';
-    }
-    if (chapter.isPaused) {
-      return '已暂停 ${chapter.doneCount}/${chapter.totalPages}';
-    }
-    return switch (state) {
-      TranslatedPageChipState.failed => t.ocr.failedShort,
-      TranslatedPageChipState.blockedByOriginalPreview =>
-        t.reader.comparingOriginal,
-      TranslatedPageChipState.showing =>
-        display == TranslatedPageDisplay.overlay
-            ? t.ocr.chipOnOverlay
-            : t.ocr.chipOn,
-      _ => t.reader.tabTranslate,
-    };
-  }
-}
+part 'reader_translate_toolbar_chip.dart';
+part 'reader_translate_detail_cards.dart';
 
 /// 顶栏译文芯片点击后展开的 Material 3 Expressive 详情浮层（对齐超分详情面板）。
 ///
-/// 采用零滚动紧凑 Bento 卡片结构，集中呈现：
+/// 采用限高可滚动的紧凑 Bento 卡片结构，集中呈现：
 /// 1. 状态头卡（当前页译文状态 / 引擎 / 模式）
-/// 2. 分阶段预处理卡片（当前页 OCR / 擦字 / 翻译缓存命中状态 + 目标阶段切换）
-/// 3. 整章预翻译队列卡片（进度条、完成/失败计数、开始/暂停/续跑/重试失败/停止）
-/// 4. 快捷操作条（翻页自动译、跳过擦字轻量覆盖、本页译文开关/编辑）
+/// 2. OCR 权重下载卡片（缺权重 / 下载中 / 失败时展示，支持一键下载或下载并翻译，与 Rossi 设置共用状态）
+/// 3. 分阶段预处理卡片（当前页 OCR / 擦字 / 翻译缓存命中状态 + 目标阶段切换）
+/// 4. 整章预翻译队列卡片（进度条、完成/失败计数、开始/暂停/续跑/重试失败/停止）
+/// 5. 快捷操作条（翻页自动译、跳过擦字轻量覆盖、本页译文开关/编辑）
 class ReaderTranslateDetailPopover extends StatefulWidget {
   const ReaderTranslateDetailPopover({
     super.key,
@@ -282,9 +49,14 @@ class ReaderTranslateDetailPopover extends StatefulWidget {
     required this.source,
     required this.isOnline,
     required this.onToggleCurrentPage,
+    this.onShowTranslatedPage,
     this.cacheScope,
     this.inputReady = true,
     this.onEditTranslation,
+    this.downloadController,
+    this.stateListenable,
+    this.stateBuilder,
+    this.displayBuilder,
   });
 
   final int currentIndex;
@@ -296,7 +68,12 @@ class ReaderTranslateDetailPopover extends StatefulWidget {
   final String? cacheScope;
   final bool inputReady;
   final Future<void> Function() onToggleCurrentPage;
+  final Future<void> Function(int pageIndex)? onShowTranslatedPage;
   final VoidCallback? onEditTranslation;
+  final OcrModelDownloadController? downloadController;
+  final Listenable? stateListenable;
+  final TranslatedPageChipState Function()? stateBuilder;
+  final TranslatedPageDisplay Function()? displayBuilder;
 
   @override
   State<ReaderTranslateDetailPopover> createState() =>
@@ -307,11 +84,17 @@ class _ReaderTranslateDetailPopoverState
     extends State<ReaderTranslateDetailPopover> {
   bool _autoTranslate = OcrSettings.defaultAutoTranslatePage;
   bool _skipInpaint = OcrSettings.defaultSkipInpaint;
+  OcrRecognizerProfile _profile = OcrSettings.defaultRecognizerProfile;
+  List<String> _missingWeights = const <String>[];
+  bool _weightsChecked = false;
   String _engineLabel = '未配置';
   String _targetLang = OcrSettings.defaultTargetLanguage;
   bool _hasOcr = false;
   bool _hasInpaint = false;
   bool _hasTranslation = false;
+
+  OcrModelDownloadController get _downloader =>
+      widget.downloadController ?? OcrModelDownloadController.instance;
 
   @override
   void initState() {
@@ -319,6 +102,7 @@ class _ReaderTranslateDetailPopoverState
     OcrSettings.changes.addListener(_onExternalChange);
     TranslatedPageController.instance.addListener(_onExternalChange);
     ChapterPreTranslateController.instance.addListener(_onExternalChange);
+    _downloader.addListener(_onExternalChange);
     unawaited(_refreshTelemetry());
   }
 
@@ -327,6 +111,7 @@ class _ReaderTranslateDetailPopoverState
     OcrSettings.changes.removeListener(_onExternalChange);
     TranslatedPageController.instance.removeListener(_onExternalChange);
     ChapterPreTranslateController.instance.removeListener(_onExternalChange);
+    _downloader.removeListener(_onExternalChange);
     super.dispose();
   }
 
@@ -338,7 +123,14 @@ class _ReaderTranslateDetailPopoverState
     try {
       final auto = await OcrSettings.loadAutoTranslatePage();
       final skip = await OcrSettings.loadSkipInpaint();
+      final profile = await OcrSettings.loadRecognizerProfile();
       final cfg = await OcrSettings.loadConfig();
+      final (_, rawMissing) = await OcrCtcModels.status(profile);
+      final missing = skip
+          ? rawMissing
+                .where((f) => f != OcrModels.inpaintFile)
+                .toList(growable: false)
+          : rawMissing;
       final stageKey = await TranslatedPageCache.describeOcrStage(
         cacheScope: widget.cacheScope,
       );
@@ -353,11 +145,15 @@ class _ReaderTranslateDetailPopoverState
         stageLabel: stageKey.label,
         translateLabel: translateLabel,
         pageIndex: widget.currentIndex,
+        skipInpaint: skip,
       );
       if (!mounted) return;
       setState(() {
         _autoTranslate = auto;
         _skipInpaint = skip;
+        _profile = profile;
+        _missingWeights = missing;
+        _weightsChecked = true;
         _engineLabel = cfg == null ? '未配置' : _formatEngine(cfg.engine);
         _targetLang = cfg?.targetLanguage ?? OcrSettings.defaultTargetLanguage;
         _hasOcr = stage.hasOcr;
@@ -365,6 +161,26 @@ class _ReaderTranslateDetailPopoverState
         _hasTranslation = stage.hasTranslation;
       });
     } catch (_) {}
+  }
+
+  Future<void> _startWeightDownload({bool autoTranslateAfter = false}) async {
+    final ok = await _downloader.start(
+      profile: _profile,
+      withInpaint: !_skipInpaint,
+      sourceLabel: '顶栏翻译面板',
+    );
+    if (ok) {
+      showSuccessToast(t.ocr.downloadDone);
+      if (mounted) await _refreshTelemetry();
+      if (autoTranslateAfter && widget.inputReady) {
+        if (mounted && Navigator.of(context).canPop()) {
+          Navigator.of(context).pop();
+        }
+        unawaited(widget.onToggleCurrentPage());
+      }
+    } else if (_downloader.lastError != null) {
+      showErrorToast('${t.ocr.downloadFailed}: ${_downloader.lastError}');
+    }
   }
 
   static String _formatEngine(OcrTranslateEngine engine) => switch (engine) {
@@ -395,293 +211,395 @@ class _ReaderTranslateDetailPopoverState
   Widget build(BuildContext context) {
     final controller = TranslatedPageController.instance;
     final chapter = ChapterPreTranslateController.instance;
+    final downloader = _downloader;
     return ListenableBuilder(
-      listenable: Listenable.merge([controller, chapter]),
+      listenable: Listenable.merge([
+        controller,
+        chapter,
+        downloader,
+        if (widget.stateListenable != null) widget.stateListenable!,
+      ]),
       builder: (context, _) {
         final theme = Theme.of(context);
         final scheme = theme.colorScheme;
-        final isShowing =
-            widget.state == TranslatedPageChipState.showing ||
+        final liveOwned =
             controller.isOwned(widget.currentIndex) ||
             controller.isOverlayActive(widget.currentIndex);
-        final isBuilding = controller.phase == TranslatedPagePhase.building;
-        final isBusy = isBuilding || chapter.isRunning;
+        final effectiveState =
+            widget.stateBuilder?.call() ??
+            (liveOwned ||
+                    (controller.index == widget.currentIndex &&
+                        controller.phase != TranslatedPagePhase.off)
+                ? translatedPageChipState(
+                    phase: controller.phase,
+                    phaseIndex: controller.index,
+                    index: widget.currentIndex,
+                    owned: liveOwned,
+                  )
+                : widget.state);
+        final effectiveDisplay =
+            widget.displayBuilder?.call() ??
+            (liveOwned
+                ? translatedPageDisplayOf(
+                    overlayLabel: controller.overlayLabelFor(
+                      widget.currentIndex,
+                    ),
+                  )
+                : widget.display);
+        final isShowing = effectiveState == TranslatedPageChipState.showing;
+        final isBlockedByPreview =
+            effectiveState == TranslatedPageChipState.blockedByOriginalPreview;
+        final isPageToggleOn = isShowing || isBlockedByPreview;
+        final isDownloadingWeights = downloader.isDownloading;
+        final isBuilding =
+            effectiveState == TranslatedPageChipState.building ||
+            (controller.phase == TranslatedPagePhase.building &&
+                controller.index == widget.currentIndex);
+        final canToggle = !isBuilding && !isDownloadingWeights;
+        final isBusy = !canToggle || chapter.isRunning;
         final isFailed =
-            widget.state == TranslatedPageChipState.failed ||
-            (!chapter.isRunning && chapter.hasFailed && !isShowing);
+            !isDownloadingWeights &&
+            (effectiveState == TranslatedPageChipState.failed ||
+                (!chapter.isRunning && chapter.hasFailed && !isPageToggleOn));
         final statusColors = _resolveStatusColors(
           scheme,
           isFailed: isFailed,
           isBusy: isBusy,
-          isActive: isShowing || chapter.isCompleted,
+          isActive: isPageToggleOn || chapter.isCompleted,
         );
 
-        final headerTitle = isBuilding
+        final headerTitle = isDownloadingWeights
+            ? '正在下载 OCR 权重'
+            : isBuilding
             ? '正在翻译第 ${widget.currentIndex + 1} 页'
             : chapter.isRunning
             ? '整章预翻译中'
+            : isBlockedByPreview
+            ? t.reader.comparingOriginal
             : isShowing
-            ? '本页译文已生效'
+            ? t.ocr.translationActive
             : isFailed
             ? '翻译存在失败项'
             : '漫画翻译';
 
         final headerSubtitle = _resolveSubtitle(
+          state: effectiveState,
           controller: controller,
           chapter: chapter,
+          downloader: downloader,
           isBuilding: isBuilding,
         );
 
         final modeBadge = _skipInpaint
             ? '轻量覆盖'
-            : widget.display == TranslatedPageDisplay.overlay
+            : effectiveDisplay == TranslatedPageDisplay.overlay
             ? '叠层'
             : '烘焙';
 
         final effectiveTotal = chapter.totalPages > 0
             ? chapter.totalPages
             : widget.totalPages;
+        final showWeightsCard =
+            isDownloadingWeights ||
+            (_weightsChecked && _missingWeights.isNotEmpty) ||
+            downloader.lastError != null;
+        final maxHeight = (MediaQuery.sizeOf(context).height * 0.80).clamp(
+          320.0,
+          680.0,
+        );
 
         return CommonPopupSurface(
           padding: const EdgeInsets.all(14),
           child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 288, maxWidth: 332),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // 1. Expressive 状态头卡
-                Row(
-                  children: [
-                    Container(
-                      width: 36,
-                      height: 36,
-                      decoration: BoxDecoration(
-                        color: statusColors.container,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      alignment: Alignment.center,
-                      child: isBusy && !MediaQuery.disableAnimationsOf(context)
-                          ? SizedBox.square(
-                              dimension: 18,
-                              child: M3ELoadingIndicator(
-                                size: 18,
+            constraints: BoxConstraints(
+              minWidth: 288,
+              maxWidth: 332,
+              maxHeight: maxHeight,
+            ),
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // 1. Expressive 状态头卡
+                  Row(
+                    children: [
+                      Container(
+                        width: 36,
+                        height: 36,
+                        decoration: ShapeDecoration(
+                          color: statusColors.container,
+                          shape: AppShape.all(12),
+                        ),
+                        alignment: Alignment.center,
+                        child:
+                            isBusy && !MediaQuery.disableAnimationsOf(context)
+                            ? SizedBox.square(
+                                dimension: 24,
+                                child: M3ELoadingIndicator(
+                                  size: 24,
+                                  color: statusColors.onContainer,
+                                ),
+                              )
+                            : GlyphIcon(
+                                isFailed
+                                    ? AppGlyphs.error
+                                    : isBlockedByPreview
+                                    ? AppGlyphs.eyeOff
+                                    : isShowing
+                                    ? AppGlyphs.checkCircle
+                                    : AppGlyphs.translate,
+                                size: 19,
                                 color: statusColors.onContainer,
                               ),
-                            )
-                          : GlyphIcon(
-                              isFailed
-                                  ? AppGlyphs.error
-                                  : isShowing
-                                  ? AppGlyphs.checkCircle
-                                  : AppGlyphs.translate,
-                              size: 19,
-                              color: statusColors.onContainer,
-                            ),
-                    ),
-                    const SizedBox(width: 10),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            headerTitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.titleSmall?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              color: scheme.onSurface,
-                            ),
-                          ),
-                          const SizedBox(height: 1),
-                          Text(
-                            headerSubtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(
-                              color: scheme.onSurfaceVariant,
-                            ),
-                          ),
-                        ],
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    _TranslatePillBadge(
-                      text: modeBadge,
-                      background: statusColors.container,
-                      foreground: statusColors.onContainer,
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 10),
-
-                // 2. 分阶段预处理 Bento 卡片（OCR / 擦字 / 翻译）
-                _TranslateBentoCard(
-                  icon: AppGlyphs.layers,
-                  title: '分阶段预处理',
-                  statusText: 'P${widget.currentIndex + 1}',
-                  active: _hasOcr || _hasInpaint || _hasTranslation,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Expanded(
-                            child: _StageStatusPill(
-                              label: 'OCR',
-                              ready: _hasOcr,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Row(
+                              children: [
+                                Flexible(
+                                  child: Text(
+                                    headerTitle,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: theme.textTheme.titleSmall?.copyWith(
+                                      fontWeight: FontWeight.w700,
+                                      color: scheme.onSurface,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 6),
+                                _TranslatePillBadge(
+                                  text: modeBadge,
+                                  background: statusColors.container,
+                                  foreground: statusColors.onContainer,
+                                ),
+                              ],
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: _StageStatusPill(
-                              label: _skipInpaint ? '擦字(跳过)' : '擦字',
-                              ready: _skipInpaint || _hasInpaint,
-                            ),
-                          ),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: _StageStatusPill(
-                              label: '翻译',
-                              ready: _hasTranslation || isShowing,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      ConnectedButtonGroup(
-                        height: 34,
-                        size: ConnectedButtonSize.s,
-                        style: ConnectedButtonStyle.tonal,
-                        spacing: 2,
-                        items: [
-                          for (final stage in TranslationPreprocessStage.values)
-                            ConnectedButtonItem(
-                              label: Text(
-                                stage.shortLabel(),
-                                style: const TextStyle(fontSize: 11.5),
+                            const SizedBox(height: 1),
+                            Text(
+                              headerSubtitle,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.labelSmall?.copyWith(
+                                color: scheme.onSurfaceVariant,
                               ),
-                              selected: chapter.targetStage == stage,
-                              onPressed: chapter.isRunning
-                                  ? null
-                                  : () => chapter.setTargetStage(stage),
                             ),
-                        ],
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 8),
+                      Tooltip(
+                        message: isPageToggleOn
+                            ? t.ocr.hideCurrentPageTranslation
+                            : (widget.inputReady
+                                  ? t.ocr.translateCurrentPage
+                                  : t.reader.pageNotLoadedYet),
+                        child: M3ESwitch(
+                          semanticLabel: isPageToggleOn
+                              ? t.ocr.hideCurrentPageTranslation
+                              : t.ocr.translateCurrentPage,
+                          key: const ValueKey(
+                            'reader-translate-popover-master-switch',
+                          ),
+                          selectedIcon: const GlyphIcon(
+                            AppGlyphs.check,
+                            size: 16,
+                          ),
+                          value: isPageToggleOn,
+                          onChanged: canToggle
+                              ? (_) => unawaited(widget.onToggleCurrentPage())
+                              : null,
+                        ),
                       ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 8),
+                  const SizedBox(height: 10),
+                  if (showWeightsCard) ...[
+                    _buildWeightsCard(
+                      theme: theme,
+                      scheme: scheme,
+                      downloader: downloader,
+                      isShowing: isPageToggleOn,
+                    ),
+                    const SizedBox(height: 8),
+                  ],
 
-                // 3. 整章预翻译队列 Bento 卡片（开始 / 暂停 / 续跑 / 重试失败）
-                _TranslateBentoCard(
-                  icon: AppGlyphs.sparkle,
-                  title: '整章预翻译',
-                  statusText: _chapterStatusBadge(chapter, effectiveTotal),
-                  active: chapter.isRunning || chapter.isCompleted,
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (!chapter.isIdle && effectiveTotal > 0) ...[
-                        ClipRRect(
-                          borderRadius: BorderRadius.circular(999),
-                          child: LinearProgressIndicator(
-                            value: chapter.progress,
-                            minHeight: 6,
-                            backgroundColor: scheme.surfaceContainerHighest,
-                          ),
-                        ),
-                        const SizedBox(height: 6),
+                  // 2. 分阶段预处理 Bento 卡片（OCR / 擦字 / 翻译）
+                  _TranslateBentoCard(
+                    icon: AppGlyphs.layers,
+                    title: '分阶段预处理',
+                    statusText: 'P${widget.currentIndex + 1}',
+                    active: _hasOcr || _hasInpaint || _hasTranslation,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
                         Row(
                           children: [
                             Expanded(
-                              child: Text(
-                                chapter.activePage != null
-                                    ? 'P${chapter.activePage! + 1} · ${chapter.compactStageLabel}'
-                                        '${chapter.formatEstimatedRemaining() != null ? ' · 剩 ${chapter.formatEstimatedRemaining()}' : ''}'
-                                    : '已完成 ${chapter.doneCount} / $effectiveTotal 页',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.onSurfaceVariant,
-                                  fontFeatures: const [
-                                    FontFeature.tabularFigures(),
-                                  ],
+                              child: _StageStatusPill(
+                                label: 'OCR',
+                                ready: _hasOcr,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _StageStatusPill(
+                                label: _skipInpaint ? '擦字(跳过)' : '擦字',
+                                ready: _skipInpaint || _hasInpaint,
+                              ),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: _StageStatusPill(
+                                label: '翻译',
+                                ready: _hasTranslation || isPageToggleOn,
+                              ),
+                            ),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        ConnectedButtonGroup(
+                          height: 34,
+                          size: ConnectedButtonSize.s,
+                          style: ConnectedButtonStyle.tonal,
+                          spacing: 2,
+                          items: [
+                            for (final stage
+                                in TranslationPreprocessStage.values)
+                              ConnectedButtonItem(
+                                label: Text(
+                                  stage.shortLabel(),
+                                  style: const TextStyle(fontSize: 11.5),
+                                ),
+                                selected: chapter.targetStage == stage,
+                                onPressed: chapter.isRunning
+                                    ? null
+                                    : () => chapter.setTargetStage(stage),
+                              ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+
+                  // 3. 整章预翻译队列 Bento 卡片（开始 / 暂停 / 续跑 / 重试失败）
+                  _TranslateBentoCard(
+                    icon: AppGlyphs.sparkle,
+                    title: '整章预翻译',
+                    statusText: _chapterStatusBadge(chapter, effectiveTotal),
+                    active: chapter.isRunning || chapter.isCompleted,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (!chapter.isIdle && effectiveTotal > 0) ...[
+                          ClipRSuperellipse(
+                            borderRadius: BorderRadius.circular(999),
+                            child: LinearProgressIndicator(
+                              value: chapter.progress,
+                              minHeight: 6,
+                              backgroundColor: scheme.surfaceContainerHighest,
+                            ),
+                          ),
+                          const SizedBox(height: 6),
+                          Row(
+                            children: [
+                              Expanded(
+                                child: Text(
+                                  chapter.activePage != null
+                                      ? 'P${chapter.activePage! + 1} · ${chapter.compactStageLabel}'
+                                            '${chapter.formatEstimatedRemaining() != null ? ' · 剩 ${chapter.formatEstimatedRemaining()}' : ''}'
+                                      : '已完成 ${chapter.doneCount} / $effectiveTotal 页',
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.onSurfaceVariant,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
                                 ),
                               ),
-                            ),
-                            Text(
-                              '${chapter.progressPercent}%',
-                              style: theme.textTheme.labelSmall?.copyWith(
-                                color: scheme.primary,
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [
-                                  FontFeature.tabularFigures(),
-                                ],
-                              ),
-                            ),
-                            if (chapter.failedCount > 0) ...[
-                              const SizedBox(width: 6),
                               Text(
-                                '失败 ${chapter.failedCount}',
+                                '${chapter.progressPercent}%',
                                 style: theme.textTheme.labelSmall?.copyWith(
-                                  color: scheme.error,
+                                  color: scheme.primary,
                                   fontWeight: FontWeight.w700,
                                   fontFeatures: const [
                                     FontFeature.tabularFigures(),
                                   ],
                                 ),
                               ),
+                              if (chapter.failedCount > 0) ...[
+                                const SizedBox(width: 6),
+                                Text(
+                                  '失败 ${chapter.failedCount}',
+                                  style: theme.textTheme.labelSmall?.copyWith(
+                                    color: scheme.error,
+                                    fontWeight: FontWeight.w700,
+                                    fontFeatures: const [
+                                      FontFeature.tabularFigures(),
+                                    ],
+                                  ),
+                                ),
+                              ],
                             ],
-                          ],
-                        ),
-                        const SizedBox(height: 6),
-                        _ChapterPageStatusStrip(
-                          totalPages: effectiveTotal,
-                          statuses: chapter.statuses,
-                          errors: chapter.errors,
-                          currentPage: widget.currentIndex,
-                        ),
-                        const SizedBox(height: 8),
+                          ),
+                          const SizedBox(height: 6),
+                          _ChapterPageStatusStrip(
+                            totalPages: effectiveTotal,
+                            statuses: chapter.statuses,
+                            errors: chapter.errors,
+                            currentPage: widget.currentIndex,
+                          ),
+                          const SizedBox(height: 8),
+                        ],
+                        _buildQueueControls(chapter, effectiveTotal),
                       ],
-                      _buildQueueControls(chapter, effectiveTotal),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+
+                  // 4. 快捷操作 ConnectedButtonGroup（实时更新不强行关闭浮层）
+                  ConnectedButtonGroup(
+                    height: 38,
+                    size: ConnectedButtonSize.s,
+                    style: ConnectedButtonStyle.tonal,
+                    spacing: 2,
+                    items: [
+                      ConnectedButtonItem(
+                        icon: const GlyphIcon(AppGlyphs.sparkle, size: 15),
+                        label: Text(_autoTranslate ? '自动译开' : '自动译'),
+                        selected: _autoTranslate,
+                        onPressed: () => unawaited(_toggleAutoTranslate()),
+                      ),
+                      ConnectedButtonItem(
+                        icon: const GlyphIcon(AppGlyphs.wand, size: 15),
+                        label: Text(_skipInpaint ? '免擦字' : '擦字开'),
+                        selected: _skipInpaint,
+                        onPressed: () => unawaited(_toggleSkipInpaint()),
+                      ),
+                      ConnectedButtonItem(
+                        icon: const GlyphIcon(AppGlyphs.translate, size: 15),
+                        label: Text(
+                          isPageToggleOn
+                              ? t.ocr.hideTranslationShort
+                              : t.ocr.translateShort,
+                        ),
+                        selected: isPageToggleOn,
+                        enabled: canToggle,
+                        onPressed: () =>
+                            unawaited(widget.onToggleCurrentPage()),
+                      ),
                     ],
                   ),
-                ),
-                const SizedBox(height: 10),
-
-                // 4. 快捷操作 ConnectedButtonGroup
-                ConnectedButtonGroup(
-                  height: 38,
-                  size: ConnectedButtonSize.s,
-                  style: ConnectedButtonStyle.tonal,
-                  spacing: 2,
-                  items: [
-                    ConnectedButtonItem(
-                      icon: const GlyphIcon(AppGlyphs.sparkle, size: 15),
-                      label: Text(_autoTranslate ? '自动译开' : '自动译'),
-                      selected: _autoTranslate,
-                      onPressed: () => unawaited(_toggleAutoTranslate()),
-                    ),
-                    ConnectedButtonItem(
-                      icon: const GlyphIcon(AppGlyphs.wand, size: 15),
-                      label: Text(_skipInpaint ? '免擦字' : '擦字开'),
-                      selected: _skipInpaint,
-                      onPressed: () => unawaited(_toggleSkipInpaint()),
-                    ),
-                    ConnectedButtonItem(
-                      icon: const GlyphIcon(AppGlyphs.translate, size: 15),
-                      label: Text(isShowing ? '关译文' : '译本页'),
-                      selected: isShowing,
-                      onPressed: () {
-                        Navigator.of(context).pop();
-                        unawaited(widget.onToggleCurrentPage());
-                      },
-                    ),
-                  ],
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -757,14 +675,25 @@ class _ReaderTranslateDetailPopoverState
           ),
           enabled: canStart,
           onPressed: canStart
-              ? () => unawaited(
-                  chapter.start(
-                    source: widget.source,
-                    totalPages: effectiveTotal,
-                    startIndex: widget.currentIndex,
-                    scopeKey: widget.cacheScope,
-                  ),
-                )
+              ? () {
+                  final startPage = widget.currentIndex;
+                  final showPage = widget.onShowTranslatedPage;
+                  unawaited(
+                    chapter.start(
+                      source: widget.source,
+                      totalPages: effectiveTotal,
+                      startIndex: startPage,
+                      scopeKey: widget.cacheScope,
+                      onPageTranslated: showPage == null
+                          ? null
+                          : (pageIndex) async {
+                              if (pageIndex == startPage) {
+                                await showPage(pageIndex);
+                              }
+                            },
+                    ),
+                  );
+                }
               : null,
         ),
         if (chapter.hasFailed)
@@ -777,15 +706,145 @@ class _ReaderTranslateDetailPopoverState
     );
   }
 
+  Widget _buildWeightsCard({
+    required ThemeData theme,
+    required ColorScheme scheme,
+    required OcrModelDownloadController downloader,
+    required bool isShowing,
+  }) {
+    final isDownloading = downloader.isDownloading;
+    final hasError = !isDownloading && downloader.lastError != null;
+    final missingBytes = OcrModelDownloader.estimatedTotalBytes(
+      _missingWeights,
+    );
+    final badgeText = isDownloading
+        ? '${downloader.progressPercent}%'
+        : hasError
+        ? '下载失败'
+        : missingBytes > 0
+        ? '缺 ${_missingWeights.length} 项 · ${OcrModelDownloader.formatBytes(missingBytes)}'
+        : '缺 ${_missingWeights.length} 项';
+
+    return _TranslateBentoCard(
+      icon: hasError ? AppGlyphs.error : AppGlyphs.download,
+      title: 'OCR 权重',
+      statusText: badgeText,
+      active: isDownloading,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (isDownloading) ...[
+            ClipRSuperellipse(
+              borderRadius: BorderRadius.circular(999),
+              child: LinearProgressIndicator(
+                value: downloader.progress > 0 ? downloader.progress : null,
+                minHeight: 6,
+                backgroundColor: scheme.surfaceContainerHighest,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    downloader.currentFile.isNotEmpty
+                        ? downloader.currentFile
+                        : '正在连接权重源…',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.onSurfaceVariant,
+                    ),
+                  ),
+                ),
+                if (downloader.totalBytes > 0) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '${OcrModelDownloader.formatBytes(downloader.receivedBytes)} / ${OcrModelDownloader.formatBytes(downloader.totalBytes)}',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: theme.textTheme.labelSmall?.copyWith(
+                      color: scheme.primary,
+                      fontWeight: FontWeight.w700,
+                      fontFeatures: const [FontFeature.tabularFigures()],
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ] else ...[
+            Text(
+              hasError
+                  ? '下载失败：${downloader.lastError}'
+                  : '缺少：${_missingWeights.join('、')}',
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.labelSmall?.copyWith(
+                color: hasError ? scheme.error : scheme.onSurfaceVariant,
+              ),
+            ),
+            const SizedBox(height: 8),
+            ConnectedButtonGroup(
+              height: 36,
+              size: ConnectedButtonSize.s,
+              style: ConnectedButtonStyle.tonal,
+              spacing: 2,
+              items: [
+                ConnectedButtonItem(
+                  icon: GlyphIcon(
+                    hasError ? AppGlyphs.refresh : AppGlyphs.download,
+                    size: 15,
+                  ),
+                  label: Text(
+                    hasError
+                        ? '重试下载'
+                        : (widget.inputReady && !isShowing ? '下载并翻译' : '下载权重'),
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  selected: true,
+                  onPressed: () => unawaited(
+                    _startWeightDownload(
+                      autoTranslateAfter: widget.inputReady && !isShowing,
+                    ),
+                  ),
+                ),
+                if (widget.inputReady && !isShowing && !hasError)
+                  ConnectedButtonItem(
+                    icon: const GlyphIcon(AppGlyphs.download, size: 15),
+                    label: const Text(
+                      '仅下载',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                    onPressed: () => unawaited(
+                      _startWeightDownload(autoTranslateAfter: false),
+                    ),
+                  ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+
   String _resolveSubtitle({
+    required TranslatedPageChipState state,
     required TranslatedPageController controller,
     required ChapterPreTranslateController chapter,
+    required OcrModelDownloadController downloader,
     required bool isBuilding,
   }) {
+    if (downloader.isDownloading) {
+      return downloader.currentFile.isNotEmpty
+          ? '下载 ${downloader.currentFile}（${downloader.progressPercent}%）'
+          : '正在下载 OCR 权重（${downloader.progressPercent}%）';
+    }
     if (isBuilding && controller.notice.isNotEmpty) {
       return controller.notice;
     }
-    if (widget.state == TranslatedPageChipState.failed &&
+    if (state == TranslatedPageChipState.failed &&
         controller.lastError.isNotEmpty) {
       return controller.lastError;
     }
@@ -837,267 +896,6 @@ class _ReaderTranslateDetailPopoverState
     return (
       container: scheme.surfaceContainerHighest,
       onContainer: scheme.onSurfaceVariant,
-    );
-  }
-}
-
-class _TranslateBentoCard extends StatelessWidget {
-  const _TranslateBentoCard({
-    required this.icon,
-    required this.title,
-    required this.statusText,
-    required this.active,
-    required this.child,
-  });
-
-  final Glyph icon;
-  final String title;
-  final String statusText;
-  final bool active;
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 9),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHigh,
-        borderRadius: BorderRadius.circular(14),
-      ),
-      child: Column(
-        mainAxisSize: MainAxisSize.min,
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              GlyphIcon(
-                icon,
-                size: 15,
-                color: active ? scheme.primary : scheme.onSurfaceVariant,
-              ),
-              const SizedBox(width: 6),
-              Text(
-                title,
-                style: theme.textTheme.labelMedium?.copyWith(
-                  fontWeight: FontWeight.w700,
-                  color: scheme.onSurface,
-                ),
-              ),
-              const Spacer(),
-              _TranslatePillBadge(
-                text: statusText,
-                background: active
-                    ? scheme.secondaryContainer
-                    : scheme.surfaceContainerHighest,
-                foreground: active
-                    ? scheme.onSecondaryContainer
-                    : scheme.onSurfaceVariant,
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          child,
-        ],
-      ),
-    );
-  }
-}
-
-class _StageStatusPill extends StatelessWidget {
-  const _StageStatusPill({required this.label, required this.ready});
-
-  final String label;
-  final bool ready;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final bg = ready
-        ? scheme.secondaryContainer.withValues(alpha: 0.72)
-        : scheme.surfaceContainerHighest;
-    final fg = ready ? scheme.onSecondaryContainer : scheme.onSurfaceVariant;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: Row(
-        mainAxisAlignment: MainAxisAlignment.center,
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          GlyphIcon(
-            ready ? AppGlyphs.checkCircle : AppGlyphs.clock,
-            size: 12,
-            color: fg,
-          ),
-          const SizedBox(width: 4),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: theme.textTheme.labelSmall?.copyWith(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: fg,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _TranslatePillBadge extends StatelessWidget {
-  const _TranslatePillBadge({
-    required this.text,
-    required this.background,
-    required this.foreground,
-  });
-
-  final String text;
-  final Color background;
-  final Color foreground;
-
-  @override
-  Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: background,
-        borderRadius: BorderRadius.circular(999),
-      ),
-      child: Text(
-        text,
-        style: theme.textTheme.labelSmall?.copyWith(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: foreground,
-          height: 1.2,
-          fontFeatures: const [FontFeature.tabularFigures()],
-        ),
-      ),
-    );
-  }
-}
-
-/// 整章逐页预处理状态条：横向可滚动编号胶囊，按状态着色并标注当前阅读页与失败原因提示。
-class _ChapterPageStatusStrip extends StatelessWidget {
-  const _ChapterPageStatusStrip({
-    required this.totalPages,
-    required this.statuses,
-    required this.errors,
-    required this.currentPage,
-  });
-
-  final int totalPages;
-  final Map<int, ChapterPagePreTranslateStatus> statuses;
-  final Map<int, String> errors;
-  final int currentPage;
-
-  @override
-  Widget build(BuildContext context) {
-    if (totalPages <= 0) return const SizedBox.shrink();
-    final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    return SizedBox(
-      height: 24,
-      child: SingleChildScrollView(
-        scrollDirection: Axis.horizontal,
-        child: Row(
-          children: [
-            for (var i = 0; i < totalPages; i++) ...[
-              if (i > 0) const SizedBox(width: 4),
-              _buildCell(
-                theme: theme,
-                scheme: scheme,
-                index: i,
-                status: statuses[i] ?? ChapterPagePreTranslateStatus.pending,
-                error: errors[i],
-                isCurrent: i == currentPage,
-              ),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-
-  Widget _buildCell({
-    required ThemeData theme,
-    required ColorScheme scheme,
-    required int index,
-    required ChapterPagePreTranslateStatus status,
-    required String? error,
-    required bool isCurrent,
-  }) {
-    final (Color bg, Color fg, Color? border, String tip) = switch (status) {
-      ChapterPagePreTranslateStatus.done => (
-        scheme.primaryContainer,
-        scheme.onPrimaryContainer,
-        null,
-        'P${index + 1} 已完成',
-      ),
-      ChapterPagePreTranslateStatus.running => (
-        scheme.tertiaryContainer,
-        scheme.onTertiaryContainer,
-        scheme.primary,
-        'P${index + 1} 处理中',
-      ),
-      ChapterPagePreTranslateStatus.failed => (
-        scheme.errorContainer,
-        scheme.onErrorContainer,
-        scheme.error,
-        'P${index + 1} 失败${error != null && error.isNotEmpty ? '：$error' : ''}',
-      ),
-      ChapterPagePreTranslateStatus.noText => (
-        scheme.surfaceContainerHighest,
-        scheme.onSurfaceVariant.withValues(alpha: 0.72),
-        null,
-        'P${index + 1} 无文字',
-      ),
-      ChapterPagePreTranslateStatus.pending => (
-        scheme.surfaceContainer,
-        scheme.onSurfaceVariant,
-        scheme.outlineVariant.withValues(alpha: 0.6),
-        'P${index + 1} 待处理',
-      ),
-    };
-
-    final effectiveBorder = isCurrent
-        ? Border.all(color: scheme.primary, width: 1.5)
-        : (border != null ? Border.all(color: border, width: 1) : null);
-
-    return Tooltip(
-      message: isCurrent ? '$tip（当前页）' : tip,
-      child: Container(
-        constraints: const BoxConstraints(minWidth: 24, minHeight: 22),
-        padding: const EdgeInsets.symmetric(horizontal: 5),
-        alignment: Alignment.center,
-        decoration: BoxDecoration(
-          color: bg,
-          borderRadius: BorderRadius.circular(6),
-          border: effectiveBorder,
-        ),
-        child: Text(
-          '${index + 1}',
-          style: theme.textTheme.labelSmall?.copyWith(
-            fontSize: 10.5,
-            fontWeight: isCurrent || status == ChapterPagePreTranslateStatus.running
-                ? FontWeight.w700
-                : FontWeight.w600,
-            color: fg,
-            height: 1.1,
-            fontFeatures: const [FontFeature.tabularFigures()],
-          ),
-        ),
-      ),
     );
   }
 }

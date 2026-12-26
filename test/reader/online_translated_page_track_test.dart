@@ -266,11 +266,12 @@ void main() {
     });
 
     test('页表与解码不在这条路上：误用要抛出来，不能安静给空', () {
-      final input = OnlineTranslatedPageInput(
-        OnlineTranslatedPageTrack.forTest(),
-      );
+      final track = OnlineTranslatedPageTrack.forTest();
+      final input = OnlineTranslatedPageInput(track);
+      expect(input.pageCount, 0);
+      track.registerChapter(scope: _bookA, totalPages: 7);
+      expect(input.pageCount, 7);
       expect(() => input.pages, throwsUnsupportedError);
-      expect(() => input.pageCount, throwsUnsupportedError);
       expect(() => input.rasterTargetFor(0), throwsUnsupportedError);
     });
   });

@@ -108,6 +108,7 @@ extension GpcTranslationPart on GpuPresentController {
     _upscaleAttempts.remove(index);
     _mutate(() {
       _pagePhases.remove(index);
+      _pageSkipReasons.remove(index);
       _pageEnhancedSizes.remove(index);
       _enhancedSizeProbed.remove(index);
       _pageStatusRevision++;

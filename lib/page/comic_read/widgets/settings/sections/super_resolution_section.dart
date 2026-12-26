@@ -8,6 +8,7 @@ import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_primitiv
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/online_image_processing.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_super_resolution.dart';
 import 'package:zephyr/page/setting/real_sr/widgets/super_resolution_engine_settings.dart';
@@ -56,6 +57,8 @@ class SuperResolutionSectionState extends State<SuperResolutionSection> {
     // 另一处拨了同一条（顶栏芯片 / 全局设置 / 卡片）要跟着刷新，别两颗控件各说各话。
     RealSrBookScope.changes.addListener(_onScopeChanged);
     ImageDenoiseSettings.changes.addListener(_onScopeChanged);
+    RealSrSettings.thresholdChanges.addListener(_onScopeChanged);
+    RealSrForceUpscale.instance.addListener(_onScopeChanged);
     // 开书 / 关书会改「本书」这颗该不该亮着 —— 卡片住在面板里，
     // 书是在另一条泳道里开的，只能靠会话中枢通知。
     ReaderSessionCoordinator.instance.addListener(_onScopeChanged);
@@ -65,6 +68,8 @@ class SuperResolutionSectionState extends State<SuperResolutionSection> {
   void dispose() {
     RealSrBookScope.changes.removeListener(_onScopeChanged);
     ImageDenoiseSettings.changes.removeListener(_onScopeChanged);
+    RealSrSettings.thresholdChanges.removeListener(_onScopeChanged);
+    RealSrForceUpscale.instance.removeListener(_onScopeChanged);
     ReaderSessionCoordinator.instance.removeListener(_onScopeChanged);
     super.dispose();
   }
@@ -217,7 +222,8 @@ class SuperResolutionSectionState extends State<SuperResolutionSection> {
         if (presenterReady) ...[
           SettingsAnimatedCollapse(
             isExpanded:
-                presenter.isUpscaleEnabled || presenter.isDenoiseEnabled,
+                presenter.isEffectiveUpscaleEnabled ||
+                presenter.isDenoiseEnabled,
             child: SettingsSwitchTile(
               title: t.reader.compareOriginal,
               subtitle: t.reader.peekOriginalBriefly,

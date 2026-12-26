@@ -58,8 +58,6 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   List<String> _missing = const [];
   int _readyCount = 0;
   int _cacheCount = 0;
-  bool _downloading = false;
-  double _progress = 0;
 
   /// 端侧引擎在本机的实际状态（`installed` / `supported` / `unsupported` / `unavailable`）。
   String _appleStatus = 'unavailable';
@@ -72,13 +70,19 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   void initState() {
     super.initState();
     OcrSettings.changes.addListener(_load);
+    OcrModelDownloadController.instance.addListener(_onDownloadChanged);
     _load();
   }
 
   @override
   void dispose() {
     OcrSettings.changes.removeListener(_load);
+    OcrModelDownloadController.instance.removeListener(_onDownloadChanged);
     super.dispose();
+  }
+
+  void _onDownloadChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -199,33 +203,21 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
   }
 
   Future<void> _download() async {
-    setState(() {
-      _downloading = true;
-      _progress = 0;
-    });
-    OcrLog.add(
-      '开始下载权重：${_missing.isEmpty ? "（没有缺失项，直接过）" : "缺 ${_missing.join('、')}"}',
+    final downloader = OcrModelDownloadController.instance;
+    final skipInpaint = await OcrSettings.loadSkipInpaint();
+    final ok = await downloader.start(
+      profile: _recognizerProfile,
+      withInpaint: !skipInpaint,
+      sourceLabel: 'OCR 设置页',
     );
-    try {
-      await OcrModelDownloader.ensure(
-        profile: _recognizerProfile,
-        onProgress: (received, total, file) {
-          if (!mounted || total <= 0) return;
-          setState(() => _progress = received / total);
-        },
-      );
-      OcrLog.add('权重下载完成');
-      if (mounted) showSuccessToast(t.ocr.downloadDone);
-    } catch (e, s) {
-      logger.e('OCR 权重下载失败', error: e, stackTrace: s);
-      OcrLog.add('权重下载失败', error: e, stackTrace: s);
-      if (mounted) showErrorToast('${t.ocr.downloadFailed}: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _downloading = false);
-        await _load();
-      }
+    if (!mounted) return;
+    if (ok) {
+      showSuccessToast(t.ocr.downloadDone);
+    } else if (downloader.lastError != null) {
+      logger.e('OCR 权重下载失败: ${downloader.lastError}');
+      showErrorToast('${t.ocr.downloadFailed}: ${downloader.lastError}');
     }
+    await _load();
   }
 
   Future<void> _clearCache() async {
@@ -573,20 +565,33 @@ class _OcrSettingsBodyState extends State<OcrSettingsBody> {
               },
             ),
           ),
-          ListTile(
-            leading: const GlyphIcon(AppGlyphs.download),
-            title: Text(
-              _missing.isEmpty
-                  ? t.ocr.weightsReady(count: _readyCount)
-                  : t.ocr.weightsMissing(missing: _missing.join('、')),
-            ),
-            subtitle: _downloading
-                ? M3EProgressIndicator.linear(value: _progress)
-                : null,
-            trailing: TextButton(
-              onPressed: _downloading ? null : _download,
-              child: Text(_downloading ? t.ocr.downloading : t.ocr.download),
-            ),
+          Builder(
+            builder: (context) {
+              final downloader = OcrModelDownloadController.instance;
+              final isDownloading = downloader.isDownloading;
+              final progress = downloader.progress;
+              return ListTile(
+                leading: const GlyphIcon(AppGlyphs.download),
+                title: Text(
+                  _missing.isEmpty
+                      ? t.ocr.weightsReady(count: _readyCount)
+                      : t.ocr.weightsMissing(missing: _missing.join('、')),
+                ),
+                subtitle: isDownloading
+                    ? M3EProgressIndicator.linear(
+                        value: progress <= 0 ? null : progress,
+                      )
+                    : null,
+                trailing: TextButton(
+                  onPressed: isDownloading ? null : _download,
+                  child: Text(
+                    isDownloading
+                        ? '${t.ocr.downloading} ${downloader.progressPercent}%'
+                        : t.ocr.download,
+                  ),
+                ),
+              );
+            },
           ),
           SettingGroup.switchTile(
             leading: const GlyphIcon(AppGlyphs.eye),

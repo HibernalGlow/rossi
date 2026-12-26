@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/reader/page_source.dart';
 
 /// 全局阅读器会话中枢。
@@ -112,6 +113,9 @@ class ReaderSessionCoordinator extends ChangeNotifier {
     required int totalSlots,
     required Future<void> Function(int target) jumpToSlot,
   }) {
+    if (_comicId != null && (_comicId != comicId || _from != from)) {
+      RealSrForceUpscale.instance.reset();
+    }
     _comicId = comicId;
     _from = from;
     _title = title;
@@ -148,6 +152,7 @@ class ReaderSessionCoordinator extends ChangeNotifier {
   /// 解除阅读会话登记
   void detachSession(String comicId) {
     if (_comicId == comicId) {
+      RealSrForceUpscale.instance.reset();
       _comicId = null;
       _from = null;
       _title = null;

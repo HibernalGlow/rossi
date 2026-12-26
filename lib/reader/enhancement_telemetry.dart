@@ -2,6 +2,7 @@ import 'dart:io';
 import 'dart:ui' show Size;
 
 import 'package:flutter/foundation.dart';
+import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/page/setting/real_sr/service/android_sr_engine.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
@@ -52,6 +53,7 @@ class ReaderEnhancementTelemetry {
     this.skipReason,
     this.errorMessage,
     this.isOnline = false,
+    this.forceUpscale = false,
   });
 
   final SuperResolutionPagePhase phase;
@@ -71,6 +73,7 @@ class ReaderEnhancementTelemetry {
   final String? skipReason;
   final String? errorMessage;
   final bool isOnline;
+  final bool forceUpscale;
 
   /// 当前画面是否真正处于已增强状态（已超分或已降噪且未切到原图对比）。
   bool get isEnhancedActive =>
@@ -80,7 +83,8 @@ class ReaderEnhancementTelemetry {
 
   /// 当前画面是否实际已超分生效。
   bool get isUpscaledActive =>
-      isEnhancedActive && (upscaleApplied || (upscaleEnabled && !denoiseEnabled));
+      isEnhancedActive &&
+      (upscaleApplied || (upscaleEnabled && !denoiseEnabled));
 
   /// 当前画面是否实际已降噪生效。
   bool get isDenoisedActive =>
@@ -90,7 +94,7 @@ class ReaderEnhancementTelemetry {
   bool get isFailed => phase == SuperResolutionPagePhase.failed;
   bool get isSkipped => phase == SuperResolutionPagePhase.skipped;
   bool get isUnsupported => phase == SuperResolutionPagePhase.unsupported;
-  bool get anyEnabled => upscaleEnabled || denoiseEnabled;
+  bool get anyEnabled => upscaleEnabled || denoiseEnabled || forceUpscale;
 
   /// 计算实际超分倍数；若尺寸未知则回退到模型配置倍数。
   double? get effectiveUpscaleScale {
@@ -117,17 +121,15 @@ class ReaderEnhancementTelemetry {
     if (originalPreview) return '原图';
     return switch (phase) {
       SuperResolutionPagePhase.applied || SuperResolutionPagePhase.ready =>
-        denoiseApplied && !upscaleApplied && !upscaleEnabled
-            ? '已降噪'
-            : '已超分',
+        denoiseApplied && !upscaleApplied && !upscaleEnabled ? '已降噪' : '已超分',
       SuperResolutionPagePhase.running || SuperResolutionPagePhase.queued =>
         denoiseEnabled && !upscaleEnabled ? '降噪中' : '超分中',
       SuperResolutionPagePhase.skipped => '未超分',
       SuperResolutionPagePhase.failed => '失败',
       SuperResolutionPagePhase.unsupported => '不支持',
       SuperResolutionPagePhase.originalPreview => '原图',
-      SuperResolutionPagePhase.disabled || SuperResolutionPagePhase.idle =>
-        '未超分',
+      SuperResolutionPagePhase.disabled ||
+      SuperResolutionPagePhase.idle => '未超分',
     };
   }
 
@@ -149,8 +151,7 @@ class ReaderEnhancementTelemetry {
       SuperResolutionPagePhase.unsupported => '当前平台不支持',
       SuperResolutionPagePhase.originalPreview => '原图对比中',
       SuperResolutionPagePhase.disabled => '未超分（已关闭）',
-      SuperResolutionPagePhase.idle =>
-        anyEnabled ? '未超分（等待中）' : '未超分',
+      SuperResolutionPagePhase.idle => anyEnabled ? '未超分（等待中）' : '未超分',
     };
   }
 
@@ -168,7 +169,7 @@ class ReaderEnhancementTelemetry {
   }
 
   /// 完整悬停提示文案（包含状态、分辨率、模型、倍数、降噪信息）。
-  String buildTooltip() {
+  String buildTooltip({bool verticalSwipe = false}) {
     final lines = <String>[detailedStatusTitle];
     final src = formatImageSize(sourceSize);
     final enh = formatImageSize(enhancedSize);
@@ -198,7 +199,16 @@ class ReaderEnhancementTelemetry {
     if (errorMessage != null && errorMessage!.isNotEmpty && isFailed) {
       lines.add('错误：$errorMessage');
     }
-    lines.add('点击展开详情 · 长按预览原图');
+    if (forceUpscale) {
+      lines.add(t.reader.forceUpscaleActiveHint);
+    }
+    lines.add(
+      t.ocr.upscaleGestureHint(
+        gesture: verticalSwipe
+            ? t.ocr.toggleSwipeVertical
+            : t.ocr.toggleSwipeHorizontal,
+      ),
+    );
     return lines.join('\n');
   }
 }

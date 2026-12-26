@@ -3,6 +3,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_translator.dart';
 
 /// 译文从哪来。**这是用户能主动选的**：走端点要花钱/要网络，走本机与端侧不要。
@@ -224,22 +225,33 @@ class MlKitTranslateBackend {
   static const channel = MethodChannel('venire/mlkit_translation');
   static const defaultSource = 'ja';
 
+  static Future<Map<Object?, Object?>?> statusDetails({
+    String source = defaultSource,
+    String target = 'zh-Hans',
+  }) async {
+    if (!OcrTranslateEngine.mlKitOnDevice.availableHere) return null;
+    try {
+      return await channel.invokeMapMethod<Object?, Object?>('status', {
+        'source': source,
+        'target': target,
+      });
+    } on PlatformException catch (e) {
+      OcrLog.add(
+        'ML Kit status 原生异常（code=${e.code}）：${e.message ?? '无详情'}',
+        error: e.details,
+      );
+      return null;
+    } on MissingPluginException {
+      return null;
+    }
+  }
+
   static Future<String> status({
     String source = defaultSource,
     String target = 'zh-Hans',
   }) async {
-    if (!OcrTranslateEngine.mlKitOnDevice.availableHere) return 'unavailable';
-    try {
-      final r = await channel.invokeMapMethod<Object?, Object?>('status', {
-        'source': source,
-        'target': target,
-      });
-      return (r?['status'] as String?) ?? 'unavailable';
-    } on PlatformException {
-      return 'unavailable';
-    } on MissingPluginException {
-      return 'unavailable';
-    }
+    final r = await statusDetails(source: source, target: target);
+    return (r?['status'] as String?) ?? 'unavailable';
   }
 
   /// 确保指定语言对离线包已就绪（默认支持中/日/英，单语约 30 MB）。
@@ -259,9 +271,17 @@ class MlKitTranslateBackend {
   }) async {
     if (texts.isEmpty) return const [];
     try {
-      final state = await status(
+      final details = await statusDetails(
         source: defaultSource,
         target: config.targetLanguage,
+      );
+      final state = (details?['status'] as String?) ?? 'unavailable';
+      final installed = details?['installedLanguages'];
+      final statusErr = details?['error'];
+      OcrLog.add(
+        'ML Kit 状态（$defaultSource→${config.targetLanguage}）：$state'
+        '${installed != null ? '，已装语言包=$installed' : ''}'
+        '${statusErr != null ? '，异常=$statusErr' : ''}',
       );
       if (state == 'unavailable' || state == 'unsupported') {
         throw OcrTranslationException('ML Kit 离线翻译不可用（状态：$state）');
@@ -283,13 +303,27 @@ class MlKitTranslateBackend {
           'ML Kit 返回条数不符：期望 ${texts.length}，实际 ${out?.length}',
         );
       }
+      var changed = 0;
+      for (var i = 0; i < texts.length; i++) {
+        if (out[i].trim() != texts[i].trim()) changed++;
+      }
+      OcrLog.add(
+        'ML Kit 译文校验：$changed/${texts.length} 条与原文不同'
+        '（首条字符数 ${texts.first.trim().length}→${out.first.trim().length}）',
+      );
       return AppleTranslateBackend.applyGlossary(out, glossary: config.glossary);
     } on OcrTranslationException {
       rethrow;
     } on MissingPluginException {
       throw OcrTranslationException('当前宿主未注册 venire/mlkit_translation 原生桥');
     } on PlatformException catch (e) {
-      throw OcrTranslationException('ML Kit 离线翻译失败：${e.message ?? e.code}');
+      OcrLog.add(
+        'ML Kit 原生异常（code=${e.code}）：${e.message ?? '无详情'}',
+        error: e.details,
+      );
+      throw OcrTranslationException(
+        'ML Kit 离线翻译失败（${e.code}）：${e.message ?? '无详情'}',
+      );
     } catch (e) {
       throw OcrTranslationException('ML Kit 离线翻译异常：$e');
     }

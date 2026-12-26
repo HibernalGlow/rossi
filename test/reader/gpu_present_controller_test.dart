@@ -23,6 +23,8 @@ import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/super_resolution_status.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/mimage_onnx_model_config.dart';
 import 'package:zephyr/page/setting/real_sr/service/super_resolution_log.dart';
@@ -35,6 +37,11 @@ part 'gpu_present_translated_sr_cases.dart';
 part 'gpu_present_clean_coreml_cases.dart';
 
 class _Source extends PageSource {
+  String? pagePath;
+
+  @override
+  Future<String?> getPageFilePath(int index) async => pagePath;
+
   /// 换书用：路径变了才算是另一份来源（呈现器按路径判断要不要重新 open）。
   String pathOverride = '/test/book.cbz';
 
@@ -209,6 +216,7 @@ void main() {
     });
 
     tearDown(() async {
+      RealSrForceUpscale.instance.reset();
       controller.dispose();
       await controller.enhancementsIdle;
       await SuperResolutionLog.flush();
@@ -892,6 +900,101 @@ void main() {
         SuperResolutionPagePhase.idle,
         reason: '第 1 页在新书里没有任务，它的状态必须是「无记录」而不是上一本的残留',
       );
+    });
+
+    test('临时强制超分跨页生效且不修改书级或全局开关', () async {
+      final key = await RealSrSettings.loadCacheKey();
+      await File('${srDir.path}/sr_${source.path.hashCode}_1_$key.png')
+          .writeAsBytes([2]);
+      await controller.setUpscaleEnabled(false);
+      await RealSrSettings.saveAutoUpscale(false);
+
+      await controller.present(
+        source: source,
+        index: 0,
+        physicalSize: viewport,
+      );
+      expect(
+        controller.currentPageUpscaleStatus.phase,
+        SuperResolutionPagePhase.disabled,
+      );
+
+      RealSrForceUpscale.instance.setEnabled(true);
+      await _until(
+        () =>
+            controller.currentPageUpscaleStatus.phase ==
+            SuperResolutionPagePhase.applied,
+      );
+      expect(controller.isUpscaleEnabled, isFalse);
+      expect(controller.isEffectiveUpscaleEnabled, isTrue);
+
+      await controller.present(
+        source: source,
+        index: 1,
+        physicalSize: viewport,
+      );
+      await _until(
+        () =>
+            controller.currentPageUpscaleStatus.index == 1 &&
+            controller.currentPageUpscaleStatus.phase ==
+                SuperResolutionPagePhase.applied,
+      );
+      expect(await RealSrSettings.loadAutoUpscale(), isFalse);
+      expect(await RealSrBookScope.overrideFor(source.path), isNull);
+
+      RealSrForceUpscale.instance.setEnabled(false);
+      await Future<void>.delayed(Duration.zero);
+      expect(controller.isEffectiveUpscaleEnabled, isFalse);
+      expect(
+        controller.currentPageUpscaleStatus.phase,
+        SuperResolutionPagePhase.disabled,
+      );
+    });
+
+    test('已跳过的当前页随阈值重评，开启强制后立即应用增强轨', () async {
+      final key = await RealSrSettings.loadCacheKey();
+      final output = File(
+        '${srDir.path}/sr_${source.path.hashCode}_0_$key.png',
+      );
+      await output.delete();
+      final page = File(p.join(cache.path, 'page.png'));
+      await page.writeAsBytes(
+        image.encodePng(image.Image(width: 1000, height: 600)),
+      );
+      await RealSrSettings.saveResolutionThreshold(
+        RealSrResolutionThreshold.p540,
+      );
+      await controller.present(
+        source: source..pagePath = page.path,
+        index: 0,
+        physicalSize: viewport,
+      );
+      await _until(
+        () =>
+            controller.currentPageUpscaleStatus.phase ==
+            SuperResolutionPagePhase.skipped,
+      );
+      expect(controller.currentPageUpscaleStatus.skipReason, contains('540'));
+      expect(bridge.enhanced, isFalse);
+
+      await RealSrSettings.saveResolutionThreshold(
+        RealSrResolutionThreshold.p720,
+      );
+      await _until(
+        () =>
+            controller.currentPageUpscaleStatus.skipReason?.contains('720') ==
+            true,
+      );
+      // 模拟后台产物刚落盘。只有重调度才能在不翻页的情况下应用它。
+      await output.writeAsBytes([2]);
+      RealSrForceUpscale.instance.setEnabled(true);
+      await _until(
+        () =>
+            controller.currentPageUpscaleStatus.phase ==
+            SuperResolutionPagePhase.applied,
+      );
+      expect(controller.currentPageUpscaleStatus.skipReason, isNull);
+      expect(bridge.enhanced, isTrue);
     });
   }, skip: !GpuPresentBridge.isPlatformSupported);
 }

@@ -191,6 +191,14 @@ extension _ComicReadViewPart on _ComicReadPageState {
       },
       soloWidePages: seamlessCubit.soloWidePagesEnabled,
       onToggleSoloWidePages: () => _toggleSoloWidePages(readSetting),
+      quickTuningOpen: _quickTuningDrawerOpen,
+      onToggleQuickTuning: () => _refreshState(
+        () => _activeSideDrawer = _quickTuningDrawerOpen
+            ? null
+            : _ReaderSideDrawerKind.quickTuning,
+      ),
+      upscaleDrawerOpen: _upscaleDrawerOpen,
+      onToggleUpscaleDrawer: _openUpscaleQuickPanel,
     );
   }
 

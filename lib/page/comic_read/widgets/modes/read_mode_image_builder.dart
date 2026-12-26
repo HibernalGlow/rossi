@@ -80,7 +80,31 @@ Widget buildReadModeImage({
     slotIsCurrent: slotIsCurrent,
   );
 
-  if (effectivePlaced == null) return image;
+  if (isVideo) return image;
+  if (effectivePlaced == null) {
+    if (!ocrSupportedHere) return image;
+    return Stack(
+      fit: StackFit.passthrough,
+      children: [
+        image,
+        Positioned.fill(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final size = constraints.biggest;
+              if (!size.isFinite || size.isEmpty) {
+                return const SizedBox.shrink();
+              }
+              return TranslatedPageOverlay(
+                pageIndex: slotIndex,
+                boxSize: size,
+                slice: slice,
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
 
   // 占位盒按**旋转后**的尺寸给，图片本身画在旋转前的尺寸上 —— 两者只差一次宽高交换。
   // 旋转放在这一层而不是 `ImageDisplay` 里，是因为本地 GPU 管线那条分支（`ImageSurface`）
@@ -141,8 +165,9 @@ Widget buildReadModeImage({
   return SizedBox(
     width: effectivePlaced.boxSize.width,
     height: effectivePlaced.boxSize.height,
-    child: withOverlay(
-      RotatedBox(quarterTurns: effectivePlaced.quarterTurns, child: image),
+    child: RotatedBox(
+      quarterTurns: effectivePlaced.quarterTurns,
+      child: withOverlay(image),
     ),
   );
 }

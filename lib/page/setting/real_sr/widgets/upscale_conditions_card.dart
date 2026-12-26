@@ -45,7 +45,20 @@ class _UpscaleConditionsCardState extends State<UpscaleConditionsCard> {
   @override
   void initState() {
     super.initState();
+    RealSrSettings.modelChanges.addListener(_onExternalChange);
+    RealSrBookScope.changes.addListener(_onExternalChange);
     _load();
+  }
+
+  @override
+  void dispose() {
+    RealSrSettings.modelChanges.removeListener(_onExternalChange);
+    RealSrBookScope.changes.removeListener(_onExternalChange);
+    super.dispose();
+  }
+
+  void _onExternalChange() {
+    if (mounted) _load();
   }
 
   Future<void> _load() async {

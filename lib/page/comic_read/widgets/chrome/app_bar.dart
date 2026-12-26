@@ -8,6 +8,8 @@ import 'package:venire_design_system/venire_design_system.dart'
         ConnectedButtonItem,
         ConnectedButtonSize,
         ConnectedButtonStyle,
+        VenireActionGlowLayer,
+        VenireActionGlowPlacement,
         VenireDivider;
 import 'package:venire_shapes/venire_shapes.dart';
 import 'package:zephyr/page/comic_read/model/reader_toolbar_customization.dart';
@@ -72,6 +74,14 @@ class ComicReadAppBar extends StatefulWidget {
   final bool soloWidePages;
   final VoidCallback? onToggleSoloWidePages;
 
+  /// 非模态侧边快速调参抽屉开关状态与切换回调。
+  final bool quickTuningOpen;
+  final VoidCallback? onToggleQuickTuning;
+
+  /// 非模态侧边超分拓展面板开关状态与切换回调。
+  final bool upscaleDrawerOpen;
+  final VoidCallback? onToggleUpscaleDrawer;
+
   /// 幻灯片暂停/继续。与自动滚屏那颗分开：两者是两套计时器，暂停其中一个
   /// 不该让另一个换相（`onToggleAutoRead` 走的是 `_autoReadController`）。
   final VoidCallback? onToggleSlideshowPaused;
@@ -101,6 +111,10 @@ class ComicReadAppBar extends StatefulWidget {
     this.canJumpHistoryForward = false,
     this.soloWidePages = false,
     this.onToggleSoloWidePages,
+    this.quickTuningOpen = false,
+    this.onToggleQuickTuning,
+    this.upscaleDrawerOpen = false,
+    this.onToggleUpscaleDrawer,
     this.onToggleSlideshowPaused,
     this.from = '',
     this.comicId = '',
@@ -352,7 +366,11 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
           child: MouseRegion(
             onEnter: (_) => hoverController?.onEnterTopBar(),
             onExit: (_) => hoverController?.onExitTopBar(),
-            child: barContent,
+            child: VenireActionGlowLayer(
+              placement: VenireActionGlowPlacement.foreground,
+              enabled: !eInkInstant && !readSetting.noAnimation,
+              child: barContent,
+            ),
           ),
         ),
       ),
@@ -562,6 +580,24 @@ class _ComicReadAppBarState extends State<ComicReadAppBar> {
         ),
         const _ReaderMenuDivider(),
       ],
+      if (widget.onToggleQuickTuning != null)
+        MenuItemButton(
+          leadingIcon: const GlyphIcon(AppGlyphs.wand),
+          trailingIcon: widget.quickTuningOpen
+              ? const GlyphIcon(AppGlyphs.check)
+              : null,
+          onPressed: widget.onToggleQuickTuning,
+          child: Text(t.reader.tuningSection),
+        ),
+      if (widget.onToggleUpscaleDrawer != null)
+        MenuItemButton(
+          leadingIcon: const GlyphIcon(AppGlyphs.sparkle),
+          trailingIcon: widget.upscaleDrawerOpen
+              ? const GlyphIcon(AppGlyphs.check)
+              : null,
+          onPressed: widget.onToggleUpscaleDrawer,
+          child: Text(t.reader.upscaleQuickDrawerTitle),
+        ),
       MenuItemButton(
         leadingIcon: const GlyphIcon(AppGlyphs.palette),
         onPressed: () => showReaderSettingsSheet(

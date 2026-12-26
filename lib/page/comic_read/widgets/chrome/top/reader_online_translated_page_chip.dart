@@ -8,10 +8,11 @@ import 'package:zephyr/reader/online_translated_page_surface.dart';
 import 'package:zephyr/reader/online_translated_page_track.dart';
 import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/reader/translated_page_status.dart';
+import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/widgets/toast.dart';
 
-/// 顶栏上给**在线图源**（Rossi 插件漫画 + Ptilo 外部画廊）用的「译文」连接胶囊。
+/// 顶栏上给**在线图源**（Rossi 插件漫画 + Ptilo 外部画廊）用的「译文」单胶囊。
 ///
 /// 对齐 `ReaderUpscaleStatusChip` 展开面板，支持分阶段预处理与整章预翻译控制。
 class ReaderOnlineTranslatedPageChip extends StatelessWidget {
@@ -40,13 +41,7 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
         final index = context.select<ReaderCubit, int>(
           (c) => c.state.currentSlot,
         );
-        final state = translatedPageChipState(
-          phase: controller.phase,
-          phaseIndex: controller.index,
-          index: index,
-          owned: controller.isOwned(index) || controller.isOverlayActive(index),
-        );
-        return _build(context, controller, index, state, track);
+        return _build(context, controller, index, track);
       },
     );
   }
@@ -55,13 +50,19 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
     BuildContext context,
     TranslatedPageController controller,
     int index,
-    TranslatedPageChipState state,
     OnlineTranslatedPageTrack track,
   ) {
+    TranslatedPageChipState readState() => translatedPageChipState(
+      phase: controller.phase,
+      phaseIndex: controller.index,
+      index: index,
+      owned: controller.isOwned(index) || controller.isOverlayActive(index),
+    );
+    final state = readState();
     final display = translatedPageDisplayOf(
       overlayLabel: controller.overlayLabelFor(index),
     );
-    final inputReady =
+    bool inputReady() =>
         track.sourcePathFor(index) != null || track.totalPages > 0;
 
     return ExpressiveTranslateToolbarChip(
@@ -73,9 +74,26 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
       source: _input,
       isOnline: true,
       cacheScope: track.scope,
-      inputReady: inputReady,
+      inputReady: inputReady(),
+      stateListenable: track,
+      stateBuilder: readState,
+      displayBuilder: () => translatedPageDisplayOf(
+        overlayLabel: controller.overlayLabelFor(index),
+      ),
+      onShowTranslatedPage: (pageIndex) async {
+        await controller.ensureShown(
+          source: _input,
+          presenter: _surface,
+          index: pageIndex,
+        );
+      },
       onToggleCurrentPage: () async {
-        switch (translatedPageTapFor(state)) {
+        final downloader = OcrModelDownloadController.instance;
+        if (downloader.isDownloading) {
+          showInfoToast('OCR 权重下载中（${downloader.progressPercent}%），请稍候');
+          return;
+        }
+        switch (translatedPageTapFor(readState())) {
           case TranslatedPageTap.wait:
             showInfoToast(
               controller.notice.isNotEmpty
@@ -86,7 +104,7 @@ class ReaderOnlineTranslatedPageChip extends StatelessWidget {
           case TranslatedPageTap.toggle:
             break;
         }
-        if (!inputReady) {
+        if (!inputReady()) {
           showErrorToast(t.reader.pageNotLoadedYet);
           return;
         }

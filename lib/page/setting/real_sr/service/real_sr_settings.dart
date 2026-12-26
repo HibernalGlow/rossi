@@ -335,11 +335,17 @@ class RealSrSettings {
     return value;
   }
 
+  /// 分辨率阈值变化时的通知，供已跳过的页面重新评估并同步浮层/抽屉。
+  static final _RealSrSettingsNotifier _thresholdChanges =
+      _RealSrSettingsNotifier();
+  static ChangeNotifier get thresholdChanges => _thresholdChanges;
+
   static Future<void> saveResolutionThreshold(
     RealSrResolutionThreshold value,
   ) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyResolutionThreshold, value.name);
+    _thresholdChanges.notify();
   }
 
   static Future<int> loadConcurrency() async {
@@ -360,6 +366,7 @@ class RealSrSettings {
   static Future<void> saveTileSize(int value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_keyTileSize, value);
+    notifyChanges();
   }
 
   /// 「分块大小」这条值在当前超分路线上到底画不画。
@@ -412,6 +419,7 @@ class RealSrSettings {
   static Future<void> saveNoiseLevel(RealSrNoiseLevel value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyNoiseLevel, value.name);
+    notifyChanges();
   }
 
   /// iOS / macOS 使用的 CoreML 模型族，默认 waifu2x（速度优先）。
@@ -459,6 +467,7 @@ class RealSrSettings {
   static Future<void> saveAndroidNcnnMode(AndroidNcnnMode value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyAndroidNcnnMode, value.name);
+    notifyChanges();
   }
 
   /// Android 使用的 NCNN 降噪档位，默认无降噪（适合漫画）。
@@ -474,6 +483,7 @@ class RealSrSettings {
   static Future<void> saveAndroidNcnnNoise(AndroidNcnnNoise value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyAndroidNcnnNoise, value.name);
+    notifyChanges();
   }
 
   /// Android 使用的超分引擎（Vulkan CLI / QNN NPU），默认 Vulkan。
@@ -530,6 +540,7 @@ class RealSrSettings {
   static Future<void> saveDesktopNcnnMode(AndroidNcnnMode value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyDesktopNcnnMode, value.name);
+    notifyChanges();
   }
 
   /// 桌面端（Windows / Linux）使用的 NCNN 降噪档位。
@@ -545,6 +556,7 @@ class RealSrSettings {
   static Future<void> saveDesktopNcnnNoise(AndroidNcnnNoise value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setString(_keyDesktopNcnnNoise, value.name);
+    notifyChanges();
   }
 
   static Future<RealSrScale> loadScale() async {
@@ -559,6 +571,7 @@ class RealSrSettings {
   static Future<void> saveScale(RealSrScale value) async {
     final prefs = await SharedPreferences.getInstance();
     await prefs.setInt(_keyScale, value.value);
+    notifyChanges();
   }
 
   static Future<MImageOnnxModel> loadMImageModel() async {

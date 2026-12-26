@@ -405,15 +405,22 @@ class _AutoReadSection extends StatelessWidget {
             },
           ),
         if (effective.autoScroll)
-          _SettingsSliderCard(
+          VenireMetaphorSegmentedSlider<int, int>(
             title: t.reader.singlePageScrollInterval,
-            value: effective.autoScrollPageIntervalMs.clamp(800, 10000),
-            min: 800,
-            max: 10000,
-            divisions: 92,
-            suffix: t.reader.milliseconds,
-            onChanged: (value) {
-              final intervalMs = value.clamp(800, 10000);
+            variant: VenireMetaphorVariant.morphTrail,
+            selectedValue: _closestReaderIntStop(
+              effective.autoScrollPageIntervalMs,
+              const [1000, 2000, 3000, 5000, 8000, 10000],
+            ),
+            stops: const [
+              VenireMetaphorStop(value: 1000, label: '1s', headline: '1.0', subtitle: 's'),
+              VenireMetaphorStop(value: 2000, label: '2s', headline: '2.0', subtitle: 's'),
+              VenireMetaphorStop(value: 3000, label: '3s', headline: '3.0', subtitle: 's'),
+              VenireMetaphorStop(value: 5000, label: '5s', headline: '5.0', subtitle: 's'),
+              VenireMetaphorStop(value: 8000, label: '8s', headline: '8.0', subtitle: 's'),
+              VenireMetaphorStop(value: 10000, label: '10s', headline: '10', subtitle: 's'),
+            ],
+            onChanged: (intervalMs) {
               HapticFeedback.selectionClick();
               context.updateEffectiveReadSetting(
                 effective,
@@ -689,15 +696,22 @@ class _ReadExperienceSection extends StatelessWidget {
           },
         ),
         if (effective.sidePaddingEnabled)
-          _SettingsSliderCard(
+          VenireMetaphorSegmentedSlider<int, int>(
             title: t.reader.sidePaddingPercent,
-            value: effective.sidePaddingPercent.clamp(0, 30),
-            min: 0,
-            max: 30,
-            divisions: 30,
-            suffix: t.reader.percent,
-            onChanged: (value) {
-              final percent = value.clamp(0, 30);
+            variant: VenireMetaphorVariant.dotMatrixDensity,
+            selectedValue: _closestReaderIntStop(
+              effective.sidePaddingPercent,
+              const [0, 5, 10, 15, 20, 30],
+            ),
+            stops: const [
+              VenireMetaphorStop(value: 0, label: '0%', headline: '0', subtitle: '%'),
+              VenireMetaphorStop(value: 5, label: '5%', headline: '5', subtitle: '%'),
+              VenireMetaphorStop(value: 10, label: '10%', headline: '10', subtitle: '%'),
+              VenireMetaphorStop(value: 15, label: '15%', headline: '15', subtitle: '%'),
+              VenireMetaphorStop(value: 20, label: '20%', headline: '20', subtitle: '%'),
+              VenireMetaphorStop(value: 30, label: '30%', headline: '30', subtitle: '%'),
+            ],
+            onChanged: (percent) {
               context.updateEffectiveReadSetting(
                 effective,
                 (current) => current.copyWith(sidePaddingPercent: percent),
@@ -707,4 +721,10 @@ class _ReadExperienceSection extends StatelessWidget {
       ],
     );
   }
+}
+
+int _closestReaderIntStop(int value, List<int> stops) {
+  return stops.reduce(
+    (a, b) => (a - value).abs() <= (b - value).abs() ? a : b,
+  );
 }

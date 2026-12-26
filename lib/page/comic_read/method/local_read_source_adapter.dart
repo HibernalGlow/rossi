@@ -9,6 +9,7 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/page/comic_read/json/common_ep_info_json/common_ep_info_json.dart';
 import 'package:zephyr/page/comic_read/model/normal_comic_ep_info.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/page/setting/real_sr/service/sr_session_guard.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/translated_page_controller.dart';
@@ -90,6 +91,7 @@ class LocalReadSession {
     presenter?.dispose();
     // 呈现器**没了之后**再撤「当前这本书」：反过来的话，还活着的呈现器会收到一条
     // 「书变成 null」的通知，于是按全局值在这个正被释放的会话上再起一次超分。
+    RealSrForceUpscale.instance.reset();
     RealSrBookScope.setActiveLocalBook(null);
     final closingSource = source?.close();
     // 视频侧的两份缓存跟着会话一起收：海报服务里挂着一个 mpv 实例

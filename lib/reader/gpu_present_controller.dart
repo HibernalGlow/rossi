@@ -13,6 +13,7 @@ import 'package:zephyr/main.dart' show logger;
 import 'package:zephyr/reader/ambient_palette.dart';
 import 'package:zephyr/reader/reader_ambient_background.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/manga_colorizer.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
@@ -64,6 +65,8 @@ class GpuPresentController extends ChangeNotifier {
   GpuPresentController([this._bridge = const GpuPresentBridge()]) {
     RealSrSettings.modelChanges.addListener(_onModelChanged);
     RealSrSettings.prefetchChanges.addListener(_onPrefetchChanged);
+    RealSrSettings.thresholdChanges.addListener(_onThresholdChanged);
+    RealSrForceUpscale.instance.addListener(_onForceUpscaleChanged);
     // 书级开关（含全局那条）变了要当场跟随：没有覆盖的书不该等到重开才生效。
     RealSrBookScope.changes.addListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.addListener(_onDenoiseChanged);
@@ -685,11 +688,14 @@ class GpuPresentController extends ChangeNotifier {
   /// 当前是否已启用超分增强。
   bool get isUpscaleEnabled => _isUpscaleEnabled;
   bool _isUpscaleEnabled = false;
+  bool get isForceUpscaleEnabled => RealSrForceUpscale.instance.enabled;
+  bool get isEffectiveUpscaleEnabled =>
+      _isUpscaleEnabled || isForceUpscaleEnabled;
   bool get isDenoiseEnabled => _isDenoiseEnabled;
   bool _isDenoiseEnabled = false;
   bool _isMangaColorEnabled = false;
   bool get _enhancementEnabled =>
-      _isUpscaleEnabled || _isDenoiseEnabled || _isMangaColorEnabled;
+      isEffectiveUpscaleEnabled || _isDenoiseEnabled || _isMangaColorEnabled;
 
   Future<void> setDenoiseEnabled(bool enabled) async {
     if (_isDenoiseEnabled == enabled) return;
@@ -723,6 +729,9 @@ class GpuPresentController extends ChangeNotifier {
   /// 每一页的超分阶段。
   final Map<int, SuperResolutionPagePhase> _pagePhases =
       <int, SuperResolutionPagePhase>{};
+
+  /// 被自动跳过页面的原因文案。
+  final Map<int, String> _pageSkipReasons = <int, String>{};
 
   /// 每一页送进超分的原图尺寸（量出来才写；量不出就没有这一项）。
   final Map<int, Size> _pageSourceSizes = <int, Size>{};
@@ -767,7 +776,8 @@ class GpuPresentController extends ChangeNotifier {
         sourceSize: _pageSourceSizes[index],
         enhancedSize: _pageEnhancedSizes[index],
         denoiseEnabled: _isDenoiseEnabled,
-        upscaleStageEnabled: _isUpscaleEnabled,
+        upscaleStageEnabled: isEffectiveUpscaleEnabled,
+        skipReason: _pageSkipReasons[index],
       );
 
   /// 设置是否开启超分。
@@ -778,7 +788,7 @@ class GpuPresentController extends ChangeNotifier {
     _mutate(() {
       _isUpscaleEnabled = enabled;
     });
-    if (!enabled && !_isDenoiseEnabled) {
+    if (!isEffectiveUpscaleEnabled && !_isDenoiseEnabled) {
       _enhancementEpoch++;
       _enhancementQueue.clear();
       for (final index in _bakedTranslations.keys) {
@@ -866,7 +876,8 @@ class GpuPresentController extends ChangeNotifier {
     final reason =
         '任务有效=$taskValid；平台支持=${GpuPresentBridge.isPlatformSupported}；'
         '已推页=${_pushedIndex ?? "无"}；模型刷新中=$_modelRefreshPending；'
-        '原图对比=$_originalPreview；超分=$_isUpscaleEnabled；降噪=$_isDenoiseEnabled';
+        '原图对比=$_originalPreview；超分=$_isUpscaleEnabled；'
+        '强制超分=$isForceUpscaleEnabled；降噪=$_isDenoiseEnabled';
     if (reason == _lastEnhancementBailReason) return;
     _lastEnhancementBailReason = reason;
     SuperResolutionLog.add('第 ${index + 1} 页：超分前置条件不满足，跳过。$reason');
@@ -912,6 +923,7 @@ class GpuPresentController extends ChangeNotifier {
     _mismatchMessage,
     _originalPreview,
     _isUpscaleEnabled,
+    isForceUpscaleEnabled,
     _isDenoiseEnabled,
     _presentCount,
     _presentedFrame,
@@ -959,6 +971,8 @@ class GpuPresentController extends ChangeNotifier {
   void dispose() {
     RealSrSettings.modelChanges.removeListener(_onModelChanged);
     RealSrSettings.prefetchChanges.removeListener(_onPrefetchChanged);
+    RealSrSettings.thresholdChanges.removeListener(_onThresholdChanged);
+    RealSrForceUpscale.instance.removeListener(_onForceUpscaleChanged);
     RealSrBookScope.changes.removeListener(_onUpscaleScopeChanged);
     ImageDenoiseSettings.changes.removeListener(_onDenoiseChanged);
     MangaColorizer.changes.removeListener(_onMangaColorChanged);

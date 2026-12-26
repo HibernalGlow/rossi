@@ -5,6 +5,7 @@ import 'package:zephyr/main.dart';
 import 'package:zephyr/page/setting/real_sr/service/image_denoise_settings.dart';
 import 'package:zephyr/page/setting/real_sr/service/online_image_processing.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
+import 'package:zephyr/page/setting/real_sr/service/real_sr_force_upscale.dart';
 import 'package:zephyr/page/setting/real_sr/service/real_sr_settings.dart';
 import 'package:zephyr/reader/page_animation.dart';
 import 'package:zephyr/video/model/video_media_kind.dart' show isVideoName;
@@ -36,6 +37,8 @@ class _EnhancedOnlinePageState extends State<EnhancedOnlinePage> {
     ImageDenoiseSettings.changes.addListener(_reload);
     RealSrBookScope.changes.addListener(_reload);
     RealSrSettings.modelChanges.addListener(_reload);
+    RealSrSettings.thresholdChanges.addListener(_reload);
+    RealSrForceUpscale.instance.addListener(_reload);
     unawaited(_process());
   }
 
@@ -60,7 +63,11 @@ class _EnhancedOnlinePageState extends State<EnhancedOnlinePage> {
     }
     final book = widget.bookKey;
     try {
-      final path = await OnlineImageProcessing.process(source, bookKey: book);
+      final path = await OnlineImageProcessing.process(
+        source,
+        bookKey: book,
+        forceUpscale: RealSrForceUpscale.instance.enabled,
+      );
       if (!mounted ||
           generation != _generation ||
           widget.sourcePath != source ||
@@ -100,6 +107,8 @@ class _EnhancedOnlinePageState extends State<EnhancedOnlinePage> {
     ImageDenoiseSettings.changes.removeListener(_reload);
     RealSrBookScope.changes.removeListener(_reload);
     RealSrSettings.modelChanges.removeListener(_reload);
+    RealSrSettings.thresholdChanges.removeListener(_reload);
+    RealSrForceUpscale.instance.removeListener(_reload);
     super.dispose();
   }
 }

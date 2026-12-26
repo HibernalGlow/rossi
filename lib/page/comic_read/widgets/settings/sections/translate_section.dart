@@ -68,8 +68,6 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
   List<String> _readyWeights = const <String>[];
   List<String> _missingWeights = const <String>[];
   int _cacheCount = 0;
-  double _progress = 0;
-  bool _downloading = false;
 
   /// 目标语言常用档。存进来的值不在这里时也会被并进下拉 ——
   /// 否则用户填过的语言在列表里找不到，一改就等于悄悄换掉了。
@@ -87,16 +85,22 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
     unawaited(_load());
     // 完整设置页那边改了同一份配置，这一节得跟着变，别两处各说各话。
     OcrSettings.changes.addListener(_onSettingsChanged);
+    OcrModelDownloadController.instance.addListener(_onDownloadChanged);
   }
 
   @override
   void dispose() {
     OcrSettings.changes.removeListener(_onSettingsChanged);
+    OcrModelDownloadController.instance.removeListener(_onDownloadChanged);
     super.dispose();
   }
 
   void _onSettingsChanged() {
     if (mounted) unawaited(_load());
+  }
+
+  void _onDownloadChanged() {
+    if (mounted) setState(() {});
   }
 
   Future<void> _load() async {
@@ -158,33 +162,19 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
   }
 
   Future<void> _download() async {
-    setState(() {
-      _downloading = true;
-      _progress = 0;
-    });
-    OcrLog.add(
-      '${t.reader.startWeightsInReaderSettings}${_missingWeights.isEmpty ? t.reader.noMissingWeights : t.reader.missingWeightsCount(count: _missingWeights.join('、'))}',
+    final downloader = OcrModelDownloadController.instance;
+    final ok = await downloader.start(
+      profile: _profile,
+      withInpaint: !_skipInpaint,
+      sourceLabel: '阅读器设置',
     );
-    try {
-      await OcrModelDownloader.ensure(
-        profile: _profile,
-        withInpaint: !_skipInpaint,
-        onProgress: (received, total, file) {
-          if (!mounted || total <= 0) return;
-          setState(() => _progress = received / total);
-        },
-      );
-      OcrLog.add('权重下载完成');
-      if (mounted) showSuccessToast(t.ocr.downloadDone);
-    } catch (e) {
-      OcrLog.add('权重下载失败', error: e);
-      if (mounted) showErrorToast('${t.ocr.downloadFailed}: $e');
-    } finally {
-      if (mounted) {
-        setState(() => _downloading = false);
-        await _load();
-      }
+    if (!mounted) return;
+    if (ok) {
+      showSuccessToast(t.ocr.downloadDone);
+    } else if (downloader.lastError != null) {
+      showErrorToast('${t.ocr.downloadFailed}: ${downloader.lastError}');
     }
+    await _load();
   }
 
   Future<void> _clearCache() async {
@@ -453,36 +443,48 @@ class TranslateSettingsSectionState extends State<TranslateSettingsSection> {
             SettingsCardGroup(
               seed: expressiveBlobSeed('translate_model_group'),
               children: [
-                SettingsActionTile(
-                  title: weightReady
-                      ? t.ocr.weightsReady(count: _readyWeights.length)
-                      : t.ocr.weightsMissing(
-                          missing: _missingWeights.join('、'),
-                        ),
-                  subtitle: t.ocr.clearCacheSubtitle,
-                  icon: weightReady
-                      ? AppGlyphs.checkCircle
-                      : AppGlyphs.download,
-                  badgeTone: weightReady
-                      ? ExpressiveTone.primary
-                      : ExpressiveTone.warning,
-                  enabled: !_downloading,
-                  trailing: _downloading
-                      ? SizedBox(
-                          width: 96,
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(999),
-                            child: M3EProgressIndicator.linear(value: _progress <= 0 ? null : _progress, strokeWidth: 4),
-                          ),
-                        )
-                      : FilledButton.tonal(
-                          onPressed: _download,
-                          style: FilledButton.styleFrom(
-                            visualDensity: VisualDensity.compact,
-                            shape: const StadiumBorder(),
-                          ),
-                          child: Text(t.ocr.download),
-                        ),
+                Builder(
+                  builder: (context) {
+                    final downloader = OcrModelDownloadController.instance;
+                    final isDownloading = downloader.isDownloading;
+                    final progress = downloader.progress;
+                    return SettingsActionTile(
+                      title: weightReady
+                          ? t.ocr.weightsReady(count: _readyWeights.length)
+                          : t.ocr.weightsMissing(
+                              missing: _missingWeights.join('、'),
+                            ),
+                      subtitle: isDownloading
+                          ? '${downloader.currentFile.isNotEmpty ? downloader.currentFile : '正在下载'}（${downloader.progressPercent}%）'
+                          : t.ocr.clearCacheSubtitle,
+                      icon: weightReady
+                          ? AppGlyphs.checkCircle
+                          : AppGlyphs.download,
+                      badgeTone: weightReady
+                          ? ExpressiveTone.primary
+                          : ExpressiveTone.warning,
+                      enabled: !isDownloading,
+                      trailing: isDownloading
+                          ? SizedBox(
+                              width: 96,
+                              child: ClipRRect(
+                                borderRadius: BorderRadius.circular(999),
+                                child: M3EProgressIndicator.linear(
+                                  value: progress <= 0 ? null : progress,
+                                  strokeWidth: 4,
+                                ),
+                              ),
+                            )
+                          : FilledButton.tonal(
+                              onPressed: _download,
+                              style: FilledButton.styleFrom(
+                                visualDensity: VisualDensity.compact,
+                                shape: const StadiumBorder(),
+                              ),
+                              child: Text(t.ocr.download),
+                            ),
+                    );
+                  },
                 ),
               ],
             ),

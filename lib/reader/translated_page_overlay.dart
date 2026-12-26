@@ -1,10 +1,11 @@
+import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/widgets.dart';
 
 import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/page/comic_read/model/page_split.dart';
-import 'package:zephyr/service/ocr/translated_page_cache.dart';
+import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/translated_page_layer.dart';
 import 'package:zephyr/service/ocr/translated_page_renderer.dart';
 
@@ -25,12 +26,7 @@ import 'package:zephyr/service/ocr/translated_page_renderer.dart';
 /// 「翻译迁移到超分后的图上」到这一步才真的成立。谁上屏由 `resolvePageDisplaySource`
 /// 裁决，这里只画已经被选中的那一格。
 ///
-/// # 底图必须是擦干净的
-///
-/// 渲染台实测：译文叠在没擦字的原图上字压字率 0.085，叠在擦字底上 0.000。
-/// 所以这一层只该叠在**擦字底图**（或它的超分产物）上；而「这一页到底有没有
-/// 擦字底图」由控制器在 `_turnOn` 时按 `TranslatedPageCache.overlayReady` 判过一次，
-/// 这里只读它登记的结果 —— 两处各判一次就会在中间那一格画出半截译文。
+/// 控制器决定使用擦字底图还是免擦字模式。后者仅在文字框内绘制浅色衬底。
 class TranslatedPageOverlay extends StatefulWidget {
   const TranslatedPageOverlay({
     required this.pageIndex,
@@ -61,110 +57,110 @@ class TranslatedPageOverlay extends StatefulWidget {
   /// 为什么不做成全局单例：档名是**这本书 + 这份配置**的函数，换书不清就串页
   /// （本仓栽过两次，都是 per-book 状态住在单例里）—— 所以键里带档名，
   /// 而控制器的 `reset()` 会调 [clearCache] 把它整份丢掉。
-  static final Map<String, TranslatedPageLayer?> _cache = {};
+  static final Map<String, TranslatedPageLayer> _cache = {};
 
   static void clearCache() => _cache.clear();
 }
 
 class _TranslatedPageOverlayState extends State<TranslatedPageOverlay> {
+  late final TranslatedPageController _controller;
   TranslatedPageLayer? _layer;
-  String? _loadedKey;
+  String? _requestedKey;
+  int _request = 0;
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
+  void initState() {
+    super.initState();
+    _controller = TranslatedPageController.instance;
+    _controller.addListener(_onControllerChanged);
     _resolve();
+  }
+
+  @override
+  void dispose() {
+    _controller.removeListener(_onControllerChanged);
+    super.dispose();
+  }
+
+  void _onControllerChanged() {
+    if (_requestedKey == null &&
+        !_controller.isOverlayActive(widget.pageIndex)) {
+      return;
+    }
+    setState(_resolve);
   }
 
   @override
   void didUpdateWidget(TranslatedPageOverlay old) {
     super.didUpdateWidget(old);
-    if (old.pageIndex != widget.pageIndex ||
-        old.boxSize != widget.boxSize ||
-        old.slice != widget.slice) {
-      _resolve();
-    }
-  }
-
-  /// 控制器给得出档名才画。给不出（没按过「译」、或那一页走的是烘焙档）就是没叠层。
-  String? _key() {
-    final label = TranslatedPageController.instance.overlayLabelFor(
-      widget.pageIndex,
-    );
-    return label == null ? null : '$label/p${widget.pageIndex}';
+    _resolve();
   }
 
   void _resolve() {
-    final key = _key();
-    if (key == null) {
-      if (_layer != null || _loadedKey != null) {
-        _schedule(
-          () => setState(() {
-            _layer = null;
-            _loadedKey = null;
-          }),
-        );
+    final index = widget.pageIndex;
+    final label = _controller.overlayLabelFor(index);
+    final key = label == null ? null : '$label/p$index';
+    if (_requestedKey == key) return;
+
+    // 换页或关闭时同步撤下旧层。即使同一帧再次打开，旧请求也不能回写。
+    _requestedKey = key;
+    final request = ++_request;
+    _layer = key == null ? null : TranslatedPageOverlay._cache[key];
+    if (key != null && _layer == null) {
+      unawaited(_read(index, key, request));
+    }
+  }
+
+  Future<void> _read(int index, String key, int request) async {
+    try {
+      final layer = await _controller.loadLayerFor(index);
+      if (!mounted || request != _request) return;
+      if (layer == null || layer.boxes.isEmpty) {
+        OcrLog.add('${OcrLog.page(index)} 译文图层缺失、损坏或为空');
+        return;
       }
-      return;
+      await TranslatedPageRenderer.ensureFontLoaded();
+      if (!mounted || request != _request) return;
+      TranslatedPageOverlay._cache[key] = layer;
+      setState(() => _layer = layer);
+      final changed = layer.boxes
+          .where(
+            (box) =>
+                box.text.trim().isNotEmpty &&
+                box.text.trim() != box.source.trim(),
+          )
+          .length;
+      OcrLog.add(
+        '${OcrLog.page(index)} 译文图层已加载：$changed/${layer.boxes.length} 条非空且与原文不同',
+      );
+    } catch (error) {
+      if (mounted && request == _request) {
+        OcrLog.add('${OcrLog.page(index)} 译文图层加载失败', error: error);
+      }
     }
-    if (_loadedKey == key) return;
-    final hit = TranslatedPageOverlay._cache[key];
-    if (hit != null) {
-      _schedule(() => _adopt(key, hit));
-      return;
-    }
-    // 读盘放在帧之后：`didChangeDependencies` 里同步 setState 会当场炸。
-    _schedule(() async {
-      final loaded = await _read(key);
-      if (!mounted || _loadedKey == key) return;
-      _adopt(key, loaded);
-    });
-  }
-
-  void _schedule(void Function() body) =>
-      WidgetsBinding.instance.addPostFrameCallback((_) {
-        if (mounted) body();
-      });
-
-  Future<TranslatedPageLayer?> _read(String key) async {
-    final label = key.substring(0, key.lastIndexOf('/'));
-    final file = await TranslatedPageCache.layerFile(
-      label: label,
-      pageIndex: widget.pageIndex,
-    );
-    if (!file.existsSync()) return null;
-    // 解坏了返回 null，由裁决回落到别的来源 —— 不是拿半份数据硬画。
-    final layer = TranslatedPageLayer.tryDecode(await file.readAsString());
-    TranslatedPageOverlay._cache[key] = layer;
-    return layer;
-  }
-
-  void _adopt(String key, TranslatedPageLayer? layer) {
-    setState(() {
-      _loadedKey = key;
-      _layer = layer;
-    });
   }
 
   @override
   Widget build(BuildContext context) {
     final layer = _layer;
     // 没这一页的图层就一个 widget 都不留，而不是画一张空层挡命中测试。
-    if (layer == null || widget.boxSize.isEmpty) return const SizedBox.shrink();
-    // 「对比原图」开着就什么都不画：旁路屏蔽的是增强图轨，而这一层不占轨、
-    // 屏蔽不到它 —— 少这一句，用户按下对比原图看到的是「原图 + 中文」。
-    if (TranslatedPageController.instance.bypassesOriginalPreview) {
+    if (layer == null || widget.boxSize.isEmpty) {
       return const SizedBox.shrink();
     }
-    final useFallback = TranslatedPageController.instance.usesFallbackBackdrop(
-      widget.pageIndex,
-    );
-    return CustomPaint(
-      size: widget.boxSize,
-      painter: _OverlayPainter(
-        layer: layer,
-        slice: widget.slice,
-        fallbackFill: useFallback ? const ui.Color(0xEBFFFFFF) : null,
+    // 「对比原图」开着就什么都不画：旁路屏蔽的是增强图轨，而这一层不占轨、
+    // 屏蔽不到它 —— 少这一句，用户按下对比原图看到的是「原图 + 中文」。
+    if (_controller.bypassesOriginalPreview) {
+      return const SizedBox.shrink();
+    }
+    final useFallback = _controller.usesFallbackBackdrop(widget.pageIndex);
+    return IgnorePointer(
+      child: CustomPaint(
+        size: widget.boxSize,
+        painter: _OverlayPainter(
+          layer: layer,
+          slice: widget.slice,
+          fallbackFill: useFallback ? const ui.Color(0xEBFFFFFF) : null,
+        ),
       ),
     );
   }

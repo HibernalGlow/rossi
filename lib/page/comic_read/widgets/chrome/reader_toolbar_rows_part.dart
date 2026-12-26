@@ -273,7 +273,11 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
             cubit: cubit,
             tier: tier,
           ),
-        if (showUpscale) ReaderUpscaleStatusChip(availableWidth: chipWidth),
+        if (showUpscale)
+          ReaderUpscaleStatusChip(
+            availableWidth: chipWidth,
+            onOpenUpscaleDrawer: widget.onToggleUpscaleDrawer,
+          ),
         if (showTranslate) ...[
           ReaderTranslatedPageChip(availableWidth: chipWidth),
           ReaderOnlineTranslatedPageChip(availableWidth: chipWidth),
@@ -304,6 +308,8 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                                 gap: ReaderToolbarMetrics.gapWithinGroup,
                                 child: ReaderUpscaleStatusChip(
                                   availableWidth: chipWidth,
+                                  onOpenUpscaleDrawer:
+                                      widget.onToggleUpscaleDrawer,
                                 ),
                               ),
                             if (showTranslate) ...[
@@ -493,6 +499,7 @@ extension _ReaderToolbarRows on _ComicReadAppBarState {
                           gap: ReaderToolbarMetrics.gapWithinGroup,
                           child: ReaderUpscaleStatusChip(
                             availableWidth: chipWidth,
+                            onOpenUpscaleDrawer: widget.onToggleUpscaleDrawer,
                           ),
                         ),
                       if (showTranslate) ...[

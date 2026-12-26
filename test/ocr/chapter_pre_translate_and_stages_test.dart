@@ -18,8 +18,9 @@ import 'package:zephyr/service/ocr/translated_page_cache.dart';
 import 'package:zephyr/src/rust/api/ocr.dart';
 
 const _pathChannel = MethodChannel('plugins.flutter.io/path_provider');
-const _pageW = 320;
-const _pageH = 240;
+// 纯白 PNG 压缩率很高，尺寸需保证擦字底图通过缓存的最小文件大小检查。
+const _pageW = 800;
+const _pageH = 600;
 
 Future<Uint8List> _whitePng(int w, int h) async {
   final recorder = ui.PictureRecorder();
@@ -311,5 +312,113 @@ void main() {
     expect(controller.isCompleted, isTrue);
     expect(controller.doneCount, 4);
     expect(controller.failedCount, 0);
+  });
+
+  test('skipInpaint 模式二次构建命中缓存，且 stageStatus 正确报出 hasTranslation', () async {
+    final imagePath = await writePageImage(0);
+    var translateCalls = 0;
+
+    final builder = TranslatedPageBuilder(
+      analyze: (path, erasedPath, ep) async {
+        expect(erasedPath, isNull);
+        return OcrPageResult(
+          blocks: [_sampleBlock()],
+          pageWidth: _pageW,
+          pageHeight: _pageH,
+          detectMs: BigInt.from(8),
+          recognizeMs: BigInt.from(9),
+          inpaintMs: BigInt.from(0),
+          erasedPath: null,
+          stageEps: const OcrStageEps(
+            detect: 'cpu',
+            recognize: 'cpu',
+            inpaint: null,
+          ),
+        );
+      },
+      translate: (texts, cfg) async {
+        translateCalls++;
+        return texts.map((t) => '你好:$t').toList();
+      },
+    );
+
+    final first = await builder.build(
+      imagePath: imagePath,
+      pageIndex: 0,
+      config: config,
+      skipInpaint: true,
+    );
+    expect(first.fromCache, isFalse);
+    expect(first.hasText, isTrue);
+    expect(translateCalls, 1);
+
+    final stageKey = await TranslatedPageCache.describeOcrStage(
+      cacheScope: config.cacheScope,
+    );
+    final described = await TranslatedPageCache.describe(config: config);
+    final statusWithSkip = await TranslatedPageCache.stageStatus(
+      stageLabel: stageKey.label,
+      translateLabel: described.label,
+      pageIndex: 0,
+      skipInpaint: true,
+    );
+    expect(statusWithSkip.hasTranslation, isTrue);
+
+    final second = await builder.build(
+      imagePath: imagePath,
+      pageIndex: 0,
+      config: config,
+      skipInpaint: true,
+    );
+    expect(second.fromCache, isTrue);
+    expect(second.hasText, isTrue);
+    expect(second.overlayNeedsBase, isFalse);
+    expect(translateCalls, 1);
+  });
+
+  test('整章预翻译在 translate 阶段完成页后触发 onPageTranslated 回调', () async {
+    final imagePath = await writePageImage(0);
+    final track = OnlineTranslatedPageTrack.forTest()
+      ..registerChapter(
+        scope: 'ptilo|work-cb|ch-1',
+        totalPages: 1,
+        pagePathResolver: (_) async => imagePath,
+      );
+    final input = OnlineTranslatedPageInput(track);
+
+    final builder = TranslatedPageBuilder(
+      analyze: (path, erasedPath, ep) async => OcrPageResult(
+        blocks: [_sampleBlock()],
+        pageWidth: _pageW,
+        pageHeight: _pageH,
+        detectMs: BigInt.from(4),
+        recognizeMs: BigInt.from(5),
+        inpaintMs: BigInt.from(0),
+        erasedPath: null,
+        stageEps: const OcrStageEps(
+          detect: 'cpu',
+          recognize: 'cpu',
+          inpaint: null,
+        ),
+      ),
+      translate: (texts, cfg) async => texts.map((t) => '译:$t').toList(),
+    );
+
+    final shownPages = <int>[];
+    final controller = ChapterPreTranslateController.forTest(
+      builder: builder,
+      loadConfig: () async => config.copyWith(cacheScope: track.scope),
+      loadSkipInpaint: () async => true,
+    );
+
+    await controller.start(
+      source: input,
+      totalPages: 1,
+      startIndex: 0,
+      targetStage: TranslationPreprocessStage.translate,
+      onPageTranslated: (pageIndex) => shownPages.add(pageIndex),
+    );
+    expect(controller.isCompleted, isTrue);
+    expect(shownPages, [0]);
   });
 }

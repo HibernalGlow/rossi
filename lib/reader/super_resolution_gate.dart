@@ -60,12 +60,17 @@ SuperResolutionUpscaleGateResult evaluateSuperResolutionUpscaleGate({
   required int targetWidth,
   required int targetHeight,
   required int scaleFactor,
+  bool force = false,
 }) {
-  if (sourceWidth <= 0 ||
-      sourceHeight <= 0 ||
-      targetWidth <= 0 ||
-      targetHeight <= 0 ||
-      scaleFactor < 1) {
+  if (sourceWidth <= 0 || sourceHeight <= 0 || scaleFactor < 1) {
+    return const SuperResolutionUpscaleGateResult(
+      decision: SuperResolutionUpscaleGateDecision.skipInvalidDimensions,
+      fittedDisplayWidth: 0,
+      fittedDisplayHeight: 0,
+      outputPixels: 0,
+    );
+  }
+  if (!force && (targetWidth <= 0 || targetHeight <= 0)) {
     return const SuperResolutionUpscaleGateResult(
       decision: SuperResolutionUpscaleGateDecision.skipInvalidDimensions,
       fittedDisplayWidth: 0,
@@ -74,15 +79,31 @@ SuperResolutionUpscaleGateResult evaluateSuperResolutionUpscaleGate({
     );
   }
 
-  final double fitScale = math.min(
-    targetWidth / sourceWidth,
-    targetHeight / sourceHeight,
-  );
-  final int displayW = math.max(1, (sourceWidth * fitScale).round());
-  final int displayH = math.max(1, (sourceHeight * fitScale).round());
   final int outW = sourceWidth * scaleFactor;
   final int outH = sourceHeight * scaleFactor;
   final int outPixels = outW * outH;
+  final int displayW;
+  final int displayH;
+  if (targetWidth > 0 && targetHeight > 0) {
+    final double fitScale = math.min(
+      targetWidth / sourceWidth,
+      targetHeight / sourceHeight,
+    );
+    displayW = math.max(1, (sourceWidth * fitScale).round());
+    displayH = math.max(1, (sourceHeight * fitScale).round());
+  } else {
+    displayW = sourceWidth;
+    displayH = sourceHeight;
+  }
+
+  if (force) {
+    return SuperResolutionUpscaleGateResult(
+      decision: SuperResolutionUpscaleGateDecision.run,
+      fittedDisplayWidth: displayW,
+      fittedDisplayHeight: displayH,
+      outputPixels: outPixels,
+    );
+  }
 
   if (displayW * 10 < sourceWidth * 11 && displayH * 10 < sourceHeight * 11) {
     return SuperResolutionUpscaleGateResult(

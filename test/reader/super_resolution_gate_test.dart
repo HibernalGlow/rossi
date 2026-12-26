@@ -121,5 +121,64 @@ void main() {
       expect(kSwinUnetTileSize, 384);
       expect(kSwinUnetContextOverlap, 64);
     });
+
+    test('force: true 绕过 1.1x 增益门控与 48 MP 输出上限，但保留非法尺寸保护', () {
+      final lowGainForced = evaluateSuperResolutionUpscaleGate(
+        sourceWidth: 1600,
+        sourceHeight: 2400,
+        targetWidth: 1200,
+        targetHeight: 1800,
+        scaleFactor: 2,
+        force: true,
+      );
+      expect(lowGainForced.decision, SuperResolutionUpscaleGateDecision.run);
+      expect(lowGainForced.shouldRun, isTrue);
+
+      final hugeForced = evaluateSuperResolutionUpscaleGate(
+        sourceWidth: 2000,
+        sourceHeight: 3000,
+        targetWidth: 3840,
+        targetHeight: 5400,
+        scaleFactor: 4,
+        force: true,
+      );
+      expect(hugeForced.decision, SuperResolutionUpscaleGateDecision.run);
+      expect(hugeForced.outputPixels, 96000000);
+
+      final zeroTargetForced = evaluateSuperResolutionUpscaleGate(
+        sourceWidth: 1200,
+        sourceHeight: 1600,
+        targetWidth: 0,
+        targetHeight: 0,
+        scaleFactor: 2,
+        force: true,
+      );
+      expect(zeroTargetForced.decision, SuperResolutionUpscaleGateDecision.run);
+      expect(zeroTargetForced.fittedDisplayWidth, 1200);
+      expect(zeroTargetForced.fittedDisplayHeight, 1600);
+
+      expect(
+        evaluateSuperResolutionUpscaleGate(
+          sourceWidth: 0,
+          sourceHeight: 1000,
+          targetWidth: 1200,
+          targetHeight: 1600,
+          scaleFactor: 2,
+          force: true,
+        ).decision,
+        SuperResolutionUpscaleGateDecision.skipInvalidDimensions,
+      );
+      expect(
+        evaluateSuperResolutionUpscaleGate(
+          sourceWidth: 1000,
+          sourceHeight: 1000,
+          targetWidth: 1200,
+          targetHeight: 1600,
+          scaleFactor: 0,
+          force: true,
+        ).decision,
+        SuperResolutionUpscaleGateDecision.skipInvalidDimensions,
+      );
+    });
   });
 }

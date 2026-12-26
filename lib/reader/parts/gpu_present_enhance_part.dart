@@ -70,6 +70,7 @@ extension GpcEnhancePart on GpuPresentController {
     // （原图尺寸与模型无关，连「量过」的痕迹一起留着）。
     _mutate(() {
       _pagePhases.clear();
+      _pageSkipReasons.clear();
       _pageEnhancedSizes.clear();
       _enhancedSizeProbed.clear();
       _pageStatusRevision++;
@@ -165,11 +166,78 @@ extension GpcEnhancePart on GpuPresentController {
 
   /// 写入一页的阶段。同值不写 —— 免得流水线里的重复打点变成一次界面重建。
   void _markPhase(int index, SuperResolutionPagePhase phase) {
+    if (phase != SuperResolutionPagePhase.skipped) {
+      _pageSkipReasons.remove(index);
+    }
     if (_pagePhases[index] == phase) return;
     _mutate(() {
       _pagePhases[index] = phase;
       _pageStatusRevision++;
     });
+  }
+
+  void _markSkipped(int index, String reason) {
+    _upscaleAttempts[index] = GpuPresentController._maxUpscaleAttempts;
+    _mutate(() {
+      _pageSkipReasons[index] = reason;
+      _pagePhases[index] = SuperResolutionPagePhase.skipped;
+      _pageStatusRevision++;
+    });
+  }
+
+  void _clearSkippedPagesForReeval() {
+    final skipped = <int>[
+      for (final entry in _pagePhases.entries)
+        if (entry.value == SuperResolutionPagePhase.skipped) entry.key,
+    ];
+    if (skipped.isEmpty) return;
+    _mutate(() {
+      for (final index in skipped) {
+        _pagePhases.remove(index);
+        _pageSkipReasons.remove(index);
+        _upscaleAttempts.remove(index);
+      }
+      _pageStatusRevision++;
+    });
+  }
+
+  void _onForceUpscaleChanged() {
+    if (_disposed) return;
+    SuperResolutionLog.add('临时强制超分开关=$isForceUpscaleEnabled');
+    if (_isDenoiseEnabled && !_isUpscaleEnabled) {
+      _onModelChanged();
+      return;
+    }
+    _enhancementEpoch++;
+    _enhancementQueue.clear();
+    _clearSkippedPagesForReeval();
+    _mutate(() => _pageStatusRevision++);
+    final Future<void> operation = _upscaleToggleQueue.then(
+      (_) => _setUpscaleEnabled(),
+    );
+    _upscaleToggleQueue = operation.catchError((_) {});
+  }
+
+  void _onThresholdChanged() {
+    if (_disposed) return;
+    _enhancementEpoch++;
+    _enhancementQueue.clear();
+    _clearSkippedPagesForReeval();
+    final source = _lastPushedSource;
+    final index = _pushedIndex;
+    if (_enhancementEnabled &&
+        _pushedPath != null &&
+        index != null &&
+        source != null) {
+      unawaited(
+        _scheduleEnhancements(
+          source,
+          index,
+          _pushedWidth ?? 0,
+          _pushedHeight ?? 0,
+        ),
+      );
+    }
   }
 
   /// 记下一页的原图尺寸（量到了才记）。
@@ -206,6 +274,7 @@ extension GpcEnhancePart on GpuPresentController {
   /// 必须在 `_mutate` 里调 —— 它要顺带把版本号推一格，界面才知道要重新读。
   void _resetPageStatus() {
     _pagePhases.clear();
+    _pageSkipReasons.clear();
     _pageSourceSizes.clear();
     _pageEnhancedSizes.clear();
     _sourceSizeProbed.clear();
@@ -296,7 +365,7 @@ extension GpcEnhancePart on GpuPresentController {
       // 已落盘的当前页不排在正在执行的预超分后面：直接恢复增强轨。
       final cacheKey = await ImageDenoiseSettings.cacheKey(
         denoise: _isDenoiseEnabled,
-        upscale: _isUpscaleEnabled,
+        upscale: isEffectiveUpscaleEnabled,
         upscaleKey: await RealSrSettings.loadCacheKey(),
       );
       if (!isCurrent()) return;

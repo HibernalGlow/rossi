@@ -102,7 +102,11 @@ abstract final class OnlineImageProcessing {
     originalPreview.value = (bookKey, value);
   }
 
-  static Future<String?> process(String sourcePath, {String? bookKey}) async {
+  static Future<String?> process(
+    String sourcePath, {
+    String? bookKey,
+    bool forceUpscale = false,
+  }) async {
     final trimmed = sourcePath.trim();
     if (trimmed.isEmpty) return null;
     final uri = Uri.tryParse(trimmed);
@@ -121,7 +125,8 @@ abstract final class OnlineImageProcessing {
     final colorJob = await MangaColorizer.active();
     final colorize = colorJob != null;
     final bookUpscaleEnabled = await RealSrBookScope.enabledFor(bookKey);
-    var upscale = bookUpscaleEnabled;
+    final effectiveUpscaleEnabled = bookUpscaleEnabled || forceUpscale;
+    var upscale = effectiveUpscaleEnabled;
     final descriptor = await loadActiveEnhancementDescriptor();
     final sourceSize = await RealSrSuperResolution.imageSizeOf(sourcePath);
 
@@ -149,7 +154,7 @@ abstract final class OnlineImageProcessing {
         : null;
     var tileSize = await RealSrSettings.loadTileSize();
     String? skipReason;
-    if (upscale && !denoise) {
+    if (upscale && !denoise && !forceUpscale) {
       final conditional = await RealSrSettings.loadConditionalEnabled();
       if (conditional) {
         final decision = await RealSrSuperResolution.decidePolicy(
@@ -184,7 +189,7 @@ abstract final class OnlineImageProcessing {
         bookKey,
         OnlineImageEnhancementSnapshot(
           phase: SuperResolutionPagePhase.skipped,
-          upscaleEnabled: bookUpscaleEnabled,
+          upscaleEnabled: effectiveUpscaleEnabled,
           denoiseEnabled: false,
           sourceSize: sourceSize,
           upscaleModelLabel: descriptor.upscaleModelLabel,
@@ -203,7 +208,7 @@ abstract final class OnlineImageProcessing {
       bookKey,
       OnlineImageEnhancementSnapshot(
         phase: SuperResolutionPagePhase.running,
-        upscaleEnabled: bookUpscaleEnabled,
+        upscaleEnabled: effectiveUpscaleEnabled,
         denoiseEnabled: denoise,
         sourceSize: sourceSize,
         denoisedSize: denoise ? sourceSize : null,
@@ -280,7 +285,7 @@ abstract final class OnlineImageProcessing {
           bookKey,
           OnlineImageEnhancementSnapshot(
             phase: SuperResolutionPagePhase.failed,
-            upscaleEnabled: bookUpscaleEnabled,
+            upscaleEnabled: effectiveUpscaleEnabled,
             denoiseEnabled: denoise,
             sourceSize: sourceSize,
             upscaleModelLabel: descriptor.upscaleModelLabel,
@@ -299,7 +304,7 @@ abstract final class OnlineImageProcessing {
         bookKey,
         OnlineImageEnhancementSnapshot(
           phase: SuperResolutionPagePhase.applied,
-          upscaleEnabled: bookUpscaleEnabled,
+          upscaleEnabled: effectiveUpscaleEnabled,
           denoiseEnabled: denoise,
           upscaleApplied: upscale,
           denoiseApplied: denoise,
@@ -320,7 +325,7 @@ abstract final class OnlineImageProcessing {
         bookKey,
         OnlineImageEnhancementSnapshot(
           phase: SuperResolutionPagePhase.failed,
-          upscaleEnabled: bookUpscaleEnabled,
+          upscaleEnabled: effectiveUpscaleEnabled,
           denoiseEnabled: denoise,
           sourceSize: sourceSize,
           upscaleModelLabel: descriptor.upscaleModelLabel,

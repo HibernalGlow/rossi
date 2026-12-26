@@ -9,10 +9,11 @@ import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/reader/translated_page_status.dart';
+import 'package:zephyr/service/ocr/ocr_model_downloader.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/widgets/toast.dart';
 
-/// 顶栏上的本地漫画「译文」连接胶囊（对齐 `ReaderUpscaleStatusChip` 展开面板交互）。
+/// 顶栏上的本地漫画「译文」单胶囊（对齐 `ReaderUpscaleStatusChip` 展开面板与手势交互）。
 class ReaderTranslatedPageChip extends StatelessWidget {
   const ReaderTranslatedPageChip({
     super.key,
@@ -39,14 +40,7 @@ class ReaderTranslatedPageChip extends StatelessWidget {
         final index = context.select<ReaderCubit, int>(
           (c) => c.state.currentSlot,
         );
-        final state = translatedPageChipState(
-          phase: controller.phase,
-          phaseIndex: controller.index,
-          index: index,
-          owned: controller.isOwned(index) || controller.isOverlayActive(index),
-          bypassed: presenter.isOriginalPreview,
-        );
-        return _build(context, controller, source, presenter, index, state);
+        return _build(context, controller, source, presenter, index);
       },
     );
   }
@@ -57,8 +51,15 @@ class ReaderTranslatedPageChip extends StatelessWidget {
     PageSource source,
     GpuPresentController presenter,
     int index,
-    TranslatedPageChipState state,
   ) {
+    TranslatedPageChipState readState() => translatedPageChipState(
+      phase: controller.phase,
+      phaseIndex: controller.index,
+      index: index,
+      owned: controller.isOwned(index) || controller.isOverlayActive(index),
+      bypassed: presenter.isOriginalPreview,
+    );
+    final state = readState();
     final display = translatedPageDisplayOf(
       overlayLabel: controller.overlayLabelFor(index),
     );
@@ -79,6 +80,18 @@ class ReaderTranslatedPageChip extends StatelessWidget {
       source: source,
       isOnline: false,
       cacheScope: cacheScope,
+      stateListenable: presenter,
+      stateBuilder: readState,
+      displayBuilder: () => translatedPageDisplayOf(
+        overlayLabel: controller.overlayLabelFor(index),
+      ),
+      onShowTranslatedPage: (pageIndex) async {
+        await controller.ensureShown(
+          source: source,
+          presenter: TranslatedPagePresenter.of(presenter),
+          index: pageIndex,
+        );
+      },
       onEditTranslation: canEdit
           ? () => showReaderTranslationEditor(
               context: context,
@@ -87,7 +100,12 @@ class ReaderTranslatedPageChip extends StatelessWidget {
             )
           : null,
       onToggleCurrentPage: () async {
-        switch (translatedPageTapFor(state)) {
+        final downloader = OcrModelDownloadController.instance;
+        if (downloader.isDownloading) {
+          showInfoToast('OCR 权重下载中（${downloader.progressPercent}%），请稍候');
+          return;
+        }
+        switch (translatedPageTapFor(readState())) {
           case TranslatedPageTap.wait:
             showInfoToast(
               controller.notice.isNotEmpty

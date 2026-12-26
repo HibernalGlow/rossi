@@ -14,6 +14,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:zephyr/service/app_identity/freya_paths.dart';
 import 'package:zephyr/service/ocr/ocr_log.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/ocr/ocr_translate_engine.dart';
@@ -93,6 +94,18 @@ void main() {
   setUp(() async {
     SharedPreferences.setMockInitialValues({});
     root = await Directory.systemTemp.createTemp('rossi_ocr_engine_test_');
+    setFreyaSnapshotForTest(
+      FreyaStorageSnapshot.fromJson({
+        'status': 'active',
+        'project_root': root.path,
+        'database_dir': root.path,
+        'library_dir': root.path,
+        'shared_models_dir': root.path,
+        'config_dir': root.path,
+        'cache_dir': root.path,
+        'logs_dir': root.path,
+      }),
+    );
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(_pathChannel, (call) async => root.path);
   });
@@ -102,6 +115,7 @@ void main() {
     TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
         .setMockMethodCallHandler(AppleTranslateBackend.channel, null);
     await OcrLog.flush();
+    resetFreyaPathsForTest();
     await root.delete(recursive: true);
   });
 

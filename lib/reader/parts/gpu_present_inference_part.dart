@@ -70,10 +70,12 @@ extension GpcInferencePart on GpuPresentController {
       final colorJob = _isMangaColorEnabled
           ? await MangaColorizer.active()
           : null;
+      final bool forceUpscale = isForceUpscaleEnabled;
+      final bool effectiveUpscale = isEffectiveUpscaleEnabled;
       final denoiseCacheKey = await ImageDenoiseSettings.cacheKey(
         denoise: _isDenoiseEnabled,
         options: denoiseOptions,
-        upscale: _isUpscaleEnabled,
+        upscale: effectiveUpscale,
         upscaleKey:
             engineProfile?.cacheKey ?? await RealSrSettings.loadCacheKey(),
       );
@@ -129,7 +131,7 @@ extension GpcInferencePart on GpuPresentController {
           baked == null &&
           source is LocalPageSource &&
           supportsMImageOnnx &&
-          (!_isUpscaleEnabled ||
+          (!effectiveUpscale ||
               engineProfile?.engine == SuperResolutionEngine.mimageOnnx);
       String? inputPath =
           hd?.cleanBasePath ?? baked ?? await source.getPageFilePath(index);
@@ -171,10 +173,11 @@ extension GpcInferencePart on GpuPresentController {
       // 用户显式选择两段链时，两段都必须执行；否则缓存键声称包含超分，
       // 实际却因自动阈值只存了 1x 降噪图。
       final isConditional =
-          _isUpscaleEnabled &&
+          effectiveUpscale &&
+          !forceUpscale &&
           !_isDenoiseEnabled &&
           await RealSrSettings.loadConditionalEnabled();
-      var shouldUpscaleNow = _isUpscaleEnabled;
+      var shouldUpscaleNow = effectiveUpscale;
       // 条件超分命中时按那条条件的分块走；没开条件才用全局那份。
       // 这条链路以前**两个都不传**，`upscale` 就用签名默认 0 跑了，
       // 于是设置页改分块大小对阅读器实时超分从来没有作用过。
@@ -200,41 +203,48 @@ extension GpcInferencePart on GpuPresentController {
               : '原因：${decision.reason}';
           SuperResolutionLog.add('第 ${index + 1} 页：条件超分判定跳过；$desc');
           if (!_isDenoiseEnabled) {
-            _upscaleAttempts[index] = GpuPresentController._maxUpscaleAttempts;
-            _markPhase(index, SuperResolutionPagePhase.skipped);
+            _markSkipped(index, desc);
             return;
           }
         }
         // `tileSize == null` 是策略侧「这条条件不分块」的表示，落到引擎就是 0。
         conditionTileSize = decision.tileSize;
-      } else if (_isUpscaleEnabled && !_isDenoiseEnabled) {
+      } else if (effectiveUpscale && !forceUpscale && !_isDenoiseEnabled) {
         if (!await RealSrSuperResolution.shouldUpscale(
           policyInputPath,
           knownSize: inputSize,
         )) {
           if (!acceptsWork()) return;
           shouldUpscaleNow = false;
+          final thresholdLabel = RealSrSettings.effectiveThreshold(
+            await RealSrSettings.loadResolutionThreshold(),
+          ).label;
+          if (!acceptsWork()) return;
+          final reason = inputSize == null
+              ? '无法解析原图尺寸'
+              : '原图已达阈值 $thresholdLabel';
           SuperResolutionLog.add('第 ${index + 1} 页：达到设置的分辨率阈值或无法解析尺寸，跳过超分。');
           if (!_isDenoiseEnabled) {
-            _upscaleAttempts[index] = GpuPresentController._maxUpscaleAttempts;
-            _markPhase(index, SuperResolutionPagePhase.skipped);
+            _markSkipped(index, reason);
             return;
           }
         }
       }
+      if (forceUpscale && shouldUpscaleNow) {
+        SuperResolutionLog.add('第 ${index + 1} 页：临时强制超分已开启，无视自动跳过与阈值限制。');
+      }
       if (shouldUpscaleNow &&
           !_isDenoiseEnabled &&
           inputSize != null &&
-          targetW > 0 &&
-          targetH > 0) {
-        final rawScale = engineProfile?.scale ?? 4;
-        final gateScale = rawScale > 0 ? rawScale : 2;
+          (forceUpscale || (targetW > 0 && targetH > 0))) {
+        final gateScale = engineProfile?.scale ?? 4;
         final gate = evaluateSuperResolutionUpscaleGate(
           sourceWidth: inputSize.width.round(),
           sourceHeight: inputSize.height.round(),
           targetWidth: targetW,
           targetHeight: targetH,
           scaleFactor: gateScale,
+          force: forceUpscale,
         );
         if (!gate.shouldRun) {
           shouldUpscaleNow = false;
@@ -250,8 +260,7 @@ extension GpcInferencePart on GpuPresentController {
             SuperResolutionUpscaleGateDecision.run => '',
           };
           SuperResolutionLog.add('第 ${index + 1} 页：超分门控跳过；$reason');
-          _upscaleAttempts[index] = GpuPresentController._maxUpscaleAttempts;
-          _markPhase(index, SuperResolutionPagePhase.skipped);
+          _markSkipped(index, reason);
           return;
         }
       }

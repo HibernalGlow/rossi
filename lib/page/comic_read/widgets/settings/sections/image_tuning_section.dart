@@ -1,5 +1,10 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:venire_design_system/venire_design_system.dart'
+    show
+        VenireMetaphorSegmentedSlider,
+        VenireMetaphorStop,
+        VenireMetaphorVariant;
 import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/icons/icons.dart';
@@ -57,21 +62,30 @@ class ImageTuningSection extends StatelessWidget {
             ),
             SettingsAnimatedCollapse(
               isExpanded: readSetting.readFilterEnabled,
-              child: SettingsSliderCard(
-                title: t.reader.filterIntensity,
-                icon: AppGlyphs.gradient,
-                value: readSetting.readFilterOpacityPercent.clamp(0, 100),
-                min: 0,
-                max: 100,
-                divisions: 100,
-                suffix: t.reader.percent,
-                onChanged: (value) {
-                  final percent = value.clamp(0, 100);
-                  globalSettingCubit.updateReadSetting(
-                    (current) =>
-                        current.copyWith(readFilterOpacityPercent: percent),
-                  );
-                },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: VenireMetaphorSegmentedSlider<int, int>(
+                  title: t.reader.filterIntensity,
+                  variant: VenireMetaphorVariant.dotMatrixDensity,
+                  selectedValue: _closestIntStop(
+                    readSetting.readFilterOpacityPercent,
+                    const [0, 15, 30, 45, 60, 80],
+                  ),
+                  stops: const [
+                    VenireMetaphorStop(value: 0, label: '0%', headline: '0', subtitle: '%'),
+                    VenireMetaphorStop(value: 15, label: '15%', headline: '15', subtitle: '%'),
+                    VenireMetaphorStop(value: 30, label: '30%', headline: '30', subtitle: '%'),
+                    VenireMetaphorStop(value: 45, label: '45%', headline: '45', subtitle: '%'),
+                    VenireMetaphorStop(value: 60, label: '60%', headline: '60', subtitle: '%'),
+                    VenireMetaphorStop(value: 80, label: '80%', headline: '80', subtitle: '%'),
+                  ],
+                  onChanged: (percent) {
+                    globalSettingCubit.updateReadSetting(
+                      (current) =>
+                          current.copyWith(readFilterOpacityPercent: percent),
+                    );
+                  },
+                ),
               ),
             ),
             SettingsSwitchTile(
@@ -89,20 +103,29 @@ class ImageTuningSection extends StatelessWidget {
             ),
             SettingsAnimatedCollapse(
               isExpanded: readSetting.einkOptimization,
-              child: SettingsSliderCard(
-                title: t.reader.einkDelay,
-                icon: AppGlyphs.hourglass,
-                value: readSetting.einkDelayMs.clamp(50, 500),
-                min: 50,
-                max: 500,
-                divisions: 45,
-                suffix: t.reader.milliseconds,
-                onChanged: (value) {
-                  final delayMs = value.clamp(50, 500);
-                  globalSettingCubit.updateReadSetting(
-                    (current) => current.copyWith(einkDelayMs: delayMs),
-                  );
-                },
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: VenireMetaphorSegmentedSlider<int, int>(
+                  title: t.reader.einkDelay,
+                  variant: VenireMetaphorVariant.morphTrail,
+                  selectedValue: _closestIntStop(
+                    readSetting.einkDelayMs,
+                    const [50, 100, 150, 200, 300, 500],
+                  ),
+                  stops: const [
+                    VenireMetaphorStop(value: 50, label: '50ms', headline: '50', subtitle: 'ms'),
+                    VenireMetaphorStop(value: 100, label: '100ms', headline: '100', subtitle: 'ms'),
+                    VenireMetaphorStop(value: 150, label: '150ms', headline: '150', subtitle: 'ms'),
+                    VenireMetaphorStop(value: 200, label: '200ms', headline: '200', subtitle: 'ms'),
+                    VenireMetaphorStop(value: 300, label: '300ms', headline: '300', subtitle: 'ms'),
+                    VenireMetaphorStop(value: 500, label: '500ms', headline: '500', subtitle: 'ms'),
+                  ],
+                  onChanged: (delayMs) {
+                    globalSettingCubit.updateReadSetting(
+                      (current) => current.copyWith(einkDelayMs: delayMs),
+                    );
+                  },
+                ),
               ),
             ),
           ],
@@ -110,4 +133,10 @@ class ImageTuningSection extends StatelessWidget {
       ],
     );
   }
+}
+
+int _closestIntStop(int value, List<int> stops) {
+  return stops.reduce(
+    (a, b) => (a - value).abs() <= (b - value).abs() ? a : b,
+  );
 }

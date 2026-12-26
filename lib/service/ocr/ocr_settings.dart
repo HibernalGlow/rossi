@@ -97,6 +97,9 @@ class OcrSettings {
   static final _changes = _OcrSettingsNotifier();
   static ChangeNotifier get changes => _changes;
 
+  /// 通知所有订阅翻译配置/权重状态的界面刷新（例如权重下载完成后）。
+  static void notifyChanges() => _changes.notify();
+
   /// 读配置。**没配齐就返回 null**，而不是返回一个发出去必然失败的配置 ——
   /// 阅读器据此弹「先去设置里填端点」，比抛一个 HTTP 错误友好。
   ///

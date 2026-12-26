@@ -212,6 +212,25 @@ void _translatedSrCases() {
       );
     });
 
+    test('force retries a skipped translation through the inference bridge', () async {
+      await baked.writeAsBytes(
+        image.encodePng(image.Image(width: 800, height: 600)),
+      );
+      expect(await publish(), isTrue);
+      await controller.setUpscaleEnabled(true);
+      await controller.enhancementsIdle;
+      expect(controller.currentPageUpscaleStatus.phase, SuperResolutionPagePhase.skipped);
+      expect(api.fileInputs, isEmpty);
+
+      addTearDown(RealSrForceUpscale.instance.reset);
+      RealSrForceUpscale.instance.setEnabled(true);
+      await _until(() => api.fileInputs.isNotEmpty);
+      await controller.enhancementsIdle;
+      expect(api.fileInputs, [baked.path]);
+      expect(api.archiveInputs, isEmpty);
+      expect(bridge.shownPaths.last, contains('translated_sr_'));
+    });
+
     test(
       'compact on: OCR sees the original and SR uses the new dimensions',
       () async {
@@ -228,6 +247,13 @@ void _translatedSrCases() {
           await fp.truncate(entry.value);
           await fp.close();
         }
+        // The compact image is 1040×1600. Give it >1.1× display gain so
+        // this case isolates the 1080px threshold from the viewport gate.
+        await controller.present(
+          source: source,
+          index: 0,
+          physicalSize: const Size(1300, 2000),
+        );
         const w = 1300, h = 2000;
         final pixels = image.Image(width: w, height: h)
           ..clear(image.ColorRgb8(255, 255, 255));

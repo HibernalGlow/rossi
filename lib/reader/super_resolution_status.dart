@@ -75,6 +75,7 @@ class SuperResolutionPageStatus {
     this.enhancedSize,
     this.denoiseEnabled = false,
     this.upscaleStageEnabled = true,
+    this.skipReason,
   });
 
   /// 页下标（0 起）。`-1` = 还没有当前页。
@@ -92,6 +93,7 @@ class SuperResolutionPageStatus {
   final Size? enhancedSize;
   final bool denoiseEnabled;
   final bool upscaleStageEnabled;
+  final String? skipReason;
 
   String get processName => denoiseEnabled
       ? (upscaleStageEnabled
@@ -131,6 +133,7 @@ SuperResolutionPageStatus resolveSuperResolutionStatus({
   Size? enhancedSize,
   bool denoiseEnabled = false,
   bool upscaleStageEnabled = true,
+  String? skipReason,
 }) {
   final SuperResolutionPagePhase phase;
   if (!platformSupported) {
@@ -149,6 +152,7 @@ SuperResolutionPageStatus resolveSuperResolutionStatus({
     enhancedSize: enhancedSize,
     denoiseEnabled: denoiseEnabled,
     upscaleStageEnabled: upscaleStageEnabled,
+    skipReason: skipReason,
   );
 }
 

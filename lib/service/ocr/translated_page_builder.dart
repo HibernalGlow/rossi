@@ -462,7 +462,12 @@ class TranslatedPageBuilder {
       if (force) continue;
       // 叠层档命中看的是图层与底，不是那张烤好的 PNG —— 这一档不写 PNG，
       // 按 PNG 判就永远 miss，每次上屏都要重跑那十几秒（等于把这一档的收益清零）。
-      final hit = retainErasedBase
+      final hit = skipInpaint
+          ? await TranslatedPageCache.hasLayer(
+              label: a.label,
+              pageIndex: pageIndex,
+            )
+          : retainErasedBase
           ? await TranslatedPageCache.overlayDisplayable(
               label: a.label,
               pageIndex: pageIndex,
@@ -479,12 +484,19 @@ class TranslatedPageBuilder {
         label: a.label,
         pageIndex: pageIndex,
       );
-      final hitPath = retainErasedBase
+      final hitPath = skipInpaint
+          ? imagePath
+          : retainErasedBase
           ? (base.existsSync() ? base.path : imagePath)
           : a.target.path;
+      final hitTag = skipInpaint
+          ? ' 轻量覆盖'
+          : retainErasedBase
+          ? ' 叠层'
+          : '';
       OcrLog.add(
         '$page 命中缓存（${clock.elapsedMilliseconds} ms 档=${a.config.engine.id}'
-        '${retainErasedBase ? " 叠层" : ""}）：${retainErasedBase ? hitPath : a.target.path}',
+        '$hitTag）：${(skipInpaint || retainErasedBase) ? hitPath : a.target.path}',
       );
       return TranslatedPage(
         path: hitPath,
@@ -493,6 +505,7 @@ class TranslatedPageBuilder {
         blockCount: 0,
         truncatedCount: 0,
         label: a.label,
+        overlayNeedsBase: false,
         elapsed: clock.elapsed,
       );
     }
