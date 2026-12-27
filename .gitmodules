@@ -1,0 +1,3 @@
+[submodule "vendor/rosier"]
+	path = vendor/rosier
+	url = https://github.com/nao1215/rosier.git
