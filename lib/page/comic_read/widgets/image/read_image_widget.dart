@@ -9,7 +9,6 @@ import 'package:zephyr/page/comic_read/widgets/image/reader_image_context_menu.d
 import 'package:zephyr/page/setting/real_sr/service/real_sr_book_scope.dart';
 import 'package:zephyr/reader/auto_trim_settings.dart';
 
-import 'package:auto_route/auto_route.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:zephyr/config/global/global_setting.dart';
@@ -22,8 +21,6 @@ import 'package:zephyr/page/comic_read/model/page_split.dart';
 import 'package:zephyr/page/comic_read/model/reader_presentation.dart';
 import 'package:zephyr/page/comic_read/widgets/magnifier/reader_magnifier_source.dart';
 import 'package:zephyr/type/enum.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
-import 'package:zephyr/config/router/router.gr.dart';
 import 'package:zephyr/i18n/strings.g.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/ambient_image_sampler.dart';
@@ -73,8 +70,10 @@ class ReadImageWidget extends StatefulWidget {
   /// `localIndex` 相同，老规则会把它们同时判成当前页 —— 两个 `ImageSurface` 一起
   /// 向唯一的 presenter 推帧，就是下面写过的「同一张 CVPixelBuffer 交替覆写 =
   /// 红黄闪」。槽位号是唯一的，按它判只会剩下一个驱动者。
-  /// 列模式与其它调用方不传，行为与今天逐字一致。
   final bool? slotIsCurrent;
+
+  /// 同一槽位并排显示多张图时，只有主图可以使用共享纹理。
+  final bool ownsSlotTexture;
 
   const ReadImageWidget({
     super.key,
@@ -87,6 +86,7 @@ class ReadImageWidget extends StatefulWidget {
     this.paintSize,
     this.slice = PageSlice.full,
     this.slotIsCurrent,
+    this.ownsSlotTexture = true,
   });
 
   @override
@@ -409,6 +409,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
               (widget.pictureInfo.extern['localIndex'] as int? ??
                       widget.index) ==
                   localIndex &&
+              widget.ownsSlotTexture &&
               (widget.slotIsCurrent ??
                   localIndex == context.read<ReaderCubit>().state.currentSlot),
           trimLayout: context.read<ImageSizeCubit>().trimLayout,
@@ -457,13 +458,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
       // 所以除了邻页自己解那张预览位图，还要补一个**只预取、不上屏**的入口
       // （`NeighborPagePrefetch`），让 native 侧把这一页的渲染帧也提前备好。
       //
-      // 但"提前解"还不够，它得**在用户翻过去之前解完**。连翻时纹理那条路来不及：
-      // 预取准入（`decide_prefetch_allowed`）在每次翻页后 100 ms 内一律拦住预取，
-      // 而一次 `prepare` 本身要 200–300 ms —— 于是每一页都成了"新图"，
-      // 翻过去现场解码，那一瞬两条路同时没料，透出阅读底色（也就是"黑一下"）。
-      // 位图这条是唯一不占那条串行队列的兜底，所以它的**到达时间**才是关键：
-      // 邻页按 `bitmapWidthScale` 缩小了解（见 `kNeighborBitmapWidthScale`），
-      // 先让那一半有像素，清晰度交给紧跟着的纹理帧。
+      // 滑动两侧与落页使用相同的物理宽度，避免先画半宽图再重解。
       final bool swipePreview = readSetting.swipePreviewEnabled;
       final Widget staticRoute =
           source != null && GpuPresentController.isPlatformSupported
@@ -492,16 +487,9 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                     verticalScroll: isColumn,
                     // 只有当前页推共享纹理：两个 slot 都推就是 Ping-Pong 拔河
                     // （同一张纹理被交替覆写）—— 那就是红黄闪的成因。
-                    drivesPresentation: isActiveSlot,
+                    drivesPresentation: isActiveSlot && widget.ownsSlotTexture,
                     // 关掉「翻页预览」即退回老行为：上屏成功就释放位图。
                     holdOwnBitmap: swipePreview,
-                    // 邻页那份位图是**翻页滑动那两半**的画面，它必须在用户翻过去的
-                    // 那一瞬间就位 —— 等一次 300–400 ms 的全宽解码等于没修。按
-                    // [kNeighborBitmapWidthScale] 缩小，先有像素，再让纹理帧换成全清。
-                    // 当前页那份是留给自己**退场**时画的，要清晰，不给系数。
-                    bitmapWidthScale: isActiveSlot
-                        ? 1.0
-                        : kNeighborBitmapWidthScale,
                     onIntrinsicSize: (size) => context
                         .read<ImageSizeCubit>()
                         .updateIntrinsicSize(cacheIndex, size),
@@ -511,7 +499,7 @@ class _ReadImageWidgetState extends State<ReadImageWidget> {
                     backgroundColor: backgroundColor,
                     foregroundColor: foregroundColor,
                   ),
-                if (!isActiveSlot)
+                if (!isActiveSlot && widget.ownsSlotTexture)
                   NeighborPagePrefetch(
                     source: source,
                     index: localIndex,

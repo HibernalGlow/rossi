@@ -1,9 +1,10 @@
-import 'package:shared_preferences/shared_preferences.dart';
+import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/image_surface.dart';
 import 'package:zephyr/reader/page_source.dart';
@@ -66,9 +67,6 @@ class _FakeSource implements PageSource {
   final String path = r'C:\fake\book.cbz';
 
   @override
-  String? get translationCacheScope => null;
-
-  @override
   final int pageCount = 3;
 
   /// 每次 `load` 的入参，按调用顺序记下来 —— 断言"请求了哪一页、按多宽解、什么许可"。
@@ -81,6 +79,7 @@ class _FakeSource implements PageSource {
   /// 而它**不是这一页的属性** —— 拿它当"这一页解不了"，下次翻到这里就是一片空白，
   /// 而且再也回不来。
   int cancelFirstLoads = 0;
+  Completer<void>? delay;
 
   @override
   List<PageRef> get pages => <PageRef>[
@@ -101,6 +100,7 @@ class _FakeSource implements PageSource {
     PageLoadIntent intent = PageLoadIntent.interactive,
   }) async {
     loads.add((index: index, targetWidth: targetWidth, intent: intent));
+    if (delay != null) await delay!.future;
     if (cancelFirstLoads > 0) {
       cancelFirstLoads--;
       return const PageLoadFailed(
@@ -164,7 +164,6 @@ Widget _host(
   GpuPresentController presenter, {
   bool drivesPresentation = true,
   bool holdOwnBitmap = false,
-  double bitmapWidthScale = 1.0,
   List<ImageSurfacePath>? paths,
 }) {
   return MaterialApp(
@@ -175,7 +174,6 @@ Widget _host(
         presenter: presenter,
         drivesPresentation: drivesPresentation,
         holdOwnBitmap: holdOwnBitmap,
-        bitmapWidthScale: bitmapWidthScale,
         onPathChanged: paths?.add,
       ),
     ),
@@ -216,7 +214,7 @@ void main() {
         1,
         presenter,
         drivesPresentation: false,
-        bitmapWidthScale: kNeighborBitmapWidthScale,
+        holdOwnBitmap: true,
         paths: paths,
       ),
     );
@@ -231,14 +229,49 @@ void main() {
     // 留的许可比这里多。
     expect(source.loads.single.index, 1);
     expect(source.loads.single.intent, PageLoadIntent.prefetch);
-    // 而且它按**缩小**的宽度解。这一份位图决定的是"翻页那一瞬有没有像素"：
-    // 视口宽全解要 300–400 ms，比连翻的间隔还长 —— 赶不上就透出阅读底色。
-    // 视口逻辑宽 200（物理 400）× 0.5 = 200。
+    expect(source.loads.single.targetWidth, 400);
+    final prepared = tester.widget<RawImage>(find.byType(RawImage)).image;
+    // 原始比例回传后，绘制宽度可能缩小，已解码的位图仍足够清晰。
+    tester.view.physicalSize = const Size(300, 600);
+    presenter.busy = true;
+    await tester.pumpWidget(_host(source, 1, presenter, holdOwnBitmap: true));
     expect(
-      source.loads.single.targetWidth,
-      200,
-      reason: '邻页按全宽解 ⇒ 翻页那一瞬还没解完 ⇒ 黑一下',
+      tester.widget<RawImage>(find.byType(RawImage)).image,
+      same(prepared),
     );
+    presenter.busy = false;
+    presenter.frame = null;
+    await tester.pumpWidget(_host(source, 1, presenter, holdOwnBitmap: true));
+    await tester.pumpAndSettle();
+    expect(find.byType(Texture), findsOneWidget);
+    expect(source.loads, hasLength(1), reason: '邻页转为当前页应复用同一份清晰位图');
+  });
+
+  testWidgets('邻页解码尚未返回时缩小视口，沿用在途的清晰位图', (tester) async {
+    tester.view.physicalSize = const Size(400, 600);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    final source = _FakeSource()..delay = Completer<void>();
+    final presenter = _FakePresenter();
+    addTearDown(presenter.dispose);
+    await tester.pumpWidget(
+      _host(
+        source,
+        1,
+        presenter,
+        drivesPresentation: false,
+        holdOwnBitmap: true,
+      ),
+    );
+    await tester.pump();
+    expect(source.loads.single.targetWidth, 400);
+    tester.view.physicalSize = const Size(300, 600);
+    await tester.pump();
+    await tester.pump();
+    source.delay!.complete();
+    await _flushDecode(tester, untilRawImage: true);
+    expect(find.byType(RawImage), findsOneWidget);
+    expect(source.loads, hasLength(1));
   });
 
   testWidgets('要自己上屏的那一页在兜底时按 interactive 取页，不排在预取后面', (

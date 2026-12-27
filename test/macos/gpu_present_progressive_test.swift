@@ -115,14 +115,30 @@ struct ProgressiveTests {
                 }
             }
         }
-        // 预取只存完整帧，后续显示命中缓存。
-        h.call("open", ["path": args[1]])
-        h.samples.removeAll()
-        h.call("prepare", ["index": 0])
-        precondition(h.samples.isEmpty)
-        h.call("show", ["index": 0])
-        let prepared = h.stats()
-        precondition(h.samples.count == 1 && prepared["metalFrameCacheHit"] as? Bool == true)
+        // 对照冷解的最终像素。预取不能换掉当前页，翻过去只发布一张完整帧。
+        for path in [args[1], args[2]] {
+            let target = Int(args[3])! >= 2 ? 1 : 0
+            h.call("open", ["path": path])
+            h.samples.removeAll()
+            h.call("show", ["index": target])
+            _ = h.stats()
+            let full = h.samples.last!.1
+
+            h.call("open", ["path": path])
+            if target > 0 {
+                h.call("show", ["index": 0])
+                _ = h.stats()
+            }
+            h.samples.removeAll()
+            h.call("prepare", ["index": target])
+            precondition(h.samples.isEmpty)
+            h.start = DispatchTime.now().uptimeNanoseconds
+            h.call("show", ["index": target])
+            let prepared = h.stats()
+            precondition(h.samples.count == 1 && h.samples[0].1 == full)
+            precondition(prepared["metalFrameCacheHit"] as? Bool == true)
+            print("prepared,\(target),\(path == args[1] ? "JXL" : "AVIF"),\(h.samples[0].0)")
+        }
 
         if Int(args[3])! >= 2 {
             h.call("open", ["path": args[1]])

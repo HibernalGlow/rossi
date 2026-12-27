@@ -2,7 +2,7 @@ import 'dart:async';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as p;
 import 'package:zephyr/gpu/gpu_present_bridge.dart';
 import 'package:zephyr/page/comic_read/model/page_split.dart';
@@ -23,24 +23,6 @@ import 'package:zephyr/reader/page_source.dart';
 ///   那两半的画面** —— 共享纹理只有一张、且归当前页用，滑动期间还没有谁
 ///   是"当前页"，两边都只能画自己那份位图。
 enum ImageSurfacePath { gpu, cpu }
-
-/// 非当前页那份位图的目标宽度系数（相对控件的物理宽度）。
-///
-/// # 为什么邻页那张要更小
-///
-/// 邻页那份位图的唯一用途是「翻页滑动时那两半里有画面」，而它**到达的时间**
-/// 直接决定翻页那一瞬是不是黑：视口宽全解一次要 300–400 ms（大头是过桥与
-/// `decodeImageFromPixels`，见 `_ensureCpuContent`），而**连翻的间隔只有两三百
-/// 毫秒** —— 全宽解注定赶不上。赶不上就是两条路同时没料，于是透出阅读底色
-/// （漫画默认黑底），也就是用户看到的那「黑一下」。
-///
-/// 面积按系数平方缩，过桥字节数跟着掉：0.5 ⇒ 位图只有 1/4 大、这一段降到
-/// 百毫秒以内，翻页那一瞬间就已经有像素可画。**买的是「先有画面」**，
-/// 代价只是滑动过程中那一份略糊 —— 它本来就在移动，且很快被全清的纹理帧换掉。
-///
-/// 当前页不吃这个系数（见 [ImageSurface.bitmapWidthScale] 的调用点）：
-/// 它那份位图是留给**自己退场**时用的，那时候要清晰。
-const double kNeighborBitmapWidthScale = 0.5;
 
 /// 一页的显示节点 —— 两条上屏路径在这里**收敛成一个**。
 ///
@@ -80,7 +62,6 @@ class ImageSurface extends StatefulWidget {
     required this.presenter,
     this.drivesPresentation = true,
     this.holdOwnBitmap = false,
-    this.bitmapWidthScale = 1.0,
     this.onPathChanged,
     this.onIntrinsicSize,
     this.onTrimResolved,
@@ -140,18 +121,6 @@ class ImageSurface extends StatefulWidget {
   /// 关掉即回到「上屏成功就释放位图」的老行为。
   final bool holdOwnBitmap;
 
-  /// 这一份位图的**目标宽度系数**（相对控件的物理宽度），见
-  /// [kNeighborBitmapWidthScale]。
-  ///
-  /// 1.0 = 与视口等宽。邻页传 [kNeighborBitmapWidthScale]，把自己那份位图的
-  /// 到达时间压进"翻页瞬间"以内；当前页保持 1.0，因为它那份是留给自己
-  /// **退场**时画的，那时候画面要清晰。
-  ///
-  /// 系数变了（邻页变当前页）会让 [_ImageSurfaceState._ensureCpuContent]
-  /// 按新宽度重解一次 —— 而重解期间**旧位图一直挂着**（`_cpuImage` 只在新图
-  /// 解好之后才换），所以那次升级不会制造空窗。
-  final double bitmapWidthScale;
-
   /// 通路变化时的通知。界面用它显示「现在走的是哪条路」。
   final ValueChanged<ImageSurfacePath>? onPathChanged;
 
@@ -166,7 +135,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
   ui.Image? _cpuImage;
 
   /// 已经解出来的位图属于哪个 `(来源, 页, 目标宽度)`。
-  /// 三者任一变了就得重解 —— 宽度也算进去，因为降采样解码的结果与宽度绑定。
+  /// 同页已有足够的像素时，尺寸上报引起的缩小可直接复用。
   PageSource? _loadedSource;
   int? _loadedIndex;
   int? _loadedWidth;
@@ -183,11 +152,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
   /// 在飞的裁边检测的代号。换页 / 重解之后过期结果整段作废。
   final _trimDetection = SurfaceTrimDetection();
 
-  /// 正在飞的那一次解码请求的目标。用来避免对**同一个目标**重复发请求；
-  /// 目标不同（用户翻页了）就照发不误 —— 靠 [_loadToken] 丢弃过期结果，
-  /// 而不是把新请求也挡在外面（那样会卡住不加载）。
-  PageSource? _loadingSource;
-  int? _loadingIndex;
+  /// 当前页在途请求的像素宽度。换页或取消时随 [_loadToken] 一起失效。
   int? _loadingWidth;
 
   /// 最近一次失败是不是已经报过（避免每帧重复请求同一个解不出来的页）。
@@ -249,7 +214,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
         oldWidget.index != widget.index) {
       // 换来源或翻页：失败记录不再适用，在飞的解码也要作废。
       // **必须立刻作废**，否则切页瞬间会拿旧序号的结果当新页画出来。
-      _loadToken++;
+      _invalidateCpuRequest();
       _failedSource = null;
       _failedIndex = null;
       _failureMessage = null;
@@ -287,7 +252,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
   void dispose() {
     AutoTrimSettings.options.removeListener(_onTrimOptionsChanged);
     widget.presenter.removeListener(_onPresenterChanged);
-    _loadToken++;
+    _invalidateCpuRequest();
     _trimDetection.reset();
     _cancelRetry?.cancel();
     _cancelRetry = null;
@@ -406,7 +371,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
         if (!widget.holdOwnBitmap) {
           // 兜底那张位图没有理由继续留着（单页可达 179 MB）。
           // 顺带作废在飞的那次兜底解码：GPU 路马上会拿画面，它回来时该自弃。
-          _loadToken++;
+          _invalidateCpuRequest();
           _releaseCpuImage();
           return;
         }
@@ -462,49 +427,37 @@ class _ImageSurfaceState extends State<ImageSurface> {
 
   // ───────────────────────── 兜底路 ─────────────────────────
 
-  /// 把当前页解成一张位图。
-  ///
-  /// 解码宽度按控件的**物理**宽度乘 [ImageSurface.bitmapWidthScale] 给，
-  /// 不给全尺寸：一页 44.8 MPix 解出 170.8 MB 位图、这一段要 1526 ms
-  /// （其中解码只占 17%，其余全是过桥与 `decodeImageFromPixels`）；
-  /// 给了宽度之后位图缩到几 MB，整段掉到 300–400 ms。降采样解码在这里**不是画质选项，
-  /// 是可用性前提**。
-  ///
-  /// 系数是第二层，只对**邻页**生效：它那份位图要在"用户翻过去的那一瞬间"就已就位，
-  /// 而 300–400 ms 比连翻的间隔还长。理由与推导见 [kNeighborBitmapWidthScale]。
+  void _invalidateCpuRequest() {
+    _loadToken++;
+    _loadingWidth = null;
+  }
+
+  /// 邻页与当前页使用相同的物理宽度。成为当前页时可以复用预取中或已就绪的
+  /// 位图，等共享纹理接手。仍按显示宽度降采样，避免常驻原图大小的 RGBA。
   Future<void> _ensureCpuContent(
     PageSource source,
     int index,
     Size physicalSize,
   ) async {
-    final int targetWidth = (physicalSize.width * widget.bitmapWidthScale)
-        .round();
+    final int targetWidth = physicalSize.width.round();
     if (targetWidth < 1) {
       return;
     }
     final bool alreadyLoaded =
         identical(_loadedSource, source) &&
         _loadedIndex == index &&
-        _loadedWidth == targetWidth &&
+        (_loadedWidth ?? 0) >= targetWidth &&
         _cpuImage != null;
     if (alreadyLoaded) {
       return;
     }
-    // 同一个目标已经在飞了就不重复发；目标不同则照发（见 [_loadingSource] 注释）。
-    final bool inFlight =
-        identical(_loadingSource, source) &&
-        _loadingIndex == index &&
-        _loadingWidth == targetWidth;
-    if (inFlight) {
-      return;
-    }
+    // 原图比例可能先由 GPU 返回，绘制区域缩小时继续等待同一份解码。
+    if ((_loadingWidth ?? 0) >= targetWidth) return;
     if (identical(_failedSource, source) && _failedIndex == index) {
       return;
     }
 
     final int? prevLoadedIndex = _loadedIndex;
-    _loadingSource = source;
-    _loadingIndex = index;
     _loadingWidth = targetWidth;
     final int token = ++_loadToken;
     try {
@@ -637,13 +590,7 @@ class _ImageSurfaceState extends State<ImageSurface> {
         _failureMessage = '解码第 ${index + 1} 页失败: $error';
       });
     } finally {
-      if (identical(_loadingSource, source) &&
-          _loadingIndex == index &&
-          _loadingWidth == targetWidth) {
-        _loadingSource = null;
-        _loadingIndex = null;
-        _loadingWidth = null;
-      }
+      if (token == _loadToken) _loadingWidth = null;
     }
   }
 

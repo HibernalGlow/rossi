@@ -1,4 +1,4 @@
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -24,11 +24,11 @@ void main() {
     final settings = GlobalSettingCubit();
     final reader = ReaderCubit();
     final sizes = ImageSizeCubit(
-      count: 1,
+      count: 2,
       defaultWidth: 800,
       defaultHeight: 960,
       sourceTag: 'local-fit-test',
-      pageKeys: const ['page'],
+      pageKeys: const ['page', 'page2'],
       chapterOrder: 0,
       hydrateOnInit: false,
       initialCache: {},
@@ -44,25 +44,27 @@ void main() {
       chapterOrder: 0,
       localPageIndex: 0,
     );
-    final item = ReadModeSlotItem(
-      entryIndex: 0,
+    ReadModeSlotItem itemFor(int index) => ReadModeSlotItem(
+      entryIndex: index,
       entry: ReadModeEntry.image(
-        doc: const Doc(
-          originalName: 'page.jpg',
-          path: '0',
+        doc: Doc(
+          originalName: 'page$index.jpg',
+          path: '$index',
           fileServer: '/local/book.zip',
-          id: '0',
-          extern: {'isLocalGpu': true, 'localIndex': 0},
+          id: '$index',
+          extern: {'isLocalGpu': true, 'localIndex': index},
         ),
         chapterId: 'chapter',
         chapterOrder: 0,
         chapterTitle: '',
-        chapterPageIndex: 0,
+        chapterPageIndex: index,
       ),
     );
 
+    final item = itemFor(0);
     Future<void> show([
       ReaderPresentation presentation = const ReaderPresentation(),
+      ReadModeDoublePageSlot? spread,
     ]) => tester.pumpWidget(
       MultiBlocProvider(
         providers: [
@@ -78,8 +80,8 @@ void main() {
             builder: (context) => buildReadModeSlot(
               context: context,
               slotIndex: 0,
-              singleItem: item,
-              doublePageSlot: null,
+              singleItem: spread == null ? item : null,
+              doublePageSlot: spread,
               axis: ReadModeAxis.row,
               containerWidth: 800,
               contentWidth: 800,
@@ -99,11 +101,13 @@ void main() {
 
     final image = find.byType(ReadImageWidget);
     await show();
+    final initialElement = tester.element(image);
     expect(tester.getSize(image), const Size(800, 1000));
 
     // 竖图顶到上下边界，横图顶到左右边界，另一维等比缩放。
     sizes.updateIntrinsicSize(cacheIndex, const Size(600, 1200));
     await tester.pumpAndSettle();
+    expect(tester.element(image), same(initialElement));
     expect(tester.getSize(image), const Size(500, 1000));
     expect(tester.getTopLeft(image), const Offset(150, 0));
 
@@ -124,6 +128,22 @@ void main() {
 
     await show(const ReaderPresentation());
     expect(tester.getSize(image), const Size(800, 400));
+    // 第二张图仍未知尺寸时，两张图均为当前页，只有一个纹理驱动者。
+    await show(
+      const ReaderPresentation(),
+      ReadModeDoublePageSlot.images(left: item, right: itemFor(1)),
+    );
+    final before = image.evaluate().toList();
+    expect(before, hasLength(2));
+    final widgets = tester.widgetList<ReadImageWidget>(image);
+    expect(widgets.every((page) => page.slotIsCurrent == true), isTrue);
+    expect(widgets.where((page) => page.ownsSlotTexture), hasLength(1));
+    sizes.updateIntrinsicSize(
+      resolveStableSizeCacheIndex(chapterOrder: 0, localPageIndex: 1),
+      const Size(600, 1200),
+    );
+    await tester.pumpAndSettle();
+    expect(image.evaluate(), orderedEquals(before));
     expect(tester.takeException(), isNull);
     await tester.pumpWidget(const SizedBox.shrink());
     await LocalReadSession.instance.dispose();

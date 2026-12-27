@@ -1,6 +1,6 @@
 import 'dart:async';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/page_source.dart';
 
@@ -29,8 +29,7 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
   static const int _maxAttempts = 30;
   static const Duration _retryDelay = Duration(milliseconds: 100);
 
-  int? _requestedIndex;
-  String? _requestedSize;
+  int _round = 0;
   Size? _target;
 
   Timer? _retry;
@@ -52,7 +51,8 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
       oldWidget.presenter.removeListener(_onPresenterChanged);
       widget.presenter.addListener(_onPresenterChanged);
     }
-    if (oldWidget.index != widget.index ||
+    if (!identical(oldWidget.presenter, widget.presenter) ||
+        oldWidget.index != widget.index ||
         !identical(oldWidget.source, widget.source)) {
       _resetRound();
     }
@@ -86,8 +86,7 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
   }
 
   void _resetRound() {
-    _requestedIndex = null;
-    _requestedSize = null;
+    _round++;
     _target = null;
     _attempts = 0;
     _accepted = false;
@@ -97,7 +96,7 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
   }
 
   Future<void> _attempt(Size physicalSize) async {
-    if (!mounted || _accepted || _inFlight) {
+    if (!mounted || _target != physicalSize || _accepted || _inFlight) {
       return;
     }
     // 当前页正在上屏时先挂起，等呈现器的事件通知立即补发；同时留一条定时重试
@@ -107,6 +106,7 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
       _scheduleRetry();
       return;
     }
+    final round = _round;
     _inFlight = true;
     final bool accepted;
     try {
@@ -118,7 +118,11 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
     } finally {
       _inFlight = false;
     }
-    if (!mounted || _target != physicalSize) {
+    if (!mounted) return;
+    if (round != _round) {
+      // 新布局的帧回调可能已被旧请求挡住，旧结果也不能替新目标确认成功。
+      final latest = _target;
+      if (latest != null) unawaited(_attempt(latest));
       return;
     }
     if (accepted) {
@@ -150,24 +154,18 @@ class _NeighborPagePrefetchState extends State<NeighborPagePrefetch> {
     final double devicePixelRatio = MediaQuery.devicePixelRatioOf(context);
     return LayoutBuilder(
       builder: (BuildContext context, BoxConstraints constraints) {
-        final Size physicalSize = Size(
-          constraints.maxWidth * devicePixelRatio,
-          constraints.maxHeight * devicePixelRatio,
+        final size = constraints.biggest * devicePixelRatio;
+        if (!size.isFinite || size.isEmpty) {
+          if (_target != null) _resetRound();
+          return const SizedBox.shrink();
+        }
+        final physicalSize = Size(
+          size.width.roundToDouble(),
+          size.height.roundToDouble(),
         );
-        final String sizeKey =
-            '${physicalSize.width.round()}x${physicalSize.height.round()}';
-        final bool alreadyRequested =
-            _requestedIndex == widget.index && _requestedSize == sizeKey;
-        if (!alreadyRequested &&
-            physicalSize.width >= 1 &&
-            physicalSize.height >= 1) {
-          _requestedIndex = widget.index;
-          _requestedSize = sizeKey;
+        if (_target != physicalSize && !physicalSize.isEmpty) {
+          _resetRound();
           _target = physicalSize;
-          _attempts = 0;
-          _accepted = false;
-          _waitingForPresentEnd = false;
-          _retry?.cancel();
           WidgetsBinding.instance.addPostFrameCallback((_) {
             if (!mounted) {
               return;

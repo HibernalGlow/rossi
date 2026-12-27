@@ -214,7 +214,7 @@ Widget _buildRowFrame({
         }
         return size.intrinsic == null && !size.resolved;
       });
-      final frame = awaitingSize
+      var frame = awaitingSize
           ? null
           : _frameOf(
               sizes: [
@@ -225,8 +225,21 @@ Widget _buildRowFrame({
               viewportHeight: viewportHeight,
               presentation: presentation,
             );
+      // 本地页在解码后才知道尺寸。始终使用同一棵 Positioned → 图片子树，
+      // 否则切出旧 Row 时会销毁刚预取好的位图、原生预取状态和动图探测结果。
+      if (awaitingSize &&
+          items.every((item) => item.entry.doc?.extern['isLocalGpu'] == true)) {
+        final panel = Size(contentWidth / items.length, viewportHeight);
+        frame = ReaderFrame(
+          pages: List.filled(
+            items.length,
+            ReaderPlacedPage(boxSize: panel, paintSize: panel, rotation: 0),
+          ),
+          size: Size(contentWidth, viewportHeight),
+        );
+      }
       // 帧里少了一页就意味着「这一帧里谁占哪儿」和条目顺序对不上了 —— 与其错配，
-      // 整帧退回按视口铺排；本地图片等待真实尺寸时也使用这条路径。
+      // 整帧退回按视口铺排。
       if (frame == null || frame.pages.length != items.length) {
         return _legacyRowSlot(
           context: context,
@@ -293,6 +306,7 @@ Widget _buildRowFrame({
               context: context,
               item: items[index],
               placed: placedPage,
+              ownsSlotTexture: index == 0,
               slotIndex: slotIndex,
               cacheIndex: cacheIndices[index],
               comicId: comicId,
@@ -379,19 +393,20 @@ ReaderFrame? _frameOf({
   );
 }
 
-/// 行模式：这一格是不是当前槽位。
+/// 这一格是不是当前槽位。
 ///
 /// 只能按槽位号判 —— 拆分后同一页的两半共享一个 `localIndex`，交给
 /// `ReadImageWidget` 自己按 `localIndex` 比 `currentSlot` 会把两半同时判成当前页，
 /// 于是两个 `ImageSurface` 一起推那一唯一张纹理（红黄闪）。
 /// 见 `ReadImageWidget.slotIsCurrent`。
-bool _rowSlotIsCurrent(BuildContext context, int slotIndex) =>
+bool _slotIsCurrent(BuildContext context, int slotIndex) =>
     context.select((ReaderCubit c) => c.state.currentSlot == slotIndex);
 
 Widget _page({
   required BuildContext context,
   required ReadModeSlotItem item,
   required ReaderPlacedPage placed,
+  required bool ownsSlotTexture,
   required int slotIndex,
   required int cacheIndex,
   required String comicId,
@@ -410,7 +425,8 @@ Widget _page({
     imageAlignment: presentation.fitMode.alignment,
     placed: placed,
     slice: item.slice,
-    slotIsCurrent: _rowSlotIsCurrent(context, slotIndex),
+    ownsSlotTexture: ownsSlotTexture,
+    slotIsCurrent: _slotIsCurrent(context, slotIndex),
   );
 }
 
@@ -461,7 +477,8 @@ Widget _legacyRowSlot({
           isColumn: false,
           imageAlignment: alignment,
           slice: items[i].slice,
-          slotIsCurrent: _rowSlotIsCurrent(context, slotIndex),
+          ownsSlotTexture: i == 0,
+          slotIsCurrent: _slotIsCurrent(context, slotIndex),
         ),
       ),
     );
@@ -640,6 +657,7 @@ Widget _buildColumnDoublePageImage({
               .max(leftHeight, rightHeight)
               .clamp(1.0, double.infinity);
 
+          final current = _slotIsCurrent(context, slotIndex);
           final leftChild = SizedBox(
             width: panelWidth,
             height: rowHeight,
@@ -647,6 +665,7 @@ Widget _buildColumnDoublePageImage({
                 ? buildReadModeImage(
                     context: context,
                     entry: left.entry,
+                    slotIsCurrent: current,
                     comicId: comicId,
                     from: from,
                     slotIndex: slotIndex,
@@ -666,6 +685,8 @@ Widget _buildColumnDoublePageImage({
                 ? buildReadModeImage(
                     context: context,
                     entry: right.entry,
+                    slotIsCurrent: current,
+                    ownsSlotTexture: left == null,
                     comicId: comicId,
                     from: from,
                     slotIndex: slotIndex,

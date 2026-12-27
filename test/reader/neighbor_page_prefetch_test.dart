@@ -1,6 +1,7 @@
+import 'dart:async';
 import 'dart:typed_data';
 
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:zephyr/reader/gpu_present_controller.dart';
 import 'package:zephyr/reader/neighbor_page_prefetch.dart';
@@ -15,9 +16,6 @@ import 'package:zephyr/reader/page_source.dart';
 class _FakeSource implements PageSource {
   @override
   final String path = r'C:\fake\book.cbz';
-
-  @override
-  String? get translationCacheScope => null;
 
   @override
   final int pageCount = 3;
@@ -60,6 +58,7 @@ class _FakePresenter extends GpuPresentController {
 
   /// 下一次 `prepareNeighbor` 回什么。
   bool accepted = true;
+  Completer<bool>? pending;
 
   /// 模拟「当前页正在上屏」。
   ///
@@ -83,7 +82,7 @@ class _FakePresenter extends GpuPresentController {
       width: physicalSize.width.round(),
       height: physicalSize.height.round(),
     ));
-    return accepted;
+    return pending?.future ?? accepted;
   }
 }
 
@@ -99,6 +98,29 @@ Widget _host(PageSource source, int index, GpuPresentController presenter) =>
     );
 
 void main() {
+  testWidgets('预取在途时换同尺寸页再调整尺寸，旧结果不会吞掉新目标', (tester) async {
+    final source = _FakeSource();
+    final presenter = _FakePresenter();
+    addTearDown(presenter.dispose);
+    addTearDown(tester.view.reset);
+    tester.view.physicalSize = const Size(800, 600);
+    final first = presenter.pending = Completer<bool>();
+    await tester.pumpWidget(_host(source, 1, presenter));
+    await tester.pumpWidget(_host(source, 2, presenter));
+    expect(presenter.prepares, hasLength(1));
+    final second = presenter.pending = Completer<bool>();
+    first.complete(true);
+    await tester.pump();
+    expect(presenter.prepares.last.index, 2);
+    tester.view.physicalSize = const Size(600, 800);
+    await tester.pump();
+    presenter.pending = null;
+    second.complete(true);
+    await tester.pump();
+    expect(presenter.prepares, hasLength(3));
+    expect(presenter.prepares.last, (index: 2, width: 600, height: 800));
+  });
+
   testWidgets('按控件的**物理**尺寸请求预取，且同一目标只发一次', (tester) async {
     tester.view.physicalSize = const Size(800, 600);
     tester.view.devicePixelRatio = 2.0;
@@ -145,11 +167,7 @@ void main() {
     // 两三百毫秒、一次 `prepare` 本身就要 200–300 ms，于是永远追不上。
     // 这里钉住"紧跟着就来第二次"，而不是一个固定的长间隔。
     await tester.pump(const Duration(milliseconds: 100));
-    expect(
-      presenter.prepares,
-      hasLength(3),
-      reason: '重试得比连翻的间隔更密，否则每一页都追不上',
-    );
+    expect(presenter.prepares, hasLength(3), reason: '重试得比连翻的间隔更密，否则每一页都追不上');
 
     // 30 次重试 × 100 ms = 3 s，与 Rust 侧预取 backstop 同一个量级。
     for (int i = 0; i < 40; i++) {

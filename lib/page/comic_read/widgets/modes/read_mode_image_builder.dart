@@ -35,6 +35,7 @@ Widget buildReadModeImage({
   ReaderPlacedPage? placed,
   PageSlice slice = PageSlice.full,
   bool? slotIsCurrent,
+  bool ownsSlotTexture = true,
 }) {
   if (entry.type != ReadModeEntryType.image ||
       entry.doc == null ||
@@ -78,6 +79,7 @@ Widget buildReadModeImage({
     paintSize: effectivePlaced?.paintSize,
     slice: slice,
     slotIsCurrent: slotIsCurrent,
+    ownsSlotTexture: ownsSlotTexture,
   );
 
   if (isVideo) return image;
