@@ -30,6 +30,7 @@ import 'package:zephyr/workspace/service/library_presentation_store.dart';
 part 'parts/sync_service_rossi_part.dart';
 part 'parts/sync_service_entrypoints_part.dart';
 part 'parts/sync_service_library_presentation_part.dart';
+part 'parts/sync_service_skwir_part.dart';
 
 const String _settingsSyncSchemaVersion = 'v3';
 const String _settingsBlockMetaPrefsKey = 'sync.settings.block.meta.v3';
@@ -372,6 +373,11 @@ Future<_SettingsSnapshot> _buildLocalSettingsSnapshot(
       existingMeta: existingMeta,
       nowMs: nowMs,
     );
+    final skwir = await _skwirBlock(lease);
+    if (skwir != null) {
+      blockPayloads[_skwirBlockName] = skwir;
+      nextMeta[_skwirBlockName] = _LocalSettingsBlockMeta.fromBlock(skwir);
+    }
     final presentationBlock = await _buildLocalLibraryPresentationBlock();
     if (presentationBlock != null) {
       blockPayloads[_libraryPresentationBlockName] = presentationBlock;
@@ -532,6 +538,7 @@ _SettingsSnapshot _snapshotFromPayload(
       fieldUpdatedAt:
           entry.key == _pluginsBlockName ||
               entry.key == _workspaceBlockName ||
+              entry.key == _skwirBlockName ||
               entry.key == _libraryPresentationBlockName
           ? const <String, int>{}
           : settingTimestampsFromPayload(
@@ -794,6 +801,19 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
     mergedBlocks[_workspaceBlockName] = remoteWorkspaceBlock;
   }
 
+  final remoteSkwir = remoteSnapshot.blocks[_skwirBlockName];
+  final skwir = !localGlobal.syncSetting.syncSettings
+      ? remoteSkwir
+      : remoteSkwir == null
+      ? localSnapshot.blocks[_skwirBlockName]
+      : await _skwirBlock(lease, remote: remoteSkwir);
+  if (skwir != null) {
+    mergedBlocks[_skwirBlockName] = skwir;
+    if (localGlobal.syncSetting.syncSettings) {
+      nextMeta[_skwirBlockName] = _LocalSettingsBlockMeta.fromBlock(skwir);
+    }
+  }
+
   final presentationBlock = localGlobal.syncSetting.syncSettings
       ? _mergeLibraryPresentationBlocks(
           localSnapshot.blocks[_libraryPresentationBlockName],
@@ -814,6 +834,7 @@ Future<_SettingsMergeResult> _mergeSettingsSnapshots(
   if (localGlobal.syncSetting.syncSettings) {
     for (final extraName in const <String>[
       _workspaceBlockName,
+      _skwirBlockName,
       _libraryPresentationBlockName,
     ]) {
       final extraBlock = mergedBlocks[extraName];
@@ -1536,8 +1557,9 @@ mergeSyncSettingsForTest({
   required GlobalSettingState local,
   required Map<String, dynamic> remotePayload,
   required int remoteFallbackSyncTime,
+  FreyaSyncLease? lease,
 }) async {
-  final localSnapshot = await _buildLocalSettingsSnapshot(local);
+  final localSnapshot = await _buildLocalSettingsSnapshot(local, lease: lease);
   final remoteSnapshot = _snapshotFromPayload(
     remotePayload,
     fallbackSyncTime: remoteFallbackSyncTime,
@@ -1546,6 +1568,7 @@ mergeSyncSettingsForTest({
     local,
     localSnapshot,
     remoteSnapshot,
+    lease: lease,
   );
   return (
     mergedState: result.mergedState,

@@ -154,6 +154,7 @@ const List<String> _syncableSettingsBlockNames = <String>[
   ..._settingsStateBlockNames,
   _workspaceBlockName,
   _libraryPresentationBlockName,
+  _skwirBlockName,
 ];
 
 _SettingsBlockPayload? _pickPreferredBlock(

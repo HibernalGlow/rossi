@@ -402,6 +402,7 @@ void main() {
         'operationBinding',
         'workspace',
         'libraryPresentation',
+        'skwir',
       ]);
     });
 

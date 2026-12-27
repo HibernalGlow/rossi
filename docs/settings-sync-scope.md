@@ -29,9 +29,19 @@
 | `operationBinding` | 操作绑定表、轮盘形状、绑定总开关（ADR-0015） | `operationBindingSetting` 子对象 |
 | `workspace` | 工作台布局：呈现模式、泳道顺序 / 宽度 / 折叠 / 面板操作栏、**面板与卡片记账**（谁在哪个面板、次序、可见、展开）、每条泳道激活的面板、交互延时与唤出区 | `workspace_layout.json` |
 | `libraryPresentation` | 各位置的展墙开关、主视觉、分区、不对称、面积依据、强调程度、递归统计、卡片宽高、间距、图片比例与标签权重 | SharedPreferences 的 `rossi.library.presentation.*`，**每个位置独立记时与合并** |
+| `skwir` | 内嵌 Skwir、独立 Wulfperl 的可迁移设置和共用的手工数据 | 两份 `settings.toml` 和原生 `data.toml` |
 | `plugins` | 插件信息与插件配置（独立开关 `syncPlugins`） | ObjectBox + 插件注册表 |
 
-`syncSetting.syncSettings` 统辖前九块；`syncSetting.syncPlugins` 单独管插件。
+除插件块由 `syncSetting.syncPlugins` 单独控制外，以上各块随 `syncSetting.syncSettings` 同步。
+
+### Skwir 与独立 Wulfperl
+
+在桌面端 Venire 或 Rossi 中开启设置同步后，自动同步、普通上传和手动下载均通过已有的加密设置包合并 `blocks.skwir`。Wulfperl 无需启动或另配账号。移动端、无 Freya 租约的客户端和无桌面环境的服务端在正常合并时保留云端块。旧版客户端可能丢弃这一块，显式强制覆盖仍会替换整个云端包。
+
+- 内嵌偏好在 `$FREYA_HOME/projects/skwir/settings.toml`（默认根为 `~/.freya`），独立偏好在系统配置目录的 `skwir/settings.toml`。界面、网格、泳道、阅读、插件开关和收藏镜像等设置按宿主、键分别记时，范围见 `rust/skwir_sync/src/schema.rs`。
+- 系统数据目录的 `skwir/data.toml` 由两个宿主共用。首次同步读取已有置顶标签、互斥类别、标签颜色、已保存的查询和预设、文件收藏及按位置记住的排序。旧的 Freya `projects/skwir/data.toml` 和设置里残留的手工数据只补入从未见过的条目。macOS 上原生配置与数据都在 `~/Library/Application Support/skwir/`。
+- 以清单内的条目为单位合并，排序单独保留。清单明确保存后，仅对上次见过、本次移除的条目记删除。缺文件、缺键或缺云端块不会清空清单。首次写回已有文件前，在同目录保留 `*.toml.before-rossi-sync`。同步记录在 Rossi 的 `config/sync/skwir-v1.json`。若已打开窗口尚未刷新，重新打开后读取。
+- 收藏只带路径和收藏时间，目标文件、设备号、inode 留在本机。已保存查询可能含路径。窗口与历史、远端登录信息、标签翻译词典路径、索引、系统书签和文件旁注均不随此块传输。
 
 ### 展墙的按位置合并
 
