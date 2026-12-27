@@ -71,6 +71,9 @@ extension _ComicReadInteractionPart on _ComicReadPageState {
           disableScroll: _isScrollLockedByMultiTouch,
           preserveScrollPhysics: _inputController.zoomedContinuousScrollActive,
           volumeController: _volumeController,
+          shouldIgnoreSlotSync: () =>
+              !_isUserScrollActive &&
+              (_suppressViewportSlotSync || !_historyController.isSkipped),
           onUserScrollActiveChanged: (active) {
             _isUserScrollActive = active;
             ReaderActivityGate.instance.setScrolling(active);

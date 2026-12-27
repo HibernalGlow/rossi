@@ -8,7 +8,7 @@ void main() {
   tearDownAll(TestDatabaseHelper.tearDownTestDatabase);
   tearDown(TestDatabaseHelper.cleanComicFolderBoxes);
 
-  test('历史写入在 worker 池完成并回传自增 id', () async {
+  test('历史在 worker 编码后异步写库并回传自增 id', () async {
     final history = createTestHistory('test:pool');
     final firstId = await database.histories.putInWorker(history);
 

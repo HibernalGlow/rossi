@@ -14,7 +14,6 @@ import 'package:zephyr/page/comic_read/model/plugin_read_launch.dart';
 import 'package:zephyr/service/reader/comic_read_chapter_repository.dart';
 import 'package:zephyr/service/reader/external_reader_media.dart';
 import 'package:path/path.dart' as p;
-import 'package:zephyr/util/async/worker_pool.dart';
 
 /// 供 [ReaderHistoryService] 周期性保存时使用的快照。
 class HistorySnapshot {
@@ -31,7 +30,7 @@ class HistorySnapshot {
 
 /// 阅读器历史记录服务。
 ///
-/// 封装 ObjectBox 历史记录查询、后台写入与序列化逻辑，
+/// 封装历史记录查询、后台写入与序列化逻辑，
 /// 通过 [statusStream] 把左下角状态文本暴露给 controller，自身不依赖任何 cubit。
 ///
 /// **一个阅读会话一份实例**（由 `ReaderHistoryController` 持有），不是单例。
@@ -52,18 +51,17 @@ class ReaderHistoryService {
   int? _lastReportedExternalPage;
   Timer? _timer;
   DateTime? _lastUpdateTime;
-  bool _isInserting = false;
+  Future<void>? _periodicWrite;
+  Future<void>? _stopping;
   bool _isLoading = true;
   int _sessionEpoch = 0;
   HistorySnapshot Function()? _snapshotProvider;
-  HistorySnapshot? _pendingForceSnapshot;
   String? _markedChapterId;
   String? _lastSavedChapterId;
   int? _lastSavedChapterOrder;
   int? _lastSavedPageIndex;
   DateTime? _lastPersistedAt;
   String _lastStatusText = '';
-
 
   ComicImage _cachedCover = const ComicImage(id: '', url: '', name: '');
   Creator _cachedCreator = const Creator(
@@ -92,8 +90,13 @@ class ReaderHistoryService {
         : comicId;
 
     _isLoading = true;
-    _isInserting = false;
-    _pendingForceSnapshot = null;
+    _timer?.cancel();
+    _timer = null;
+    _snapshotProvider = null;
+    _periodicWrite = null;
+    _stopping = null;
+    _history = null;
+    _lastUpdateTime = null;
     _source = source;
     _comicId = resolvedComicId;
     _comicInfo = null;
@@ -227,24 +230,30 @@ class ReaderHistoryService {
   ///
   /// [provider] 由 controller 提供，用于在每次触发时获取当前阅读快照。
   void startPeriodicSave(HistorySnapshot Function() provider) {
+    if (_stopping != null) return;
     _snapshotProvider = provider;
-    _timer?.cancel();
-    _timer = Timer.periodic(const Duration(milliseconds: 500), (_) {
-      _writeHistory();
+    final epoch = _sessionEpoch;
+    _timer ??= Timer.periodic(const Duration(milliseconds: 500), (_) {
+      if (_periodicWrite != null) return;
+      _periodicWrite = _writeHistory().whenComplete(() {
+        if (epoch == _sessionEpoch) _periodicWrite = null;
+      });
     });
   }
 
-  /// 立即停止周期性保存；若有尚未落盘的位置变化，补做一次最终保存。
-  Future<void> stop() async {
+  /// 同步捕获离开时的位置。换书和销毁若同时发生，都等同一次最终保存。
+  Future<void> stop() => _stopping ??= _flush();
+
+  Future<void> _flush() async {
     _timer?.cancel();
     _timer = null;
     if (_isLoading || _comicInfo == null) return;
     final snapshot = _snapshotProvider?.call();
     if (snapshot == null) return;
-    if (_isInserting) {
-      _pendingForceSnapshot = snapshot;
-      return;
-    }
+    final epoch = _sessionEpoch;
+    final pending = _periodicWrite;
+    if (pending != null) await pending;
+    if (epoch != _sessionEpoch) return;
     await _writeHistory(force: true, overrideSnapshot: snapshot);
   }
 
@@ -253,7 +262,6 @@ class ReaderHistoryService {
     HistorySnapshot? overrideSnapshot,
   }) async {
     if (_isLoading || _comicInfo == null) return;
-    if (_isInserting) return;
     if (!force &&
         _lastUpdateTime != null &&
         DateTime.now().difference(_lastUpdateTime!).inMilliseconds < 100) {
@@ -282,7 +290,6 @@ class ReaderHistoryService {
     final info = _comicInfo;
     if (source == null || comicId == null || info == null) return;
 
-    _isInserting = true;
     try {
       await _markChapterRead(
         snapshot.epInfo,
@@ -388,13 +395,7 @@ class ReaderHistoryService {
       logger.d(s);
     } finally {
       if (epoch == _sessionEpoch) {
-        _isInserting = false;
         _lastUpdateTime = DateTime.now();
-        final pending = _pendingForceSnapshot;
-        if (pending != null) {
-          _pendingForceSnapshot = null;
-          unawaited(_writeHistory(force: true, overrideSnapshot: pending));
-        }
       }
     }
   }

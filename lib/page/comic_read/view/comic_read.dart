@@ -1,7 +1,6 @@
 import 'package:zephyr/video/view/rossi_reader_video_navigation.dart';
 
 import 'dart:async';
-import 'dart:io';
 
 import 'package:auto_route/auto_route.dart';
 import 'package:flutter/foundation.dart';
@@ -45,10 +44,8 @@ import 'package:zephyr/util/context/context_extensions.dart';
 import 'package:zephyr/util/device/responsive.dart';
 import 'package:zephyr/type/enum.dart';
 import 'package:zephyr/workspace/widgets/reader/workspace_reader_fullscreen_scope.dart';
-import 'package:zephyr/icons/icons.dart';
 import 'package:venire_design_system/icons.dart';
 import 'package:zephyr/util/input/reader_input_bridge.dart';
-import 'package:zephyr/page/comic_read/widgets/dialogs/button_dialog.dart';
 import 'package:zephyr/network/http/picture/picture.dart';
 import 'package:zephyr/reader/online_translated_page_track.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
@@ -611,7 +608,6 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
                         readSetting,
                       );
                       _imageSizeContext = innerContext;
-                      _historyController.markLoaded();
                       unawaited(
                         _historyController.handleHistoryScroll(innerContext),
                       );
@@ -715,40 +711,6 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
     setState(fn);
   }
 
-  void _jumpColumnRoughOffset(int safeTarget, ReadSettingState readSetting) {
-    if (!mounted || !scrollController.hasClients) return;
-    if (safeTarget <= 0) {
-      scrollController.jumpTo(0.0);
-      return;
-    }
-
-    final imageContext = _imageSizeContext;
-    if (imageContext == null || !imageContext.mounted) return;
-    final imageSizeCubit = imageContext.read<ImageSizeCubit>();
-    final seamlessCubit = context.read<ReaderSeamlessCubit>();
-    final containerWidth = MediaQuery.sizeOf(context).width;
-    final contentWidth = getConstrainedImageWidth(
-      containerWidth: containerWidth,
-      enableSidePadding: readSetting.sidePaddingEnabled,
-      sidePaddingPercent: readSetting.sidePaddingPercent,
-    );
-    final estimatedHeight = seamlessCubit.estimateColumnHeightBeforeGlobalSlot(
-      safeTarget,
-      readSetting,
-      imageSizeCubit,
-      contentWidth,
-    );
-    if (estimatedHeight > 0) {
-      final newOffset = estimatedHeight + getReaderTopOffset(context);
-      scrollController.jumpTo(
-        newOffset.clamp(
-          scrollController.position.minScrollExtent,
-          scrollController.position.maxScrollExtent,
-        ),
-      );
-    }
-  }
-
   /// 版式配对（单/双页、首页留白）变化后，把阅读位置对齐到**同一张图**。
   ///
   /// 调用点在 `ComicReadSuccessWidget.onReady` —— 每次设置变化都会走一遍，
@@ -811,6 +773,7 @@ class _ComicReadPageState extends ConsumerState<_ComicReadPage>
       totalSlots: totalSlots,
     );
 
+    WidgetsBinding.instance.ensureVisualUpdate();
     final readMode = readSetting.readMode;
     if (isColumnReadMode(readMode)) {
       if (!scrollController.hasClients) {

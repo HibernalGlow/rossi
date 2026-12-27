@@ -1,5 +1,3 @@
-import 'dart:math' as math;
-
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:scrollview_observer/scrollview_observer.dart';
@@ -12,7 +10,6 @@ import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_slot_builder.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_transition_style.dart';
 import 'package:zephyr/page/comic_read/widgets/modes/read_mode_utils.dart';
-import 'package:zephyr/util/context/context_extensions.dart';
 
 class ColumnModeWidget extends StatefulWidget {
   final List<ReadModeEntry> entries;
@@ -27,6 +24,7 @@ class ColumnModeWidget extends StatefulWidget {
   final bool preserveScrollPhysics;
   final ReaderVolumeController volumeController;
   final ValueChanged<bool> onUserScrollActiveChanged;
+  final bool Function()? shouldIgnoreSlotSync;
   final ValueChanged<int> onGlobalSlotChanged;
   final ValueChanged<int> onTransitionAction;
 
@@ -49,6 +47,7 @@ class ColumnModeWidget extends StatefulWidget {
     this.preserveScrollPhysics = false,
     required this.volumeController,
     required this.onUserScrollActiveChanged,
+    this.shouldIgnoreSlotSync,
     required this.onGlobalSlotChanged,
     required this.onTransitionAction,
     this.soloWidePages = false,
@@ -206,6 +205,10 @@ class _ColumnModeWidgetState extends State<ColumnModeWidget> {
           child: ListViewObserver(
             controller: widget.observerController,
             onObserve: (resultMap) {
+              if (widget.shouldIgnoreSlotSync?.call() ?? false) {
+                _lastObservedSlot = null;
+                return;
+              }
               final all = resultMap.displayingChildIndexList;
               if (all.isEmpty || slotCount <= 0) return;
 

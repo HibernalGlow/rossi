@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:path/path.dart' as p;
 import 'package:zephyr/main.dart';
 import 'package:zephyr/object_box/model.dart';
 import 'package:zephyr/page/comic_info/widgets/episode_download_controller.dart';
@@ -155,21 +156,14 @@ void main() {
   });
 
   test('ReaderHistoryService.stop 在周期写库进行中仍补写最终页码', () async {
-    final service = ReaderHistoryService.instance;
+    final service = ReaderHistoryService();
+    final book = p.join(TestDatabaseHelper.tempPath, 'book.cbz');
     await service.loadHistory(
-      source: 'test_plugin',
-      comicId: 'hist-stop-flush',
-      comicInfo: {
-        'comicInfo': {
-          'id': 'hist-stop-flush',
-          'title': '测试历史补写',
-          'titleMeta': const [],
-          'description': '',
-          'cover': {'id': '', 'url': '', 'name': ''},
-          'metadata': const [],
-        },
-      },
+      source: 'local',
+      comicId: p.join(TestDatabaseHelper.tempPath, '.', 'book.cbz'),
+      comicInfo: book,
     );
+    final writing = service.statusStream.first;
     service.markLoaded();
 
     var currentPage = 3;
@@ -181,22 +175,16 @@ void main() {
       ),
     );
 
-    // 等首个 500ms 周期触发写入。
-    await Future<void>.delayed(const Duration(milliseconds: 580));
-    // 立即翻页并调用 stop()，即使上一轮 write 仍在 worker 中也应补写最终页码。
+    // 状态在发出写入时更新。退出后立即重开，不靠轮询等后台补写。
+    await writing.timeout(const Duration(seconds: 5));
     currentPage = 9;
-    service.stop();
-
-    UnifiedComicHistory? persisted;
-    for (var i = 0; i < 40; i++) {
-      await Future<void>.delayed(const Duration(milliseconds: 50));
-      persisted = await database.histories.getByKey(
-        'test_plugin:hist-stop-flush',
-      );
-      if (persisted?.pageIndex == 9) break;
-    }
-    expect(persisted, isNotNull);
-    expect(persisted!.pageIndex, 9);
+    final stopped = service.stop();
+    currentPage = 2; // 退出时即捕获快照，不能读到下一个界面的位置。
+    await stopped;
+    final reopened = ReaderHistoryService();
+    await reopened.loadHistory(source: 'local', comicId: book, comicInfo: book);
+    expect(reopened.lastPageIndex, 9);
+    expect(await database.histories.count(), 1);
   });
 
   test('EpisodeDownloadController 暂停后忽略滞后初始化结果，恢复时拉取最新状态', () async {

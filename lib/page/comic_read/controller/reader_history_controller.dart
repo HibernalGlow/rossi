@@ -15,7 +15,7 @@ import 'package:zephyr/page/comic_read/widgets/layout/read_layout.dart';
 /// 阅读器历史记录控制器。
 ///
 /// 封装历史服务调用、状态文本同步与历史位置恢复。
-/// 所有 ObjectBox 与 worker isolate 副作用均已下沉到 [ReaderHistoryService]。
+/// 所有读写与后台任务均已下沉到 [ReaderHistoryService]。
 class ReaderHistoryController {
   ReaderHistoryController({
     required this.comicId,
@@ -30,7 +30,8 @@ class ReaderHistoryController {
     required this.jumpToGlobalSlot,
     this.entryHintName,
     this.initialPageIndex,
-  });
+    ReaderHistoryService? service,
+  }) : _service = service ?? ReaderHistoryService();
 
   final String comicId;
   final int order;
@@ -49,10 +50,11 @@ class ReaderHistoryController {
   /// 外部源（如 Ptilo 多图作品点第 N 页打开）显式指定的初始 0 基页码。
   final int? initialPageIndex;
 
-  final _service = ReaderHistoryService();
+  final ReaderHistoryService _service;
   StreamSubscription<String>? _statusSubscription;
   Future<void>? _loadFuture;
   bool isSkipped = false;
+  bool _restoring = false;
   bool _stopped = false;
 
   /// 本次这本的历史加载；重复调用返回同一个 future，可以安全 await。
@@ -80,7 +82,7 @@ class ReaderHistoryController {
         stackTrace: stackTrace,
       );
     }
-    if (stringSelectCubit.isClosed) return;
+    if (_stopped || stringSelectCubit.isClosed) return;
     _statusSubscription = _service.statusStream.listen((status) {
       if (!stringSelectCubit.isClosed) {
         stringSelectCubit.setDate(status);
@@ -88,7 +90,7 @@ class ReaderHistoryController {
     });
   }
 
-  void markLoaded() {
+  void _startSaving() {
     _service.markLoaded();
     _service.startPeriodicSave(
       () => HistorySnapshot(
@@ -100,11 +102,11 @@ class ReaderHistoryController {
     _service.markCurrentChapterRead();
   }
 
-  Future<void> stop() async {
-    if (_stopped) return;
+  Future<void> stop() {
     _stopped = true;
-    _statusSubscription?.cancel();
-    await _service.stop();
+    unawaited(_statusSubscription?.cancel());
+    _statusSubscription = null;
+    return _service.stop();
   }
 
   int getHistoryPageIndex() => _service.lastPageIndex;
@@ -119,101 +121,57 @@ class ReaderHistoryController {
 
   /// 章节成功加载后恢复历史阅读位置，仅执行一次。
   Future<void> handleHistoryScroll(BuildContext context) async {
+    if (_stopped || _restoring || isSkipped) return;
+    final reader = context.read<ReaderCubit>();
+    if (reader.state.totalSlots <= 0) return;
+    _restoring = true;
+    final initialSlot = reader.state.currentSlot;
+    try {
+      // onReady 会在重建时反复触发。布局与历史都就绪后再保存，避免用首屏
+      // 覆盖尚未读回的位置。先订阅这一帧的结束，避免等数据库时错过回调。
+      final layout = WidgetsBinding.instance.endOfFrame;
+      await ready;
+      await layout;
+      if (_stopped || !context.mounted || reader.state.totalSlots <= 0) return;
+      if (reader.state.currentSlot == initialSlot) {
+        final target = _resolveTarget(context);
+        if (target != null) {
+          await jumpToGlobalSlot(target.clamp(0, reader.state.totalSlots - 1));
+        }
+      }
+      if (_stopped || !context.mounted) return;
+      isSkipped = true;
+      _startSaving();
+    } finally {
+      _restoring = false;
+    }
+  }
+
+  int? _resolveTarget(BuildContext context) {
     final isLocal = isLocalComicSource(from, comicId);
     final hintIndex = isLocal ? _entryHintDocIndex() : null;
-    if (hintIndex == null && (isHistoryEntry() || isLocal)) {
-      // 要读的就是历史页码：等本次这本加载完再读。不等的话，读到的是上一次
-      // 绑定留在 service 里的页码 —— 换书后停在中间 / 最后一页就是这么来的。
-      // 入口提示（点开的那一张）不依赖历史，所以只在真的要用时才等。
-      await ready;
-      if (!context.mounted) return;
-    }
-    // 点击的意图优先于同一个目录的上次位置；历史页码是 displayPage + 1，
-    // 因此 0 基的页下标加 2 正好落在同一刻度上。
+    // 点开的图片优先于所在目录的历史。历史页码为 0 基下标加 2。
     final historyIndex = hintIndex != null
         ? hintIndex + 2
         : getHistoryPageIndex();
-    logger.d(
-      '阅读位置恢复 book=$comicId 历史入口=${isHistoryEntry()} local=$isLocal '
-      'hint=$hintIndex 存储页=$historyIndex',
-    );
-    var shouldScroll =
-        (isHistoryEntry() || (isLocal && historyIndex > 1)) && !isSkipped;
-    if (shouldScroll) {
-      shouldScroll &= (historyIndex - 1 != 0);
-    }
-
-    if (!shouldScroll) {
-      if (isHistoryEntry() || (isLocal && historyIndex > 1) || isSkipped) {
-        return;
-      }
-      final requestedPage = initialPageIndex;
-      if (requestedPage != null && requestedPage > 0) {
-        final totalSlots = context.read<ReaderCubit>().state.totalSlots;
-        if (totalSlots <= 0) return;
-        final targetIndex = requestedPage.clamp(0, totalSlots - 1);
-        WidgetsBinding.instance.addPostFrameCallback((_) async {
-          await Future.delayed(Duration.zero);
-          if (!context.mounted) return;
-          await jumpToGlobalSlot(targetIndex);
-          isSkipped = true;
-        });
-        return;
-      }
-      final readSetting = context.readEffectiveReadSetting();
-      final seamlessCubit = context.read<ReaderSeamlessCubit>();
-      if (!seamlessCubit.isSeamlessEnabled()) {
-        isSkipped = true;
-        return;
-      }
-
-      final totalSlots = context.read<ReaderCubit>().state.totalSlots;
-      if (totalSlots <= 0) return;
-      final targetIndex = seamlessCubit
-          .resolveEntryDefaultGlobalSlot(readSetting)
-          .clamp(0, totalSlots - 1);
-      if (targetIndex == 0) {
-        isSkipped = true;
-        return;
-      }
-
-      WidgetsBinding.instance.addPostFrameCallback((_) async {
-        await Future.delayed(Duration.zero);
-        if (!context.mounted) return;
-        await jumpToGlobalSlot(targetIndex);
-        isSkipped = true;
-      });
-      return;
-    }
-
-    WidgetsBinding.instance.addPostFrameCallback((_) async {
-      // 延迟到下一事件循环，确保列表/分页容器完成首次布局。
-      await Future.delayed(Duration.zero);
-      if (!context.mounted) return;
-
-      final cubit = context.read<ReaderCubit>();
-      final readSetting = context.readEffectiveReadSetting();
-      final totalSlots = cubit.state.totalSlots;
-      if (totalSlots <= 0) return;
-
-      final enableDoublePage = readSetting.doublePageMode;
-      var targetIndex = getSlotIndexFromStoredHistoryPage(
+    final readSetting = context.readEffectiveReadSetting();
+    final seamless = context.read<ReaderSeamlessCubit>();
+    if (isHistoryEntry() || (isLocal && historyIndex > 1)) {
+      if (historyIndex == 1) return null;
+      final localSlot = getSlotIndexFromStoredHistoryPage(
         storedHistoryPage: historyIndex,
-        enableDoublePage: enableDoublePage,
+        enableDoublePage: readSetting.doublePageMode,
         insertLeadingBlank:
-            enableDoublePage && readSetting.doublePageLeadingBlank,
+            readSetting.doublePageMode && readSetting.doublePageLeadingBlank,
       );
-      final seamlessCubit = context.read<ReaderSeamlessCubit>();
-      if (seamlessCubit.isSeamlessEnabled()) {
-        targetIndex = seamlessCubit.resolveHistoryGlobalSlot(
-          targetIndex,
-          readSetting,
-        );
-      }
-      targetIndex = targetIndex.clamp(0, totalSlots - 1);
-      logger.d('阅读位置恢复 → 跳槽位 $targetIndex / 共 $totalSlots');
-      await jumpToGlobalSlot(targetIndex);
-      isSkipped = true;
-    });
+      return seamless.isSeamlessEnabled()
+          ? seamless.resolveHistoryGlobalSlot(localSlot, readSetting)
+          : localSlot;
+    }
+    final requestedPage = initialPageIndex;
+    if (requestedPage != null && requestedPage > 0) return requestedPage;
+    if (!seamless.isSeamlessEnabled()) return null;
+    final target = seamless.resolveEntryDefaultGlobalSlot(readSetting);
+    return target == 0 ? null : target;
   }
 }
