@@ -273,9 +273,14 @@ impl<'a> Walker<'a> {
             );
         }
         // canonicalize 身份只用于防循环，游标仍保留用户打开的路径与顺序。
+        // 使用 root_entries 快照（如搜索结果或跨目录列表）时，frames[0].directory
+        // 仅作为根列表的占位目录，并非所有候选条目的共同父目录；跳过它可避免
+        // 跨目录结果误报循环或虚拟根路径 canonicalize 失败。
         let mut ancestors = HashSet::new();
+        let skip_root_dir = usize::from(self.navigation.root_entries.is_some());
         for directory in frames
             .iter()
+            .skip(skip_root_dir)
             .map(|frame| frame.directory.as_path())
             .chain(std::iter::once(path))
         {
@@ -422,5 +427,63 @@ mod tests {
         let navigation = BookNavigation::standalone(&single);
         assert!(navigation.adjacent(&single, true).unwrap().is_none());
         assert!(navigation.adjacent(&sibling, true).is_err());
+    }
+
+    #[test]
+    fn search_result_root_entries_navigate_across_folders_in_exact_order() {
+        let root = tempdir().unwrap();
+        let author_a = root.path().join("AuthorA");
+        let author_b = root.path().join("AuthorB");
+        let folder_book = root.path().join("AuthorC").join("Gallery");
+        std::fs::create_dir_all(&author_a).unwrap();
+        std::fs::create_dir_all(&author_b).unwrap();
+        std::fs::create_dir_all(&folder_book).unwrap();
+
+        let hit1 = author_a.join("clip.mp4");
+        let hit2 = author_a.clone();
+        let hit3 = author_b.join("vol1.cbz");
+        touch(&hit1);
+        touch(&author_a.join("001.jpg"));
+        touch(&hit3);
+        touch(&folder_book.join("001.jpg"));
+
+        // 模拟 Skwir 搜索结果：跨目录且顺序自定义，且包含首条目的父目录本身（AuthorA），
+        // 验证 frames[0].directory 不会触发循环目录误报。
+        let payload = serde_json::json!({
+            "source": hit1.to_string_lossy(),
+            "frames": [{
+                "directory": author_a.to_string_lossy(),
+                "entry": hit1.to_string_lossy(),
+                "self_terminal": false,
+            }],
+            "root_entries": [
+                hit1.to_string_lossy(),
+                hit2.to_string_lossy(),
+                hit3.to_string_lossy(),
+                folder_book.to_string_lossy(),
+            ],
+            "view": FileManagerViewState::from_settings(&FileManagerSettings::default()),
+            "penetration": true,
+        });
+        let nav: BookNavigation = serde_json::from_value(payload).unwrap();
+
+        assert!(nav.adjacent(&hit1, false).unwrap().is_none());
+
+        let step2 = nav.adjacent(&hit1, true).unwrap().unwrap();
+        assert_eq!(step2.source(), hit2.as_path());
+
+        let step3 = step2.adjacent(&hit2, true).unwrap().unwrap();
+        assert_eq!(step3.source(), hit3.as_path());
+
+        let step4 = step3.adjacent(&hit3, true).unwrap().unwrap();
+        assert_eq!(step4.source(), folder_book.as_path());
+        assert!(step4.adjacent(&folder_book, true).unwrap().is_none());
+
+        let back3 = step4.adjacent(&folder_book, false).unwrap().unwrap();
+        assert_eq!(back3.source(), hit3.as_path());
+        let back2 = back3.adjacent(&hit3, false).unwrap().unwrap();
+        assert_eq!(back2.source(), hit2.as_path());
+        let back1 = back2.adjacent(&hit2, false).unwrap().unwrap();
+        assert_eq!(back1.source(), hit1.as_path());
     }
 }
