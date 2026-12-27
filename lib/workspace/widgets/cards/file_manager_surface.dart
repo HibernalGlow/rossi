@@ -28,6 +28,9 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
   Future<bool> Function()? _probe;
   bool? _available;
   bool _reading = false;
+  bool _nativeMounted = false;
+  bool _visible = false;
+  Future<bool> Function(String)? _tabOpener;
   String? _location;
   int _generation = 0;
 
@@ -87,7 +90,8 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
   }
 
   void _onNativeTabOpenerChanged(Future<bool> Function(String path)? opener) {
-    if (opener == null) {
+    _tabOpener = opener;
+    if (!_visible || opener == null) {
       FileManagerTabBridge.instance.detach(this);
       return;
     }
@@ -118,6 +122,7 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
     final buildNative = bridge?.buildSkwirFileView;
     final probe = bridge?.isSkwirFileViewAvailable;
     if (bridge == null || buildNative == null || probe == null) {
+      _nativeMounted = false;
       return _flutter(chrome);
     }
     final settings = context
@@ -127,18 +132,31 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
     // Skwir is a full desktop manager. Respect Rossi's read-only switch.
     if (!settings.fileOperations) {
       FileManagerTabBridge.instance.detach(this);
+      _nativeMounted = false;
       return _flutter(chrome);
     }
+    final expanded = chrome.standalone || chrome.expanded;
     final visible =
-        (chrome.standalone || chrome.expanded) &&
+        expanded &&
         bridge.activeModuleId == 'rossi' &&
         TickerMode.valuesOf(context).enabled &&
         Visibility.of(context);
+    if (_visible != visible) {
+      _visible = visible;
+      _onNativeTabOpenerChanged(_tabOpener);
+    }
     if (visible && _probe != probe) _check(probe);
-    if (_available == false) return _flutter(chrome);
+    if (_available == false) {
+      _nativeMounted = false;
+      return _flutter(chrome);
+    }
 
     Widget body = const SizedBox.shrink();
-    if (visible && _available == true) {
+    // TickerMode also turns off when the user changes panels. Removing
+    // the platform view then would drop the live search and all its tabs.
+    _nativeMounted =
+        expanded && _available == true && (visible || _nativeMounted);
+    if (_nativeMounted) {
       Localizations.maybeLocaleOf(context);
       final locale = LocaleSettings.currentLocale.flutterLocale.toLanguageTag();
       final home =
@@ -147,7 +165,7 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
               settings.homePath.isNotEmpty
           ? settings.homePath
           : null;
-      body = buildNative(
+      final native = buildNative(
         initialPath: _location ?? home,
         locale: locale,
         penetrationEnabled: settings.newTabPenetration,
@@ -171,6 +189,10 @@ class _FileManagerSurfaceState extends State<FileManagerSurface> {
         onFailed: _fallback,
         onClose:
             chrome.onHide ?? (chrome.standalone ? _fallback : chrome.onToggle),
+      );
+      body = Offstage(
+        offstage: !visible,
+        child: ExcludeFocus(excluding: !visible, child: native),
       );
     }
     if (chrome.standalone) return body;
