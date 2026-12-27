@@ -1,5 +1,23 @@
 # 上游同步记录
 
+## Skwir 与独立 Wulfperl 设置同步（2026-12-27）
+
+OpenSpec `sync-skwir-via-rossi` 暂将桌面数据接入 Rossi 设置同步。图源插件无法参与 v3 快照合并或取得 Freya 跨进程租约。合并上游时保留以下边界。
+
+- `lib/network/sync/sync_service.dart` 的 `_buildLocalSettingsSnapshot`、`_snapshotFromPayload`、`_mergeSettingsSnapshots` 及 `parts/sync_service_{rossi,skwir}_part.dart` 负责独立的 `blocks.skwir`，不将其平铺到漫画设置。
+- `rust/src/api/freya_sync.rs` 的 `FreyaSyncLease.sync_skwir` 经 `rust/src/freya_sync.rs` 调用 `rust/skwir_sync/src/lib.rs` 的 `sync`。配置范围与原子写回分别在 `schema.rs` 和 `files.rs`。调整接口需重新生成 FRB 绑定。
+- `rust/breeze-core/src/sync/settings.rs` 的 `snapshot_from_payload` 与 `merge_snapshots` 保留桌面块。验证见 Rust 的 `skwir-sync`、`server_keeps_opaque_skwir_block_on_settings_upload` 与 Flutter 的 `test/network/sync/skwir_sync_test.dart`。
+
+## 本地阅读翻页、续读和临时副本（2026-12-27）
+
+对应 OpenSpec `fix-reader-sharp-turn-and-history`。Breeze 合并 `63da6849` 修改了历史写入与停止逻辑。半宽邻页来自更早的 `4bcfbea5`，后续事件预取和 AVIF 优化仍保留。合并后的 `364c5b2e` 移除了条漫视口同步保护。上述调用点位于阅读器内部，图源插件无法控制槽位、纹理或退出写入。
+
+- `lib/page/comic_read/widgets/image/read_image_widget.dart`、`widgets/modes/read_mode_{slot,image}_builder.dart` 和 `lib/reader/image_surface.dart` 的 `_ensureCpuContent` 保留显示宽度位图和组件身份。双页只允许一个纹理驱动者。`lib/reader/neighbor_page_prefetch.dart` 的 `_attempt` 按轮次丢弃旧目标的结果。
+- `lib/page/comic_read/view/comic_read.dart` 的就绪回调和 `controller/reader_history_controller.dart` 的 `handleHistoryScroll` 只恢复一次。保留 `view/parts/comic_read_interaction_part.dart` 的 `_columnModeWidget` 到 `widgets/modes/column_mode.dart` 的视口保护。`lib/service/reader/reader_history_service.dart` 的 `startPeriodicSave/stop` 串行完成最终写入，`lib/database/repositories/unified_comic_repository_impl_io.dart` 的 `putInWorker` 后台编码后通过已有连接异步写库。
+- `lib/page/comic_read/widgets/settings/reader_settings_{sheet,read_extras}.dart` 的 `_ReaderReadExtras` 只向独立版全局设置提供本机偏好 `ReaderLocalCopyPreference`，未设置时默认开启，保留用户手动关闭的选择。`bloc/page_bloc.dart` 的 `_fetchPages`、`method/local_read_source_adapter.dart` 的 `getLocalComicEpInfo/_coverFromSource` 保留原书标识并取消旧请求。
+- `lib/reader/local_read_copy.dart` 负责会话副本。`local_page_source.dart` 的 `openForReading/rasterTargetFor/getPageFilePath/close` 与 `gpu_present_controller.dart` 的 `present/prepareNeighbor` 隔离读盘路径和持久化路径。保留原生接口和现有 Rust 页序规则。
+- 回归覆盖真实 AVIF、CBZ、SQLite 历史、条漫恢复、双页与位图复用。macOS 的 `test/macos/gpu_present_progressive_test.swift` 核对预取后 AVIF 和渐进 JXL 只发布一帧，像素采样校验与完整解码一致。针对本次改动的 132 项 Flutter 测试通过，变更文件静态分析和该项 OpenSpec 严格校验通过。另有四项设置布局测试在原面板上复现相同失败，涉及窄栏溢出、模式选择组件、滚动位置和窄栏分类标签。未在用户外接盘上测量整机翻页耗时。
+
 ## Venire 内嵌阅读器配置适配（2026-12-08）
 
 上游阅读设置与操作绑定仍是唯一实现。Venire 的 Ptilo 宿主额外通过 `EmbeddedReaderSettingsCubit`
