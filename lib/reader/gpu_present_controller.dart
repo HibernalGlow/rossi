@@ -329,7 +329,8 @@ class GpuPresentController extends ChangeNotifier {
       return false;
     }
     // 越界不推：调用方可能正拿着上一份来源的下标，那是过期输入而非错误。
-    if (source.rasterTargetFor(index) == null) {
+    final target = source.rasterTargetFor(index);
+    if (target == null) {
       return false;
     }
 
@@ -403,7 +404,7 @@ class GpuPresentController extends ChangeNotifier {
         final int nativeCount;
         _openingSource = true;
         try {
-          nativeCount = await _serializeTrack(() => _bridge.open(source.path));
+          nativeCount = await _serializeTrack(() => _bridge.open(target.path));
           _injectedTranslationPaths.clear();
           _rawFallbackSlots.clear();
           if (_lastPushedSource != null &&
@@ -636,7 +637,7 @@ class GpuPresentController extends ChangeNotifier {
       return false;
     }
     // native 侧还没被 open 过就没什么可预取的（锚点/页数都还没建立）。
-    if (_pushedPath != source.path) {
+    if (!identical(_lastPushedSource, source) || _pushedPath != source.path) {
       return false;
     }
     try {

@@ -35,39 +35,7 @@ import 'package:zephyr/util/coreml/coreml_model_config.dart';
 
 part 'gpu_present_translated_sr_cases.dart';
 part 'gpu_present_clean_coreml_cases.dart';
-
-class _Source extends PageSource {
-  String? pagePath;
-
-  @override
-  Future<String?> getPageFilePath(int index) async => pagePath;
-
-  /// 换书用：路径变了才算是另一份来源（呈现器按路径判断要不要重新 open）。
-  String pathOverride = '/test/book.cbz';
-
-  @override
-  String get path => pathOverride;
-
-  @override
-  int get pageCount => 10;
-
-  @override
-  List<PageRef> get pages => [];
-
-  @override
-  RasterTargetRef? rasterTargetFor(int index) =>
-      RasterTargetRef(path: path, index: index);
-
-  @override
-  Future<PageLoadOutcome> load(
-    int index, {
-    int? targetWidth,
-    PageLoadIntent intent = PageLoadIntent.interactive,
-  }) => throw StateError('Cached SR must not reload the source');
-
-  @override
-  Future<void> close() async {}
-}
+part 'gpu_present_test_source.dart';
 
 class _Bridge extends GpuPresentBridge {
   int? currentIndex;
@@ -83,6 +51,7 @@ class _Bridge extends GpuPresentBridge {
   Completer<void>? showGate;
   bool failShow = false;
   int opens = 0;
+  String? openedPath;
   Completer<void>? statsGate;
   bool windowsPageIndex = false;
   final List<String> injectedPaths = [];
@@ -101,6 +70,7 @@ class _Bridge extends GpuPresentBridge {
   @override
   Future<int> open(String path) async {
     opens++;
+    openedPath = path;
     currentIndex = null;
     enhanced = false;
     return 10;
@@ -224,6 +194,15 @@ void main() {
       TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger
           .setMockMethodCallHandler(pathChannel, null);
       await cache.delete(recursive: true);
+    });
+
+    test('GPU 打开读取副本，书级标识仍为原路径', () async {
+      source.readPath = '/cache/session/book.cbz';
+      await controller.present(source: source, index: 0, physicalSize: viewport);
+      expect(bridge.openedPath, source.readPath);
+      expect(source.path, '/test/book.cbz');
+      await controller.present(source: source, index: 1, physicalSize: viewport);
+      expect(bridge.opens, 1);
     });
 
     test('译文页占用增强图轨：超分让路，且被淘汰后重新注回成品页', () async {

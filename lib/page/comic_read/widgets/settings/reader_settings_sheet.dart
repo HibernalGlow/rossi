@@ -38,6 +38,7 @@ import 'package:zephyr/page/comic_read/widgets/settings/sections/manga_color_sec
 import 'package:zephyr/page/comic_read/widgets/settings/sections/translate_section.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
 import 'package:zephyr/service/reader/reader_chapter_jump_preference.dart';
+import 'package:zephyr/service/reader/reader_local_copy_preference.dart';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';

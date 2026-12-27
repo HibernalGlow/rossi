@@ -1,7 +1,9 @@
 import 'dart:io';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show debugPrint;
 import 'package:path/path.dart' as p;
+import 'package:zephyr/reader/local_read_copy.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/src/rust/api/local.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -26,10 +28,12 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
   /// 位置参数而不是命名参数：字段是私有的，而**命名参数不能以下划线开头**，
   /// 于是「命名 + 私有字段」只能退化成初始化列表赋值（会被 lint 判为多余）。
   /// 这个构造函数本来也只有内部调用点，不值得为它换一套字段命名。
-  LocalPageSource._(this._id, this._path, this._kind, this._pages);
+  LocalPageSource._(this._id, this._path, this._kind, this._pages, this._copy);
 
   final BigInt _id;
   final String _path;
+  final LocalReadCopy? _copy;
+  String get _readPath => _copy?.path ?? _path;
   final LocalSourceKind _kind;
   final List<PageRef> _pages;
 
@@ -62,8 +66,72 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
   /// 返回联合而不是抛异常，理由与 FFI 层一致：**拒绝是预期结果之一**，
   /// 而调用方要对不同类别给不同的下一步动作。抛异常会把「这本是固实 RAR」
   /// 和「程序出错了」压成同一条提示。
-  static Future<PageSourceOpen> open(String path) async {
-    final LocalSourceOpenResult result = await openLocalSource(path: path);
+  static Future<PageSourceOpen> open(String path) => _open(path);
+
+  /// 只改变文件读取位置。书架、历史、翻译和超分始终使用原书身份。
+  static Future<PageSourceOpen> openForReading(
+    String path, {
+    required bool copyToInternal,
+    required bool Function() cancelled,
+    Directory? cacheRoot,
+  }) async {
+    if (!copyToInternal) return open(path);
+    List<PageRef>? folderPages;
+    if (await FileSystemEntity.isDirectory(path)) {
+      final indexed = await open(path);
+      if (indexed is! PageSourceOpened) return indexed;
+      folderPages = indexed.source.pages;
+      await indexed.source.close();
+    }
+    if (cancelled()) throw StateError('Reader closed');
+
+    LocalReadCopy? copy;
+    try {
+      copy = await LocalReadCopy.create(
+        path,
+        folderPages: folderPages,
+        cancelled: cancelled,
+        cacheRoot: cacheRoot,
+      );
+      if (cancelled()) throw StateError('Reader closed');
+      final result = await _open(path, copy);
+      if (result is PageSourceOpened) {
+        copy = null; // 清理责任移交给已打开的来源。
+        final pages = result.source.pages;
+        if (!cancelled() &&
+            (folderPages == null || _samePages(pages, folderPages))) {
+          return result;
+        }
+        await result.source.close();
+      }
+    } on Exception catch (error) {
+      if (!cancelled()) debugPrint('Local reader copy unavailable: $error');
+    } finally {
+      await copy?.release();
+    }
+    if (cancelled()) throw StateError('Reader closed');
+    // 复制途中目录可能发生了变化，回退时重新枚举。
+    return open(path);
+  }
+
+  static bool _samePages(List<PageRef> pages, List<PageRef> original) {
+    if (pages.length != original.length) return false;
+    for (var i = 0; i < pages.length; i++) {
+      if (pages[i].name != original[i].name ||
+          pages[i].size != original[i].size) {
+        return false;
+      }
+    }
+    return true;
+  }
+
+  static Future<PageSourceOpen> _open(
+    String path, [
+    LocalReadCopy? copy,
+  ]) async {
+    final LocalSourceOpenResult result = await openLocalSource(
+      path: copy?.path ?? path,
+    );
 
     final LocalSourceInfo? info = result.source;
     if (info == null) {
@@ -74,7 +142,13 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
       );
     }
 
-    final List<LocalPageInfo> pages = await localSourcePages(id: info.id);
+    final List<LocalPageInfo> pages;
+    try {
+      pages = await localSourcePages(id: info.id);
+    } catch (_) {
+      localClose(id: info.id);
+      rethrow;
+    }
     if (pages.isEmpty) {
       // 空来源在本地核心是**正常打开**，但一个 0 页的来源没有任何可用性。
       // 在这里就关掉会话并按 `empty` 归类，免得界面显示「0 / 0 页」
@@ -96,7 +170,13 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
         PageRef(index: page.index, name: page.name, size: page.size),
     ];
     return PageSourceOpened(
-      LocalPageSource._(info.id, info.path, info.kind, refs),
+      LocalPageSource._(
+        info.id,
+        copy == null ? info.path : path,
+        info.kind,
+        refs,
+        copy,
+      ),
     );
   }
 
@@ -105,7 +185,7 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
     if (index < 0 || index >= _pages.length) {
       return null;
     }
-    return RasterTargetRef(path: _path, index: index);
+    return RasterTargetRef(path: _readPath, index: index);
   }
 
   @override
@@ -158,15 +238,19 @@ class LocalPageSource implements PageSource, TranslationScopeBearing {
       return;
     }
     _closed = true;
-    localClose(id: _id);
+    try {
+      localClose(id: _id);
+    } finally {
+      await _copy?.release();
+    }
   }
 
   @override
   Future<String?> getPageFilePath(int index) async {
     if (_closed || index < 0 || index >= _pages.length) return null;
     final file = switch (_kind) {
-      LocalSourceKind.mediaFile => File(_path),
-      LocalSourceKind.folder => File(p.join(_path, _pages[index].name)),
+      LocalSourceKind.mediaFile => File(_readPath),
+      LocalSourceKind.folder => File(p.join(_readPath, _pages[index].name)),
       LocalSourceKind.zip || LocalSourceKind.rar => null,
     };
     if (file == null) return null;

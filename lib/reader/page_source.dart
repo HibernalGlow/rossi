@@ -220,7 +220,7 @@ abstract class PageSource {
 
   int get pageCount;
 
-  /// 这个来源的根路径。GPU 路要用它让 native 侧自己打开同一份文件。
+  /// 原书身份路径。原生呈现使用 rasterTargetFor 返回的读取路径。
   String get path;
 
   /// 让渲染后端按自己读数的方式拿到这一页；下标越界返回 `null`。

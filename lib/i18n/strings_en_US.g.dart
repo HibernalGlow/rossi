@@ -2091,6 +2091,8 @@ class _Translations$reader$en_US extends Translations$reader$zh_CN {
 	@override String get readingDirectionToggleRightOpen => 'Right-opening now (next page on the right) · tap for left-opening';
 	@override String get readingDirectionToggleDisabled => 'Webtoon mode has no horizontal reading direction';
 	@override String get readingDirectionToggleSetting => 'Show reading direction toggle in top bar';
+	@override String get localReadCopy => 'Read from an internal copy';
+	@override String get localReadCopySubtitle => 'Copy local comics to the device cache before opening. Useful for slow external drives. Progress stays with the original book. The copy is removed when you exit the reader.';
 	@override String get swipePreview => 'Page-turn preview';
 	@override String get swipePreviewSubtitle => 'Show the actual image on both sides while turning, instead of a large page-number placeholder (decodes one extra viewport-width bitmap per page)';
 	@override String get splitLandscapePages => 'Split landscape pages';
@@ -6713,6 +6715,8 @@ extension on TranslationsEnUs {
 			'reader.readingDirectionToggleRightOpen' => 'Right-opening now (next page on the right) · tap for left-opening',
 			'reader.readingDirectionToggleDisabled' => 'Webtoon mode has no horizontal reading direction',
 			'reader.readingDirectionToggleSetting' => 'Show reading direction toggle in top bar',
+			'reader.localReadCopy' => 'Read from an internal copy',
+			'reader.localReadCopySubtitle' => 'Copy local comics to the device cache before opening. Useful for slow external drives. Progress stays with the original book. The copy is removed when you exit the reader.',
 			'reader.swipePreview' => 'Page-turn preview',
 			'reader.swipePreviewSubtitle' => 'Show the actual image on both sides while turning, instead of a large page-number placeholder (decodes one extra viewport-width bitmap per page)',
 			'reader.splitLandscapePages' => 'Split landscape pages',
@@ -6836,10 +6840,10 @@ extension on TranslationsEnUs {
 			'plugin.uninstall' => 'Uninstall',
 			'plugin.author' => 'Author',
 			'plugin.version' => 'Version',
-			'plugin.description' => 'Description',
-			'plugin.repo' => 'Repository',
 			_ => null,
 		} ?? switch (path) {
+			'plugin.description' => 'Description',
+			'plugin.repo' => 'Repository',
 			'plugin.homepage' => 'Homepage',
 			'plugin.githubRepo' => 'GitHub Repo',
 			'plugin.download' => 'Download',
@@ -7350,10 +7354,10 @@ extension on TranslationsEnUs {
 			'realSr.qnnPrepare' => 'Prepare',
 			'realSr.qnnRetry' => 'Retry',
 			'realSr.missingQnnModel' => ({required Object file}) => 'Missing NPU model file ${file}',
-			'realSr.missingQnnManifest' => 'Missing NPU model manifest.json',
-			'realSr.mangaOverlayTitle' => 'B&W Manga Overlay (MangaJaNai V1)',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.missingQnnManifest' => 'Missing NPU model manifest.json',
+			'realSr.mangaOverlayTitle' => 'B&W Manga Overlay (MangaJaNai V1)',
 			'realSr.mangaOverlaySubtitle' => 'Downloaded on demand (not bundled); falls back to the base model above when missing or on color pages',
 			'realSr.mangaOverlayOff' => 'Off',
 			'realSr.mangaOverlayMonoOnly' => 'Monochrome pages only',
@@ -7864,10 +7868,10 @@ extension on TranslationsEnUs {
 			'workspace.fullWidthFullHeight' => 'Full width and full height',
 			'workspace.resizePreview' => ({required Object w, required Object h}) => '${w} × ${h} · release to save',
 			'workspace.portSkippedLines' => ({required Object lines}) => 'Skipped entries:\n${lines}',
-			'workspace.streakNowDays' => ({required Object n}) => 'Current streak: ${n} days',
-			'workspace.mostlyAt' => ({required Object period}) => 'Mostly ${period}',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.streakNowDays' => ({required Object n}) => 'Current streak: ${n} days',
+			'workspace.mostlyAt' => ({required Object period}) => 'Mostly ${period}',
 			'workspace.monthsAgo' => ({required Object months}) => '${months} months ago',
 			'workspace.artbookCount' => ({required Object n}) => '${n} art books',
 			'workspace.seenAtPage' => ({required Object pageNum}) => 'Seen at p.${pageNum}',
@@ -8378,10 +8382,10 @@ extension on TranslationsEnUs {
 			'workspace.importExport' => 'Import / export',
 			'workspace.cardWidthAutoColumns' => 'Width is the target size; the column count adapts to the panel. Wide cards take two slots and can sit beside normal ones.',
 			'workspace.finishEditing' => 'Finish editing',
-			'workspace.finishLayout' => 'Finish layout',
-			'workspace.storageInformation' => 'Storage information',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.finishLayout' => 'Finish layout',
+			'workspace.storageInformation' => 'Storage information',
 			'workspace.saveAsTab' => 'Save as tab',
 			'workspace.subFilesShowAll' => 'Sub-files: show all',
 			'workspace.subFilesShowOne' => 'Sub-files: show one',
@@ -8892,10 +8896,10 @@ extension on TranslationsEnUs {
 			'bindingEditor.invalid' => 'Not saved. Check the input settings.',
 			'bindingEditor.record' => 'Record',
 			'bindingEditor.recordHint' => 'Use this area, then confirm the captured input. Escape cancels; use the cancel button to bind Escape manually.',
-			'bindingEditor.recordWaiting' => 'Waiting for input…',
-			'bindingEditor.keyCode' => 'Keyboard code',
 			_ => null,
 		} ?? switch (path) {
+			'bindingEditor.recordWaiting' => 'Waiting for input…',
+			'bindingEditor.keyCode' => 'Keyboard code',
 			'bindingEditor.trigger' => 'Trigger',
 			'bindingEditor.down' => 'Key down',
 			'bindingEditor.hold' => 'Hold',

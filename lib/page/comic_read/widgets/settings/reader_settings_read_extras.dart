@@ -7,9 +7,16 @@ class _ReaderReadExtras extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final setting = context.watchTargetReadSetting();
-    return ValueListenableBuilder<bool>(
-      valueListenable: ReaderChapterJumpPreference.confirmBeforeJump,
-      builder: (context, confirmChapterJump, _) => _settingsToggleGroup([
+    final showLocalCopy =
+        !context.isEditingPerComic &&
+        context.read<GlobalSettingCubit>() is! EmbeddedReaderSettingsCubit;
+    if (showLocalCopy) unawaited(ReaderLocalCopyPreference.ensureLoaded());
+    return ListenableBuilder(
+      listenable: Listenable.merge([
+        ReaderChapterJumpPreference.confirmBeforeJump,
+        if (showLocalCopy) ReaderLocalCopyPreference.enabled,
+      ]),
+      builder: (context, _) => _settingsToggleGroup([
         _SettingsSwitchTile(
           title: t.reader.readingDirectionToggleSetting,
           subtitle: setting.readMode == 0
@@ -33,6 +40,13 @@ class _ReaderReadExtras extends StatelessWidget {
               (current) => current.copyWith(swipePreviewEnabled: value),
             ),
           ),
+        if (showLocalCopy)
+          _SettingsSwitchTile(
+            title: t.reader.localReadCopy,
+            subtitle: t.reader.localReadCopySubtitle,
+            value: ReaderLocalCopyPreference.enabled.value,
+            onChanged: ReaderLocalCopyPreference.save,
+          ),
         _SettingsSwitchTile(
           title: t.reader.readWhileDownloading,
           subtitle: t.reader.readWhileDownloadingSubtitle,
@@ -55,7 +69,7 @@ class _ReaderReadExtras extends StatelessWidget {
           _SettingsSwitchTile(
             title: t.reader.confirmChapterJump,
             subtitle: t.reader.confirmChapterJumpSubtitle,
-            value: confirmChapterJump,
+            value: ReaderChapterJumpPreference.confirmBeforeJump.value,
             onChanged: (enabled) async {
               HapticFeedback.selectionClick();
               await ReaderChapterJumpPreference.save(enabled);

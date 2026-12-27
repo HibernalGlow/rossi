@@ -5941,6 +5941,12 @@ class Translations$reader$zh_CN {
 	/// zh-CN: '顶栏显示阅读方向切换'
 	String get readingDirectionToggleSetting => '顶栏显示阅读方向切换';
 
+	/// zh-CN: '复制到内置盘后读取'
+	String get localReadCopy => '复制到内置盘后读取';
+
+	/// zh-CN: '下次打开本地漫画时先复制到本机缓存，适合慢速外接盘。进度仍记在原书，退出阅读后清理副本。'
+	String get localReadCopySubtitle => '下次打开本地漫画时先复制到本机缓存，适合慢速外接盘。进度仍记在原书，退出阅读后清理副本。';
+
 	/// zh-CN: '翻页预览'
 	String get swipePreview => '翻页预览';
 
@@ -15226,6 +15232,8 @@ extension on Translations {
 			'reader.readingDirectionToggleRightOpen' => '当前右开（下一页在右）· 点按切换为左开',
 			'reader.readingDirectionToggleDisabled' => '条漫模式没有左右翻页方向',
 			'reader.readingDirectionToggleSetting' => '顶栏显示阅读方向切换',
+			'reader.localReadCopy' => '复制到内置盘后读取',
+			'reader.localReadCopySubtitle' => '下次打开本地漫画时先复制到本机缓存，适合慢速外接盘。进度仍记在原书，退出阅读后清理副本。',
 			'reader.swipePreview' => '翻页预览',
 			'reader.swipePreviewSubtitle' => '翻页时两侧直接显示画面，不再先用大字页码占位（每页多解一张视口宽度的位图）',
 			'reader.splitLandscapePages' => '横长页左右分割',
@@ -15349,10 +15357,10 @@ extension on Translations {
 			'plugin.install' => '安装',
 			'plugin.uninstall' => '卸载',
 			'plugin.author' => '作者',
-			'plugin.version' => '版本',
-			'plugin.description' => '描述',
 			_ => null,
 		} ?? switch (path) {
+			'plugin.version' => '版本',
+			'plugin.description' => '描述',
 			'plugin.repo' => '仓库',
 			'plugin.homepage' => '主页',
 			'plugin.githubRepo' => 'GitHub 仓库',
@@ -15863,10 +15871,10 @@ extension on Translations {
 			'realSr.qnnPrepare' => '准备',
 			'realSr.qnnRetry' => '重试',
 			'realSr.missingQnnModel' => ({required Object file}) => '缺少 NPU 模型文件 ${file}',
-			'realSr.missingQnnManifest' => '缺少 NPU 模型清单 manifest.json',
-			'realSr.mangaOverlayTitle' => '黑白漫画模型 (MangaJaNai V1)',
 			_ => null,
 		} ?? switch (path) {
+			'realSr.missingQnnManifest' => '缺少 NPU 模型清单 manifest.json',
+			'realSr.mangaOverlayTitle' => '黑白漫画模型 (MangaJaNai V1)',
 			'realSr.mangaOverlaySubtitle' => '按需下载，不随包分发；彩色页或未安装时回退上方主模型',
 			'realSr.mangaOverlayOff' => '关闭',
 			'realSr.mangaOverlayMonoOnly' => '仅黑白漫画页',
@@ -16377,10 +16385,10 @@ extension on Translations {
 			'workspace.fullWidthFullHeight' => '全宽并撑满高度',
 			'workspace.resizePreview' => ({required Object w, required Object h}) => '${w} × ${h} · 松开保存',
 			'workspace.portSkippedLines' => ({required Object lines}) => '跳过的条目：\n${lines}',
-			'workspace.streakNowDays' => ({required Object n}) => '当前 ${n} 天',
-			'workspace.mostlyAt' => ({required Object period}) => '多在${period}',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.streakNowDays' => ({required Object n}) => '当前 ${n} 天',
+			'workspace.mostlyAt' => ({required Object period}) => '多在${period}',
 			'workspace.monthsAgo' => ({required Object months}) => '${months} 个月前',
 			'workspace.artbookCount' => ({required Object n}) => '${n} 部画册',
 			'workspace.seenAtPage' => ({required Object pageNum}) => '看到 P.${pageNum}',
@@ -16891,10 +16899,10 @@ extension on Translations {
 			'workspace.importExport' => '导入 / 导出',
 			'workspace.cardWidthAutoColumns' => '宽度为目标尺寸，列数随面板可用空间自动调整。宽卡占两格，可与普通卡并排。',
 			'workspace.finishEditing' => '完成编辑',
-			'workspace.finishLayout' => '完成布局',
-			'workspace.storageInformation' => '存储信息',
 			_ => null,
 		} ?? switch (path) {
+			'workspace.finishLayout' => '完成布局',
+			'workspace.storageInformation' => '存储信息',
 			'workspace.saveAsTab' => '存为页签',
 			'workspace.subFilesShowAll' => '子文件：显示全部',
 			'workspace.subFilesShowOne' => '子文件：显示一个',
@@ -17405,10 +17413,10 @@ extension on Translations {
 			'bindingEditor.invalid' => '配置未保存，请检查输入内容',
 			'bindingEditor.record' => '录制',
 			'bindingEditor.recordHint' => '在此区域操作，确认后应用录制结果。Esc 可取消；点击下方取消按钮可以录入 Esc。',
-			'bindingEditor.recordWaiting' => '等待输入…',
-			'bindingEditor.keyCode' => '键盘代码',
 			_ => null,
 		} ?? switch (path) {
+			'bindingEditor.recordWaiting' => '等待输入…',
+			'bindingEditor.keyCode' => '键盘代码',
 			'bindingEditor.trigger' => '触发方式',
 			'bindingEditor.down' => '按下',
 			'bindingEditor.hold' => '长按',

@@ -41,7 +41,10 @@ class PageBloc extends Bloc<PageEvent, PageState> {
 
       late final NormalComicEpInfo result;
       if (isLocal) {
-        result = await getLocalComicEpInfo(event.comicId);
+        result = await getLocalComicEpInfo(
+          event.comicId,
+          isCancelled: () => emit.isDone || isClosed,
+        );
       } else if (isDownload) {
         result = await getPluginInfoFromLocal(
           event.from,

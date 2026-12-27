@@ -16,6 +16,7 @@ import 'package:zephyr/reader/translated_page_controller.dart';
 import 'package:zephyr/reader/local_page_source.dart';
 import 'package:zephyr/reader/page_source.dart';
 import 'package:zephyr/service/ocr/ocr_service.dart';
+import 'package:zephyr/service/reader/reader_local_copy_preference.dart';
 import 'package:zephyr/util/storage/get_path.dart';
 import 'package:zephyr/util/storage/path_util.dart';
 import 'package:zephyr/video/model/animated_video_mode.dart';
@@ -104,15 +105,34 @@ class LocalReadSession {
   }
 }
 
+int _openingGeneration = 0;
+
 /// 将本地漫画归档/文件夹解析为 Breeze 阅读器所需的 [NormalComicEpInfo]
-Future<NormalComicEpInfo> getLocalComicEpInfo(String path) async {
-  final PageSourceOpen result = await LocalPageSource.open(path);
+Future<NormalComicEpInfo> getLocalComicEpInfo(
+  String path, {
+  bool Function()? isCancelled,
+}) async {
+  final generation = ++_openingGeneration;
+  bool cancelled() =>
+      generation != _openingGeneration || (isCancelled?.call() ?? false);
+  await ReaderLocalCopyPreference.ensureLoaded();
+  final videoSettings = await VideoSettingsStore.instance.load();
+  if (cancelled()) throw StateError('Reader closed');
+  final result = await LocalPageSource.openForReading(
+    path,
+    copyToInternal: ReaderLocalCopyPreference.enabled.value,
+    cancelled: cancelled,
+  );
 
   switch (result) {
     case PageSourceRejected(:final message):
       throw StateError(t.reader.cannotOpenLocalComic(error: message));
 
     case PageSourceOpened(:final source):
+      if (cancelled()) {
+        await source.close();
+        throw StateError('Reader closed');
+      }
       LocalReadSession.instance.setSource(source);
       LocalReadSession.instance.getOrCreatePresenter();
 
@@ -120,7 +140,6 @@ Future<NormalComicEpInfo> getLocalComicEpInfo(String path) async {
       final docs = <Doc>[];
       // 「动图当视频播」是用户开关（默认关），关掉时下面这条判定恒为 false，
       // 行为与改造前逐字一致 —— 所以在这里读一次设置是安全的。
-      final videoSettings = await VideoSettingsStore.instance.load();
       // 视频页要找「同归档里的同名字幕」，所以整本条目名要先备好。
       final List<String> allEntryNames = <String>[
         for (final page in source.pages) page.name,
@@ -260,7 +279,15 @@ Future<String?> _coverFromSource(
   final hasImagePage = source.pages.any((page) => !isVideoName(page.name));
   if (hasImagePage) {
     final directPath = await source.getPageFilePath(index);
-    if (directPath != null && File(directPath).existsSync()) return directPath;
+    if (directPath != null) {
+      // 持久化封面不能指向随阅读会话删除的临时路径。
+      final original = source.rasterTargetFor(index)?.path == source.path
+          ? directPath
+          : (await FileSystemEntity.isDirectory(source.path)
+                ? p.join(source.path, source.pages[index].name)
+                : source.path);
+      if (await File(original).exists()) return original;
+    }
     final bytes = await source.getPageBytes(index);
     if (bytes == null || bytes.isEmpty) return null;
     await cachedCoverFile.writeAsBytes(bytes, flush: true);

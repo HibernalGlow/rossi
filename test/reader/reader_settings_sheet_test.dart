@@ -2,6 +2,9 @@ import 'dart:io';
 import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
+// The SDK popup in the operation editor uses a distinct localization type.
+// ignore: deprecated_member_use
+import 'package:flutter/material.dart' as sdk show DefaultMaterialLocalizations;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter/gestures.dart';
@@ -12,6 +15,7 @@ import 'package:zephyr/config/global/global_setting.dart';
 import 'package:zephyr/cubit/comic_read_preference_cubit.dart';
 import 'package:zephyr/page/comic_read/widgets/settings/reader_settings_sheet.dart';
 import 'package:zephyr/service/ocr/ocr_settings.dart';
+import 'package:zephyr/service/reader/reader_local_copy_preference.dart';
 import 'package:zephyr/src/rust/frb_generated.dart';
 import 'package:zephyr/icons/icons.dart';
 import 'package:zephyr/i18n/strings.g.dart';
@@ -67,6 +71,8 @@ Widget _harness({
     ],
     child: TranslationProvider(
       child: MaterialApp(
+        // 操作绑定弹出菜单来自 Flutter SDK，阅读面板本身使用 material_ui。
+        localizationsDelegates: const [sdk.DefaultMaterialLocalizations.delegate],
         theme: ThemeData(
           colorScheme: ColorScheme.fromSeed(
             seedColor: const Color(0xFF8E526C),
@@ -167,6 +173,27 @@ void main() {
     expect(find.byKey(const ValueKey('reader-settings-panel')), findsOneWidget);
     expect(find.byTooltip(t.common.close), findsOneWidget);
   }
+
+  testWidgets('全局阅读面板默认开启内置盘副本，支持关闭和重新开启', (tester) async {
+    ReaderLocalCopyPreference.resetForTest();
+    addTearDown(ReaderLocalCopyPreference.resetForTest);
+    tester.view.physicalSize = const Size(1600, 1200);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(_harness(laneWidth: 1200, fullWidth: 1600));
+    await openSheet(tester);
+    final toggle = find.text(t.reader.localReadCopy);
+    await tester.ensureVisible(toggle);
+    await _settle(tester);
+    expect(ReaderLocalCopyPreference.enabled.value, isTrue);
+    for (final value in [false, true]) {
+      await tester.tap(toggle);
+      await _settle(tester);
+      expect(ReaderLocalCopyPreference.enabled.value, value);
+    }
+    await tester.tap(find.byTooltip(t.common.close));
+    await tester.pumpAndSettle();
+  });
 
   testWidgets('泳道外的空白能收回面板，且只 pop 一次', (tester) async {
     tester.view.physicalSize = const Size(1200, 800);
@@ -273,6 +300,7 @@ void main() {
     await _settle(tester);
     expect(find.text('阅读模式'), findsOneWidget);
     expect(find.text('翻页模式'), findsOneWidget);
+    expect(find.text(t.reader.localReadCopy), findsNothing);
     expect(tester.takeException(), isNull);
 
     // 上游把 `t.reader.settings` 改成了「阅读」，与侧栏这一项同名；
