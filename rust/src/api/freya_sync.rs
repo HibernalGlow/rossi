@@ -34,6 +34,11 @@ impl FreyaSyncLease {
         self.use_state(|state| state.write_settings_meta(&json))
     }
 
+    /// Collect or reconcile the desktop block under the existing cloud lease.
+    pub fn sync_skwir(&self, remote: Option<String>) -> Result<Option<String>> {
+        self.use_state(|state| state.sync_skwir(remote.as_deref()))
+    }
+
     pub fn finish(&self) {
         self.state
             .lock()

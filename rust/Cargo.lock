@@ -5823,6 +5823,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "skwir-sync"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "dirs 6.0.0",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "skwir-words-macros"
 version = "0.11.0"
 source = "git+https://github.com/skwir-org/skwir.git?rev=82bc1a359ce3c3c2abcaf068fa203c01af733bab#82bc1a359ce3c3c2abcaf068fa203c01af733bab"
@@ -7487,6 +7499,7 @@ dependencies = [
  "serde_bytes",
  "serde_json",
  "sevenz-rust",
+ "skwir-sync",
  "sys-locale",
  "tar",
  "tempfile",

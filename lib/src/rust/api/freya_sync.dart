@@ -26,5 +26,8 @@ abstract class FreyaSyncLease implements RustOpaqueInterface {
 
   Future<String?> readSettingsMeta();
 
+  /// Collect or reconcile the desktop block under the existing cloud lease.
+  Future<String?> syncSkwir({String? remote});
+
   Future<void> writeSettingsMeta({required String json});
 }

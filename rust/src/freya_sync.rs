@@ -34,6 +34,10 @@ impl SyncState {
         }
     }
 
+    pub(crate) fn sync_skwir(&self, remote: Option<&str>) -> Result<Option<String>> {
+        skwir_sync::sync(&self.dir, remote)
+    }
+
     pub(crate) fn read_settings_meta(&self) -> Result<Option<String>> {
         let meta = read_optional(&self.dir.join("settings-meta-v3.json"))?;
         if let Some(ref json) = meta {

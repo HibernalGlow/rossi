@@ -33,6 +33,7 @@ name = "windcore"
 crate-type = ["cdylib", "staticlib"]
 
 [dependencies]
+skwir-sync = { path = "skwir_sync" }
 breeze-core = { path = "breeze-core" }
 flutter_rust_bridge = "=2.13.0"
 # 本地漫画核心（散图文件夹 / CBZ / CBR 直读，v0.1 判据 A）。

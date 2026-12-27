@@ -634,7 +634,7 @@ pub fn snapshot_from_payload(payload: &Value, fallback_sync_time: i64) -> Settin
                 .unwrap_or(0),
             sync_time,
         );
-        let field_updated_at = if name == PLUGINS_BLOCK_NAME {
+        let field_updated_at = if name == PLUGINS_BLOCK_NAME || name == "skwir" {
             BTreeMap::new()
         } else {
             setting_timestamps_from_payload(&data, raw_block.get("fieldUpdatedAt"), updated_at)
@@ -1066,11 +1066,19 @@ pub fn merge_snapshots(
         merged_blocks.insert(PLUGINS_BLOCK_NAME.to_string(), remote.clone());
     }
 
+    // The headless server has no Skwir host. Preserve desktop data on re-upload.
+    if let Some(block) = remote_snapshot.blocks.get("skwir") {
+        merged_blocks.insert("skwir".into(), block.clone());
+    }
+
     let mut merged_sync_time = if sync_settings {
         max_synced_item_updated_at(&merged_items)
     } else {
         0
     };
+    if sync_settings && let Some(block) = merged_blocks.get("skwir") {
+        merged_sync_time = merged_sync_time.max(block.updated_at);
+    }
     if sync_plugins
         && let Some(block) = merged_blocks.get(PLUGINS_BLOCK_NAME)
         && block.updated_at > merged_sync_time

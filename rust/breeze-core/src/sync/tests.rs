@@ -310,3 +310,16 @@ fn already_running_error_is_detectable() {
     let error = sync_already_running();
     assert!(error.to_string().contains("正在运行"));
 }
+
+#[test]
+fn server_keeps_opaque_skwir_block_on_settings_upload() {
+    let state = webdav_state();
+    let block =
+        json!({"updatedAt": 42, "data": {"version": 1, "records": [{"key": "tags.pinned"}]}});
+    let remote = settings::snapshot_from_payload(&json!({"blocks": {"skwir": block}}), 42);
+    let merged =
+        settings::merge_snapshots(&state, &Default::default(), &remote, &Default::default());
+    let payload = settings::build_payload(&merged.merged_state, &merged.merged_snapshot);
+    assert_eq!(merged.sync_time, 42);
+    assert_eq!(payload["blocks"]["skwir"], block);
+}
