@@ -7,6 +7,7 @@ license = "MIT"
 
 [dependencies]
 operation_binding_core = { path = "../operation_binding_core" }
+rosier_backend = { path = "../rosier_backend" }
 anyhow = "1"
 # 与 windcore 同版本同特性集：两处都是 0.25.10，feature 合并后不会出现双份编译。
 image = { version = "0.25.10", default-features = false, features = [

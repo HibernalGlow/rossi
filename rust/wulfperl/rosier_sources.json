@@ -1,0 +1,128 @@
+{
+  "schema": "wulfperl-rosier-sources.v1",
+  "upstream": {
+    "repository": "https://github.com/nao1215/rosier",
+    "submodule_path": "vendor/rosier",
+    "tag": "v0.23.0",
+    "commit": "8ff696f9ab24761576d13aa001ff5197d699ebb1",
+    "license": "MIT",
+    "rust_toolchain": "1.100.0",
+    "edition": "2024",
+    "read_only_baseline": true
+  },
+  "excluded_layers": [
+    "src/app.rs",
+    "src/app/**",
+    "src/assets.rs",
+    "src/color_scheme.rs",
+    "src/keys.rs",
+    "src/optrace.rs",
+    "src/pane.rs",
+    "src/pip.rs",
+    "src/pointer.rs",
+    "src/render_images.rs",
+    "src/search.rs",
+    "src/theme.rs",
+    "src/ui.rs",
+    "src/ui_*.rs",
+    "src/ui_settings/**",
+    "src/ui_tests/**",
+    "src/viewer.rs",
+    "src/viewer/around.rs",
+    "src/viewer/column.rs",
+    "src/viewer/crisp.rs",
+    "src/viewer/loupe.rs",
+    "src/viewer/pages.rs",
+    "src/viewer/sync.rs",
+    "src/mpv.rs",
+    "src/mpv/**",
+    "src/video.rs",
+    "src/sphere.rs",
+    "src/heif.rs",
+    "src/jxl.rs",
+    "src/main.rs",
+    "src/cli.rs"
+  ],
+  "active_extraction": [
+    { "upstream": "src/xml.rs", "output": "xml.rs", "strip_upstream_tests": false },
+    { "upstream": "src/by_path.rs", "output": "by_path.rs", "strip_upstream_tests": false },
+    { "upstream": "src/query.rs", "output": "query.rs", "strip_upstream_tests": false },
+    { "upstream": "src/queue.rs", "output": "queue.rs", "strip_upstream_tests": false },
+    { "upstream": "src/comic_info.rs", "output": "comic_info.rs", "strip_upstream_tests": false },
+    { "upstream": "src/exts.rs", "output": "exts.rs", "strip_upstream_tests": false },
+    { "upstream": "src/pixels.rs", "output": "pixels.rs", "strip_upstream_tests": false },
+    { "upstream": "src/decoder.rs", "output": "decoder.rs", "strip_upstream_tests": true },
+    { "upstream": "src/solid.rs", "output": "solid.rs", "strip_upstream_tests": false },
+    { "upstream": "src/solid/sevenz.rs", "output": "solid_sevenz.rs", "strip_upstream_tests": false },
+    { "upstream": "src/solid/window.rs", "output": "solid_window.rs", "strip_upstream_tests": false },
+    { "upstream": "src/rarset.rs", "output": "rarset.rs", "strip_upstream_tests": true },
+    { "upstream": "src/archive.rs", "output": "archive.rs", "strip_upstream_tests": true },
+    { "upstream": "src/media.rs", "output": "media.rs", "strip_upstream_tests": true },
+    { "upstream": "src/book.rs", "output": "book.rs", "strip_upstream_tests": true }
+  ],
+  "extract_candidates": [
+    {
+      "id": "index_db_scan",
+      "priority": "P0",
+      "coupling": "pure",
+      "upstream_files": [
+        "src/db.rs",
+        "src/db/scan.rs",
+        "src/by_path.rs",
+        "src/query.rs"
+      ],
+      "purpose": "20万条目级并行目录扫描(jwalk)与SQLite增量索引"
+    },
+    {
+      "id": "archive_and_solid",
+      "priority": "P0",
+      "coupling": "pure",
+      "upstream_files": [
+        "src/archive.rs",
+        "src/solid.rs",
+        "src/solid/sevenz.rs",
+        "src/solid/window.rs",
+        "src/rarset.rs",
+        "src/comic_info.rs",
+        "src/open_book.rs"
+      ],
+      "purpose": "CBZ/CBR/CB7/CBT 归档、固实 7z 窗口随机读与多卷 RAR 并行解压"
+    },
+    {
+      "id": "book_reader_core",
+      "priority": "P0",
+      "coupling": "light_mpv_stub",
+      "upstream_files": [
+        "src/book.rs"
+      ],
+      "purpose": "统一漫画归档/EPUB/纯Rust PDF(hayro)页枚举与读取，视频与AVIF/HEIF分支由wulfperl stub接管"
+    },
+    {
+      "id": "thumb_cache_queue",
+      "priority": "P0",
+      "coupling": "light_mpv_stub",
+      "upstream_files": [
+        "src/thumbcache.rs",
+        "src/queue.rs",
+        "src/thumb.rs"
+      ],
+      "purpose": "可取消异步缩略图缓存与优先级队列"
+    },
+    {
+      "id": "fast_image_and_meta",
+      "priority": "P1",
+      "coupling": "pure",
+      "upstream_files": [
+        "src/pngfast.rs",
+        "src/pngscale.rs",
+        "src/tiffrows.rs",
+        "src/crop.rs",
+        "src/icc.rs",
+        "src/orient.rs",
+        "src/meta.rs",
+        "src/ai_meta.rs"
+      ],
+      "purpose": "高速PNG缩放、TIFF条带读、ICC与AI提示词元数据解析（按benchmark择优启用）"
+    }
+  ]
+}

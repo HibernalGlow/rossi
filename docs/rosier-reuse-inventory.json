@@ -1,0 +1,46 @@
+{
+  "schema": "rossi-upstream-reuse-inventory.v1",
+  "upstream": {
+    "name": "rosier",
+    "repository": "https://github.com/nao1215/rosier",
+    "submodule_path": "vendor/rosier",
+    "pinned_tag": "v0.23.0",
+    "pinned_commit": "8ff696f9ab24761576d13aa001ff5197d699ebb1",
+    "license": "MIT",
+    "license_audit": "Cargo.toml MIT + deny.toml zero-GPL verified on 2026-12-26",
+    "integration_mode": "read_only_baseline_plus_declarative_extraction"
+  },
+  "intentional_deviations": [
+    {
+      "id": "no_video_or_libmpv",
+      "scope": [
+        "src/book.rs",
+        "src/thumb.rs",
+        "src/media.rs"
+      ],
+      "reason": "本期不移植视频播放器与 libmpv，视频类条目返回分类错误 Unsupported 交由各端宿主处理；AVIF/JXL 路由回 wulfperl 已有的纯 Rust dav1d 与 jxl-rs-mt 管线。"
+    },
+    {
+      "id": "rossi_file_manager_single_source_of_truth",
+      "scope": [
+        "src/db.rs",
+        "src/db/scan.rs"
+      ],
+      "reason": "索引数据库仅保存派生元数据与缓存，严禁接管重命名/移动/删除/收藏/标签；文件操作与 source identity 统一由 Rossi FileManagerState 驱动并在变更后触发失效。"
+    },
+    {
+      "id": "framework_agnostic_backend_contract",
+      "scope": [
+        "all_extracted_modules"
+      ],
+      "reason": "严禁任何 gpui/Flutter/平台窗口类型穿透适配层，确保当前 Rossi Flutter 与未来 GPUI / NSH 共享同一套 wulfperl Rust 契约。"
+    },
+    {
+      "id": "mobile_safe_dependency_graph",
+      "scope": [
+        "Cargo.toml"
+      ],
+      "reason": "不直接依赖 rosier 根包，剔除 gpui/x11rb/ashpd/turbojpeg-sys/mimalloc/core-foundation 等桌面及 C 依赖，保障 Android/iOS 交叉编译。"
+    }
+  ]
+}

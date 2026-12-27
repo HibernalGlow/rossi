@@ -18,7 +18,9 @@ members = [
     "wulfperl",
     "gpu_present",
     "ocr_core",
+    "rosier_backend",
     "rossi_cli",
+    "skwir_sync",
 ]
 exclude = ["rquickjs_playground", "lmdb_vl32"]
 default-members = ["."]

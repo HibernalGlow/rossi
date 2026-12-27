@@ -97,6 +97,7 @@ pub mod path_key;
 pub mod perf_sink;
 pub mod prefetch_policy;
 pub mod rar_source;
+pub mod rosier_adapter;
 pub mod rotation;
 pub mod thumbnail_pipeline;
 pub mod zip_source;
