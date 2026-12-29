@@ -69,6 +69,7 @@ pub mod media {
     include!(concat!(env!("OUT_DIR"), "/media.rs"));
 }
 
+#[allow(unused_imports)]
 pub mod book {
     include!(concat!(env!("OUT_DIR"), "/book.rs"));
 }

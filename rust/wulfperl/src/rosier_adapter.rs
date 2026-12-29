@@ -62,3 +62,81 @@ pub fn decode_page_pixels(
         }
     })
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::io::Write;
+
+    #[test]
+    fn provenance_and_video_unsupported_work_through_wulfperl() {
+        assert_eq!(ROSIER_UPSTREAM_TAG, "v0.23.0");
+        assert_eq!(
+            ROSIER_UPSTREAM_COMMIT,
+            "8ff696f9ab24761576d13aa001ff5197d699ebb1"
+        );
+
+        let dir = tempfile::tempdir().unwrap();
+        let video = dir.path().join("clip.mp4");
+        std::fs::write(&video, b"not-a-real-mp4").unwrap();
+        let source = MediaSource::from_path(&video);
+        let backend = RosierMediaBackend::new();
+
+        let err = generate_thumbnail_routed(&backend, &source, None, ThumbnailSpec::default())
+            .expect_err("video must return Unsupported");
+        assert!(matches!(
+            err,
+            MediaBackendError::Unsupported {
+                reason: UnsupportedReason::VideoNotSupported,
+                ..
+            }
+        ));
+    }
+
+    #[test]
+    fn cbz_page_decodes_and_thumbnails_through_wulfperl() {
+        let dir = tempfile::tempdir().unwrap();
+        let cbz_path = dir.path().join("chapter.cbz");
+
+        let mut png_bytes = Vec::new();
+        {
+            let img = image::RgbaImage::from_pixel(16, 12, image::Rgba([20, 120, 220, 255]));
+            image::DynamicImage::ImageRgba8(img)
+                .write_to(
+                    &mut std::io::Cursor::new(&mut png_bytes),
+                    image::ImageFormat::Png,
+                )
+                .unwrap();
+        }
+        {
+            let file = std::fs::File::create(&cbz_path).unwrap();
+            let mut zip = zip::ZipWriter::new(file);
+            zip.start_file("001.png", zip::write::SimpleFileOptions::default())
+                .unwrap();
+            zip.write_all(&png_bytes).unwrap();
+            zip.finish().unwrap();
+        }
+
+        let source = MediaSource::from_path(&cbz_path);
+        let backend = RosierMediaBackend::new();
+        let pages = backend.list_pages(&source).unwrap();
+        assert_eq!(pages.len(), 1);
+
+        let pixels = decode_page_pixels(&backend, &source, &pages[0], None).unwrap();
+        assert_eq!((pixels.width, pixels.height), (16, 12));
+        assert_eq!(pixels.rgba.len(), 16 * 12 * 4);
+
+        let thumb = generate_thumbnail_routed(
+            &backend,
+            &source,
+            Some(&pages[0]),
+            ThumbnailSpec {
+                max_long_side: 8,
+                ..ThumbnailSpec::default()
+            },
+        )
+        .unwrap();
+        assert_eq!(thumb.width, 8);
+        assert_eq!(thumb.height, 6);
+    }
+}
