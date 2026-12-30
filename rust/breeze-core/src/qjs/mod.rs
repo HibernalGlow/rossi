@@ -1,3 +1,4 @@
+#[cfg(feature = "decode")]
 use crate::decode;
 use anyhow::{Context, Result, anyhow};
 use ciborium::ser::into_writer;
@@ -1919,9 +1920,17 @@ pub fn set_log_http_forward(url: String) -> Result<()> {
 }
 
 pub fn get_js_bundle(name: String) -> Result<String> {
-    Ok(crate::builtin_plugins::builtin_bundle(name.trim())
-        .unwrap_or_default()
-        .to_string())
+    #[cfg(feature = "builtin-plugins")]
+    {
+        Ok(crate::builtin_plugins::builtin_bundle(name.trim())
+            .unwrap_or_default()
+            .to_string())
+    }
+    #[cfg(not(feature = "builtin-plugins"))]
+    {
+        let _ = name;
+        Ok(String::new())
+    }
 }
 
 pub async fn is_qjs_runtime_initialized(name: String) -> Result<bool> {
@@ -2055,6 +2064,7 @@ pub fn init_rust_functions() -> Result<()> {
         Ok(json!(out))
     })?;
 
+    #[cfg(feature = "decode")]
     register_bridge_route_async_handler(
         BRIDGE_ROUTE_CROP_IMAGE_BY_REGIONS,
         |_, args| async move {

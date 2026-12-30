@@ -30,6 +30,9 @@ const USER_AGENT: &str = "Breeze-build-script";
 
 fn main() {
     println!("cargo:rerun-if-changed=build.rs");
+    if env::var_os("CARGO_FEATURE_BUILTIN_PLUGINS").is_none() {
+        return;
+    }
 
     let manifest_dir = PathBuf::from(
         env::var("CARGO_MANIFEST_DIR").expect("CARGO_MANIFEST_DIR must be available"),

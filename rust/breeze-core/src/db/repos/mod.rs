@@ -21,6 +21,7 @@ pub mod follows;
 pub mod histories;
 pub mod legacy;
 pub mod links;
+#[cfg(feature = "legacy-objectbox")]
 pub mod objectbox;
 pub mod plugins;
 pub mod reader;

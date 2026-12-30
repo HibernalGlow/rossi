@@ -15,9 +15,13 @@
 //! - [`webdav`]：共享 WebDAV 客户端（App 与服务端云同步共用）；
 //! - [`sync`]：云同步协议（加解密、漫画/设置/插件合并、WebDAV 与 S3 适配器）。
 
+#[cfg(feature = "builtin-plugins")]
 pub mod builtin_plugins;
+#[cfg(feature = "archive-pack")]
 pub mod comic_archive;
+#[cfg(any(feature = "qjs-runtime", feature = "archive-pack"))]
 pub mod compressed;
+#[cfg(feature = "db-core")]
 pub mod db;
 
 /// 全局 HTTP 客户端配置是进程级共享状态。
@@ -26,9 +30,14 @@ pub mod db;
 /// 在这期间建客户端」这种随机失败。相关用例统一先拿这把锁。
 #[cfg(test)]
 pub(crate) static HTTP_CONFIG_TEST_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+#[cfg(feature = "decode")]
 pub mod decode;
 pub mod memory;
+#[cfg(any(feature = "db-core", feature = "qjs-runtime"))]
 pub mod paths;
+#[cfg(feature = "qjs-runtime")]
 pub mod qjs;
+#[cfg(feature = "breeze-sync")]
 pub mod sync;
+#[cfg(feature = "breeze-sync")]
 pub mod webdav;

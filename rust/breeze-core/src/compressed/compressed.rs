@@ -1,16 +1,23 @@
 use std::io::{Read, Write};
 
 use anyhow::{Context, Result};
+#[cfg(feature = "archive-pack")]
 use base64::{Engine as _, engine::general_purpose};
 use brotli::CompressorWriter;
 use brotli::reader::Decompressor as DecompressorReader;
+#[cfg(feature = "archive-pack")]
 use image::{ExtendedColorType, codecs::jpeg::JpegEncoder};
+#[cfg(feature = "archive-pack")]
 use tokio::fs::File;
 
+#[cfg(feature = "archive-pack")]
 use tokio_tar::Builder;
+#[cfg(feature = "archive-pack")]
 use tokio_tar::Header;
+#[cfg(feature = "archive-pack")]
 use zip::{CompressionMethod, ZipWriter};
 
+#[cfg(feature = "archive-pack")]
 #[derive(Debug)]
 pub struct PackInfo {
     pub comic_info_string: String,
@@ -20,6 +27,7 @@ pub struct PackInfo {
 }
 
 // 流式的把一堆文件打包为一个tar文件
+#[cfg(feature = "archive-pack")]
 pub async fn pack_folder(dest_path: &str, pack_info: PackInfo) -> Result<()> {
     // 创建tar文件
     let file = File::create(dest_path)
@@ -130,6 +138,7 @@ pub async fn pack_folder(dest_path: &str, pack_info: PackInfo) -> Result<()> {
 }
 
 // 使用ZIP格式进行压缩，内存占用更低，压缩率更好
+#[cfg(feature = "archive-pack")]
 pub async fn pack_folder_zip(dest_path: &str, pack_info: PackInfo) -> Result<()> {
     let dest_path = dest_path.to_string();
     let pack_info_clone = pack_info;
@@ -221,6 +230,7 @@ pub async fn pack_folder_zip(dest_path: &str, pack_info: PackInfo) -> Result<()>
 }
 
 /// 压缩图像并返回base64编码字符串
+#[cfg(feature = "archive-pack")]
 pub fn compress_image(image_bytes: Vec<u8>) -> Result<String> {
     let img = image::load_from_memory(&image_bytes)?;
     let rgb_img = img.to_rgb8();
@@ -315,6 +325,7 @@ pub async fn decompress_extreme(compressed_data: Vec<u8>) -> Result<Vec<u8>> {
 }
 
 /// 使用 sevenz-rust 解压 7z 文件到目标目录。
+#[cfg(feature = "archive-pack")]
 pub async fn decompress_7z(archive_path: &str, dest_path: &str) -> Result<()> {
     let archive_path = archive_path.to_string();
     let dest_path = dest_path.to_string();

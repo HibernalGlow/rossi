@@ -11,61 +11,60 @@ path = "src/lib.rs"
 
 [dependencies]
 anyhow = "1.0.102"
-base64 = "0.22.1"
-ciborium = "0.2.2"
-dashmap = "6.1.0"
-ferrous-opencc = { version = "0.4.0", features = ["japanese-conversion"] }
+base64 = { version = "0.22.1", optional = true }
+ciborium = { version = "0.2.2", optional = true }
+dashmap = { version = "6.1.0", optional = true }
+ferrous-opencc = { version = "0.4.0", features = ["japanese-conversion"], optional = true }
 image = { version = "0.25.10", default-features = false, features = [
     "jpeg",
     "png",
     "webp",
-] }
-lazy_static = "1.5.0"
-md5 = "0.8.0"
+], optional = true }
+lazy_static = { version = "1.5.0", optional = true }
+md5 = { version = "0.8.0", optional = true }
 serde = { version = "1.0.228", features = ["derive"] }
 serde_bytes = "0.11.19"
 serde_json = "1.0.150"
 tracing = "0.1.44"
-chrono = "0.4.45"
+chrono = { version = "0.4.45", optional = true }
 # `PluginScript.revision`：脚本字节码缓存的键，与旧 Dart 的 `Uuid().v4()` 一致。
-uuid = { version = "1.23.3", features = ["v4"] }
-xxhash-rust = { version = "0.8.15", features = ["xxh3"] }
-rquickjs_playground = { path = "../rquickjs_playground" }
+uuid = { version = "1.23.3", features = ["v4"], optional = true }
+xxhash-rust = { version = "0.8.15", features = ["xxh3"], optional = true }
+rquickjs_playground = { path = "../rquickjs_playground", optional = true }
 # SQLite 使用 bundled：随 crate 编译 SQLite amalgamation 源码，
 # 不链接系统/预编译 sqlite3 动态库。
-rusqlite = { version = "0.43.0", features = ["bundled", "hooks"] }
+rusqlite = { version = "0.43.0", features = ["bundled", "hooks"], optional = true }
 # 共享 WebDAV 客户端：App（FRB）与 breeze-server 共用同一套实现。
 reqwest-middleware = { version = "0.5.2", features = [
     "form",
     "json",
     "multipart",
     "query",
-] }
-reqwest_dav = "0.3.3"
-serde-xml-rs = "0.8.2"
-url = "2.5.8"
+], optional = true }
+reqwest_dav = { version = "0.3.3", optional = true }
+serde-xml-rs = { version = "0.8.2", optional = true }
+url = { version = "2.5.8", optional = true }
 # 云同步：AES-256-CTR（与 Dart `encrypter_plus` 的 AESMode.ctr 一致）
 # 与 S3 SigV4 的 HMAC-SHA256。
-aes = "0.8.4"
-ctr = "0.9.2"
-sha2 = "0.10.9"
-hmac = "0.12.1"
+aes = { version = "0.8.4", optional = true }
+ctr = { version = "0.9.2", optional = true }
+sha2 = { version = "0.10.9", optional = true }
+hmac = { version = "0.12.1", optional = true }
 # 旧 ObjectBox 数据导入：自带 LMDB 0.9.70 C 源码，32 位 target 开 MDB_VL32。
-breeze-lmdb = { path = "../lmdb_vl32" }
-wulfperl = { path = "../wulfperl", default-features = false }
-freya_core = { path = "../../../../core/freya_core" }
-flate2 = "1.1.9"
-zstd = "0.13.3"
-brotli = "8.0.4"
-sevenz-rust = "0.6.1"
-tar = "0.4.44"
-tokio-tar = "0.3.1"
+breeze-lmdb = { path = "../lmdb_vl32", optional = true }
+freya_core = { path = "../../../../core/freya_core", optional = true }
+flate2 = { version = "1.1.9", optional = true }
+zstd = { version = "0.13.3", optional = true }
+brotli = { version = "8.0.4", optional = true }
+sevenz-rust = { version = "0.6.1", optional = true }
+tar = { version = "0.4.44", optional = true }
+tokio-tar = { version = "0.3.1", optional = true }
 zip = { version = "8.2.0", default-features = false, features = [
     "deflate",
     "time",
-] }
-rars = { version = "0.12.4", default-features = false }
-webp = "0.3.1"
+], optional = true }
+rars = { version = "0.12.4", default-features = false, optional = true }
+webp = { version = "0.3.1", optional = true }
 reqwest = { version = "0.13.4", default-features = false, features = [
     "http2",
     "json",
@@ -80,7 +79,7 @@ reqwest = { version = "0.13.4", default-features = false, features = [
     "rustls",
     "system-proxy",
     "socks",
-] }
+], optional = true }
 tokio = { version = "1.52.3", features = [
     "rt",
     "rt-multi-thread",
@@ -89,13 +88,72 @@ tokio = { version = "1.52.3", features = [
     "time",
     "fs",
     "io-util",
-] }
+], optional = true }
 
 [build-dependencies]
 ureq = "3.3.0"
 
+# 默认全开以保持与上游 Breeze / windcore / breeze-server 100% 兼容；
+# NSH 侧按 `default-features = false, features = ["qjs-runtime", "decode", "db-core", "breeze-sync"]` 裁剪。
+[features]
+default = [
+    "qjs-runtime",
+    "decode",
+    "db-core",
+    "breeze-sync",
+    "builtin-plugins",
+    "legacy-objectbox",
+    "archive-pack",
+]
+qjs-runtime = [
+    "dep:rquickjs_playground",
+    "dep:ferrous-opencc",
+    "dep:brotli",
+    "dep:ciborium",
+    "dep:dashmap",
+    "dep:lazy_static",
+    "dep:md5",
+    "dep:xxhash-rust",
+    "dep:uuid",
+    "dep:reqwest",
+    "dep:reqwest-middleware",
+    "dep:url",
+    "dep:tokio",
+]
+decode = ["dep:image", "dep:webp", "dep:md5"]
+db-core = ["dep:rusqlite", "dep:freya_core", "dep:chrono", "dep:uuid", "dep:xxhash-rust"]
+breeze-sync = [
+    "db-core",
+    "dep:rquickjs_playground",
+    "dep:reqwest_dav",
+    "dep:serde-xml-rs",
+    "dep:aes",
+    "dep:ctr",
+    "dep:sha2",
+    "dep:hmac",
+    "dep:base64",
+    "dep:flate2",
+    "dep:zstd",
+    "dep:reqwest",
+    "dep:reqwest-middleware",
+    "dep:url",
+    "dep:tokio",
+]
+builtin-plugins = []
+legacy-objectbox = ["db-core", "dep:breeze-lmdb", "dep:sevenz-rust"]
+archive-pack = [
+    "dep:rquickjs_playground",
+    "dep:base64",
+    "dep:brotli",
+    "dep:rars",
+    "dep:sevenz-rust",
+    "dep:tar",
+    "dep:tokio-tar",
+    "dep:zip",
+    "dep:image",
+    "dep:tokio",
+]
 # 域名前置（IP 直连 / SNI 绕过）。默认关闭。
 # 真正的 `#[cfg(feature = "host-fronting")]` 门控在 rquickjs_playground crate 里，
 # 这里只做转发，windcore 再转发到 `breeze-core/host-fronting`。
-[features]
-host-fronting = ["rquickjs_playground/host-fronting"]
+host-fronting = ["rquickjs_playground?/host-fronting"]

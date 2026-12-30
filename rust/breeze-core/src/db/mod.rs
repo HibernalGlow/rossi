@@ -8,7 +8,9 @@
 //! - [`obx_reader`]：不依赖 libobjectbox，直接从 LMDB 读取旧 ObjectBox 数据。
 //! - [`obx_archive`]：迁移完成后压缩旧 `data.mdb`。
 
+#[cfg(feature = "legacy-objectbox")]
 pub mod obx_archive;
+#[cfg(feature = "legacy-objectbox")]
 pub mod obx_reader;
 pub mod plugin_config;
 pub mod repos;
