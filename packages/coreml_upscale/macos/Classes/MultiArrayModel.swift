@@ -78,6 +78,13 @@ class MultiArrayModel: ImageProcessingModel {
     }
 
     func process(_ image: CGImage) async throws -> CGImage {
+        try await process(image, cancelled: { false })
+    }
+
+    // 阅读器换页时停止供块。让两个流排空，确保双缓冲、预测槽和借用的
+    // 取消句柄都在返回前释放，不直接取消 detached 消费任务。
+    func process(_ image: CGImage, cancelled: @escaping @Sendable () -> Bool) async throws -> CGImage {
+        if cancelled() { throw CancellationError() }
         let inputType = mlmodel.modelDescription.inputDescriptionsByName[inputName]?
             .multiArrayConstraint?.dataType ?? .float32
         guard inputType == .float32 || inputType == .float16 else {
@@ -159,6 +166,10 @@ class MultiArrayModel: ImageProcessingModel {
                     let x = Int(rect.origin.x)
                     let y = Int(rect.origin.y)
                     let multi = getBuffer()
+                    if cancelled() {
+                        returnBuffer(multi)
+                        break
+                    }
                     let floatPtr = multi.dataPointer.assumingMemoryBound(to: Float32.self)
                     let halfPtr = multi.dataPointer.assumingMemoryBound(to: UInt16.self)
                     let inChannelStride = multi.strides[1].intValue
@@ -197,6 +208,10 @@ class MultiArrayModel: ImageProcessingModel {
         let predictionStream = AsyncStream<(Int, MLMultiArray?, String?)> { [inputName, outputName] continuation in
             Task.detached {
                 for await (i, multi) in multiArrayStream {
+                    if cancelled() {
+                        returnBuffer(multi)
+                        continue
+                    }
                     await predictionSlots.acquire()
                     // 失败不能把输入张量冒充输出，否则 2x/4x 拼接会越界。
                     var prediction: MLMultiArray?
@@ -314,6 +329,7 @@ class MultiArrayModel: ImageProcessingModel {
             }
             await predictionSlots.release()
         }
+        if cancelled() { throw CancellationError() }
         // 缺块不报错的话，缺的那几块会以纯黑留在零初始化的画布上出图。
         if !failed && received != rects.count {
             firstFailure = "只收到 \(received)/\(rects.count) 个分块输出，缺的块会留成黑块，判定失败"

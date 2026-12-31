@@ -1072,3 +1072,7 @@ On this M4, generator-only CPU inference produced 2560x3615 pages in 2.07s, 1.86
 | 0005 | 0.99714 | 0.98299 | 0.99703 | 0.98574 | 1.304s |
 
 裁块坐标为 x=880、y=1400。总耗时依次为 2.069s、1.856s、1.690s。未制作原版/新实现截图并排证据，也未完成人工观感审核。
+
+### 2026-12-31 macOS 阅读器 Core ML 取消
+
+`packages/coreml_upscale/macos/Classes/MultiArrayModel.swift` 的 `process(_:cancelled:)` 允许宿主在换页、切模型和关闭时停止供块、排空预测流。原 `process(_:)` 保持原协议。入口外无法打断内部 detached 任务。Venire NSH-99 通过 `venire-reader` 直接复用此实现和 ModelManager，原图 RGBA 在内存中交换。回归入口为 `venire-reader` 的 `coreml` 测试。
