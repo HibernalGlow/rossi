@@ -341,6 +341,7 @@ fn infer_rgb(
         .get_mut(&session_key)
         .ok_or_else(|| anyhow!("mImage ONNX session cache insert failed"))?;
     cached.last_used = Instant::now();
+    let backend = cached.backend;
     let session = &mut cached.session;
     let is_fp16 = input_tensor_is_fp16(session);
     let fixed_tile = session
@@ -456,7 +457,7 @@ fn infer_rgb(
     })?;
 
     let summary = format!(
-        "model={model_id} backend={ONNX_BACKEND} scale={expected_scale}x input={iw}x{ih} output={}x{} model_bytes={} tile={} (requested_tile={tile_size}) session={} tiles={tile_count} yields={yield_count} session_ms={session_ms} prepare_ms={} inference_ms={} merge_ms={merge_ms} blend_wait_ms={blend_wait_ms} run_ms={}",
+        "model={model_id} backend={backend} scale={expected_scale}x input={iw}x{ih} output={}x{} model_bytes={} tile={} (requested_tile={tile_size}) session={} tiles={tile_count} yields={yield_count} session_ms={session_ms} prepare_ms={} inference_ms={} merge_ms={merge_ms} blend_wait_ms={blend_wait_ms} run_ms={}",
         out.width(),
         out.height(),
         meta.len(),

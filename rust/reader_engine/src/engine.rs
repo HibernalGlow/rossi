@@ -541,27 +541,45 @@ impl Book {
 impl BookHandle {
     /// A background read must not advance the viewport epoch, evict the active
     /// page, or consume the next turn's encoded prefetch.
-    pub fn enhancement_input(&self, page: usize, stop: &std::sync::atomic::AtomicBool) -> Result<super_resolution::Input> {
+    pub fn enhancement_input(
+        &self,
+        page: usize,
+        stop: &std::sync::atomic::AtomicBool,
+    ) -> Result<super_resolution::Input> {
         use super_resolution::Input;
         let book = &self.0;
         let (source, entry) = book.pages.get(page).context("invalid SR page")?;
         {
             let cache = book.cache.lock().unwrap();
             for (index, pixels) in cache.active.iter().chain(&cache.full) {
-                if *index == page && (pixels.width, pixels.height) == (pixels.source_width, pixels.source_height) {
+                if *index == page
+                    && (pixels.width, pixels.height) == (pixels.source_width, pixels.source_height)
+                {
                     return Ok(Input::Pixels(pixels.clone()));
                 }
             }
         }
         {
             let queue = book.queue.lock().unwrap();
-            if let Some((p, bytes)) = &queue.encoded && *p == page {
+            if let Some((p, bytes)) = &queue.encoded
+                && *p == page
+            {
                 return Ok(Input::Encoded(bytes.clone()));
             }
         }
         ensure!(!stop.load(Ordering::Acquire), "superseded");
-        ensure!(matches!(entry.decode_route, PageDecodeRoute::Core | PageDecodeRoute::WulfperlAvif | PageDecodeRoute::WulfperlJxl), "unsupported SR page");
+        ensure!(
+            matches!(
+                entry.decode_route,
+                PageDecodeRoute::Core
+                    | PageDecodeRoute::WulfperlAvif
+                    | PageDecodeRoute::WulfperlJxl
+            ),
+            "unsupported SR page"
+        );
         let _guard = ReadGuard::acquire(entry.size_hint, stop)?;
-        Ok(Input::Encoded(RosierMediaBackend::new().read_page_bytes(source, entry)?))
+        Ok(Input::Encoded(
+            RosierMediaBackend::new().read_page_bytes(source, entry)?,
+        ))
     }
 }
