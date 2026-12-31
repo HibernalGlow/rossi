@@ -1,0 +1,536 @@
+// Shared by windcore and the framework-independent reader engine.
+use anyhow::{Context, Result, anyhow};
+use image::{ImageBuffer, Rgb};
+use ort::{
+    ep,
+    session::Session,
+    value::{Tensor, TensorRef},
+};
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::{Mutex, OnceLock, mpsc};
+use std::time::{Duration, Instant};
+
+/// A CoreML session is expensive to compile. Keep one session per model so
+/// turning pages does not rebuild the graph for every image.
+///
+/// 值不是裸 `Session`：释放/驱逐时要向日志报「放掉了多少」（模型字节数），
+/// 空闲驱逐需要「最近一次使用时刻」。会话空闲超过 [`SESSION_IDLE_TTL`]
+/// 会被清掉（每次推理进锁时顺路清 + [`session_sweeper`] 周期兜底），
+/// 用户换书后旧模型不再无限常驻。
+static SESSIONS: OnceLock<Mutex<HashMap<String, CachedSession>>> = OnceLock::new();
+
+struct CachedSession {
+    session: Session,
+    backend: &'static str,
+    model_bytes: u64,
+    last_used: Instant,
+    is_mangajanai: bool,
+}
+
+/// 非低内存环境下 MangaJaNai 会话的 LRU 上限（与 mImageViewer v5.10.1 `model_sessions.rs` 对齐）：
+/// 防止按页面高度切换 14 个 MangaJaNai 模型时持续堆积显存/内存。
+const MANGAJANAI_SESSION_LIMIT: usize = 2;
+
+/// 会话空闲多久后释放：macOS/iOS 内存预算偏紧，90 秒空闲即释放（CoreML 编译产物
+/// 落在 `.coreml_cache`，重载无需重编译）；其他平台保留 10 分钟。
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const SESSION_IDLE_TTL: Duration = Duration::from_secs(90);
+#[cfg(not(any(target_os = "macos", target_os = "ios")))]
+const SESSION_IDLE_TTL: Duration = Duration::from_secs(10 * 60);
+
+static EVICTION_HOOK_REGISTERED: OnceLock<()> = OnceLock::new();
+static SWEEPER_RUNNING: Mutex<bool> = Mutex::new(false);
+
+/// 独立 AI CPU 后处理线程池（与 mImageViewer v5.10.0 `§1.926` 对齐）：
+/// 避免超分/OCR 后处理抢占 `wulfperl` 的 JXL 解码与缩略图线程；
+/// 创建失败时回退串行，保证稳定性。
+static AI_CPU_POOL: OnceLock<Option<rayon::ThreadPool>> = OnceLock::new();
+
+const TILE_OVERLAP: u32 = 32;
+const RAW_BUFFER_LIMIT: usize = 4;
+const BLENDER_CHANNEL_CAPACITY: usize = 4;
+
+// tile 布局直接编译 mImageViewer 源码；保持 Rossi 的 overlap=32。
+use wulfperl::ai_tiles::{compute_tiles, extract_tile};
+
+use tiles::{
+    RawBufferPool, TileWork, blend_tile_into_rgb, extract_output_into_pooled_buffer,
+    input_tensor_is_fp16,
+};
+
+fn ai_cpu_threads(logical_cores: usize) -> usize {
+    (logical_cores / 2).clamp(1, 4)
+}
+
+fn ai_cpu_pool() -> Option<&'static rayon::ThreadPool> {
+    AI_CPU_POOL
+        .get_or_init(|| {
+            let logical_cores = std::thread::available_parallelism().map_or(1, |n| n.get());
+            match rayon::ThreadPoolBuilder::new()
+                .num_threads(ai_cpu_threads(logical_cores))
+                .thread_name(|idx| format!("rossi-ai-cpu-{idx}"))
+                .build()
+            {
+                Ok(pool) => Some(pool),
+                Err(err) => {
+                    log::warn!(
+                        "mImage ONNX: failed to build AI CPU pool, falling back to serial: {err}"
+                    );
+                    None
+                }
+            }
+        })
+        .as_ref()
+}
+
+fn evict_all_sessions_sync() {
+    let Some(sessions) = SESSIONS.get() else {
+        return;
+    };
+    if let Ok(mut guard) = sessions.lock()
+        && !guard.is_empty()
+    {
+        let freed: u64 = guard.values().map(|c| c.model_bytes).sum();
+        log::info!(
+            "mImage ONNX: evicted {} session(s) ({freed} bytes) for memory budget",
+            guard.len()
+        );
+        guard.clear();
+    }
+}
+
+fn ensure_eviction_hook() {
+    EVICTION_HOOK_REGISTERED.get_or_init(|| {
+        wulfperl::compute_budget::register_eviction_hook(
+            wulfperl::compute_budget::AiWorkload::SuperResolution,
+            evict_all_sessions_sync,
+        );
+    });
+}
+
+/// 周期清扫线程：把空闲超时的会话从表里摘掉，表空时退出并在下次建会话时重新拉起。
+fn ensure_session_sweeper() {
+    let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+    if *running {
+        return;
+    }
+    *running = true;
+    drop(running);
+    let _ = std::thread::Builder::new()
+        .name("mimage-onnx-session-sweeper".to_string())
+        .spawn(|| {
+            loop {
+                std::thread::sleep(Duration::from_secs(30));
+                let Some(sessions) = SESSIONS.get() else {
+                    continue;
+                };
+                let mut guard = match sessions.lock() {
+                    Ok(guard) => guard,
+                    Err(_) => continue,
+                };
+                let before = guard.len();
+                guard.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
+                if guard.is_empty() {
+                    if before > 0 {
+                        log::info!(
+                            "mImage ONNX: released {before} idle session(s) after {:?}",
+                            SESSION_IDLE_TTL
+                        );
+                    }
+                    let mut running = SWEEPER_RUNNING.lock().unwrap_or_else(|e| e.into_inner());
+                    *running = false;
+                    break;
+                }
+            }
+        });
+}
+
+/// 日志里报的后端名，必须与 `init_ort` 实际注册的 EP 一致。
+///
+/// Windows 分支带了 `error_on_failure()`，所以这行能打出来就说明 DirectML 注册成功
+/// （个别算子仍可能被 ORT 放回 CPU 跑，与 Apple 那侧同样的口径）。
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+const ONNX_BACKEND: &str = "ONNXRuntime(CoreML+CPU)";
+#[cfg(target_os = "windows")]
+const ONNX_BACKEND: &str = "ONNXRuntime(DirectML+CPU)";
+#[cfg(not(any(target_os = "macos", target_os = "ios", target_os = "windows")))]
+const ONNX_BACKEND: &str = "ONNXRuntime(CPU)";
+
+/// CoreML EP 的编译产物目录：落在模型旁边的 `.coreml_cache`。
+#[cfg(any(target_os = "macos", target_os = "ios"))]
+fn coreml_cache_dir(model: &Path) -> PathBuf {
+    let dir = model.parent().unwrap_or(model).join(".coreml_cache");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+fn model_kind_file(model_id: &str) -> Result<&'static str> {
+    match model_id {
+        "realcugan_4x" => Ok("realcugan_4x_conservative.onnx"),
+        "realesrgan_anime6b" => Ok("realesrgan_x4plus_anime_6b.onnx"),
+        "realesrgan_x4plus" => Ok("realesrgan_x4plus.onnx"),
+        "realesr_general_v3" => Ok("realesr_general_x4v3.onnx"),
+        "nmkd_siax_4x" => Ok("4x_NMKD-Siax_200k.onnx"),
+        "denoise_realplksr" => Ok("dejpg_realplksr_otf.onnx"),
+        "mangajanai_2x_1200p" => Ok("2x_MangaJaNai_1200p_V1_ESRGAN_70k_fp16.onnx"),
+        "mangajanai_2x_1300p" => Ok("2x_MangaJaNai_1300p_V1_ESRGAN_75k_fp16.onnx"),
+        "mangajanai_2x_1400p" => Ok("2x_MangaJaNai_1400p_V1_ESRGAN_70k_fp16.onnx"),
+        "mangajanai_2x_1500p" => Ok("2x_MangaJaNai_1500p_V1_ESRGAN_90k_fp16.onnx"),
+        "mangajanai_2x_1600p" => Ok("2x_MangaJaNai_1600p_V1_ESRGAN_90k_fp16.onnx"),
+        "mangajanai_2x_1920p" => Ok("2x_MangaJaNai_1920p_V1_ESRGAN_70k_fp16.onnx"),
+        "mangajanai_2x_2048p" => Ok("2x_MangaJaNai_2048p_V1_ESRGAN_95k_fp16.onnx"),
+        "mangajanai_4x_1200p" => Ok("4x_MangaJaNai_1200p_V1_ESRGAN_70k_fp16.onnx"),
+        "mangajanai_4x_1300p" => Ok("4x_MangaJaNai_1300p_V1_ESRGAN_75k_fp16.onnx"),
+        "mangajanai_4x_1400p" => Ok("4x_MangaJaNai_1400p_V1_ESRGAN_105k_fp16.onnx"),
+        "mangajanai_4x_1500p" => Ok("4x_MangaJaNai_1500p_V1_ESRGAN_105k_fp16.onnx"),
+        "mangajanai_4x_1600p" => Ok("4x_MangaJaNai_1600p_V1_ESRGAN_70k_fp16.onnx"),
+        "mangajanai_4x_1920p" => Ok("4x_MangaJaNai_1920p_V1_ESRGAN_105k_fp16.onnx"),
+        "mangajanai_4x_2048p" => Ok("4x_MangaJaNai_2048p_V1_ESRGAN_70k_fp16.onnx"),
+        _ => Err(anyhow!("unknown mImage ONNX model: {model_id}")),
+    }
+}
+
+fn is_mangajanai_model_id(model_id: &str) -> bool {
+    model_id.starts_with("mangajanai_")
+}
+
+fn model_output_scale(model_id: &str) -> u32 {
+    if model_id == "denoise_realplksr" {
+        1
+    } else if model_id.starts_with("mangajanai_2x_") {
+        2
+    } else {
+        4
+    }
+}
+
+/// 模型瓦片尺寸解析（与 mImageViewer v5.11.0 `§1.948` `model_tile_size` 对齐）：
+/// - MangaJaNai 在 192 瓦片下会导致网点出现灰色斑驳，全后端固定 2x=512、4x=256（重叠加宽保持 32）；
+/// - RealPLKSR 为 256 固定输入；RealESR-General-v3 默认 512；其余常规模型默认 192。
+fn resolve_tile_size(model_id: &str, fixed_tile: Option<usize>, requested_tile_size: u32) -> usize {
+    if let Some(tile) = fixed_tile {
+        return tile;
+    }
+    if model_id.starts_with("mangajanai_2x_") {
+        return 512;
+    }
+    if model_id.starts_with("mangajanai_4x_") {
+        return 256;
+    }
+    if requested_tile_size > 0 {
+        return requested_tile_size.clamp(64, 512) as usize;
+    }
+    match model_id {
+        "realesr_general_v3" => 512,
+        "denoise_realplksr" => 256,
+        _ => 192,
+    }
+}
+
+/// 计算插入新会话前需要按 LRU 驱逐的 MangaJaNai 会话键列表。
+/// 仅在插入新的 MangaJaNai 会话时触发，普通模型会话不受该上限影响。
+fn mangajanai_eviction_keys<T, F>(
+    entries: &HashMap<String, T>,
+    incoming_is_mangajanai: bool,
+    limit: usize,
+    meta_of: F,
+) -> Vec<String>
+where
+    F: Fn(&T) -> (bool, Instant),
+{
+    if !incoming_is_mangajanai {
+        return Vec::new();
+    }
+    let keep = limit.saturating_sub(1);
+    let mut manga_entries: Vec<(&String, Instant)> = entries
+        .iter()
+        .filter_map(|(k, v)| {
+            let (is_manga, last_used) = meta_of(v);
+            is_manga.then_some((k, last_used))
+        })
+        .collect();
+    if manga_entries.len() <= keep {
+        return Vec::new();
+    }
+    manga_entries.sort_by_key(|(_, last_used)| *last_used);
+    let drop_count = manga_entries.len() - keep;
+    manga_entries
+        .into_iter()
+        .take(drop_count)
+        .map(|(k, _)| k.clone())
+        .collect()
+}
+
+fn infer_rgb(
+    rgb: &image::RgbImage,
+    model_path: &str,
+    model_id: &str,
+    tile_size: u32,
+    current: &dyn Fn() -> bool,
+) -> Result<(image::RgbImage, String)> {
+    let started = Instant::now();
+    let meta = std::fs::metadata(model_path)
+        .with_context(|| format!("mImage ONNX model missing: {model_path}"))?;
+    if meta.len() < 1024 {
+        return Err(anyhow!(
+            "invalid mImage ONNX model (Git-LFS pointer or empty): {model_path}"
+        ));
+    }
+    let expected = model_kind_file(model_id)?;
+    let expected_scale = model_output_scale(model_id);
+    if !Path::new(model_path)
+        .file_name()
+        .map(|v| v == expected)
+        .unwrap_or(false)
+    {
+        return Err(anyhow!(
+            "model id/path mismatch: {model_id} != {model_path}"
+        ));
+    }
+    let (iw, ih) = rgb.dimensions();
+    ensure_eviction_hook();
+    // 低内存预算环境下先驱逐常驻 OCR 会话，避免超分与 OCR 同时驻留。
+    wulfperl::compute_budget::claim_ai_workload(
+        wulfperl::compute_budget::AiWorkload::SuperResolution,
+    );
+    let session_start = Instant::now();
+    let session_key = format!("{model_path}:{}:{:?}", meta.len(), meta.modified()?);
+    let sessions = SESSIONS.get_or_init(|| Mutex::new(HashMap::new()));
+    let mut sessions = sessions
+        .lock()
+        .map_err(|_| anyhow!("mImage ONNX session cache poisoned"))?;
+    anyhow::ensure!(current(), "superseded");
+    sessions.retain(|_, cached| cached.last_used.elapsed() <= SESSION_IDLE_TTL);
+    let incoming_is_mangajanai = is_mangajanai_model_id(model_id);
+    let session_created = if !sessions.contains_key(&session_key) {
+        if wulfperl::compute_budget::is_low_memory_budget() {
+            // 单槽 LRU：低内存 Mac 上降噪与超分不同时常驻，先清旧会话再建新的。
+            sessions.clear();
+        } else {
+            let prefix = format!("{model_path}:");
+            sessions.retain(|key, _| !key.starts_with(&prefix));
+            // 与 mImageViewer v5.10.1 对齐：MangaJaNai 会话最多保留 2 个（按 LRU 驱逐最旧）。
+            let evict_keys = mangajanai_eviction_keys(
+                &sessions,
+                incoming_is_mangajanai,
+                MANGAJANAI_SESSION_LIMIT,
+                |cached| (cached.is_mangajanai, cached.last_used),
+            );
+            for key in evict_keys {
+                sessions.remove(&key);
+            }
+        }
+        let session = build_ort_session(model_path)?;
+        ensure_session_sweeper();
+        sessions.insert(
+            session_key.clone(),
+            CachedSession {
+                backend: ONNX_BACKEND,
+                session,
+                model_bytes: meta.len(),
+                last_used: Instant::now(),
+                is_mangajanai: incoming_is_mangajanai,
+            },
+        );
+        true
+    } else {
+        false
+    };
+    let cached = sessions
+        .get_mut(&session_key)
+        .ok_or_else(|| anyhow!("mImage ONNX session cache insert failed"))?;
+    cached.last_used = Instant::now();
+    let session = &mut cached.session;
+    let is_fp16 = input_tensor_is_fp16(session);
+    let fixed_tile = session
+        .inputs()
+        .first()
+        .and_then(|input| input.dtype().tensor_shape())
+        .and_then(|shape| shape.get(2).copied())
+        .filter(|size| *size >= 64 && *size <= 512)
+        .map(|size| size as usize);
+    let tile = resolve_tile_size(model_id, fixed_tile, tile_size);
+    let session_ms = session_start.elapsed().as_millis();
+    let mut prepare_time = Duration::ZERO;
+    let mut inference_time = Duration::ZERO;
+    let mut yield_count = 0u32;
+    let out_w = iw.saturating_mul(expected_scale);
+    let out_h = ih.saturating_mul(expected_scale);
+    let mut out = ImageBuffer::<Rgb<u8>, Vec<u8>>::new(out_w, out_h);
+    let tiles = compute_tiles(iw, ih, tile as u32, TILE_OVERLAP);
+    let tile_count = tiles.len();
+    let cpu_pool = ai_cpu_pool();
+
+    let (return_tx, return_rx) = mpsc::sync_channel::<Vec<f32>>(RAW_BUFFER_LIMIT);
+    let mut buffer_pool = RawBufferPool::new(return_rx, RAW_BUFFER_LIMIT);
+
+    let (merge_ms, blend_wait_ms) = std::thread::scope(|scope| -> Result<(u128, u128)> {
+        let (tx, rx) = mpsc::sync_channel::<TileWork>(BLENDER_CHANNEL_CAPACITY);
+        let out_ref = &mut out;
+        let blender = scope.spawn(move || -> Result<Duration> {
+            let mut merge_total = Duration::ZERO;
+            while let Ok(work) = rx.recv() {
+                let merge_start = Instant::now();
+                blend_tile_into_rgb(cpu_pool, out_ref, out_w, &work)?;
+                merge_total += merge_start.elapsed();
+                // 最多只会有 4 个缓冲区，归还通道容量为 4，永不阻塞。
+                let _ = return_tx.try_send(work.raw_buf);
+            }
+            Ok(merge_total)
+        });
+
+        let infer_result: Result<()> = (|| {
+            for tile_rect in tiles {
+                // tile 间协作让步：若前台交互式翻页解码正在进行，短暂让出 CPU/ANE 带宽。
+                if wulfperl::compute_budget::yield_if_interactive_busy(Duration::from_millis(80)) {
+                    yield_count += 1;
+                }
+                anyhow::ensure!(current(), "superseded");
+                let prepare_start = Instant::now();
+                let input = extract_tile(rgb, &tile_rect, tile as u32);
+                let data = input
+                    .as_slice()
+                    .expect("upstream tile tensor is contiguous NCHW");
+                let (raw_buf, sw, sh, s) = if is_fp16 {
+                    let fp16: Vec<half::f16> =
+                        data.iter().map(|v| half::f16::from_f32(*v)).collect();
+                    let tensor = Tensor::from_array(([1usize, 3, tile, tile], fp16))
+                        .map_err(|e| anyhow!("tensor fp16: {e:?}"))?;
+                    prepare_time += prepare_start.elapsed();
+                    let inference_start = Instant::now();
+                    let outputs = session
+                        .run(ort::inputs![tensor])
+                        .map_err(|e| anyhow!("inference: {e:?}"))?;
+                    let extracted = extract_output_into_pooled_buffer(
+                        &outputs[0],
+                        tile,
+                        expected_scale,
+                        &mut buffer_pool,
+                    )?;
+                    drop(outputs);
+                    inference_time += inference_start.elapsed();
+                    extracted
+                } else {
+                    let tensor = TensorRef::from_array_view(([1usize, 3, tile, tile], data))
+                        .map_err(|e| anyhow!("tensor: {e:?}"))?;
+                    prepare_time += prepare_start.elapsed();
+                    let inference_start = Instant::now();
+                    let outputs = session
+                        .run(ort::inputs![tensor])
+                        .map_err(|e| anyhow!("inference: {e:?}"))?;
+                    let extracted = extract_output_into_pooled_buffer(
+                        &outputs[0],
+                        tile,
+                        expected_scale,
+                        &mut buffer_pool,
+                    )?;
+                    drop(outputs);
+                    inference_time += inference_start.elapsed();
+                    extracted
+                };
+
+                tx.send(TileWork {
+                    tile_rect,
+                    raw_buf,
+                    sw,
+                    sh,
+                    scale: s,
+                })
+                .map_err(|_| anyhow!("mImage ONNX blender thread stopped unexpectedly"))?;
+            }
+            Ok(())
+        })();
+
+        let wait_start = Instant::now();
+        drop(tx);
+        let blender_result = blender
+            .join()
+            .map_err(|_| anyhow!("mImage ONNX blender thread panicked"))
+            .and_then(|r| r);
+        let wait_ms = wait_start.elapsed().as_millis();
+
+        infer_result?;
+        let merge_duration = blender_result?;
+        Ok((merge_duration.as_millis(), wait_ms))
+    })?;
+
+    let summary = format!(
+        "model={model_id} backend={ONNX_BACKEND} scale={expected_scale}x input={iw}x{ih} output={}x{} model_bytes={} tile={} (requested_tile={tile_size}) session={} tiles={tile_count} yields={yield_count} session_ms={session_ms} prepare_ms={} inference_ms={} merge_ms={merge_ms} blend_wait_ms={blend_wait_ms} run_ms={}",
+        out.width(),
+        out.height(),
+        meta.len(),
+        tile,
+        if session_created { "created" } else { "cached" },
+        prepare_time.as_millis(),
+        inference_time.as_millis(),
+        started.elapsed().as_millis(),
+    );
+    Ok((out, summary))
+}
+
+fn build_ort_session(model_path: &str) -> Result<Session> {
+    let builder = Session::builder()
+        .map_err(|e| anyhow!("session builder: {e:?}"))?
+        .with_optimization_level(ort::session::builder::GraphOptimizationLevel::Level3)
+        .map_err(|e| anyhow!("session optimization: {e:?}"))?
+        .with_intra_threads(1)
+        .map_err(|e| anyhow!("session threads: {e:?}"))?;
+    // Keep Execution Provider registration aligned with the existing mImage ONNX path.
+    #[cfg(any(target_os = "macos", target_os = "ios"))]
+    let builder = builder
+        .with_execution_providers([ep::CoreML::default()
+            .with_compute_units(ep::coreml::ComputeUnits::All)
+            .with_model_cache_dir(coreml_cache_dir(Path::new(model_path)).display())
+            .build()
+            .error_on_failure()])
+        .map_err(|e| anyhow!("session CoreML provider: {e:?}"))?;
+    #[cfg(target_os = "windows")]
+    let builder = builder
+        .with_execution_providers([ep::DirectML::default().build().error_on_failure()])
+        .map_err(|e| anyhow!("session DirectML provider: {e:?}"))?;
+    #[cfg(target_os = "macos")]
+    let mut builder = builder
+        .with_config_entry("session.memory.enable_memory_arena_shrinkage", "cpu:0")
+        .map_err(|e| anyhow!("session arena shrinkage: {e:?}"))?;
+    #[cfg(not(target_os = "macos"))]
+    let mut builder = builder;
+    builder
+        .commit_from_file(model_path)
+        .map_err(|e| anyhow!("load model with ONNX Runtime: {e:?}"))
+}
+
+/// 按输入高度与倍率偏好选择 MangaJaNai V1 模型 ID（对齐 mImageViewer `v5.10.0`）。
+pub(crate) fn select_mangajanai_model_id(image_height: u32, scale_mode: &str) -> &'static str {
+    const IDS_2X: [&str; 7] = [
+        "mangajanai_2x_1200p",
+        "mangajanai_2x_1300p",
+        "mangajanai_2x_1400p",
+        "mangajanai_2x_1500p",
+        "mangajanai_2x_1600p",
+        "mangajanai_2x_1920p",
+        "mangajanai_2x_2048p",
+    ];
+    const IDS_4X: [&str; 7] = [
+        "mangajanai_4x_1200p",
+        "mangajanai_4x_1300p",
+        "mangajanai_4x_1400p",
+        "mangajanai_4x_1500p",
+        "mangajanai_4x_1600p",
+        "mangajanai_4x_1920p",
+        "mangajanai_4x_2048p",
+    ];
+    const HEIGHTS: [u32; 7] = [1200, 1300, 1400, 1500, 1600, 1920, 2048];
+    let band = HEIGHTS
+        .iter()
+        .enumerate()
+        .min_by_key(|(_, h)| h.abs_diff(image_height))
+        .map(|(i, _)| i)
+        .unwrap_or(0);
+    let use_2x = match scale_mode {
+        "x2" | "2x" => true,
+        "x4" | "4x" => false,
+        _ => image_height >= 1080,
+    };
+    if use_2x { IDS_2X[band] } else { IDS_4X[band] }
+}
