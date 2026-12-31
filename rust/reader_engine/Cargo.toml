@@ -1,0 +1,40 @@
+[package]
+name = "rossi-reader-engine"
+version = "0.1.0"
+edition = "2024"
+license = "MIT"
+description = "Local book decoding and viewport scheduling for Rossi"
+
+# Keep the standalone engine and its benchmark independent of windcore / FRB.
+[workspace]
+resolver = "3"
+
+[dependencies]
+anyhow = "1"
+fast_image_resize = "5"
+wulfperl = { path = "../wulfperl" }
+rosier_backend = { path = "../rosier_backend" }
+rayon = "1"
+dav1d = "0.11.1"
+mp4parse = "0.17"
+
+[dev-dependencies]
+tar = { version = "0.4.47", default-features = false }
+sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress","deflate"] }
+rars = { version = "0.13.4", default-features = false, features = ["write","cjk-names"] }
+tempfile = "3"
+image = { version = "0.25.10", default-features = false, features = ["png"] }
+zip = { version = "8.2", default-features = false, features = ["deflate"] }
+mimalloc = "0.1.52"
+libc = "0.2"
+
+[profile.dev]
+debug = 0
+strip = "none"
+
+# Make large archive smoke tests practical in development builds.
+[profile.dev.package.fast_image_resize]
+opt-level = 3
+
+[profile.dev.package.rossi-reader-engine]
+opt-level = 2
