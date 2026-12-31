@@ -18,6 +18,63 @@ rayon = "1"
 dav1d = "0.11.1"
 mp4parse = "0.17"
 
+[features]
+super-resolution = ["dep:ort", "dep:image", "dep:half", "dep:log"]
+
+[dependencies.image]
+version = "0.25.10"
+default-features = false
+optional = true
+
+[dependencies.half]
+version = "2.7"
+optional = true
+
+[dependencies.log]
+version = "0.4"
+optional = true
+
+[target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
+ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+    "std",
+    "ndarray",
+    "half",
+    "coreml",
+    "download-binaries",
+    "tls-rustls",
+] }
+
+# `ort` 按目标拆成三段、且三段 cfg 互斥，因为 ort-sys 选预编译发行包的条件是
+# 「特性集与该发行**精确相等**」：
+#   - aarch64-apple-darwin / ios：只有含 coreml 的条目
+#   - x86_64-pc-windows-msvc：只有 directml / webgpu / cuda13… ，没有含 coreml 的
+#   - 其余（linux / android）：没有 directml，特性集必须留空
+# 特性集匹配不上时 build script 只打一行
+# `looking for prebuilt binaries matching feature set: …` 的 debug 日志就返回，
+# 不报错；真症状推迟到链接期 —— `LNK2019: unresolved external symbol OrtGetApiBase`。
+# 三段各自实测过：Apple `feature set: coreml` 并链接 CoreML framework，
+# Windows `(no features)` 命中 directml 发行，加 directml 后与之精确相等。
+# 三段的 cfg 两两互斥，Windows 那段单独列出来：合并语义未经验证，不赌。
+[target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
+ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+    "std",
+    "ndarray",
+    "half",
+    "download-binaries",
+    "tls-rustls",
+] }
+
+# Windows 走 DirectML EP（GPU）。发行包本来就是 directml 那条，特性集写上它才算精确匹配。
+[target.'cfg(target_os = "windows")'.dependencies]
+ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+    "std",
+    "ndarray",
+    "half",
+    "directml",
+    "download-binaries",
+    "tls-rustls",
+] }
+
 [dev-dependencies]
 tar = { version = "0.4.47", default-features = false }
 sevenz-rust2 = { version = "0.28", default-features = false, features = ["compress","deflate"] }

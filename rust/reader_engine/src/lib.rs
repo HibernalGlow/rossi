@@ -5,6 +5,8 @@ pub mod ambient;
 mod avif;
 mod engine;
 pub mod enhance;
+#[cfg(feature = "super-resolution")]
+pub mod super_resolution;
 pub mod layout;
 mod raster;
 pub mod scheduler;
