@@ -1,7 +1,7 @@
 use crate::{
     avif,
     raster::{self, ALL, Plan},
-    scheduler::{Job, LOADS, Queue, ReadGuard},
+    scheduler::{Job, LOADS, Queue, ReadGuard, Staged},
     sorting::PageOrder,
     *,
 };
@@ -17,6 +17,7 @@ use std::{
 };
 use wulfperl::{
     page_load_scheduler::{FsPageLoadContract, FsPageLoadPriority},
+    reader_source::ReaderSource,
     rosier_adapter::{MediaPage, MediaSource, PageDecodeRoute, RosierMediaBackend},
 };
 
@@ -29,6 +30,8 @@ pub struct CacheStats {
     pub scaled_bytes: usize,
     pub prefetched_page: Option<usize>,
     pub encoded_bytes: usize,
+    pub plane_bytes: usize,
+    pub plane_pixels: usize,
     pub prefetch_hits: u64,
 }
 
@@ -113,9 +116,68 @@ impl Cache {
     }
 }
 
+enum Pages {
+    Listed(Vec<(Arc<MediaSource>, MediaPage)>),
+    Local(Arc<ReaderSource>),
+}
+struct Entry {
+    size_hint: Option<u64>,
+    decode_route: PageDecodeRoute,
+}
+impl Pages {
+    fn len(&self) -> usize {
+        match self {
+            Self::Listed(pages) => pages.len(),
+            Self::Local(book) => book.len(),
+        }
+    }
+    fn name(&self, page: usize) -> Option<&str> {
+        match self {
+            Self::Listed(pages) => Some(&pages.get(page)?.1.display_name),
+            Self::Local(book) => book.name(page),
+        }
+    }
+    fn entry(&self, page: usize) -> Result<Entry> {
+        match self {
+            Self::Listed(pages) => {
+                let (_, e) = pages.get(page).context("invalid page")?;
+                Ok(Entry {
+                    size_hint: e.size_hint,
+                    decode_route: e.decode_route,
+                })
+            }
+            Self::Local(book) => {
+                let name = book.name(page).context("invalid page")?;
+                let decode_route = match wulfperl::decode_support(name) {
+                    Some(wulfperl::DecodeSupport::Core) => PageDecodeRoute::Core,
+                    _ => PageDecodeRoute::ShellOnly,
+                };
+                Ok(Entry {
+                    size_hint: book.size_hint(page),
+                    decode_route,
+                })
+            }
+        }
+    }
+    fn read(&self, page: usize, limit: Option<usize>) -> Result<Option<Vec<u8>>> {
+        match self {
+            Self::Listed(pages) => {
+                let (source, entry) = pages.get(page).context("invalid page")?;
+                Ok(Some(
+                    RosierMediaBackend::new().read_page_bytes(source, entry)?,
+                ))
+            }
+            Self::Local(book) => match limit {
+                Some(n) => book.read_bounded(page, n as u64),
+                None => Ok(Some(book.page_bytes(page)?)),
+            },
+        }
+    }
+}
+
 struct Book {
     id: u64,
-    pages: Vec<(Arc<MediaSource>, MediaPage)>,
+    pages: Pages,
     budget: Budget,
     queue: Mutex<Queue>,
     changed: Condvar,
@@ -134,10 +196,6 @@ impl BookHandle {
         Self::with_budget(paths, Budget::default())
     }
     pub fn with_budget(paths: Vec<PathBuf>, budget: Budget) -> Result<Self> {
-        ensure!(
-            (1..=WHOLE_MAX).contains(&budget.whole_max),
-            "invalid whole_max"
-        );
         let backend = RosierMediaBackend::new();
         let mut pages = vec![];
         for path in paths {
@@ -149,7 +207,19 @@ impl BookHandle {
                     .map(|p| (source.clone(), p)),
             );
         }
-        ensure!(!pages.is_empty(), "no readable images");
+        Self::start(Pages::Listed(pages), budget)
+    }
+    /// Share the exact archive member order and existing ZIP directory
+    /// with the viewport, thumbnail worker and enhancement input.
+    pub fn from_index(source: Arc<ReaderSource>, budget: Budget) -> Result<Self> {
+        Self::start(Pages::Local(source), budget)
+    }
+    fn start(pages: Pages, budget: Budget) -> Result<Self> {
+        ensure!(
+            (1..=WHOLE_MAX).contains(&budget.whole_max),
+            "invalid whole_max"
+        );
+        ensure!(pages.len() > 0, "no readable images");
         let handle = Self(Arc::new(Book {
             id: NEXT.fetch_add(1, Ordering::Relaxed),
             pages,
@@ -184,13 +254,23 @@ impl BookHandle {
             full_page: cache.full.as_ref().map(|p| p.0),
             full_bytes: cache.full.as_ref().map_or(0, |p| p.1.byte_len()),
             scaled_bytes: cache.used + cache.active.as_ref().map_or(0, |p| p.1.byte_len()),
-            prefetched_page: q.encoded.as_ref().map(|p| p.0),
-            encoded_bytes: q.encoded.as_ref().map_or(0, |p| p.1.capacity()),
+            prefetched_page: q.encoded.as_ref().map(|p| p.page),
+            encoded_bytes: q.encoded.as_ref().map_or(0, |p| p.bytes.capacity()),
+            plane_bytes: q
+                .encoded
+                .as_ref()
+                .and_then(|p| p.planes.as_ref())
+                .map_or(0, avif::Planes::bytes),
+            plane_pixels: q
+                .encoded
+                .as_ref()
+                .and_then(|p| p.planes.as_ref())
+                .map_or(0, |p| p.0.width() as usize * p.0.height() as usize),
             prefetch_hits: q.hits,
         }
     }
     pub fn page_name(&self, page: usize) -> Option<&str> {
-        self.0.pages.get(page).map(|p| p.1.display_name.as_str())
+        self.0.pages.name(page)
     }
     fn begin(&self, view: ViewState, enqueue: bool, order: Option<&PageOrder>) -> Result<Job> {
         ensure!(view.page < self.page_count(), "page out of range");
@@ -240,6 +320,77 @@ impl BookHandle {
     pub fn render(&self, view: ViewState) -> Result<FrameSet> {
         self.render_source(view, None)
     }
+    /// A caller that owns both the presentation cache and the reading order
+    /// needs no parallel pixel cache, detail crop or implicit next-page read.
+    pub fn render_base(&self, view: ViewState, edge: u32) -> Result<(BasePixels, Timings)> {
+        ensure!((128..=WHOLE_MAX).contains(&edge), "invalid tile edge");
+        let job = self.begin(view, false, None)?;
+        let _serial = self.0.foreground.lock().unwrap();
+        let ticket = LOADS.request(
+            self.0.id,
+            view.page,
+            FsPageLoadPriority::High,
+            FsPageLoadContract::Sequential,
+            None,
+            job.epoch,
+        );
+        let _permit = ticket.waiter().acquire_cancellable().context("cancelled")?;
+        let mut timings = Timings::default();
+        let pixels = self.0.decode_page(&job, Some(edge), &mut timings)?;
+        let limit = self.0.budget.whole_max;
+        let stop = &job.stop;
+        let pixels = match pixels {
+            BasePixels::Rgba(mut p) => {
+                let start = Instant::now();
+                let plan = Plan::new(view, (p.source_width, p.source_height), limit);
+                if (p.width, p.height) != plan.base {
+                    p = raster::cut_with_stop(&p, ALL, plan.base, false, stop)?;
+                }
+                if let Some(size) = plan.crisp {
+                    p = raster::crisp(&p, size, stop)?;
+                }
+                timings.resize_us += start.elapsed().as_micros() as u64;
+                BasePixels::Rgba(p)
+            }
+            tiles => tiles,
+        };
+        ensure!(
+            self.0.queue.lock().unwrap().epoch == job.epoch,
+            "superseded"
+        );
+        Ok((pixels, timings))
+    }
+
+    /// Stage one source-selected neighbour on the caller's background lane.
+    /// Probe the same encoded bytes that a later render will take by ownership.
+    /// Return the hint and whether to spend the optional full-image budget
+    /// on native AVIF planes. A skipped read does not advance the viewport.
+    pub fn preload_encoded<T>(
+        &self,
+        page: usize,
+        inspect: impl FnOnce(&[u8]) -> (T, bool),
+    ) -> Result<Option<T>> {
+        ensure!(page < self.page_count(), "page out of range");
+        let job = {
+            let mut q = self.0.queue.lock().unwrap();
+            let Some(mut job) = q.current.clone() else {
+                return Ok(None);
+            };
+            if q.closed || q.prefetch_stop.is_some() || job.stop.load(Ordering::Acquire) {
+                return Ok(None);
+            }
+            // Drop the previous prediction before the decoder allocates new planes.
+            q.encoded = None;
+            job.next = Some(page);
+            job.stop = Arc::default();
+            q.prefetch_stop = Some(job.stop.clone());
+            job
+        };
+        let result = self.0.read_ahead(&job, inspect);
+        self.0.finish_prefetch(&job);
+        result
+    }
+
     pub(crate) fn render_source(
         &self,
         view: ViewState,
@@ -272,11 +423,17 @@ impl Drop for BookHandle {
     }
 }
 impl Book {
-    // Warm one encoded page only. Do not launch a second decoder for a
-    // 60 MP original or rasterize a PDF on the speculative worker.
-    fn read_ahead(&self, job: &Job) -> Result<()> {
-        let Some(page) = job.next else { return Ok(()) };
-        let (source, entry) = &self.pages[page];
+    // The automatic worker stages bytes only. A caller with its own
+    // serialized decode lane can opt into one set of native planes.
+    fn read_ahead<T>(
+        &self,
+        job: &Job,
+        inspect: impl FnOnce(&[u8]) -> (T, bool),
+    ) -> Result<Option<T>> {
+        let Some(page) = job.next else {
+            return Ok(None);
+        };
+        let entry = self.pages.entry(page)?;
         let room = || {
             self.budget
                 .cache_bytes
@@ -294,7 +451,7 @@ impl Book {
             )
             || job.stop.load(Ordering::Acquire)
         {
-            return Ok(());
+            return Ok(None);
         }
         let ticket = LOADS.request(
             self.id,
@@ -307,15 +464,29 @@ impl Book {
         let _permit = ticket.waiter().acquire_cancellable().context("cancelled")?;
         let _guard = ReadGuard::acquire(entry.size_hint, &job.stop)?;
         if job.stop.load(Ordering::Acquire) {
-            return Ok(());
+            return Ok(None);
         }
-        let mut bytes = RosierMediaBackend::new().read_page_bytes(source, entry)?;
+        let Some(mut bytes) = self.pages.read(page, Some(max))? else {
+            return Ok(None);
+        };
         if job.stop.load(Ordering::Acquire) || bytes.len() > max {
-            return Ok(());
+            return Ok(None);
         }
         if bytes.capacity() > max {
             bytes.shrink_to_fit()
         }
+        let (hint, prepare) = inspect(&bytes);
+        let budget = self.budget.full_bytes;
+        // A zero frame-size limit disables the decoder's limit.
+        let planes = if prepare && budget >= 3 && !job.stop.load(Ordering::Acquire) {
+            let max = (budget / 3).min(64_000_000) as u32;
+            avif::decode(&bytes, max, &job.stop)
+                .ok()
+                .flatten()
+                .filter(|p| p.bytes() <= budget)
+        } else {
+            None
+        };
         let mut q = self.queue.lock().unwrap();
         if q.prefetch_stop
             .as_ref()
@@ -324,9 +495,23 @@ impl Book {
             && !job.stop.load(Ordering::Acquire)
             && bytes.capacity() <= room()
         {
-            q.encoded = Some((page, bytes));
+            q.encoded = Some(Staged {
+                page,
+                bytes,
+                planes,
+            });
+            return Ok(Some(hint));
         }
-        Ok(())
+        Ok(None)
+    }
+    fn finish_prefetch(&self, job: &Job) {
+        let mut q = self.queue.lock().unwrap();
+        if q.prefetch_stop
+            .as_ref()
+            .is_some_and(|stop| Arc::ptr_eq(stop, &job.stop))
+        {
+            q.prefetch_stop = None;
+        }
     }
     fn worker(&self, ahead: bool) {
         loop {
@@ -347,20 +532,62 @@ impl Book {
                 }
             };
             if ahead {
-                let _ = self.read_ahead(&job);
-                let mut q = self.queue.lock().unwrap();
-                if q.prefetch_stop
-                    .as_ref()
-                    .is_some_and(|stop| Arc::ptr_eq(stop, &job.stop))
-                {
-                    q.prefetch_stop = None;
-                }
+                let _ = self.read_ahead(&job, |_| ((), false));
+                self.finish_prefetch(&job);
             } else {
                 let result = self.decode(&job);
                 self.queue.lock().unwrap().finish(job, result);
                 self.changed.notify_all();
             }
         }
+    }
+
+    fn decode_page(
+        &self,
+        job: &Job,
+        tile_edge: Option<u32>,
+        timings: &mut Timings,
+    ) -> Result<BasePixels> {
+        let view = job.view;
+        let page = view.page;
+        let stop = &job.stop;
+        ensure!(!stop.load(Ordering::Acquire), "cancelled");
+        let entry = self.pages.entry(page)?;
+        ensure!(
+            !matches!(
+                entry.decode_route,
+                PageDecodeRoute::ShellOnly | PageDecodeRoute::UnsupportedVideo
+            ),
+            "unsupported reader format"
+        );
+        let cached = self.queue.lock().unwrap().take_encoded(page);
+        let _guard = ReadGuard::acquire(
+            cached
+                .as_ref()
+                .map(|b| b.bytes.len() as u64)
+                .or(entry.size_hint),
+            stop,
+        )?;
+        let (bytes, planes) = if let Some(data) = cached {
+            (data.bytes, data.planes)
+        } else {
+            let start = Instant::now();
+            let data = self.pages.read(page, None)?.context("missing page")?;
+            timings.read_us = start.elapsed().as_micros() as u64;
+            (data, None)
+        };
+        let limit = self.budget.whole_max;
+        ensure!(!stop.load(Ordering::Acquire), "cancelled");
+        let pixels = match avif::preview(&bytes, view, limit, tile_edge, stop, timings, planes)? {
+            Some(pixels) => pixels,
+            None => {
+                let start = Instant::now();
+                let pixels = wulfperl::decode_rgba(&bytes)?;
+                timings.decode_us = start.elapsed().as_micros() as u64;
+                BasePixels::Rgba(pixels)
+            }
+        };
+        Ok(pixels)
     }
 
     fn decode(&self, job: &Job) -> Result<FrameSet> {
@@ -415,36 +642,8 @@ impl Book {
                     .context("cancelled")?,
             );
             check()?;
-            let (source, entry) = &self.pages[page];
-            ensure!(
-                !matches!(
-                    entry.decode_route,
-                    PageDecodeRoute::ShellOnly | PageDecodeRoute::UnsupportedVideo
-                ),
-                "unsupported reader format"
-            );
-            let cached = self.queue.lock().unwrap().take_encoded(page);
-            let _guard = ReadGuard::acquire(
-                cached.as_ref().map(|b| b.len() as u64).or(entry.size_hint),
-                stop,
-            )?;
-            let bytes = if let Some(data) = cached {
-                data
-            } else {
-                let start = Instant::now();
-                let data = RosierMediaBackend::new().read_page_bytes(source, entry)?;
-                timings.read_us = start.elapsed().as_micros() as u64;
-                data
-            };
-            check()?;
-            let decoded = if let Some(p) = avif::preview(&bytes, *view, limit, stop, &mut timings)?
-            {
-                p
-            } else {
-                let start = Instant::now();
-                let p = wulfperl::decode_rgba(&bytes)?;
-                timings.decode_us = start.elapsed().as_micros() as u64;
-                p
+            let BasePixels::Rgba(decoded) = self.decode_page(job, None, &mut timings)? else {
+                unreachable!("tiled output requires a tile edge")
             };
             let size = (decoded.source_width, decoded.source_height);
             plan = Some(Plan::new(*view, size, limit));
@@ -481,8 +680,8 @@ impl Book {
                 cache.full = Some((page, base.clone()));
             } else {
                 cache.store(page, base.clone(), self.budget.cache_bytes);
-                if queue.encoded.as_ref().is_some_and(|(_, bytes)| {
-                    bytes.capacity() > self.budget.cache_bytes.saturating_sub(cache.used)
+                if queue.encoded.as_ref().is_some_and(|p| {
+                    p.bytes.capacity() > self.budget.cache_bytes.saturating_sub(cache.used)
                 }) {
                     queue.encoded = None;
                 }
@@ -548,7 +747,7 @@ impl BookHandle {
     ) -> Result<super_resolution::Input> {
         use super_resolution::Input;
         let book = &self.0;
-        let (source, entry) = book.pages.get(page).context("invalid SR page")?;
+        let entry = book.pages.entry(page)?;
         {
             let cache = book.cache.lock().unwrap();
             for (index, pixels) in cache.active.iter().chain(&cache.full) {
@@ -561,10 +760,10 @@ impl BookHandle {
         }
         {
             let queue = book.queue.lock().unwrap();
-            if let Some((p, bytes)) = &queue.encoded
-                && *p == page
+            if let Some(p) = &queue.encoded
+                && p.page == page
             {
-                return Ok(Input::Encoded(bytes.clone()));
+                return Ok(Input::Encoded(p.bytes.clone()));
             }
         }
         ensure!(!stop.load(Ordering::Acquire), "superseded");
@@ -579,7 +778,7 @@ impl BookHandle {
         );
         let _guard = ReadGuard::acquire(entry.size_hint, stop)?;
         Ok(Input::Encoded(
-            RosierMediaBackend::new().read_page_bytes(source, entry)?,
+            book.pages.read(page, None)?.context("missing SR page")?,
         ))
     }
 }

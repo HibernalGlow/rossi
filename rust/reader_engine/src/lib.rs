@@ -5,12 +5,12 @@ pub mod ambient;
 mod avif;
 mod engine;
 pub mod enhance;
-#[cfg(feature = "super-resolution")]
-pub mod super_resolution;
 pub mod layout;
 mod raster;
 pub mod scheduler;
 pub mod sorting;
+#[cfg(feature = "super-resolution")]
+pub mod super_resolution;
 pub mod tile_plan;
 pub mod trim;
 pub use engine::{BookHandle, Budget, CacheStats};
@@ -68,4 +68,17 @@ impl ViewState {
     pub fn is_original(&self) -> bool {
         self.fit == layout::Fit::Original && self.zoom == 1.0
     }
+}
+
+/// Pixels transferred to a caller that owns its own presentation cache.
+pub enum BasePixels {
+    Rgba(PagePixels),
+    /// Full resolution, top-left first in row-major tile order. The last
+    /// column and row are tightly packed at their actual dimensions.
+    BgraTiles {
+        width: u32,
+        height: u32,
+        edge: u32,
+        tiles: Vec<Vec<u8>>,
+    },
 }

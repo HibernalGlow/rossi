@@ -100,3 +100,68 @@ fn pdf_rasterizes_page_and_skips_speculative_render() {
     assert_eq!(&frame.base.rgba[center..center + 4], &[255, 0, 0, 255]);
     assert_eq!(book.cache_stats().encoded_bytes, 0);
 }
+
+#[test]
+fn shared_index_opens_only_the_requested_member_and_preserves_source_identity() {
+    use std::sync::Arc;
+    use wulfperl::reader_source::ReaderSource;
+    use zip::CompressionMethod::{Deflated, Stored};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("mixed.cbz");
+    let mut writer = zip::ZipWriter::new(File::create(&path).unwrap());
+    for (name, method, bytes) in [
+        ("a/1.avif", Stored, OTHER),
+        ("a/10.avif", Stored, OTHER),
+        ("a/2.avif", Deflated, IMAGE),
+        ("b/2.avif", Stored, OTHER),
+        ("__MACOSX/._2.avif", Stored, OTHER),
+        ("note.txt", Stored, OTHER),
+    ] {
+        writer
+            .start_file(
+                name,
+                zip::write::SimpleFileOptions::default().compression_method(method),
+            )
+            .unwrap();
+        writer.write_all(bytes).unwrap();
+    }
+    writer.finish().unwrap();
+    // A bad local header on the cover must not block resuming in the middle.
+    File::options()
+        .write(true)
+        .open(&path)
+        .unwrap()
+        .write_all(b"bad!")
+        .unwrap();
+    let index = Arc::new(ReaderSource::open(&path).unwrap());
+    assert_eq!(
+        index.names().collect::<Vec<_>>(),
+        ["a/1.avif", "a/2.avif", "a/10.avif", "b/2.avif"]
+    );
+    assert!(index.page_bytes(0).is_err());
+    assert!(
+        index
+            .read_bounded(1, IMAGE.len() as u64 - 1)
+            .unwrap()
+            .is_none()
+    );
+    assert_eq!(
+        index.read_bounded(1, IMAGE.len() as u64).unwrap().unwrap(),
+        IMAGE
+    );
+    assert_eq!(index.page_bytes(3).unwrap(), OTHER);
+    let book = BookHandle::from_index(index.clone(), Default::default()).unwrap();
+    assert_eq!(book.page_name(3), Some("b/2.avif"));
+    let frame = book.render(ViewState::new(1, 8, 14)).unwrap();
+    assert_eq!(frame.base.rgba, wulfperl::decode_rgba(IMAGE).unwrap().rgba);
+    std::thread::scope(|scope| {
+        for (slot, expected) in [(1, IMAGE), (3, OTHER)] {
+            let source = index.clone();
+            scope.spawn(move || {
+                for _ in 0..40 {
+                    assert_eq!(source.page_bytes(slot).unwrap(), expected);
+                }
+            });
+        }
+    });
+}

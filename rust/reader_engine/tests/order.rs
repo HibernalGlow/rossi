@@ -109,3 +109,82 @@ fn async_trim_and_oversize_budget_do_not_retain_pixels() {
     book.cancel(next.epoch);
     assert_eq!(book.cache_stats(), Default::default());
 }
+
+#[test]
+fn presentation_owned_pixels_only_stage_the_selected_neighbor() {
+    let (_dir, book) = fixture(1024);
+    let view = |page| ViewState::new(page, 20, 16);
+    book.render_base(view(0), 1024).unwrap();
+    assert_eq!(book.cache_stats(), Default::default());
+    let len = book
+        .preload_encoded(2, |bytes| (bytes.len(), false))
+        .unwrap()
+        .unwrap();
+    let stats = book.cache_stats();
+    assert_eq!(stats.prefetched_page, Some(2));
+    assert!((len..=1024).contains(&stats.encoded_bytes));
+    let (second, t) = book.render_base(view(2), 1024).unwrap();
+    let rossi_reader_engine::BasePixels::Rgba(second) = second else {
+        panic!("PNG")
+    };
+    assert_eq!((second.rgba[0], t.read_us), (1, 0));
+    let stats = book.cache_stats();
+    assert_eq!(stats.prefetch_hits, 1);
+    assert_eq!(
+        (stats.full_bytes, stats.scaled_bytes, stats.encoded_bytes),
+        (0, 0, 0)
+    );
+    assert!(book.preload_encoded(0, |_| ((), false)).unwrap().is_some());
+    book.trim_memory();
+    assert_eq!(book.cache_stats().encoded_bytes, 0);
+    assert!(book.preload_encoded(1, |_| ((), false)).unwrap().is_none());
+    let (_dir, tiny) = fixture(1);
+    tiny.render_base(view(0), 1024).unwrap();
+    assert!(tiny.preload_encoded(2, |_| ((), false)).unwrap().is_none());
+    assert_eq!(tiny.cache_stats(), Default::default());
+}
+
+#[test]
+fn native_planes_are_single_use_and_obey_trim_and_byte_limits() {
+    let image = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+        .join("../wulfperl/tests/data/avif/444-full-1.avif");
+    let render = |book: &BookHandle, page| {
+        book.render_base(ViewState::new(page, 32, 48), 1024)
+            .unwrap()
+            .0
+    };
+    for full_bytes in [0, 2, 1 << 20] {
+        let book = BookHandle::with_budget(
+            vec![image.clone(), image.clone()],
+            Budget {
+                full_bytes,
+                ..Budget::default()
+            },
+        )
+        .unwrap();
+        render(&book, 0);
+        let warm = || book.preload_encoded(1, |_| ((), true)).unwrap().unwrap();
+        warm();
+        let stats = book.cache_stats();
+        assert_eq!(stats.plane_bytes > 0, full_bytes == 1 << 20);
+        assert!(stats.plane_bytes <= full_bytes);
+        assert_eq!(stats.full_bytes, 0);
+        let rossi_reader_engine::BasePixels::BgraTiles { tiles, .. } = render(&book, 1) else {
+            panic!("AVIF tiles")
+        };
+        let stats = book.cache_stats();
+        assert_eq!(
+            (stats.prefetch_hits, stats.plane_bytes, stats.encoded_bytes),
+            (1, 0, 0)
+        );
+        let rossi_reader_engine::BasePixels::BgraTiles { tiles: cold, .. } = render(&book, 0)
+        else {
+            panic!("AVIF tiles")
+        };
+        assert_eq!(cold, tiles);
+        warm();
+        book.trim_memory();
+        let stats = book.cache_stats();
+        assert_eq!((stats.plane_bytes, stats.encoded_bytes), (0, 0));
+    }
+}

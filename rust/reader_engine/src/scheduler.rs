@@ -47,6 +47,12 @@ pub(crate) struct Job {
     pub next: Option<usize>,
 }
 
+pub(crate) struct Staged {
+    pub page: usize,
+    pub bytes: Vec<u8>,
+    pub planes: Option<crate::avif::Planes>,
+}
+
 #[derive(Default)]
 pub(crate) struct Queue {
     pub current: Option<Job>,
@@ -56,7 +62,7 @@ pub(crate) struct Queue {
     pub prefetch_stop: Option<Arc<AtomicBool>>,
     pub epoch: u64,
     pub closed: bool,
-    pub encoded: Option<(usize, Vec<u8>)>,
+    pub encoded: Option<Staged>,
     pub hits: u64,
 }
 impl Queue {
@@ -89,7 +95,7 @@ impl Queue {
         if self
             .encoded
             .as_ref()
-            .is_some_and(|(id, _)| *id != view.page && Some(*id) != next)
+            .is_some_and(|p| p.page != view.page && Some(p.page) != next)
         {
             self.encoded = None;
         }
@@ -135,7 +141,7 @@ impl Queue {
         if self
             .encoded
             .as_ref()
-            .is_some_and(|(p, _)| Some(*p) == job.next)
+            .is_some_and(|p| Some(p.page) == job.next)
         {
             return;
         }
@@ -143,12 +149,12 @@ impl Queue {
         self.prefetch_stop = Some(stop.clone());
         self.ahead = Some(Job { stop, ..job });
     }
-    pub fn take_encoded(&mut self, page: usize) -> Option<Vec<u8>> {
-        if self.encoded.as_ref()?.0 != page {
+    pub fn take_encoded(&mut self, page: usize) -> Option<Staged> {
+        if self.encoded.as_ref()?.page != page {
             return None;
         }
         self.hits += 1;
-        self.encoded.take().map(|(_, data)| data)
+        self.encoded.take()
     }
     pub fn finish(&mut self, job: Job, frame: Result<FrameSet>) {
         if job.epoch != self.epoch || self.closed {

@@ -35,7 +35,7 @@ version = "0.4"
 optional = true
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
-ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+ort = { optional = true, version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -56,7 +56,7 @@ ort = { optional = true, version = "2.0.0-rc.12", default-features = false, feat
 # Windows `(no features)` 命中 directml 发行，加 directml 后与之精确相等。
 # 三段的 cfg 两两互斥，Windows 那段单独列出来：合并语义未经验证，不赌。
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
-ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+ort = { optional = true, version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -66,7 +66,7 @@ ort = { optional = true, version = "2.0.0-rc.12", default-features = false, feat
 
 # Windows 走 DirectML EP（GPU）。发行包本来就是 directml 那条，特性集写上它才算精确匹配。
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { optional = true, version = "2.0.0-rc.12", default-features = false, features = [
+ort = { optional = true, version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
