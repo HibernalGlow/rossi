@@ -22,14 +22,24 @@
 
 use std::path::Path;
 
-use anyhow::{Context, Result, anyhow};
+#[cfg(feature = "wave-peaks")]
+use anyhow::Context;
+use anyhow::{Result, anyhow};
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::audio::AudioBufferRef;
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::codecs::{CodecParameters, Decoder, DecoderOptions};
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::conv::IntoSample;
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::formats::{FormatOptions, SeekMode, SeekTo};
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::io::MediaSourceStream;
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::meta::MetadataOptions;
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::probe::Hint;
+#[cfg(feature = "wave-peaks")]
 use symphonia::core::units::Time;
 
 /// 一格最短 10 ms（mimage 同名常量）。
@@ -44,6 +54,7 @@ pub const PRE_ROLL_SECS: f64 = 0.75;
 ///
 /// 失败（容器不认识 / 没有音轨）返回 `Err`，由 UI 退化成「不画波形条」——
 /// 这条功能整条都是装饰，绝不该让一个视频播不了。
+#[cfg(feature = "wave-peaks")]
 pub fn wave_peaks(path: &Path, start: f64, end: f64, bin_secs: f64) -> Result<Vec<f32>> {
     let bin = bin_secs.max(MIN_BIN_SECS);
     let start = start.max(0.0);
@@ -241,6 +252,7 @@ pub fn wave_peaks(path: &Path, start: f64, end: f64, bin_secs: f64) -> Result<Ve
 }
 
 /// 一格的 RMS 入账。
+#[cfg(feature = "wave-peaks")]
 fn push_rms_bin(peaks: &mut Vec<f32>, sum_sq: f64, frames: usize) {
     let rms = if frames == 0 {
         0.0
@@ -251,6 +263,7 @@ fn push_rms_bin(peaks: &mut Vec<f32>, sum_sq: f64, frames: usize) {
 }
 
 /// 任意样本平面 → f32 平面。无符号格式的中点归零由调用方按分支处理。
+#[cfg(feature = "wave-peaks")]
 fn plane_f32<S>(planes: &[&[S]]) -> Vec<Vec<f32>>
 where
     S: Copy + IntoSample<f32>,
@@ -269,6 +282,11 @@ where
         .collect()
 }
 
+#[cfg(not(feature = "wave-peaks"))]
+pub fn wave_peaks(_path: &Path, _start: f64, _end: f64, _bin_secs: f64) -> Result<Vec<f32>> {
+    Err(anyhow!("波形峰值后端未启用（需要在 wulfperl 开启 feature \"wave-peaks\"）"))
+}
+
 /// 归一到 0–1。**留给 UI 侧调用**：进度条拿到的整条列共用一个基准才有意义。
 pub fn normalize_peaks(peaks: &mut [f32]) {
     let mut max = 0f32;
@@ -285,7 +303,7 @@ pub fn normalize_peaks(peaks: &mut [f32]) {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "wave-peaks"))]
 mod tests {
     use super::*;
 

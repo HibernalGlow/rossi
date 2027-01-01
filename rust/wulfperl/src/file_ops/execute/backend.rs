@@ -49,12 +49,12 @@ pub trait TrashBackend: Send + Sync {
 /// `E0433 could not find TrashContext in trash` / `E0425` / `E0659 trash is ambiguous`。
 /// 2026-09-22 拆 `execute.rs` 时这个子模块确实短暂叫过 `trash`，后改名 `backend`。
 /// 前导 `::` 走 extern prelude，与本地模块名无关，以后再怎么拆、怎么改名都不会复发。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 pub struct SystemTrashBackend {
     context: ::trash::TrashContext,
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 impl SystemTrashBackend {
     pub fn new() -> Self {
         #[allow(unused_mut)]
@@ -77,21 +77,21 @@ impl SystemTrashBackend {
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 impl Default for SystemTrashBackend {
     fn default() -> Self {
         Self::new()
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 impl std::fmt::Debug for SystemTrashBackend {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter.write_str("SystemTrashBackend")
     }
 }
 
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 impl TrashBackend for SystemTrashBackend {
     fn trash(&self, path: &Path) -> FileOpResult<TrashItemReceipt> {
         // `trash` 内部按平台分流（macOS `NSFileManager`、Windows `IFileOperation`、
@@ -138,7 +138,7 @@ impl TrashBackend for SystemTrashBackend {
 ///
 /// android / iOS 那边整块不参与编译：唯一调用它的是上面那个用 `trash` crate 的实现，
 /// 而那个实现在那两个平台上不存在（留着就是 `never used`）。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 fn os_limited_available() -> bool {
     cfg!(windows)
         || cfg!(all(
@@ -151,13 +151,16 @@ fn os_limited_available() -> bool {
 
 /// 列回收站。**macOS 上这个函数永远返回 `ENOTSUP`** —— 这不是「还没实现」，
 /// 是 macOS 没有对外的程序化回收站枚举接口，crate 因此把它整块 cfg 掉了。
-#[cfg(any(
-    windows,
-    all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
+#[cfg(all(
+    feature = "legacy-fm",
+    any(
+        windows,
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
     )
 ))]
 fn os_limited_list() -> FileOpResult<Vec<TrashItemReceipt>> {
@@ -177,7 +180,7 @@ fn os_limited_list() -> FileOpResult<Vec<TrashItemReceipt>> {
 // 这两条兜底分支只给「有 `SystemTrashBackend`（trash crate 那套）但没有 `os_limited`」
 // 的平台 —— 也就是 macOS。android / iOS 再排除一层：那边连调用方都不存在，
 // 留着就是 `never used`。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 #[cfg(not(any(
     windows,
     all(
@@ -193,13 +196,16 @@ fn os_limited_list() -> FileOpResult<Vec<TrashItemReceipt>> {
     ))
 }
 
-#[cfg(any(
-    windows,
-    all(
-        unix,
-        not(target_os = "macos"),
-        not(target_os = "ios"),
-        not(target_os = "android")
+#[cfg(all(
+    feature = "legacy-fm",
+    any(
+        windows,
+        all(
+            unix,
+            not(target_os = "macos"),
+            not(target_os = "ios"),
+            not(target_os = "android")
+        )
     )
 ))]
 fn os_limited_restore(item: &TrashItemReceipt) -> FileOpResult<()> {
@@ -225,7 +231,7 @@ fn os_limited_restore(item: &TrashItemReceipt) -> FileOpResult<()> {
 // 这两条兜底分支只给「有 `SystemTrashBackend`（trash crate 那套）但没有 `os_limited`」
 // 的平台 —— 也就是 macOS。android / iOS 再排除一层：那边连调用方都不存在，
 // 留着就是 `never used`。
-#[cfg(not(any(target_os = "android", target_os = "ios")))]
+#[cfg(all(feature = "legacy-fm", not(any(target_os = "android", target_os = "ios"))))]
 #[cfg(not(any(
     windows,
     all(
@@ -239,6 +245,36 @@ fn os_limited_restore(_item: &TrashItemReceipt) -> FileOpResult<()> {
     Err(FileOpError::unsupported(
         "这个平台上没有程序化的回收站恢复（macOS 需在 Finder 里手动放回）",
     ))
+}
+
+
+#[cfg(all(
+    not(feature = "legacy-fm"),
+    not(any(target_os = "android", target_os = "ios"))
+))]
+#[derive(Debug, Default)]
+pub struct SystemTrashBackend;
+
+#[cfg(all(
+    not(feature = "legacy-fm"),
+    not(any(target_os = "android", target_os = "ios"))
+))]
+impl SystemTrashBackend {
+    pub fn new() -> Self {
+        Self
+    }
+}
+
+#[cfg(all(
+    not(feature = "legacy-fm"),
+    not(any(target_os = "android", target_os = "ios"))
+))]
+impl TrashBackend for SystemTrashBackend {
+    fn trash(&self, _path: &Path) -> FileOpResult<TrashItemReceipt> {
+        Err(FileOpError::unsupported(
+            "系统回收站后端未启用（需要在 wulfperl 开启 feature \"legacy-fm\"）",
+        ))
+    }
 }
 
 // ── Android / iOS：没有系统回收站可寻 ────────────────────────────────────────

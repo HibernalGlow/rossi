@@ -296,7 +296,16 @@ pub fn sort_natural<T, F>(items: &mut [T], mut name_of: F)
 where
     F: FnMut(&T) -> &str,
 {
-    items.sort_by(|a, b| compare_natural(name_of(a), name_of(b)));
+    if items.len() < 128 {
+        items.sort_by(|a, b| compare_natural(name_of(a), name_of(b)));
+    } else {
+        // Preserve compare_natural's raw-name tie break. Build each large
+        // folder or archive member's key only once.
+        items.sort_by_cached_key(|item| {
+            let name = name_of(item);
+            (natural_key(name), name.to_owned())
+        });
+    }
 }
 
 #[cfg(test)]

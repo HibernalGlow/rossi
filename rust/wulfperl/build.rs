@@ -24,7 +24,9 @@
 //! 所以这一条同时修好了本 crate 的 test/bin 目标与将来 windcore 的 cdylib。
 
 fn main() {
-    if std::env::var("CARGO_CFG_WINDOWS").is_ok() {
+    if std::env::var("CARGO_CFG_WINDOWS").is_ok()
+        && std::env::var_os("CARGO_FEATURE_UNRAR").is_some()
+    {
         println!("cargo:rustc-link-lib=advapi32");
     }
     println!("cargo:rerun-if-changed=build.rs");
@@ -50,4 +52,19 @@ fn main() {
         std::fs::write(&path, format!("{normalized}\n"))
             .unwrap_or_else(|error| panic!("failed to normalize exported {name}: {error}"));
     }
+    // `archive_metadata.rs` calls `unrar::Archive::new` in `looks_like_non_first_rar_part`.
+    // Gate that lookup behind `feature = "unrar"` so slim builds compile cleanly.
+    let archive_meta_path = out.join("archive_metadata.rs");
+    let archive_meta = std::fs::read_to_string(&archive_meta_path)
+        .unwrap_or_else(|error| panic!("failed to read exported archive_metadata.rs: {error}"));
+    let patched = archive_meta.replace(
+        "let archive = unrar::Archive::new(path);\n    archive.is_multipart() && !path_eq(path, &archive.first_part())",
+        "#[cfg(feature = \"unrar\")]\n    {\n        let archive = unrar::Archive::new(path);\n        archive.is_multipart() && !path_eq(path, &archive.first_part())\n    }\n    #[cfg(not(feature = \"unrar\"))]\n    {\n        let _ = path;\n        false\n    }",
+    );
+    assert_ne!(
+        patched, archive_meta,
+        "failed to gate unrar usage in exported archive_metadata.rs"
+    );
+    std::fs::write(&archive_meta_path, patched)
+        .unwrap_or_else(|error| panic!("failed to patch exported archive_metadata.rs: {error}"));
 }

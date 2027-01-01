@@ -261,12 +261,15 @@ impl FileManagerState {
         tab.settings.reset_view_fields_to(&tab.common_settings);
 
         // 3. 寻找新路径的最长匹配并套用 overlay
+        #[cfg(feature = "legacy-fm")]
         if let Some((id, state)) =
             crate::settings_db::resolve_view_state_for_path(target_path, &self.view_states)
         {
             tab.active_view_state_id = Some(id);
             state.apply_to_settings(&mut tab.settings);
         }
+        #[cfg(not(feature = "legacy-fm"))]
+        let _ = target_path;
         if let Some(style) = hierarchy_style {
             tab.settings.view_mode = style;
         }
@@ -281,7 +284,10 @@ impl FileManagerState {
             return;
         }
         let tab = &mut self.tabs[self.active_tab];
+        #[cfg(feature = "legacy-fm")]
         let key = crate::settings_db::view_state_key(&tab.path);
+        #[cfg(not(feature = "legacy-fm"))]
+        let key = tab.path.to_string_lossy().into_owned();
         tab.active_view_state_id = Some(key.clone());
         let base = self
             .view_states

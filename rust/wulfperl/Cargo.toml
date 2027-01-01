@@ -30,18 +30,18 @@ flate2 = "1.1.9"
 # RAR 直读沿用 mImageViewer 打过补丁的 0.5.8（ADR-0011 §6）。
 # 该 crate 在 vendor 检出里被其 workspace `exclude`，本身就是独立可用的包。
 # 补丁内容：UCM_CHANGEVOLUMEW 回调不再按固定 2048 长度切片读变长分卷名。
-unrar = { git = "https://github.com/HibernalGlow/Wulfperl.git", rev = "2d118cf2892e62827286b87d1dd62088c47104da" }
+unrar = { git = "https://github.com/HibernalGlow/Wulfperl.git", rev = "2d118cf2892e62827286b87d1dd62088c47104da", optional = true }
 # 局部调整层与智能锐化的正本（ADR-0024 阶段 B）。
 # 上游把它拆成了独立 crate：两个文件、依赖只有 base64 / flate2 / rayon / serde，
 # **零 egui、零 image**（`egui` 一词全库只在两处散文注释里出现，实测）。
 # 它的 `RgbaImageBuf { width, height, pixels: Vec<u8> }` 就是未预乘 RGBA8 步长 4，
 # 与本仓 `PagePixels.rgba` 同一份内存布局，所以接它是搬运不是转换。
 # 按 ADR-0023 走上游那份，不再自己写第二套图层合成核心。
-local-adjust-core = { git = "https://github.com/HibernalGlow/Wulfperl.git", rev = "2d118cf2892e62827286b87d1dd62088c47104da" }
+local-adjust-core = { git = "https://github.com/HibernalGlow/Wulfperl.git", rev = "2d118cf2892e62827286b87d1dd62088c47104da", optional = true }
 # ---- 缩略图目录数据库与编解码（mImageViewer 源码级复用，ADR-0001 / ADR-0005）----
-rusqlite = { version = "0.43.0", features = ["bundled"] }
-sha2 = "0.10"
-webp = "0.3"
+rusqlite = { version = "0.43.0", optional = true, features = ["bundled"] }
+sha2 = { version = "0.10", optional = true }
+webp = { version = "0.3", optional = true }
 fast_image_resize = { version = "5", features = ["image"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
@@ -73,7 +73,7 @@ serde_json = "1"
 # `next_packet() -> Result<Option<Packet>>`、probe 入口改名），而本文件只用到
 # 「解一段窗口 → 按格取 RMS」这一条最朴素的通路。选版本而不是跟着上游重写一遍，
 # 是为了把改动面留给视频功能本身。
-symphonia = { version = "0.5.4", default-features = false, features = [
+symphonia = { version = "0.5.4", optional = true, default-features = false, features = [
     "isomp4",
     "mkv",
     "ogg",
@@ -113,7 +113,7 @@ jpegxl-rs = { version = "0.15", optional = true, default-features = false, featu
     "image",
     "vendored",
 ] }
-unicode-normalization = "0.1"
+unicode-normalization = { version = "0.1", optional = true }
 # 上游 EXIF 与 AI tensor 切片的纯 Rust 依赖；ndarray 与 windcore 同版本。
 rexif = "0.7"
 ndarray = "0.17"
@@ -139,7 +139,7 @@ csv = "1"
 # `file_ops/execute/backend.rs` 里的同名本地实现接手（移到 `.rossi_trash/`，可撤销）。
 # 与 `os_limited_available()` 的 cfg 是同一口径，改一处要改两处。
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
-trash = "5"
+trash = { version = "5", optional = true }
 
 [target.'cfg(target_os = "windows")'.dependencies]
 windows = { version = "0.58", features = [
@@ -168,6 +168,10 @@ windows = { version = "0.58", features = [
 # 切换后端 = 改 default 里的 feature 名重编；三个后端可叠加，叠加时
 # `jxl_backend::decode_dispatch` 按固定优先级（mt > 1t > oxide）取第一个。
 default = ["avif", "jxl-rs-mt"]
+unrar = ["dep:unrar"]
+local-adjust = ["dep:local-adjust-core"]
+wave-peaks = ["dep:symphonia"]
+legacy-fm = ["dep:rusqlite", "dep:webp", "dep:sha2", "dep:unicode-normalization", "dep:trash"]
 avif = ["image/avif-native", "dep:dav1d", "dep:mp4parse", "dep:rayon"]
 # JXL 后端三选一（可叠加）：详见 src/jxl_backend.rs 头注释的对照表。
 jxl-rs-mt = ["dep:jxl", "dep:rayon"]

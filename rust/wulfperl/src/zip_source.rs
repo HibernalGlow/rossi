@@ -24,7 +24,7 @@ use crate::page_order::{is_page_name, should_ignore_name, sort_natural};
 use crate::{Locator, PageEntry};
 
 /// 单条目解压上限，防 zip bomb / 防把显存和内存一次吃掉。
-const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
+pub(crate) const MAX_ENTRY_BYTES: u64 = 512 * 1024 * 1024;
 
 /// ZIP 条目压缩方式（直读路径覆盖 Stored / Deflated，其余罕见算法回退 `ZipArchive`）。
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

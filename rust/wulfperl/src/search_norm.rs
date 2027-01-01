@@ -14,6 +14,7 @@
 //! 并重建索引」在这里还不用担心 —— Rossi 的索引侧还不存在，只需要守住上面那条
 //! 「三处同一个函数」。
 
+#[cfg(feature = "legacy-fm")]
 use unicode_normalization::UnicodeNormalization;
 
 /// 索引与查询两侧共用的、用于搜索匹配的文本归一化：**NFKC 之后小写化**。
@@ -32,7 +33,14 @@ pub fn normalize_for_match(s: &str) -> String {
     if s.is_ascii() {
         return s.to_ascii_lowercase();
     }
-    s.nfkc().collect::<String>().to_lowercase()
+    #[cfg(feature = "legacy-fm")]
+    {
+        s.nfkc().collect::<String>().to_lowercase()
+    }
+    #[cfg(not(feature = "legacy-fm"))]
+    {
+        s.to_lowercase()
+    }
 }
 
 /// ZIP 内条目在 fts_meta 上的键表示 `<zip_path>\x1F<entry>`。
@@ -68,6 +76,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "legacy-fm")]
     fn normalize_folds_fullwidth_into_ascii() {
         // NFKC 把全角拉丁折成半角，之后小写：这条是「文件存全角、用户敲半角」能命中的前提。
         assert_eq!(normalize_for_match("ＡＢＣ"), "abc");
@@ -75,6 +84,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "legacy-fm")]
     fn normalize_folds_decomposed_into_composed_kana() {
         // 盘上 NFD / 输入法 NFC 折完必须是同一个串。
         assert_eq!(

@@ -16,23 +16,35 @@
 //!
 //! 唯一允许临时文件的场景是**嵌套归档**（内层必须先落地成路径才能被打开），v0.1 不实现。
 
+#[cfg(feature = "unrar")]
 use std::collections::HashSet;
+#[cfg(feature = "unrar")]
 use std::io;
 use std::path::{Path, PathBuf};
+#[cfg(feature = "unrar")]
 use std::sync::{LazyLock, Mutex};
 
-use anyhow::{Context, Result, bail};
+#[cfg(feature = "unrar")]
+use anyhow::Context;
+use anyhow::{Result, bail};
 
+#[cfg(feature = "unrar")]
+use crate::Locator;
+#[cfg(feature = "unrar")]
 use crate::entry_name::dedup_entry_name;
+#[cfg(feature = "unrar")]
 use crate::page_order::{is_page_name, should_ignore_name, sort_natural};
-use crate::{Locator, PageEntry, UnsupportedSource};
+use crate::{PageEntry, UnsupportedSource};
 
 /// 单条目直读上限。超过就说明这大概不是漫画页，宁可报错也不要一次吃掉几 GB 内存。
+#[cfg(feature = "unrar")]
 const MAX_DIRECT_ENTRY_BYTES: u64 = 4 * 1024 * 1024 * 1024;
 /// 判定缓存容量。条目只含判定结果与计数，不持有归档对象。
+#[cfg(feature = "unrar")]
 const DECISION_CACHE_CAPACITY: usize = 32;
 /// 分卷解析缓存容量。条目只有两个路径加一个小枚举，可以多留一些，
 /// 供同一目录下的大量 CBR 复用（同样不持有归档内容或句柄）。
+#[cfg(feature = "unrar")]
 const VOLUME_RESOLUTION_CACHE_CAPACITY: usize = 128;
 
 /// 归档能否走直读路径。
@@ -66,6 +78,7 @@ pub enum RarVolumeKind {
     Subsequent,
 }
 
+#[cfg(feature = "unrar")]
 impl From<unrar::VolumeInfo> for RarVolumeKind {
     fn from(value: unrar::VolumeInfo) -> Self {
         match value {
@@ -89,6 +102,7 @@ pub struct RarInspection {
     pub resolved_path: PathBuf,
 }
 
+#[cfg(feature = "unrar")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct CacheKey {
     path: PathBuf,
@@ -96,14 +110,17 @@ struct CacheKey {
     mtime: Option<std::time::SystemTime>,
 }
 
+#[cfg(feature = "unrar")]
 #[derive(Clone, Debug, PartialEq, Eq)]
 struct VolumeResolution {
     resolved_path: PathBuf,
     volume_kind: RarVolumeKind,
 }
 
+#[cfg(feature = "unrar")]
 static DECISION_CACHE: LazyLock<Mutex<Vec<(CacheKey, RarInspection)>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
+#[cfg(feature = "unrar")]
 static VOLUME_RESOLUTION_CACHE: LazyLock<Mutex<Vec<(CacheKey, VolumeResolution)>>> =
     LazyLock::new(|| Mutex::new(Vec::new()));
 
@@ -114,6 +131,7 @@ pub fn is_rar_path(path: &Path) -> bool {
 }
 
 /// 嵌套归档的扩展名。命中即判定为 `NestedArchive`（v0.1 不递归展开）。
+#[cfg(feature = "unrar")]
 fn is_nested_archive_name(name: &str) -> bool {
     const NESTED: &[&str] = &[
         "zip", "cbz", "rar", "cbr", "7z", "cb7", "tar", "gz", "bz2", "xz", "lzh", "lha",
@@ -122,10 +140,12 @@ fn is_nested_archive_name(name: &str) -> bool {
         .is_some_and(|(_, ext)| NESTED.contains(&ext.to_ascii_lowercase().as_str()))
 }
 
+#[cfg(feature = "unrar")]
 fn normalized_entry_name(path: &Path) -> String {
     path.to_string_lossy().replace('\\', "/")
 }
 
+#[cfg(feature = "unrar")]
 fn unrar_error(err: unrar::error::UnrarError) -> anyhow::Error {
     use unrar::error::Code;
     let hint = match err.code {
@@ -135,6 +155,7 @@ fn unrar_error(err: unrar::error::UnrarError) -> anyhow::Error {
     anyhow::anyhow!("RAR: {err}{hint}")
 }
 
+#[cfg(feature = "unrar")]
 fn cache_key(path: &Path) -> io::Result<CacheKey> {
     let meta = std::fs::metadata(path)?;
     Ok(CacheKey {
@@ -161,6 +182,7 @@ pub fn classify_direct_read(
     }
 }
 
+#[cfg(feature = "unrar")]
 fn cached_volume_resolution(key: &CacheKey) -> Option<VolumeResolution> {
     let cache = VOLUME_RESOLUTION_CACHE.lock().ok()?;
     cache
@@ -170,6 +192,7 @@ fn cached_volume_resolution(key: &CacheKey) -> Option<VolumeResolution> {
         .map(|(_, resolution)| resolution.clone())
 }
 
+#[cfg(feature = "unrar")]
 fn remember_volume_resolution(key: &CacheKey, resolution: VolumeResolution) {
     let Ok(mut cache) = VOLUME_RESOLUTION_CACHE.lock() else {
         return;
@@ -186,6 +209,7 @@ fn remember_volume_resolution(key: &CacheKey, resolution: VolumeResolution) {
 ///
 /// 分卷判定的依据是**头部信息**，不是文件名：`Vol.2a.rar` 这种名字看起来像后续卷，
 /// 实际可能是独立归档。文件名猜测在这件事上一定会出错。
+#[cfg(feature = "unrar")]
 pub fn resolved_volume_path(path: &Path) -> Result<(PathBuf, RarVolumeKind)> {
     let key = cache_key(path).ok();
     if let Some(resolution) = key.as_ref().and_then(cached_volume_resolution) {
@@ -219,6 +243,7 @@ pub fn resolved_volume_path(path: &Path) -> Result<(PathBuf, RarVolumeKind)> {
 }
 
 /// 打开一个列表游标，必要时先跳到第一卷。
+#[cfg(feature = "unrar")]
 fn open_listing(
     path: &Path,
 ) -> Result<(
@@ -254,6 +279,7 @@ pub fn ensure_direct_readable(inspection: &RarInspection) -> Result<()> {
 }
 
 /// 判定一个 RAR 是否能直读。结果按 `(path, len, mtime)` 缓存。
+#[cfg(feature = "unrar")]
 pub fn inspect(path: &Path) -> Result<RarInspection> {
     let key = cache_key(path).with_context(|| format!("读取文件属性失败: {}", path.display()))?;
     if let Ok(cache) = DECISION_CACHE.lock()
@@ -308,6 +334,7 @@ pub fn inspect(path: &Path) -> Result<RarInspection> {
 }
 
 /// 枚举页面。会先做直读资格检查。
+#[cfg(feature = "unrar")]
 pub fn enumerate_pages(path: &Path) -> Result<Vec<PageEntry>> {
     let inspection = inspect(path)?;
     ensure_direct_readable(&inspection)?;
@@ -340,6 +367,7 @@ pub fn enumerate_pages(path: &Path) -> Result<Vec<PageEntry>> {
 ///
 /// 每次调用重新开归档、顺序推进头部；命中就读进内存，未命中就跳过；
 /// 返回即释放，不跨调用留下任何句柄或内容。
+#[cfg(feature = "unrar")]
 pub fn read_entry(path: &Path, wanted: &str) -> Result<Vec<u8>> {
     let wanted = wanted.replace('\\', "/");
     let (resolved_path, _) = resolved_volume_path(path)?;
@@ -380,6 +408,7 @@ pub fn read_entry(path: &Path, wanted: &str) -> Result<Vec<u8>> {
 }
 
 /// 读出第一个图片条目（缩略图/首屏用），跳过整个前导部分只做一次。
+#[cfg(feature = "unrar")]
 pub fn read_first_image(path: &Path) -> Result<Option<(String, Vec<u8>)>> {
     let (resolved_path, _) = resolved_volume_path(path)?;
     let mut archive = unrar::Archive::new(&resolved_path)
@@ -412,6 +441,32 @@ pub fn read_first_image(path: &Path) -> Result<Option<(String, Vec<u8>)>> {
     }
 }
 
+
+#[cfg(not(feature = "unrar"))]
+pub fn resolved_volume_path(_path: &Path) -> Result<(PathBuf, RarVolumeKind)> {
+    bail!("RAR 直读后端未启用（需要在 wulfperl 开启 feature \"unrar\"）")
+}
+
+#[cfg(not(feature = "unrar"))]
+pub fn inspect(_path: &Path) -> Result<RarInspection> {
+    bail!("RAR 直读后端未启用（需要在 wulfperl 开启 feature \"unrar\"）")
+}
+
+#[cfg(not(feature = "unrar"))]
+pub fn enumerate_pages(_path: &Path) -> Result<Vec<PageEntry>> {
+    bail!("RAR 直读后端未启用（需要在 wulfperl 开启 feature \"unrar\"）")
+}
+
+#[cfg(not(feature = "unrar"))]
+pub fn read_entry(_path: &Path, _wanted: &str) -> Result<Vec<u8>> {
+    bail!("RAR 直读后端未启用（需要在 wulfperl 开启 feature \"unrar\"）")
+}
+
+#[cfg(not(feature = "unrar"))]
+pub fn read_first_image(_path: &Path) -> Result<Option<(String, Vec<u8>)>> {
+    bail!("RAR 直读后端未启用（需要在 wulfperl 开启 feature \"unrar\"）")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -421,6 +476,7 @@ mod tests {
     /// 它的价值在于两条条目的**存储名都叫 `page.png`**——正好压住「同名去重必须
     /// 与读取时重放的 seen 集合一致」这条约束。
     /// 两个 PNG 解压后分别是 165 与 188 字节。
+    #[cfg(feature = "unrar")]
     fn fixture_bytes() -> Vec<u8> {
         use base64::Engine as _;
         base64::engine::general_purpose::STANDARD
@@ -430,6 +486,7 @@ mod tests {
             .expect("内嵌夹具必须是合法 base64")
     }
 
+    #[cfg(feature = "unrar")]
     fn write_fixture(dir: &Path) -> PathBuf {
         let path = dir.join("duplicate-names.cbr");
         std::fs::write(&path, fixture_bytes()).unwrap();
@@ -462,6 +519,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "unrar")]
     fn duplicate_entry_names_are_unique_and_read_back_distinct_bytes() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_fixture(dir.path());
@@ -501,6 +559,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "unrar")]
     fn reading_a_missing_entry_reports_not_found() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_fixture(dir.path());
@@ -509,6 +568,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "unrar")]
     fn first_image_short_circuits_the_scan() {
         let dir = tempfile::tempdir().unwrap();
         let path = write_fixture(dir.path());
@@ -518,6 +578,7 @@ mod tests {
     }
 
     #[test]
+    #[cfg(feature = "unrar")]
     fn decision_cache_does_not_keep_the_archive_alive() {
         // 判定缓存里只能有判定结果：把文件删掉之后，缓存条目必须因为 stat 失败而失效，
         // 而不是继续返回一份「看起来还能读」的判定。
@@ -536,6 +597,7 @@ mod tests {
     ///
     /// 样本随 Wulfperl crate 分发，缺失时测试直接失败。
     #[test]
+    #[cfg(feature = "unrar")]
     fn real_world_multipart_names_are_resolved_by_header() {
         let root = Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("testdata/archives/rar-multipart-filename-regression");

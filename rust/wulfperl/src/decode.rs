@@ -300,7 +300,8 @@ pub fn decode_rgba_scaled(bytes: &[u8], target_width: Option<u32>) -> Result<Pag
         image
     };
 
-    let rgba = image.to_rgba8();
+    // Consume a native RGBA decode without copying the whole page.
+    let rgba = image.into_rgba8();
     let (width, height) = rgba.dimensions();
     Ok(PagePixels {
         width,

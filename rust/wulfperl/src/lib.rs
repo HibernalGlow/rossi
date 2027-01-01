@@ -40,6 +40,7 @@
 #[cfg(feature = "avif")]
 mod avif_native;
 pub mod book_navigation;
+#[cfg(feature = "legacy-fm")]
 pub mod catalog;
 pub mod compute_budget;
 pub mod decode;
@@ -75,6 +76,7 @@ pub mod same_name_folder_book;
 pub mod search_norm;
 pub mod search_query;
 pub mod settings;
+#[cfg(feature = "legacy-fm")]
 pub mod settings_db;
 pub mod susie_loader;
 pub mod thumb_loader;
@@ -86,6 +88,7 @@ pub mod final_pipeline;
 pub mod jxl_backend;
 #[cfg(feature = "jxl-rs-mt")]
 mod jxl_progressive;
+#[cfg(feature = "local-adjust")]
 pub mod local_adjust;
 pub mod margin_fit;
 pub mod media_formats;
@@ -97,8 +100,10 @@ pub mod path_key;
 pub mod perf_sink;
 pub mod prefetch_policy;
 pub mod rar_source;
+pub mod reader_source;
 pub mod rosier_adapter;
 pub mod rotation;
+#[cfg(feature = "legacy-fm")]
 pub mod thumbnail_pipeline;
 pub mod zip_source;
 
@@ -107,6 +112,7 @@ pub mod wave_peaks;
 pub use auto_aspect::{
     AspectDecision, AutoAspectState, decide_auto_aspect, fit_score, min_samples_for, pick_best,
 };
+#[cfg(feature = "legacy-fm")]
 pub use catalog::{CatalogDb, THUMB_LONG_SIDE, encode_thumb_webp};
 pub use final_pipeline::{
     AiProcessSizeLimit, FinalAiExecutionOutput, ModelKind, compute_final_pipeline_keep_set,
@@ -118,9 +124,11 @@ pub use settings::{
     FavoriteViewOverlay, FavoriteViewState, GridDisplayOrder, GridItemDisplayKind, GridViewMode,
     ReadingDirection, ReadingFlow, Settings, SpreadMode, ThumbAspect,
 };
+#[cfg(feature = "legacy-fm")]
 pub use settings_db::{SettingsDb, resolve_view_state_for_path, view_state_key};
 pub use wave_peaks::{COARSE_BIN_SECS, MIN_BIN_SECS, PRE_ROLL_SECS, wave_peaks};
 
+#[cfg(feature = "legacy-fm")]
 pub use thumbnail_pipeline::{
     get_cached_book_dimensions, get_or_create_thumbnail, pick_aspect_for_cached_book,
     pick_aspect_from_dimensions,
