@@ -27,7 +27,7 @@ ndarray = "0.17"
 # debug 日志就返回，症状推迟到链接期的 `LNK2019: unresolved external symbol OrtGetApiBase`。
 # 下面三段 cfg 与 `rust/Cargo.toml`（windcore）逐字对齐，两处改动必须同步。
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -37,7 +37,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 ] }
 
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -47,7 +47,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 ] }
 
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",

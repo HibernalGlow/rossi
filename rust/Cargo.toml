@@ -47,6 +47,7 @@ flutter_rust_bridge = "=2.13.0"
 # avif 显式列出（dav1d，ADR 同 §12.6）。
 wulfperl = { path = "wulfperl", default-features = false, features = [
     "avif",
+    "legacy-fm",
 ] }
 # OCR 链路（ADR-0018）：检测 / 识别 / 聚块 / 擦字。与 wulfperl 一样是独立 crate，
 # 但 windcore 在依赖图上包含它 —— 页面分析要过 FRB 给 Dart。
@@ -169,7 +170,7 @@ rustls-platform-verifier = "0.7.0"
 
 [target.'cfg(any(target_os = "ios", target_os = "macos"))'.dependencies]
 oslog = "0.2.0"
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -190,7 +191,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 # Windows `(no features)` 命中 directml 发行，加 directml 后与之精确相等。
 # 三段的 cfg 两两互斥，Windows 那段单独列出来：合并语义未经验证，不赌。
 [target.'cfg(not(any(target_os = "ios", target_os = "macos", target_os = "windows")))'.dependencies]
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
@@ -200,7 +201,7 @@ ort = { version = "2.0.0-rc.12", default-features = false, features = [
 
 # Windows 走 DirectML EP（GPU）。发行包本来就是 directml 那条，特性集写上它才算精确匹配。
 [target.'cfg(target_os = "windows")'.dependencies]
-ort = { version = "2.0.0-rc.12", default-features = false, features = [
+ort = { version = "=2.0.0-rc.12", default-features = false, features = [
     "std",
     "ndarray",
     "half",
