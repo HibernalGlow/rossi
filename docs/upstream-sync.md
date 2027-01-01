@@ -1076,3 +1076,24 @@ On this M4, generator-only CPU inference produced 2560x3615 pages in 2.07s, 1.86
 ### 2026-12-31 macOS 阅读器 Core ML 取消
 
 `packages/coreml_upscale/macos/Classes/MultiArrayModel.swift` 的 `process(_:cancelled:)` 允许宿主在换页、切模型和关闭时停止供块、排空预测流。原 `process(_:)` 保持原协议。入口外无法打断内部 detached 任务。Venire NSH-99 通过 `venire-reader` 直接复用此实现和 ModelManager，原图 RGBA 在内存中交换。回归入口为 `venire-reader` 的 `coreml` 测试。
+
+### 2027-01-01 macOS 阅读器 Core ML 内存
+
+Venire NSH-99 在 `packages/coreml_upscale/macos/Classes/MultiArrayModel.swift` 增加 `processRGBA(_:width:height:output:cancelled:)`。整页浮点镜像、补边画布和裁剪副本都在模型内部生成，外层适配无法释放这些中间结果。改为按分块查镜像下标，直接写入调用方借出的目标，取消时排空任务。输入与输出不得重叠，调用方负责保证两者存活至返回并处理 alpha。保留原有 CGImage 入口和 iOS 代码。合并上游时核对分块布局、半精度、边缘裁切与取消，并运行 MultiArrayBlockGuardHarness、venire-reader 的 coreml_multitile_rgba_and_reload 和 coreml_large_page_turn_memory。
+
+### 2027-01-01 原图翻页与预加载
+
+Venire NSH-83 的 GPUI 宿主按实际阅读顺序预测邻页并持有显示图块。原 `BookHandle::render` 会保留可复用的 RGBA、裁剪层和自动预读。外层适配无法消除解码器内部的整页分配，也无法直接接管解码器平面。因此增加独立的交接入口，保留其他调用者的 `render`、`request` 和 `render_ordered` 契约。
+
+- `rust/reader_engine/src/lib.rs` 的 `BasePixels` 交付 RGBA 或行优先 BGRA 图块。`src/engine.rs` 的 `BookHandle::render_base` 与 `Book::decode_page` 共用读档许可和取消检查，交接后不再保留整页副本。`BookHandle::preload_encoded` 与 `Book::read_ahead` 在一个槽位交付指定页的编码数据，可按预算附带原生平面。`CacheStats` 分别统计编码、平面字节和像素。
+- `src/scheduler.rs` 的 `Staged` 和 `Queue::take_encoded` 按页移交所有权。替换预测、取消和内存回收时释放旧数据。`src/avif.rs` 的 `decode`、`Planes` 和 `preview` 对合适的 8 位静态 AVIF 借用 dav1d 平面，适配显示时复用缩放工作区，原尺寸时直接写 BGRA 图块。含 alpha、高位深及特殊方向的图像保持兼容路径。
+- `rust/wulfperl/src/decode.rs::decode_rgba_scaled` 用 `into_rgba8` 接管已有 RGBA 分配。未改嵌套 Rosier。合并时保留色彩矩阵、奇数边界、正常阅读顺序与预读预算。复测 `reader_engine` 的库测试和 `tests/{archives,order,reader}.rs`，重点检查原图逐像素对照、单次消费、压力释放和顺序覆盖。Venire 侧运行 `plain_reader_page_turn_memory`，分别计时与校验像素。
+
+### 2027-01-01 大型归档的首个可见页
+
+Venire NSH-83 需要在恢复页确定之后立即解码，并让主图、缩略图和增强处理按同一个原始下标读取。原有 `LocalSource::open` 会逐项定位 ZIP 本地头，原有 `BookHandle::with_budget` 会重新枚举。这两个过程都在外层拿到句柄前发生，因此在 Rossi 增加独立会话入口。未修改嵌套 Rosier 或原有 LocalSource 的无句柄契约。
+
+- `rust/wulfperl/src/lib.rs` 导出 `reader_source`。`reader_source.rs::ReaderSource::{open,name,names,size_hint,read_bounded,page_bytes,direct_path}` 仅为 ZIP / CBZ 会话持有中央目录，保留规范化、去重、噪声过滤、媒体类型表和源序。读取已选页时才定位本地头。独立的 `Cursor::{read,seek}` 共享已打开文件，解压期间不持有文件锁。复用 `zip_source.rs::MAX_ENTRY_BYTES`，校验实际长度并沿用 zip 库校验。其他来源委托 LocalSource。
+- `rust/wulfperl/src/page_order.rs::sort_natural` 对至少 128 项的列表缓存自然排序键，保留相同数字值时的原始名称次序。合并时同步上游新排序规则及去重语义。
+- `rust/reader_engine/src/engine.rs` 的 `Pages::{entry,read,name,len}`、`BookHandle::{from_index,start}` 把共享目录接到前台、预读和增强读取。按原始槽位定位，允许不同目录中存在同名图。保留原路径列表入口。
+- 回归入口为 `rust/reader_engine/tests/archives.rs::shared_index_opens_only_the_requested_member_and_preserves_source_identity`。覆盖损坏封面头、Stored / Deflated、跨目录同名、自然排序、限额和并发交错读。引擎 23 项通过。Venire 的 `open_tests.rs` 另测恢复与前后页，复现步骤见 NSH-83 交接。

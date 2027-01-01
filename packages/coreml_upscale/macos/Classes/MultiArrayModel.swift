@@ -85,6 +85,47 @@ class MultiArrayModel: ImageProcessingModel {
     // 取消句柄都在返回前释放，不直接取消 detached 消费任务。
     func process(_ image: CGImage, cancelled: @escaping @Sendable () -> Bool) async throws -> CGImage {
         if cancelled() { throw CancellationError() }
+        let width = image.width
+        let height = image.height
+        let outWidth = width * scale
+        let outHeight = height * scale
+        var input = Data(count: width * height * 4)
+        try input.withUnsafeMutableBytes { (bytes: UnsafeMutableRawBufferPointer) in
+            guard let context = CGContext(data: bytes.baseAddress, width: width, height: height,
+                bitsPerComponent: 8, bytesPerRow: width * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue) else {
+                throw CoreMLUpscaleError.processingFailed("无法创建输入画布")
+            }
+            context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        }
+        guard let output = NSMutableData(length: outWidth * outHeight * 4) else {
+            throw CoreMLUpscaleError.processingFailed("无法创建输出画布")
+        }
+        try await processRGBA(input, width: width, height: height,
+            output: UnsafeMutableRawBufferPointer(start: output.mutableBytes, count: output.length),
+            cancelled: cancelled)
+        let format = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue
+        guard let provider = CGDataProvider(data: output as CFData),
+              let result = CGImage(width: outWidth, height: outHeight, bitsPerComponent: 8,
+                bitsPerPixel: 32, bytesPerRow: outWidth * 4, space: CGColorSpaceCreateDeviceRGB(),
+                bitmapInfo: CGBitmapInfo(rawValue: format), provider: provider, decode: nil,
+                shouldInterpolate: true, intent: .defaultIntent) else {
+            throw CoreMLUpscaleError.processingFailed("无法创建输出图像")
+        }
+        return result
+    }
+
+    // 调用方持有互不重叠的输入和输出直至返回。只写 RGB，保留第四通道给宿主。
+    // 取消后仍排空两个流，确保生产任务不再访问借用的输入。
+    func processRGBA(_ input: Data, width: Int, height: Int, output: UnsafeMutableRawBufferPointer,
+                     cancelled: @escaping @Sendable () -> Bool) async throws {
+        if cancelled() { throw CancellationError() }
+        guard width > 0, height > 0, scale > 0, shrinkSize >= 0, shrinkSize < blockSize / 2,
+              outputCrop >= 0, shape.map({ $0.intValue }) == [1, 3, blockSize, blockSize],
+              input.count / 4 / width >= height, output.count / 4 / width / scale / scale >= height,
+              let destination = output.baseAddress?.assumingMemoryBound(to: UInt8.self) else {
+            throw CoreMLUpscaleError.invalidInput("RGBA 尺寸或缓冲区不匹配")
+        }
         let inputType = mlmodel.modelDescription.inputDescriptionsByName[inputName]?
             .multiArrayConstraint?.dataType ?? .float32
         guard inputType == .float32 || inputType == .float16 else {
@@ -92,20 +133,13 @@ class MultiArrayModel: ImageProcessingModel {
                 "输入张量既不是 float32 也不是 float16，无法按 NCHW 逐块拼接"
             )
         }
-        let width = image.width
-        let height = image.height
         let channels = 4
         let contentBlockSize = self.blockSize - shrinkSize * 2
         let outScale = scale
-
-        // Pad image dimensions to multiples of the content block so that tiles
-        // never overlap in the output. The extra area is filled by reflecting
-        // the source image, matching Real-CUGAN's reference tiling behaviour.
         let paddedWidth = ((width + contentBlockSize - 1) / contentBlockSize) * contentBlockSize
         let paddedHeight = ((height + contentBlockSize - 1) / contentBlockSize) * contentBlockSize
-
-        let outWidth = paddedWidth * outScale
-        let outHeight = paddedHeight * outScale
+        let outWidth = width * outScale
+        let outHeight = height * outScale
         let outBlockSize = contentBlockSize * outScale
 
         // set up pool of buffers
@@ -138,15 +172,10 @@ class MultiArrayModel: ImageProcessingModel {
             bufferSemaphore.signal()
         }
 
-        // expand image by the shrink size using reflection
-        let expwidth = paddedWidth + 2 * shrinkSize
-        let expheight = paddedHeight + 2 * shrinkSize
-        let expanded = image.expandReflect(
-            shrinkSize: shrinkSize,
-            paddedWidth: paddedWidth,
-            paddedHeight: paddedHeight,
-            bias: inputBias
-        )
+        // 只预计算两轴的镜像下标和 256 项归一化表，按块填充双缓冲张量。
+        let xs = Self.reflectedOffsets(width, paddedWidth, shrinkSize, 4)
+        let ys = Self.reflectedOffsets(height, paddedHeight, shrinkSize, width * 4)
+        let normalized = Self.normalization(inputBias)
 
         // calculate image block rects over the padded canvas
         let rects = calculateRects(width: paddedWidth, height: paddedHeight, blockSize: contentBlockSize)
@@ -174,22 +203,21 @@ class MultiArrayModel: ImageProcessingModel {
                     let halfPtr = multi.dataPointer.assumingMemoryBound(to: UInt16.self)
                     let inChannelStride = multi.strides[1].intValue
                     let inRowStride = multi.strides[2].intValue
-                    for yExp in y..<(y + blockAndShrink) {
-                        guard yExp >= 0 else { continue }
-                        let inY = yExp - y
-                        let srcYBase = yExp * expwidth
-                        for xExp in x..<(x + blockAndShrink) {
-                            guard xExp >= 0 else { continue }
-                            let inX = xExp - x
-                            let base = inY * inRowStride + inX
-                            let srcIdx = srcYBase + xExp
-                            for channel in 0..<3 {
-                                let value = expanded[srcIdx + expwidth * expheight * channel]
-                                let target = base + inChannelStride * channel
-                                if inputType == .float16 {
-                                    halfPtr[target] = rossiFloatToHalfBits(value)
-                                } else {
-                                    floatPtr[target] = Float32(value)
+                    input.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                        let rgba = bytes.baseAddress!.assumingMemoryBound(to: UInt8.self)
+                        for row in 0..<blockAndShrink {
+                            let source = rgba.advanced(by: ys[y + row])
+                            for col in 0..<blockAndShrink {
+                                let pixel = source.advanced(by: xs[x + col])
+                                let base = row * inRowStride + col
+                                for channel in 0..<3 {
+                                    let value = normalized[Int(pixel[channel])]
+                                    let target = base + inChannelStride * channel
+                                    if inputType == .float16 {
+                                        halfPtr[target] = rossiFloatToHalfBits(value)
+                                    } else {
+                                        floatPtr[target] = value
+                                    }
                                 }
                             }
                         }
@@ -237,7 +265,6 @@ class MultiArrayModel: ImageProcessingModel {
 
         // 顺序消费预测，直接逐行写入 RGBA；避免整块复制、每块/通道分配
         // 多个临时数组，以及任务组并发修改 Swift Array 的数据竞争。
-        var imgData = [UInt8](repeating: 0, count: outWidth * outHeight * channels)
         var multiplied = [Float32](repeating: 0, count: outBlockSize)
         var clipped = [Float32](repeating: 0, count: outBlockSize)
         var multiplier: Float32 = 255
@@ -294,37 +321,38 @@ class MultiArrayModel: ImageProcessingModel {
             let channelStride = strides[1]
             let rowStride = strides[2]
             let pixelStride = strides[3]
-            imgData.withUnsafeMutableBufferPointer { destination in
-                for channel in 0..<3 {
-                    for y in 0..<outBlockSize {
-                        let sourceOffset = channel * channelStride + (y + outputCrop) * rowStride + outputCrop * pixelStride
-                        let source = data.advanced(by: sourceOffset)
-                        let target = destination.baseAddress!.advanced(by:
-                            ((originY + y) * outWidth + originX) * channels + channel)
-                        if prediction.dataType == .float16 {
-                            for x in 0..<outBlockSize {
-                                multiplied[x] = rossiHalfBitsToFloat(halfData[sourceOffset + x * pixelStride]) * multiplier
-                            }
-                        } else {
-                            vDSP_vsmul(source, vDSP_Stride(pixelStride), &multiplier,
-                                       &multiplied, 1, vDSP_Length(outBlockSize))
+            // 右下边缘只写原图范围，省去补边画布和整页裁切复制。
+            let columns = min(outBlockSize, outWidth - originX)
+            let rows = min(outBlockSize, outHeight - originY)
+            for channel in 0..<3 {
+                for y in 0..<rows {
+                    let sourceOffset = channel * channelStride + (y + outputCrop) * rowStride + outputCrop * pixelStride
+                    let source = data.advanced(by: sourceOffset)
+                    let target = destination.advanced(by:
+                        ((originY + y) * outWidth + originX) * channels + channel)
+                    if prediction.dataType == .float16 {
+                        for x in 0..<columns {
+                            multiplied[x] = rossiHalfBitsToFloat(halfData[sourceOffset + x * pixelStride]) * multiplier
                         }
-                        // 平方和只用于判 NaN/Inf：正常块的值域是 0…255 的几千项平方和，
-                        // 远不到浮点上限，所以结果一旦非有限，就是这一行真的坏了。
-                        // 不做这步的话 NaN 会被 vclip/vfixu8 静默变成 0，坏块以纯黑的样子
-                        // 「成功」落盘，再被超分缓存永久复用。
-                        var energy: Float32 = 0
-                        vDSP_svesq(&multiplied, 1, &energy, vDSP_Length(outBlockSize))
-                        if !energy.isFinite {
-                            failed = true
-                            firstFailure = firstFailure ??
-                                "\(blockLabel(i)) 通道 \(channel) 行 \(y) 出现 NaN/Inf，判定为坏块"
-                        }
-                        vDSP_vclip(&multiplied, 1, &minimum, &maximum,
-                                   &clipped, 1, vDSP_Length(outBlockSize))
-                        vDSP_vfixu8(&clipped, 1, target, vDSP_Stride(channels),
-                                    vDSP_Length(outBlockSize))
+                    } else {
+                        vDSP_vsmul(source, vDSP_Stride(pixelStride), &multiplier,
+                                   &multiplied, 1, vDSP_Length(columns))
                     }
+                    // 平方和只用于判 NaN/Inf：正常块的值域是 0…255 的几千项平方和，
+                    // 远不到浮点上限，所以结果一旦非有限，就是这一行真的坏了。
+                    // 不做这步的话 NaN 会被 vclip/vfixu8 静默变成 0，坏块以纯黑的样子
+                    // 「成功」落盘，再被超分缓存永久复用。
+                    var energy: Float32 = 0
+                    vDSP_svesq(&multiplied, 1, &energy, vDSP_Length(columns))
+                    if !energy.isFinite {
+                        failed = true
+                        firstFailure = firstFailure ??
+                            "\(blockLabel(i)) 通道 \(channel) 行 \(y) 出现 NaN/Inf，判定为坏块"
+                    }
+                    vDSP_vclip(&multiplied, 1, &minimum, &maximum,
+                               &clipped, 1, vDSP_Length(columns))
+                    vDSP_vfixu8(&clipped, 1, target, vDSP_Stride(channels),
+                                vDSP_Length(columns))
                 }
             }
             await predictionSlots.release()
@@ -332,55 +360,32 @@ class MultiArrayModel: ImageProcessingModel {
         if cancelled() { throw CancellationError() }
         // 缺块不报错的话，缺的那几块会以纯黑留在零初始化的画布上出图。
         if !failed && received != rects.count {
+            failed = true
             firstFailure = "只收到 \(received)/\(rects.count) 个分块输出，缺的块会留成黑块，判定失败"
         }
         if failed {
             throw CoreMLUpscaleError.processingFailed(firstFailure ?? "分块拼接失败")
         }
+    }
 
-        // create final cgimage from imgData buffer
-        guard
-            let cfbuffer = CFDataCreate(nil, &imgData, outWidth * outHeight * channels),
-            let dataProvider = CGDataProvider(data: cfbuffer)
-        else {
-            throw CoreMLUpscaleError.processingFailed(
-                "无法为 \(outWidth)×\(outHeight) 的拼接画布建立数据源"
-            )
+    private static func reflectedOffsets(_ length: Int, _ padded: Int, _ border: Int, _ stride: Int) -> [Int] {
+        let period = max(1, 2 * (length - 1))
+        return (0..<(padded + 2 * border)).map { i in
+            let offset = abs(i - border) % period
+            return min(offset, period - offset) * stride
         }
-        let colorSpace = CGColorSpaceCreateDeviceRGB()
-        let bitmapInfo = CGBitmapInfo.byteOrder32Big.rawValue | CGImageAlphaInfo.noneSkipLast.rawValue // skip alpha
-        guard let fullImage = CGImage(
-            width: outWidth,
-            height: outHeight,
-            bitsPerComponent: 8,
-            bitsPerPixel: 8 * channels,
-            bytesPerRow: outWidth * channels,
-            space: colorSpace,
-            bitmapInfo: CGBitmapInfo(rawValue: bitmapInfo),
-            provider: dataProvider,
-            decode: nil,
-            shouldInterpolate: true,
-            intent: CGColorRenderingIntent.defaultIntent
-        ) else {
-            throw CoreMLUpscaleError.processingFailed(
-                "\(outWidth)×\(outHeight) 的拼接画布建不出 CGImage"
-            )
-        }
+    }
 
-        // Crop back to the original image dimensions (padded area was only added
-        // to make the tile grid fit exactly).
-        let cropRect = CGRect(
-            x: 0,
-            y: 0,
-            width: width * outScale,
-            height: height * outScale
-        )
-        guard let cropped = fullImage.cropping(to: cropRect) else {
-            throw CoreMLUpscaleError.processingFailed(
-                "裁回原图尺寸 \(width * outScale)×\(height * outScale) 失败"
-            )
-        }
-        return cropped
+    private static func normalization(_ bias: Float) -> [Float] {
+        let values = (0...255).map { UInt8($0) }
+        var floats = [Float](repeating: 0, count: 256)
+        var normalized = [Float](repeating: 0, count: 256)
+        var scale: Float = 1 / 255
+        var eta = bias
+        vDSP_vfltu8(values, 1, &floats, 1, 256)
+        vDSP_vsmsa(&floats, 1, &scale, &eta, &normalized, 1, 256)
+
+        return normalized
     }
 
     /// 拼接前的输出张量布局校验：`nil` = 可以按 NCHW 逐行读，否则是拒绝原因。
@@ -464,82 +469,6 @@ private extension MLModel {
         let inputProvider = MLInput(name: inputName, input: input)
         let outFeatures = try self.prediction(from: inputProvider)
         return outFeatures.featureValue(for: outputName)?.multiArrayValue
-    }
-}
-
-private extension CGImage {
-    // Reflect-pad the source image to the requested padded size and then add
-    // a surrounding shrink-size border, also by reflection. This matches the
-    // "reflect" padding used by Real-CUGAN / waifu2x style models.
-    func expandReflect(shrinkSize: Int, paddedWidth: Int, paddedHeight: Int, bias: Float) -> [Float] {
-
-        let exwidth = paddedWidth + 2 * shrinkSize
-        let exheight = paddedHeight + 2 * shrinkSize
-
-        // extract rgba pixel data
-        var u8Array = [UInt8](repeating: 0, count: width * height * 4)
-        u8Array.withUnsafeMutableBytes { u8Pointer in
-            let context = CGContext(
-                data: u8Pointer.baseAddress,
-                width: width,
-                height: height,
-                bitsPerComponent: 8,
-                bytesPerRow: 4 * width,
-                space: CGColorSpaceCreateDeviceRGB(),
-                bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
-            )
-            context?.draw(
-                self,
-                in: CGRect(
-                    x: 0,
-                    y: 0,
-                    width: width,
-                    height: height
-                )
-            )
-        }
-
-        var arr = [Float](repeating: 0, count: 3 * exwidth * exheight)
-
-        // 归一化只需 256 个可能值，避免为三个通道分配多份整图浮点数组。
-        let values = (0...255).map { UInt8($0) }
-        var floats = [Float](repeating: 0, count: 256)
-        var normalized = [Float](repeating: 0, count: 256)
-        var scale: Float = 1 / 255
-        var eta = bias
-        vDSP_vfltu8(values, 1, &floats, 1, 256)
-        vDSP_vsmsa(&floats, 1, &scale, &eta, &normalized, 1, 256)
-
-        func reflectIndex(_ index: Int, _ length: Int) -> Int {
-            if length <= 1 { return 0 }
-            var index = index
-            while true {
-                if index < 0 {
-                    index = -index
-                }
-                if index < length {
-                    return index
-                }
-                index = 2 * (length - 1) - index
-            }
-        }
-
-        let reflectedX = (0..<exwidth).map { reflectIndex($0 - shrinkSize, width) }
-        let reflectedY = (0..<exheight).map { reflectIndex($0 - shrinkSize, height) }
-        for channel in 0..<3 {
-            let base = channel * exwidth * exheight
-            for y in 0..<exheight {
-                let srcY = reflectedY[y]
-                let srcRow = srcY * width
-                let dstRowStart = base + y * exwidth
-                for x in 0..<exwidth {
-                    let srcX = reflectedX[x]
-                    arr[dstRowStart + x] = normalized[Int(u8Array[(srcRow + srcX) * 4 + channel])]
-                }
-            }
-        }
-
-        return arr
     }
 }
 
